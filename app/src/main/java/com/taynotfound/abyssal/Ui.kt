@@ -8,7 +8,6 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
-import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -47,11 +46,10 @@ class IconView(context: Context, var icon: Icon, var tint: Int? = null, var alph
 }
 
 object Ui {
-    fun panelBg(ctx: Context, radius: Float = 14f, top: Int = Pal.PANEL, bottom: Int = Pal.PANEL2, border: Int = Pal.BORDER, strokeDp: Float = 1.2f) =
-        GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(top, bottom)).apply {
-            cornerRadius = ctx.dpf(radius)
-            setStroke(ctx.dp(strokeDp), border)
-        }
+    /** Pixel-Rahmen statt runder Verläufe. Kleine Elemente (Radius < 10) bekommen den dünnen Rahmen. */
+    @Suppress("UNUSED_PARAMETER")
+    fun panelBg(ctx: Context, radius: Float = 14f, top: Int = Pal.PANEL, bottom: Int = Pal.PANEL2, border: Int = Pal.BORDER, strokeDp: Float = 1.2f): android.graphics.drawable.Drawable =
+        PixelFrameDrawable(top, border, thin = radius < 10f)
 
     fun text(ctx: Context, s: CharSequence, sp: Float = 14f, color: Int = Pal.TEXT, bold: Boolean = false, serif: Boolean = false) = TextView(ctx).apply {
         text = s
@@ -67,9 +65,9 @@ object Ui {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
         typeface = Pal.SANS_BOLD
         val (top, bottom, border, fg) = when {
-            !enabled -> listOf(Color.parseColor("#2A2033"), Color.parseColor("#1E1726"), Pal.BORDER, Pal.MUTED)
-            primary -> listOf(Color.parseColor("#F7CF6E"), Color.parseColor("#C98E2E"), Color.parseColor("#FFE6A0"), Color.parseColor("#2A1406"))
-            else -> listOf(Color.parseColor("#33224A"), Color.parseColor("#24183A"), Pal.BORDER_HI, Pal.TEXT)
+            !enabled -> listOf(Color.parseColor("#2E2925"), Color.parseColor("#221E1B"), Pal.BORDER, Pal.MUTED)
+            primary -> listOf(Color.parseColor("#C8902F"), Color.parseColor("#C8902F"), Color.parseColor("#F0C868"), Color.parseColor("#2A1406"))
+            else -> listOf(Color.parseColor("#3F352D"), Color.parseColor("#312821"), Pal.BORDER_HI, Pal.TEXT)
         }
         setTextColor(fg)
         background = panelBg(ctx, 12f, top, bottom, border)
@@ -77,7 +75,7 @@ object Ui {
         minHeight = ctx.dp(48f)
         isEnabled = enabled
         pressFeedback(this)
-        setOnClickListener { if (enabled) onClick() }
+        setOnClickListener { if (enabled) { Sfx.play(Sfx.S.CLICK); onClick() } }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -95,7 +93,7 @@ object Ui {
     fun cost(ctx: Context, icon: Icon, amount: Int, affordable: Boolean) = LinearLayout(ctx).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        background = panelBg(ctx, 10f, Color.parseColor("#22182E"), Color.parseColor("#1A1224"), if (affordable) Pal.BORDER else Color.parseColor("#7A2A3A"), 1f)
+        background = panelBg(ctx, 10f, Color.parseColor("#28231E"), Color.parseColor("#1F1B17"), if (affordable) Pal.BORDER else Color.parseColor("#7A2A3A"), 1f)
         setPadding(ctx.dp(6f), ctx.dp(2f), ctx.dp(8f), ctx.dp(2f))
         addView(IconView(ctx, icon), LinearLayout.LayoutParams(ctx.dp(16f), ctx.dp(16f)))
         addView(text(ctx, amount.toString(), 12f, if (affordable) Pal.TEXT else Pal.DANGER, bold = true).apply { setPadding(ctx.dp(4f), 0, 0, 0) })
@@ -124,12 +122,10 @@ object Ui {
     }
 
     fun bar(ctx: Context, frac: () -> Float, color: Int, heightDp: Float = 8f, marker: (() -> Float)? = null) = object : View(ctx) {
-        val p = Paint(Paint.ANTI_ALIAS_FLAG); val r = RectF()
+        val p = Paint(0); val r = RectF()
         override fun onDraw(c: Canvas) {
             val h = height.toFloat(); val w = width.toFloat()
-            p.shader = null; p.color = Color.parseColor("#2A1E38"); r.set(0f, 0f, w, h); c.drawRoundRect(r, h / 2, h / 2, p)
-            p.shader = LinearGradient(0f, 0f, w, 0f, Renderer.lerpColor(color, Color.WHITE, 0.25f), color, Shader.TileMode.CLAMP)
-            r.set(0f, 0f, w * frac().coerceIn(0f, 1f), h); c.drawRoundRect(r, h / 2, h / 2, p); p.shader = null
+            r.set(0f, 0f, w, h); Px.bar(c, r, frac(), color)
             marker?.let { m ->
                 p.color = Color.WHITE; val mx = w * m().coerceIn(0f, 1f); c.drawRect(mx - ctx.dpf(1.2f), -2f, mx + ctx.dpf(1.2f), h + 2f, p)
             }
@@ -148,15 +144,15 @@ object Ui {
             gravity = Gravity.CENTER_VERTICAL
             background = panelBg(
                 ctx, 14f,
-                if (highlighted) Color.parseColor("#3A2650") else Color.parseColor("#251734"),
-                if (highlighted) Color.parseColor("#2A1A3C") else Color.parseColor("#1C1128"),
+                if (highlighted) Color.parseColor("#443A32") else Color.parseColor("#2C251F"),
+                if (highlighted) Color.parseColor("#332A23") else Color.parseColor("#221C17"),
                 if (highlighted) Pal.GOLD else Pal.BORDER, if (highlighted) 1.6f else 1.1f,
             )
             setPadding(ctx.dp(10f), ctx.dp(10f), ctx.dp(12f), ctx.dp(10f))
             alpha = if (enabled) 1f else 0.55f
         }
         preview?.let {
-            val frame = FrameLayout(ctx).apply { background = panelBg(ctx, 12f, Color.parseColor("#120A19"), Color.parseColor("#0B0610"), Pal.BORDER, 1f) }
+            val frame = FrameLayout(ctx).apply { background = panelBg(ctx, 12f, Color.parseColor("#15110E"), Color.parseColor("#0D0B09"), Pal.BORDER, 1f) }
             frame.addView(it, FrameLayout.LayoutParams(ctx.dp(48f), ctx.dp(48f), Gravity.CENTER))
             root.addView(frame, LinearLayout.LayoutParams(ctx.dp(56f), ctx.dp(56f)).apply { rightMargin = ctx.dp(12f) })
         }
@@ -176,14 +172,14 @@ object Ui {
 
     fun segmented(ctx: Context, options: List<String>, selected: Int, onPick: (Int) -> Unit) = LinearLayout(ctx).apply {
         orientation = LinearLayout.HORIZONTAL
-        background = panelBg(ctx, 12f, Color.parseColor("#1A1124"), Color.parseColor("#140C1C"), Pal.BORDER, 1f)
+        background = panelBg(ctx, 12f, Color.parseColor("#1F1A16"), Color.parseColor("#181410"), Pal.BORDER, 1f)
         setPadding(ctx.dp(3f), ctx.dp(3f), ctx.dp(3f), ctx.dp(3f))
         options.forEachIndexed { i, o ->
             val on = i == selected
             val t = text(ctx, o, 13f, if (on) Color.parseColor("#2A1406") else Pal.DIM, bold = true).apply {
                 gravity = Gravity.CENTER
                 setPadding(ctx.dp(6f), ctx.dp(9f), ctx.dp(6f), ctx.dp(9f))
-                if (on) background = panelBg(ctx, 10f, Color.parseColor("#F7CF6E"), Color.parseColor("#D9A040"), Color.parseColor("#FFE6A0"), 1f)
+                if (on) background = panelBg(ctx, 10f, Color.parseColor("#C8902F"), Color.parseColor("#C8902F"), Color.parseColor("#F0C868"), 1f)
                 setOnClickListener { onPick(i) }
             }
             addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -205,14 +201,10 @@ class Sheet(context: Context, private val host: FrameLayout, private val bottomI
         private set
 
     init {
-        setBackgroundColor(Color.argb(150, 4, 0, 10))
+        setBackgroundColor(Color.argb(160, 6, 4, 2))
         isClickable = true
         setOnClickListener { close() }
-        panel.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.parseColor("#22152F"), Color.parseColor("#120A19"))).apply {
-            val r = context.dpf(22f)
-            cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-            setStroke(context.dp(1.2f), Pal.BORDER_HI)
-        }
+        panel.background = PixelFrameDrawable(Pal.PANEL2, Pal.BORDER_HI)
         panel.isClickable = true
         panel.setPadding(context.dp(16f), context.dp(8f), context.dp(16f), bottomInset + context.dp(12f))
         // Griff

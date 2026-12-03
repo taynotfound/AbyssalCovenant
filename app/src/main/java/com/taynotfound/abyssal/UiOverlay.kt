@@ -135,12 +135,13 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         tp.textAlign = Paint.Align.LEFT
     }
 
-    private fun pill(c: Canvas, rect: RectF, top: Int = Color.parseColor("#24172F"), bottom: Int = Color.parseColor("#190F22"), border: Int = Pal.BORDER, radius: Float = rect.height() / 2) {
-        fill.alpha = 255; fill.shader = LinearGradient(0f, rect.top, 0f, rect.bottom, top, bottom, Shader.TileMode.CLAMP)
-        c.drawRoundRect(rect, radius, radius, fill); fill.shader = null
-        stroke.color = border; stroke.strokeWidth = dp(1f)
-        c.drawRoundRect(rect, radius, radius, stroke)
-    }
+    @Suppress("UNUSED_PARAMETER")
+    private fun pill(c: Canvas, rect: RectF, top: Int = Pal.PANEL, bottom: Int = Pal.PANEL2, border: Int = Pal.BORDER, radius: Float = 0f) =
+        Px.frame(c, rect, top, border)
+
+    private val brass = Color.parseColor("#C8902F")
+    private val brassEdge = Color.parseColor("#F0C868")
+    private val ink = Color.parseColor("#2A1406")
 
     // ---------------------------------------------------------------- Kopfzeile
 
@@ -152,7 +153,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         val row1 = dp(36f); val row2 = dp(32f)
         val h = insetTop + dp(6f) + row1 + gap + row2 + dp(8f)
         hudRect.set(0f, 0f, w, h)
-        fill.alpha = 255; fill.shader = LinearGradient(0f, 0f, 0f, h + dp(16f), intArrayOf(Color.argb(245, 12, 6, 18), Color.argb(225, 16, 9, 24), Color.argb(0, 14, 7, 20)), floatArrayOf(0f, 0.8f, 1f), Shader.TileMode.CLAMP)
+        fill.alpha = 255; fill.shader = LinearGradient(0f, 0f, 0f, h + dp(16f), intArrayOf(Color.argb(245, 13, 10, 8), Color.argb(225, 18, 14, 11), Color.argb(0, 14, 10, 8)), floatArrayOf(0f, 0.8f, 1f), Shader.TileMode.CLAMP)
         c.drawRect(0f, 0f, w, h + dp(16f), fill); fill.shader = null
 
         // Zeile 1: alle Vorräte in einer Leiste
@@ -252,7 +253,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         val h = dp(58f) + insetBottom
         dockTop = height - h
         dockRect.set(0f, dockTop, w, height.toFloat())
-        fill.alpha = 255; fill.shader = LinearGradient(0f, dockTop - dp(14f), 0f, height.toFloat(), intArrayOf(Color.argb(0, 14, 7, 20), Color.argb(245, 18, 10, 26), Color.argb(255, 11, 6, 16)), floatArrayOf(0f, 0.2f, 1f), Shader.TileMode.CLAMP)
+        fill.alpha = 255; fill.shader = LinearGradient(0f, dockTop - dp(14f), 0f, height.toFloat(), intArrayOf(Color.argb(0, 14, 10, 8), Color.argb(245, 20, 15, 12), Color.argb(255, 12, 9, 8)), floatArrayOf(0f, 0.2f, 1f), Shader.TileMode.CLAMP)
         c.drawRect(0f, dockTop - dp(14f), w, height.toFloat(), fill); fill.shader = null
         stroke.color = Renderer.withAlpha(Pal.BORDER_HI, 120); stroke.strokeWidth = dp(1f)
         c.drawLine(0f, dockTop, w, dockTop, stroke)
@@ -265,14 +266,11 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
             rect.set(x + dp(2f), dockTop + dp(5f), x + bw - dp(2f), dockTop + dp(53f))
             val active = host.activeDock == dk
             if (active) {
-                fill.alpha = 255; fill.shader = LinearGradient(0f, rect.top, 0f, rect.bottom, Color.parseColor("#4A3066"), Color.parseColor("#2A1A3C"), Shader.TileMode.CLAMP)
-                c.drawRoundRect(rect, dp(12f), dp(12f), fill); fill.shader = null
-                stroke.color = Renderer.withAlpha(Pal.GOLD, 200); stroke.strokeWidth = dp(1.2f); c.drawRoundRect(rect, dp(12f), dp(12f), stroke)
+                Px.frame(c, rect, Color.parseColor("#4A3D32"), Pal.GOLD)
             }
             if (hintDock == dk) {
                 val p = 0.5f + 0.5f * sin(time * 5f)
-                stroke.color = Renderer.withAlpha(Pal.GOLD, (120 + 135 * p).toInt()); stroke.strokeWidth = dp(2f + 1.5f * p)
-                c.drawRoundRect(rect, dp(12f), dp(12f), stroke)
+                Px.outline(c, rect, Renderer.withAlpha(Pal.GOLD, (120 + 135 * p).toInt()))
                 // Pfeil nach unten über dem Knopf
                 val ax = rect.centerX(); val ay = rect.top - dp(6f) - dp(6f) * p
                 path.reset(); path.moveTo(ax - dp(7f), ay - dp(8f)); path.lineTo(ax + dp(7f), ay - dp(8f)); path.lineTo(ax, ay); path.close()
@@ -281,8 +279,9 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
             Icons.draw(c, dk.icon, rect.centerX(), rect.top + dp(18f), dp(22f), if (active) Icons.color(dk.icon) else Renderer.lerpColor(Icons.color(dk.icon), Pal.DIM, 0.25f))
             text(c, dk.label, rect.centerX(), rect.top + dp(41f), 9.5f, if (active) Pal.GOLD else Pal.DIM, bold = active, align = Paint.Align.CENTER)
             if (host.dockBadge(dk)) {
-                fill.color = Pal.EMBER; c.drawCircle(rect.centerX() + dp(14f), rect.top + dp(8f), dp(4.5f), fill)
-                stroke.color = Pal.OUTLINE; stroke.strokeWidth = dp(1.2f); c.drawCircle(rect.centerX() + dp(14f), rect.top + dp(8f), dp(4.5f), stroke)
+                val bx = rect.centerX() + dp(14f); val by0 = rect.top + dp(8f); val bu = Px.u
+                fill.color = Pal.OUTLINE; c.drawRect(bx - 2 * bu, by0 - 2 * bu, bx + 2 * bu, by0 + 2 * bu, fill)
+                fill.color = Pal.EMBER; c.drawRect(bx - bu, by0 - bu, bx + bu, by0 + bu, fill)
             }
         }
     }
@@ -292,7 +291,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
     private fun drawModeChip(c: Canvas, w: Float, bottom: Float): Float {
         val h = dp(48f)
         modeRect.set(dp(10f), bottom - h, w - dp(10f), bottom)
-        pill(c, modeRect, Color.parseColor("#2E1E42"), Color.parseColor("#1E1229"), Pal.BORDER_HI, dp(14f))
+        pill(c, modeRect, Color.parseColor("#382F28"), Color.parseColor("#231D18"), Pal.BORDER_HI, dp(14f))
         val icon = when (val m = host.mode) {
             Mode.Dig -> Icon.PICK
             is Mode.Room -> roomIcon(m.type)
@@ -310,8 +309,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         tp.textSize = 11f * d; tp.typeface = Pal.SANS
         val info = TextUtils.ellipsize(host.modeInfo(), tp, modeDoneRect.left - modeRect.left - dp(56f), TextUtils.TruncateAt.END).toString()
         text(c, info, modeRect.left + dp(46f), modeRect.centerY() + dp(13f), 11f, Pal.DIM)
-        fill.alpha = 255; fill.shader = LinearGradient(0f, modeDoneRect.top, 0f, modeDoneRect.bottom, Color.parseColor("#F7CF6E"), Color.parseColor("#C98E2E"), Shader.TileMode.CLAMP)
-        c.drawRoundRect(modeDoneRect, dp(10f), dp(10f), fill); fill.shader = null
+        Px.frame(c, modeDoneRect, brass, brassEdge)
         Icons.draw(c, Icon.CHECK, modeDoneRect.left + dp(18f), modeDoneRect.centerY(), dp(16f), Color.parseColor("#2A1406"))
         text(c, "Fertig", modeDoneRect.left + dp(30f), modeDoneRect.centerY() + dp(5f), 13f, Color.parseColor("#2A1406"), bold = true)
         return modeRect.top
@@ -321,7 +319,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         val size = dp(54f); val gap = dp(14f)
         val total = Spell.entries.size * size + (Spell.entries.size - 1) * gap + dp(24f)
         spellBarRect.set(w / 2 - total / 2, bottom - size - dp(24f), w / 2 + total / 2, bottom)
-        pill(c, spellBarRect, Color.parseColor("#2A1A3C"), Color.parseColor("#1A1024"), Pal.BORDER_HI, dp(18f))
+        pill(c, spellBarRect, Color.parseColor("#332A23"), Color.parseColor("#1E1A15"), Pal.BORDER_HI, dp(18f))
         for ((i, s) in Spell.entries.withIndex()) {
             val x = spellBarRect.left + dp(12f) + i * (size + gap)
             val rr = spellRects[i]
@@ -330,10 +328,8 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
             val affordable = g.essence >= s.essence
             val selected = (host.mode as? Mode.Cast)?.spell == s
             val col = when (s) { Spell.FUNKENSTURM -> Pal.EMBER; Spell.SCHATTENSCHLEIER -> Pal.VIOLET; Spell.WURZELSEGEN -> Pal.FUNGUS }
-            fill.alpha = 255; fill.shader = RadialGradient(rr.centerX(), rr.centerY() - dp(6f), size * 0.7f, Renderer.withAlpha(col, if (locked) 40 else 200), Color.parseColor("#140A1C"), Shader.TileMode.CLAMP)
-            c.drawCircle(rr.centerX(), rr.centerY() - dp(4f), size / 2 - dp(4f), fill); fill.shader = null
-            stroke.color = if (selected) Pal.GOLD else Renderer.withAlpha(col, if (locked) 70 else 220); stroke.strokeWidth = dp(if (selected) 3f else 1.6f)
-            c.drawCircle(rr.centerX(), rr.centerY() - dp(4f), size / 2 - dp(4f), stroke)
+            r.set(rr.left, rr.top, rr.right, rr.bottom - dp(8f))
+            Px.frame(c, r, Renderer.lerpColor(Color.parseColor("#17130F"), col, if (locked) 0.1f else if (selected) 0.55f else 0.3f), if (selected) Pal.GOLD else Renderer.withAlpha(col, if (locked) 90 else 255))
             val icon = when (s) { Spell.FUNKENSTURM -> Icon.FIRE; Spell.SCHATTENSCHLEIER -> Icon.MOON; Spell.WURZELSEGEN -> Icon.MUSHROOM }
             if (locked) Icons.draw(c, Icon.LOCK, rr.centerX(), rr.centerY() - dp(4f), dp(18f), Pal.MUTED)
             else Icons.draw(c, icon, rr.centerX(), rr.centerY() - dp(4f), dp(24f), alpha = if (affordable) 255 else 110)
@@ -341,6 +337,11 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         }
         return spellBarRect.top
     }
+
+    private var typedMsg: AdvisorMsg? = null
+    private var typedStart = 0L
+    private var typing = false
+    private var lastBlip = -1
 
     /** Kurze Fassung: lange Reden zeigen nur den Arbeitsauftrag (letzter Absatz). */
     private fun advisorText(msg: AdvisorMsg): String =
@@ -351,20 +352,30 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         val inner = dp(12f)
         val textLeft = pad + inner + dp(46f)
         val textW = (w - textLeft - pad - inner).toInt().coerceAtLeast(10)
-        val body = advisorText(msg)
+        val full = advisorText(msg)
+        if (msg !== typedMsg) { typedMsg = msg; typedStart = System.currentTimeMillis() }
+        val shown = ((System.currentTimeMillis() - typedStart) * 0.05f).toInt()
+        typing = shown < full.length
+        if (typing && shown / 3 != lastBlip) { lastBlip = shown / 3; Sfx.play(Sfx.S.BLIP, 40) }
+        val body = full
         tp.textSize = 13.5f * d; tp.typeface = Pal.SANS; tp.color = Pal.TEXT
         val layout = StaticLayout.Builder.obtain(body, 0, body.length, tp, textW).setLineSpacing(0f, 1.08f).setAlignment(Layout.Alignment.ALIGN_NORMAL).build()
         val btnH = dp(34f)
         val h = inner + dp(18f) + layout.height + dp(10f) + btnH + inner
         advisorRect.set(pad, bottom - h, w - pad, bottom)
-        pill(c, advisorRect, Color.parseColor("#2A1C38"), Color.parseColor("#1A1024"), Renderer.withAlpha(Pal.GOLD, 150), dp(16f))
+        pill(c, advisorRect, Color.parseColor("#302A24"), Color.parseColor("#1E1A15"), Renderer.withAlpha(Pal.GOLD, 150), dp(16f))
         drawGrubba(c, pad + inner + dp(19f), advisorRect.top + inner + dp(19f), dp(17f))
         val head = if (msg.id.startsWith("obj")) host.game.objective?.let { "Ziel ${host.game.objectiveIndex + 1}/${Objectives.list.size} · ${it.title}" } ?: "Grubba" else "Grubba"
         tp.textSize = 12f * d; tp.typeface = Pal.SANS_BOLD
         text(c, TextUtils.ellipsize(head, tp, textW.toFloat(), TextUtils.TruncateAt.END).toString(), textLeft, advisorRect.top + inner + dp(11f), 12f, Pal.GOLD, bold = true)
         c.save(); c.translate(textLeft, advisorRect.top + inner + dp(18f))
         tp.textSize = 13.5f * d; tp.typeface = Pal.SANS; tp.color = Pal.TEXT
-        layout.draw(c); c.restore()
+        if (typing) {
+            // Nur den schon „gesprochenen“ Teil zeigen; Höhe bleibt die des ganzen Texts.
+            val part = full.substring(0, shown.coerceIn(0, full.length))
+            StaticLayout.Builder.obtain(part, 0, part.length, tp, textW).setLineSpacing(0f, 1.08f).build().draw(c)
+        } else layout.draw(c)
+        c.restore()
         // Knöpfe rechts unten, kompakt
         val by = advisorRect.bottom - inner - btnH
         tp.textSize = 13f * d; tp.typeface = Pal.SANS_BOLD
@@ -374,11 +385,10 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         if (msg.action != null) {
             val aw = tp.measureText(msg.action) + dp(32f)
             advisorActionRect.set(advisorOkRect.left - dp(8f) - aw, by, advisorOkRect.left - dp(8f), by + btnH)
-            fill.alpha = 255; fill.shader = LinearGradient(0f, by, 0f, by + btnH, Color.parseColor("#F7CF6E"), Color.parseColor("#C98E2E"), Shader.TileMode.CLAMP)
-            c.drawRoundRect(advisorActionRect, dp(10f), dp(10f), fill); fill.shader = null
+            Px.frame(c, advisorActionRect, brass, brassEdge)
             text(c, msg.action, advisorActionRect.centerX(), advisorActionRect.centerY() + dp(4.5f), 13f, Color.parseColor("#2A1406"), bold = true, align = Paint.Align.CENTER)
         }
-        pill(c, advisorOkRect, Color.parseColor("#3A2850"), Color.parseColor("#2A1A3C"), Pal.BORDER_HI, dp(10f))
+        pill(c, advisorOkRect, Color.parseColor("#453B33"), Color.parseColor("#332A23"), Pal.BORDER_HI, dp(10f))
         text(c, "OK", advisorOkRect.centerX(), advisorOkRect.centerY() + dp(4.5f), 13f, Pal.TEXT, bold = true, align = Paint.Align.CENTER)
         return advisorRect.top
     }
@@ -402,31 +412,19 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
 
     /** Grubba Rotzahn: grüner Goblinkopf mit Hauer und misstrauischem Blick. */
     fun drawGrubba(c: Canvas, x: Float, y: Float, s: Float) {
-        fill.alpha = 255; fill.shader = RadialGradient(x, y, s * 1.3f, Color.parseColor("#3A2A50"), Color.parseColor("#1A1024"), Shader.TileMode.CLAMP)
-        c.drawCircle(x, y, s * 1.12f, fill); fill.shader = null
-        stroke.color = Pal.GOLD; stroke.strokeWidth = dp(2f); c.drawCircle(x, y, s * 1.12f, stroke)
-        // Ohren
-        fill.color = Color.parseColor("#5E9A34")
-        path.reset(); path.moveTo(x - s * 0.55f, y - s * 0.2f); path.lineTo(x - s * 1.25f, y - s * 0.75f); path.lineTo(x - s * 0.65f, y + s * 0.2f); path.close()
-        path.moveTo(x + s * 0.55f, y - s * 0.2f); path.lineTo(x + s * 1.25f, y - s * 0.75f); path.lineTo(x + s * 0.65f, y + s * 0.2f); path.close()
-        c.drawPath(path, fill)
-        stroke.color = Pal.OUTLINE; stroke.strokeWidth = dp(1.5f); c.drawPath(path, stroke)
-        fill.alpha = 255; fill.shader = RadialGradient(x - s * 0.2f, y - s * 0.3f, s, Color.parseColor("#A8E070"), Color.parseColor("#4E8A2A"), Shader.TileMode.CLAMP)
-        c.drawCircle(x, y + s * 0.05f, s * 0.68f, fill); fill.shader = null
-        c.drawCircle(x, y + s * 0.05f, s * 0.68f, stroke)
-        // Augenbrauen und Augen
-        fill.color = Color.parseColor("#FFE040")
-        c.drawCircle(x - s * 0.25f, y - s * 0.1f, s * 0.14f, fill); c.drawCircle(x + s * 0.25f, y - s * 0.1f, s * 0.14f, fill)
-        fill.color = Pal.OUTLINE
-        c.drawCircle(x - s * 0.22f, y - s * 0.08f, s * 0.06f, fill); c.drawCircle(x + s * 0.28f, y - s * 0.08f, s * 0.06f, fill)
-        stroke.strokeWidth = dp(2f)
-        c.drawLine(x - s * 0.42f, y - s * 0.32f, x - s * 0.1f, y - s * 0.22f, stroke)
-        c.drawLine(x + s * 0.42f, y - s * 0.3f, x + s * 0.1f, y - s * 0.24f, stroke)
-        // Mund mit Hauer
-        stroke.strokeWidth = dp(1.6f); c.drawLine(x - s * 0.25f, y + s * 0.35f, x + s * 0.25f, y + s * 0.32f, stroke)
-        fill.color = Color.parseColor("#F4EAD0")
-        path.reset(); path.moveTo(x + s * 0.08f, y + s * 0.34f); path.lineTo(x + s * 0.16f, y + s * 0.1f); path.lineTo(x + s * 0.24f, y + s * 0.33f); path.close(); c.drawPath(path, fill)
+        r.set(x - s * 1.25f, y - s * 1.25f, x + s * 1.25f, y + s * 1.25f)
+        Px.frame(c, r, Color.parseColor("#3A3028"), Pal.GOLD)
+        // Handgesetztes Pixelporträt, ganzzahlig vergrößert
+        val bmp = Sprites.get("grubba")
+        val k = kotlin.math.max(1f, kotlin.math.floor(s * 2.3f / bmp.width))
+        val half = bmp.width * k / 2f
+        val l = kotlin.math.floor(x - half); val t = kotlin.math.floor(y - half)
+        r.set(l, t, l + bmp.width * k, t + bmp.height * k)
+        c.drawBitmap(bmp, null, r, spritePaint)
+        r.set(x - s * 1.25f, y - s * 1.25f, x + s * 1.25f, y + s * 1.25f)
     }
+
+    private val spritePaint = Paint(0).apply { isFilterBitmap = false }
 
     private fun drawToast(c: Canvas, w: Float, bottom: Float) {
         val msg = toastText ?: return
@@ -439,8 +437,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         var lw = 0f
         for (i in 0 until layout.lineCount) lw = kotlin.math.max(lw, layout.getLineWidth(i))
         val tr = RectF(w / 2 - lw / 2 - dp(16f), bottom - layout.height - dp(22f), w / 2 + lw / 2 + dp(16f), bottom - dp(4f))
-        fill.color = Color.argb(a * 235 / 255, 20, 10, 30); c.drawRoundRect(tr, dp(14f), dp(14f), fill)
-        stroke.color = Renderer.withAlpha(Pal.GOLD, a * 150 / 255); stroke.strokeWidth = dp(1f); c.drawRoundRect(tr, dp(14f), dp(14f), stroke)
+        Px.frame(c, tr, Pal.PANEL2, Pal.BORDER_HI, a)
         tp.color = Renderer.withAlpha(Pal.TEXT, a)
         c.save(); c.translate(w / 2 - maxW / 2f, tr.top + dp(9f)); layout.draw(c); c.restore()
     }
@@ -465,10 +462,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
                 CardKind.MAJOR, CardKind.STORY -> Pal.GOLD
                 CardKind.INFO -> Pal.VIOLET
             }
-            fill.alpha = 255; fill.shader = LinearGradient(0f, b.rect.top, 0f, b.rect.bottom, Renderer.withAlpha(Color.parseColor("#2A1C38"), a), Renderer.withAlpha(Color.parseColor("#1A1024"), a), Shader.TileMode.CLAMP)
-            c.drawRoundRect(b.rect, dp(14f), dp(14f), fill); fill.shader = null
-            stroke.color = Renderer.withAlpha(accent, a * 200 / 255); stroke.strokeWidth = dp(1.3f); c.drawRoundRect(b.rect, dp(14f), dp(14f), stroke)
-            fill.color = Renderer.withAlpha(accent, a); c.drawRoundRect(b.rect.left, b.rect.top + dp(10f), b.rect.left + dp(4f), b.rect.bottom - dp(10f), dp(2f), dp(2f), fill)
+            Px.frame(c, b.rect, Pal.PANEL, accent, a)
             val icon = iconFor(b.card)
             Icons.draw(c, icon, b.rect.left + dp(24f), b.rect.centerY(), dp(22f), alpha = a)
             tp.textSize = 13f * d; tp.typeface = Pal.SANS_BOLD
@@ -515,6 +509,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
                     val t = hit(x, y)
                     if (t != null && t === downTarget || (t != null && downTarget != null)) {
                         performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                        Sfx.play(Sfx.S.CLICK)
                         t.invoke()
                     }
                 }
@@ -535,6 +530,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         if (!modeDoneRect.isEmpty && modeRect.contains(x, y) && modeDoneRect.contains(x, y)) return { host.onModeDone() }
         if (!spellBarRect.isEmpty) for ((i, rr) in spellRects.withIndex()) if (rr.contains(x, y)) return { host.onSpell(Spell.entries[i]) }
         if (!advisorRect.isEmpty) {
+            if (typing && advisorRect.contains(x, y)) return { typedStart = 0L }
             if (!advisorActionRect.isEmpty && advisorActionRect.contains(x, y)) return { host.onAdvisorAction() }
             if (advisorOkRect.contains(x, y)) return { host.onAdvisorDismiss() }
         }

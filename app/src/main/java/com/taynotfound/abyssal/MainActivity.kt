@@ -67,12 +67,27 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(android.R.style.Theme_Material_NoActionBar)
         super.onCreate(savedInstanceState)
+        Pal.init(this)
+        Px.init(this)
+        Sfx.enabled = prefs.getBoolean("sound", true)
+        Sfx.init()
         setupWindow()
         game = loadGame() ?: Game()
         screens = Screens(this)
 
         root = FrameLayout(this).apply { setBackgroundColor(Pal.BG0) }
         gameView = GameView(this, this)
+        gameView.renderer.onEffect = { kind ->
+            when (kind) {
+                com.taynotfound.abyssal.core.EffectKind.DIG -> Sfx.play(Sfx.S.DIG, 90)
+                com.taynotfound.abyssal.core.EffectKind.SLAP -> Sfx.play(Sfx.S.SLAP)
+                com.taynotfound.abyssal.core.EffectKind.IMPACT -> Sfx.play(Sfx.S.THUD)
+                com.taynotfound.abyssal.core.EffectKind.SPELL -> Sfx.play(Sfx.S.SPELL)
+                com.taynotfound.abyssal.core.EffectKind.HIT -> Sfx.play(Sfx.S.HIT, 110)
+                com.taynotfound.abyssal.core.EffectKind.DEATH -> Sfx.play(Sfx.S.DEATH)
+                else -> {}
+            }
+        }
         overlay = UiOverlay(this, this)
         titleView = TitleView(this, this)
         val full = { FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT) }
@@ -243,7 +258,15 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
             when (card.kind) {
                 CardKind.STORY -> showStory(card)
                 CardKind.MAJOR -> showEnd(card)
-                else -> overlay.pushBanner(card)
+                else -> {
+                    overlay.pushBanner(card)
+                    when (card.icon) {
+                        "⚔" -> Sfx.play(Sfx.S.HORN)
+                        "🛡", "⭐" -> Sfx.play(Sfx.S.FANFARE)
+                        "✔" -> Sfx.play(Sfx.S.COIN)
+                        else -> if (card.kind == CardKind.BAD) Sfx.play(Sfx.S.HORN)
+                    }
+                }
             }
         }
         if (!inGame) return

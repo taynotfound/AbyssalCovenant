@@ -126,10 +126,10 @@ class Screens(private val a: MainActivity) {
         val col = t?.color ?: Pal.DANGER
         p.shader = LinearGradient(0f, 0f, 0f, h, Renderer.withAlpha(col, 120), Renderer.withAlpha(col, 40), Shader.TileMode.CLAMP)
         val r = RectF(w * 0.1f, h * 0.1f, w * 0.9f, h * 0.9f)
-        c.drawRoundRect(r, w * 0.12f, w * 0.12f, p); p.shader = null
+        c.drawRect(r, p); p.shader = null
         p.style = Paint.Style.STROKE; p.strokeWidth = w * 0.02f; p.color = Renderer.withAlpha(col, 200)
         for (i in 1..2) { c.drawLine(r.left + r.width() * i / 3, r.top, r.left + r.width() * i / 3, r.bottom, p); c.drawLine(r.left, r.top + r.height() * i / 3, r.right, r.top + r.height() * i / 3, p) }
-        c.drawRoundRect(r, w * 0.12f, w * 0.12f, p)
+        c.drawRect(r, p)
         Icons.draw(c, if (t == null) Icon.TRASH else a.overlay.roomIcon(t), w / 2, h / 2, w * 0.5f)
     }
 
@@ -338,7 +338,7 @@ class Screens(private val a: MainActivity) {
     /** Rahmen für ein Vorschaubild. */
     @Suppress("FunctionName")
     private fun LinearLayoutFrame(v: View) = android.widget.FrameLayout(a).apply {
-        background = Ui.panelBg(a, 16f, Color.parseColor("#120A19"), Color.parseColor("#0B0610"), Pal.BORDER_HI, 1.2f)
+        background = Ui.panelBg(a, 16f, Color.parseColor("#15110E"), Color.parseColor("#0D0B09"), Pal.BORDER_HI, 1.2f)
         addView(v, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 
@@ -570,6 +570,10 @@ class Screens(private val a: MainActivity) {
             item(Icon.MAP, "Schnelle Expeditionen", "Zum Ausprobieren: Expeditionen dauern Sekunden statt Stunden.",
                 stateChip(if (g.testExpeditions) "an" else "aus", if (g.testExpeditions) Pal.GOOD else Pal.MUTED)) {
                 g.testExpeditions = !g.testExpeditions; refresh()
+            }
+            item(Icon.STAR, "Ton", "Geräusche und Signale.",
+                stateChip(if (Sfx.enabled) "an" else "aus", if (Sfx.enabled) Pal.GOOD else Pal.MUTED)) {
+                Sfx.enabled = !Sfx.enabled; a.prefs.edit().putBoolean("sound", Sfx.enabled).apply(); refresh()
             }
             item(Icon.CANDLE, "Tipps wiederholen", "Grubba erklärt alles noch einmal.") { a.resetTips(); a.sheet?.close(); a.toast("Grubba erzählt wieder.") }
             item(Icon.MOON, "Titelbildschirm", "Das Spiel wird gespeichert.") { a.sheet?.close(); a.showTitle() }

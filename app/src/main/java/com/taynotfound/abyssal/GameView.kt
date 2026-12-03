@@ -47,7 +47,10 @@ class GameView(context: Context, private val host: Host) : View(context) {
     var showDanger = false
 
     val renderer = Renderer()
-    private var tile = 40f
+    private var tile = 48f
+    /** Gewünschte Zoomstufe; [tile] ist davon das nächste ganze Vielfache von 16 (ein Kunstpixel = S Bildschirmpixel). */
+    private var zoom = 48f
+    private fun snapTile(z: Float) = 16f * kotlin.math.max(2, kotlin.math.round(z / 16f).toInt())
     private var camX = 0f
     private var camY = 0f
     private var lastFrame = 0L
@@ -69,7 +72,8 @@ class GameView(context: Context, private val host: Host) : View(context) {
     private fun fit() {
         if (fitted || width == 0) return
         fitted = true
-        tile = width / 12.5f
+        zoom = width / 10f
+        tile = snapTile(zoom)
         focus(Game.HEART_X + 0.5f - 1f, Game.HEART_Y - 3.5f)
     }
 
@@ -86,6 +90,11 @@ class GameView(context: Context, private val host: Host) : View(context) {
 
     // ---------------------------------------------------------------- Zeichnen
 
+    private var low: android.graphics.Bitmap? = null
+    private var lowCanvas: Canvas? = null
+    private val lowDst = RectF()
+    private val blitPaint = Paint(0).apply { isFilterBitmap = false }
+
     override fun onDraw(canvas: Canvas) {
         fit()
         val g = host.game
@@ -96,7 +105,26 @@ class GameView(context: Context, private val host: Host) : View(context) {
         g.update(simDt, System.currentTimeMillis())
         host.onFrame(dt)
         val time = (nowNs - start) / 1e9f
-        renderer.draw(canvas, g, tile, camX, camY, width, height, time, if (paused) 0f else dt, heldX, heldY, cursor, showDanger)
+        // Pixelgrafik: Welt in Kunstpixeln (16 je Feld) zeichnen und um ganze Faktoren ohne Filter vergrößern.
+        val px = tile / Renderer.TP
+        val lw = (width / px).toInt() + 3; val lh = (height / px).toInt() + 3
+        if (low == null || low!!.width != lw || low!!.height != lh) {
+            low = android.graphics.Bitmap.createBitmap(lw, lh, android.graphics.Bitmap.Config.ARGB_8888)
+            lowCanvas = Canvas(low!!)
+        }
+        val lcx = kotlin.math.floor(camX / px); val lcy = kotlin.math.floor(camY / px)
+        renderer.shake *= kotlin.math.exp(-dt * 9f)
+        val sh = renderer.shake * tile
+        val shx = if (sh > 0.5f) ((Math.random() - 0.5) * 2 * sh).toFloat() else 0f
+        val shy = if (sh > 0.5f) ((Math.random() - 0.5) * 2 * sh).toFloat() else 0f
+        val ox = -(camX - lcx * px) + shx; val oy = -(camY - lcy * px) + shy
+        renderer.deferText = true
+        renderer.draw(lowCanvas!!, g, tile / px, lcx, lcy, lw, lh, time, if (paused) 0f else dt,
+            heldX, heldY, cursor, showDanger)
+        canvas.drawColor(Pal.BG0)
+        lowDst.set(ox, oy, ox + lw * px, oy + lh * px)
+        canvas.drawBitmap(low!!, null, lowDst, blitPaint)
+        renderer.drawTexts(canvas, g, tile, camX, camY, shx, shy)
 
         // Hinweisfelder des Beraters
         val tiles = host.highlightTiles()
@@ -108,8 +136,8 @@ class GameView(context: Context, private val host: Host) : View(context) {
             for (i in tiles) {
                 val x = (i % Game.W).toFloat(); val y = (i / Game.W).toFloat()
                 rect.set(x + 0.06f, y + 0.06f, x + 0.94f, y + 0.94f)
-                canvas.drawRoundRect(rect, 0.12f, 0.12f, hlFill)
-                canvas.drawRoundRect(rect, 0.12f, 0.12f, hl)
+                canvas.drawRect(rect, hlFill)
+                canvas.drawRect(rect, hl)
             }
             canvas.restore()
         }
@@ -136,7 +164,9 @@ class GameView(context: Context, private val host: Host) : View(context) {
     private val scaleDetector = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScale(d: ScaleGestureDetector): Boolean {
             val old = tile
-            tile = (tile * d.scaleFactor).coerceIn(width / 24f, width / 5f)
+            zoom = (zoom * d.scaleFactor).coerceIn(width / 24f, width / 5f)
+            tile = snapTile(zoom)
+            if (tile == old) return true
             val k = tile / old
             camX = (camX + d.focusX) * k - d.focusX
             camY = (camY + d.focusY) * k - d.focusY
@@ -173,6 +203,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
                     if (grabCandidate && !multi && g.pickUp(worldX(downX), worldY(downY))) {
                         holding = true
                         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        Sfx.play(Sfx.S.BLIP)
                     }
                 }
                 when {
@@ -262,7 +293,10 @@ class GameView(context: Context, private val host: Host) : View(context) {
             Mode.Hand -> { handTap(wx, wy, tx, ty); return }
             else -> null
         }
-        if (err != null) error(err) else performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        if (err != null) error(err) else {
+            performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            if (mode !is Mode.Cast) Sfx.play(Sfx.S.BUILD)
+        }
     }
 
     private fun handTap(wx: Float, wy: Float, tx: Int, ty: Int) {

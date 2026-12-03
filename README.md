@@ -27,8 +27,12 @@ Lokal (mit Android SDK): `./gradlew :app:assembleDebug` → `app/build/outputs/a
   (Gefahrenkarte, mit Kosten je nach Vorsicht des Heldentyps im Wegenetz), gewichten Verstärkung nach Erfolg der
   Heldentypen und kämpfen taktisch (Bogenschützen weichen aus, Priesterin bleibt hinten, Verwundete ziehen sich zurück,
   Fokusfeuer). Das Gedächtnis wird mitgespeichert. Im Menü zeigt der „Späherbericht“ die gelernte Karte.
-- **Neue Grafik und Oberfläche**: Gestein mit Kanten, Bodenplatten, Raumausstattung, dynamisches Licht, Partikel,
-  animierte Figuren; Titelbildschirm, Erzählseiten statt Popups, Banner statt Dialogen, Menüs als Blätter mit
+- **Echte Pixelgrafik**: handgesetzte 16×16-Sprites (Wichte, Goblins mit Aspekten, Helden, Bauten, Fallen,
+  Herzstein), Fels, Mauern und Bodenplatten Pixel für Pixel aus einer festen Palette, ganzzahlige Vergrößerung
+  (Zoom in ganzen Stufen), Licht in harten Bändern. Pixelschriften Jersey 10 und Jacquard 12 (OFL, siehe `licenses/`).
+- **Kleine Dinge**: selbst erzeugte Klänge im Stil alter Konsolen (abschaltbar im Menü), Bildschirmwackeln,
+  Grubba tippt seine Ratschläge, Ressourcen zeigen beim Antippen Details.
+- **Oberfläche**: Titelbildschirm, Erzählseiten statt Popups, Banner statt Dialogen, Menüs als Blätter mit
   Vorschaubildern, Technologiebaum. Randlos mit Rücksicht auf Statusleiste, Notch und Gestenleiste.
 
 ## Was drin ist
@@ -66,4 +70,6 @@ Kotlin, natives Android ohne Fremdbibliotheken, Darstellung über einen eigenen 
 - `app/` – Android-App: `Renderer` (Karte, Figuren, Licht), `GameView` (Kamera, Gesten, Hand), `UiOverlay` (HUD, Leiste,
   Berater, Banner), `Screens` (Menüblätter), `TitleView` (Titel, Erzählung, Ende), `Tutorial` (Ziele, Tipps, Handbuch).
 
-Alle Grafik wird zur Laufzeit gezeichnet (keine Bilddateien): Violett-Schwarz mit Glutorange, Pilzgrün und Gold.
+Keine Bilddateien: Die Sprites stehen als Zeichenraster in `Sprites.kt` (ein Zeichen = ein Pixel) und werden beim
+Start in Bitmaps verwandelt. Die Welt wird in Kunstpixeln (16 je Feld) gezeichnet und ohne Filter um einen ganzen Faktor
+vergrößert. Töne entstehen in `Sfx.kt` aus Rechteck-, Sinus- und Rauschwellen.

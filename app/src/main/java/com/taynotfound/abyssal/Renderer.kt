@@ -3,16 +3,13 @@ package com.taynotfound.abyssal
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.PorterDuff
-import android.graphics.PorterDuffColorFilter
 import android.graphics.PorterDuffXfermode
-import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
-import android.graphics.Shader
 import com.taynotfound.abyssal.core.Aspect
 import com.taynotfound.abyssal.core.Balance
 import com.taynotfound.abyssal.core.Body
@@ -25,19 +22,20 @@ import com.taynotfound.abyssal.core.Game
 import com.taynotfound.abyssal.core.Hero
 import com.taynotfound.abyssal.core.HeroType
 import com.taynotfound.abyssal.core.Imp
-import com.taynotfound.abyssal.core.MIN_ROOM_TILES
 import com.taynotfound.abyssal.core.RoomType
-import com.taynotfound.abyssal.core.Slot
 import com.taynotfound.abyssal.core.Tile
 import com.taynotfound.abyssal.core.TrapType
 import java.util.IdentityHashMap
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /** Partikel nur für die Optik – die Simulation weiß nichts davon. */
 class Particle(
@@ -46,12 +44,13 @@ class Particle(
 )
 
 /**
- * Zeichnet die Welt. Alles Statische (Fels, Boden, Räume, Bauten) liegt in einem Zwischenbild,
- * das nur bei Änderungen am Raster neu gezeichnet wird. Darüber kommen Figuren, Effekte und Licht.
+ * Zeichnet die Welt als echte Pixelgrafik: 16 Kunstpixel je Feld, handgesetzte Sprites ([Sprites]),
+ * Fels und Boden Pixel für Pixel aus einer festen Palette, Licht in gerasterten Stufen.
+ * Koordinaten sind Feldeinheiten; alles wird auf ganze Kunstpixel (1/16 Feld) gerundet.
  */
 class Renderer {
     companion object {
-        const val TP = 64 // Pixel je Feld im Zwischenbild
+        const val TP = 16
         fun hash(i: Int, k: Int = 0): Int {
             var x = i * 374761393 + k * 668265263 + 1442695041
             x = (x xor (x ushr 13)) * 1274126177
@@ -68,15 +67,33 @@ class Renderer {
             )
         }
         fun withAlpha(c: Int, a: Int) = (c and 0x00ffffff) or (a.coerceIn(0, 255) shl 24)
+
+        private const val P = 1f / TP // ein Kunstpixel in Feldeinheiten
+        private fun snap(v: Float) = floor(v * TP) / TP
+        private fun col(v: Long) = v.toInt()
+        private fun scale(c: Int, f: Float) = Color.rgb(
+            (Color.red(c) * f).toInt().coerceIn(0, 255), (Color.green(c) * f).toInt().coerceIn(0, 255), (Color.blue(c) * f).toInt().coerceIn(0, 255))
     }
 
-    private var cache: Bitmap? = null
-    private var cacheVersion = -1
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
-    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Pal.SANS_BOLD }
-    private val bmpPaint = Paint(Paint.FILTER_BITMAP_FLAG)
-    private val path = Path()
+    private val fill = Paint(0).apply { isFilterBitmap = false }
+    private val stroke = Paint(0).apply { isFilterBitmap = false; style = Paint.Style.STROKE; strokeCap = Paint.Cap.SQUARE; strokeJoin = Paint.Join.MITER }
+    private val bmpPaint = Paint(0).apply { isFilterBitmap = false }
+    private val dimPaint = Paint(0).apply { isFilterBitmap = false;
+        colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0.15f); postConcat(ColorMatrix(floatArrayOf(0.55f, 0f, 0f, 0f, 0f, 0f, 0.55f, 0f, 0f, 0f, 0f, 0f, 0.6f, 0f, 0f, 0f, 0f, 0f, 1f, 0f))) })
+    }
+    private val flashPaint = Paint(0).apply { isFilterBitmap = false;
+        colorFilter = ColorMatrixColorFilter(ColorMatrix(floatArrayOf(0f, 0f, 0f, 0f, 255f, 0f, 0f, 0f, 0f, 255f, 0f, 0f, 0f, 0f, 255f, 0f, 0f, 0f, 1f, 0f)))
+    }
+    private val sharpText = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Pal.SANS_BOLD }
+
+    /** Schwebende Zahlen nicht in die kleine Welt zeichnen, sondern später mit [drawTexts] scharf. */
+    var deferText = false
+    /** Bildschirmwackeln in Feldern; die Ansicht klingt es ab. */
+    var shake = 0f
+    /** Wird einmal je neuem Effekt aufgerufen (für Töne). */
+    var onEffect: ((EffectKind) -> Unit)? = null
+    private var lastHeart = -1f
+
     private val rect = RectF()
     private val src = Rect()
     private val dst = RectF()
@@ -85,20 +102,39 @@ class Renderer {
     private val seenEffects = IdentityHashMap<Effect, Boolean>()
     private var emberTimer = 0f
 
-    // ---------- Licht ----------
-    private var light: Bitmap? = null
-    private var lightCanvas: Canvas? = null
-    private val blob: Bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).also { b ->
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        p.shader = RadialGradient(32f, 32f, 32f, intArrayOf(Color.WHITE, Color.argb(160, 255, 255, 255), Color.TRANSPARENT), floatArrayOf(0f, 0.4f, 1f), Shader.TileMode.CLAMP)
-        Canvas(b).drawCircle(32f, 32f, 32f, p)
-    }
-    private val eraser = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT) }
-    private val glowPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) }
+    // =====================================================================
+    // Hilfen
+    // =====================================================================
 
-    // =====================================================================
-    // Statische Ebene
-    // =====================================================================
+    /** Sprite mit linker oberer Ecke an (left, top), auf Kunstpixel gerundet. */
+    private fun blit(c: Canvas, bmp: Bitmap, left: Float, top: Float, scale: Float = 1f, paint: Paint = bmpPaint, alpha: Int = 255) {
+        val l = snap(left); val t = snap(top)
+        dst.set(l, t, l + bmp.width * P * scale, t + bmp.height * P * scale)
+        paint.alpha = alpha
+        c.drawBitmap(bmp, null, dst, paint)
+        paint.alpha = 255
+    }
+
+    /** Sprite mittig über einem Fußpunkt; gibt die linke obere Ecke zurück (für Überlagerungen). */
+    private fun unit(c: Canvas, name: String, x: Float, feet: Float, flip: Boolean, scale: Float = 1f, paint: Paint = bmpPaint, alpha: Int = 255): Pair<Float, Float> {
+        val b = if (flip) Sprites.getFlipped(name) else Sprites.get(name)
+        val l = snap(x - b.width * P * scale / 2f); val t = snap(feet - (b.height - 1) * P * scale)
+        blit(c, b, l, t, scale, paint, alpha)
+        return l to t
+    }
+
+    /** Ein Kunstpixel (oder Rechteck aus Kunstpixeln) relativ zu einer Sprite-Ecke, gespiegelt wenn nötig. */
+    private fun dot(c: Canvas, ox: Float, oy: Float, dx: Int, dy: Int, color: Int, w: Int = 1, h: Int = 1, flip: Boolean = false, scale: Float = 1f, spriteW: Int = 16) {
+        val x = if (flip) spriteW - dx - w else dx
+        fill.color = color
+        c.drawRect(ox + x * P * scale, oy + dy * P * scale, ox + (x + w) * P * scale, oy + (dy + h) * P * scale, fill)
+    }
+
+    private fun pixel(c: Canvas, x: Float, y: Float, color: Int, size: Int = 1) {
+        val l = snap(x); val t = snap(y)
+        fill.color = color
+        c.drawRect(l, t, l + size * P, t + size * P, fill)
+    }
 
     private fun open(g: Game, x: Int, y: Int): Boolean {
         if (!g.inside(x, y)) return false
@@ -106,25 +142,68 @@ class Renderer {
         return t == Tile.FLOOR || t == Tile.GATE || t == Tile.HEART
     }
 
+    // =====================================================================
+    // Statische Ebene: Fels, Boden, Räume, Ausstattung – Pixel für Pixel
+    // =====================================================================
+
+    private var cache: Bitmap? = null
+    private var cacheVersion = -1
+    private val mw = Game.W * TP
+    private val mh = Game.H * TP
+    private val pix = IntArray(mw * mh)
+
+    private fun noise(px: Int, py: Int, cell: Int, seed: Int): Float {
+        val gx = Math.floorDiv(px, cell); val gy = Math.floorDiv(py, cell)
+        val fx = (px - gx * cell).toFloat() / cell; val fy = (py - gy * cell).toFloat() / cell
+        fun h(x: Int, y: Int) = rnd(x * 7919 + y * 104729, seed)
+        val sx = fx * fx * (3 - 2 * fx); val sy = fy * fy * (3 - 2 * fy)
+        val a = h(gx, gy) + (h(gx + 1, gy) - h(gx, gy)) * sx
+        val b = h(gx, gy + 1) + (h(gx + 1, gy + 1) - h(gx, gy + 1)) * sx
+        return a + (b - a) * sy
+    }
+
+    private val rockCols = intArrayOf(col(0xFF150F0C), col(0xFF2A201B), col(0xFF332822), col(0xFF3D3029), col(0xFF54443A))
+    private val hardCols = intArrayOf(col(0xFF0B0807), col(0xFF16110F), col(0xFF1C1613), col(0xFF231B17), col(0xFF30261F))
+    private fun rockShade(gx: Int, gy: Int): Int {
+        val v = noise(gx, gy, 8, 1) * 0.8f + noise(gx, gy, 4, 2) * 0.2f
+        return if (v < 0.4f) 1 else if (v < 0.62f) 2 else 3
+    }
+
     private fun rebuild(g: Game) {
-        val b = cache ?: Bitmap.createBitmap(Game.W * TP, Game.H * TP, Bitmap.Config.ARGB_8888).also { cache = it }
-        val c = Canvas(b)
-        c.drawColor(Pal.BG0)
-        c.scale(TP.toFloat(), TP.toFloat())
+        val b = cache ?: Bitmap.createBitmap(mw, mh, Bitmap.Config.ARGB_8888).also { cache = it }
         for (y in 0 until Game.H) for (x in 0 until Game.W) {
             val i = g.idx(x, y)
             when (g.tiles[i]) {
-                Tile.ROCK, Tile.HARD -> drawRock(c, g, x, y, i)
-                else -> drawFloor(c, g, x, y, i)
+                Tile.ROCK, Tile.HARD -> rockTile(g, x, y, i)
+                else -> floorTile(g, x, y, i)
             }
         }
-        // Raumgrenzen und Ausstattung über dem Boden
         for (y in 0 until Game.H) for (x in 0 until Game.W) {
             val i = g.idx(x, y)
-            if (g.room[i] >= 0) drawRoomProps(c, g, x, y, i, RoomType.entries[g.room[i]])
+            if (g.room[i] >= 0 && open(g, x, y)) roomTile(g, x, y, i, RoomType.entries[g.room[i]])
         }
-        drawDais(c)
-        drawGate(c)
+        dais(g)
+        b.setPixels(pix, 0, mw, 0, 0, mw, mh)
+
+        // Ausstattung als Sprites darüber
+        val c = Canvas(b)
+        c.scale(TP.toFloat(), TP.toFloat())
+        for (y in 0 until Game.H) for (x in 0 until Game.W) {
+            val i = g.idx(x, y)
+            if (g.room[i] < 0 || !open(g, x, y)) continue
+            val ox = x + ((hash(i, 61) and 3) - 1.5f) * P
+            val name = when (RoomType.entries[g.room[i]]) {
+                RoomType.FARM -> if (hash(i, 60) % 3 != 0) "mushroom" else null
+                RoomType.BRUT -> if (hash(i, 75) % 2 == 0) "egg" else null
+                RoomType.SCHATZ -> if (hash(i, 80) % 2 == 0) "gold" else null
+                RoomType.WERKSTATT -> if (hash(i, 90) % 3 == 0) "anvil" else null
+                RoomType.TEMPEL -> if (hash(i, 95) % 2 == 0) "candles" else null
+                RoomType.ALTAR -> if (hash(i, 97) % 3 == 0) "sigil" else null
+                else -> null
+            }
+            if (name != null) blit(c, Sprites.get(name), ox, y.toFloat())
+        }
+        blit(c, Sprites.get("gate"), Game.GATE_X.toFloat(), 0f)
         for (y in 0 until Game.H) for (x in 0 until Game.W) {
             val i = g.idx(x, y)
             if (g.trap[i] >= 0) drawTrap(c, x, y, TrapType.entries[g.trap[i]], g.trapUses[i] <= 0)
@@ -133,317 +212,169 @@ class Renderer {
         cacheVersion = g.mapVersion
     }
 
-    private fun drawRock(c: Canvas, g: Game, x: Int, y: Int, i: Int) {
+    private fun put(gx: Int, gy: Int, c: Int) { if (gx in 0 until mw && gy in 0 until mh) pix[gy * mw + gx] = c }
+
+    private fun rockTile(g: Game, x: Int, y: Int, i: Int) {
         val hard = g.tiles[i] == Tile.HARD
-        val l = x.toFloat(); val t = y.toFloat()
-        val faceSouth = open(g, x, y + 1)
-        val topBottom = if (faceSouth) t + 0.62f else t + 1f
-        val base = if (hard) Color.parseColor("#170D20") else lerpColor(Color.parseColor("#2C1A3D"), Color.parseColor("#382250"), rnd(i))
-        fill.shader = null
-        fill.color = base
-        c.drawRect(l, t, l + 1f, t + 1f, fill)
-        if (!hard) {
-            // Facetten
-            for (k in 0 until 3) {
-                val cx = l + 0.15f + rnd(i, k * 3) * 0.7f
-                val cy = t + 0.12f + rnd(i, k * 3 + 1) * (topBottom - t - 0.25f)
-                val rr = 0.12f + rnd(i, k * 3 + 2) * 0.16f
-                fill.color = if (k % 2 == 0) Color.parseColor("#402858") else Color.parseColor("#26163A")
-                path.reset()
-                path.moveTo(cx - rr, cy); path.lineTo(cx - rr * 0.3f, cy - rr * 0.8f); path.lineTo(cx + rr, cy - rr * 0.3f); path.lineTo(cx + rr * 0.5f, cy + rr * 0.7f); path.close()
-                c.drawPath(path, fill)
+        val cols = if (hard) hardCols else rockCols
+        val face = open(g, x, y + 1)
+        val faceTop = 9
+        val oL = open(g, x - 1, y); val oR = open(g, x + 1, y); val oT = open(g, x, y - 1)
+        for (py in 0 until TP) for (px in 0 until TP) {
+            val gx = x * TP + px; val gy = y * TP + py
+            var c: Int
+            if (face && py >= faceTop) {
+                val r = py - faceTop
+                c = when {
+                    r == 0 -> cols[4]
+                    r == 6 -> cols[0]
+                    r == 3 -> cols[0]
+                    else -> {
+                        val course = if (r < 3) 0 else 1
+                        val off = if (course == 0) 0 else 3
+                        if ((gx + off) % 6 == 0) cols[0] else {
+                            val brick = hash((gx + off) / 6 * 31 + gy / 3, 33)
+                            val base = cols[1 + (brick and 1)]
+                            if (r == 1 || r == 4) scale(base, 1.18f) else base
+                        }
+                    }
+                }
+            } else {
+                val s = rockShade(gx, gy)
+                val above = rockShade(gx, gy - 1)
+                c = when {
+                    above > s -> cols[0]
+                    above < s -> cols[min(4, s + 1)]
+                    else -> cols[s]
+                }
+                if (hash(gx * 131 + gy, 9) % 61 == 0) c = cols[0]
             }
-            stroke.color = Color.parseColor("#1E1029"); stroke.strokeWidth = 0.025f
-            val sx = l + rnd(i, 11) * 0.8f + 0.1f
-            c.drawLine(sx, t + 0.15f, sx + 0.12f, min(topBottom - 0.05f, t + 0.45f), stroke)
+            if ((oL && px == 0) || (oR && px == TP - 1) || (oT && py == 0)) c = Sprites.PALETTE['k']!!
+            else if (oT && py == 1 && !(face && py >= faceTop)) c = cols[4]
+            put(gx, gy, c)
         }
-        if (faceSouth) {
-            fill.alpha = 255; fill.shader = LinearGradient(0f, topBottom, 0f, t + 1f, Color.parseColor("#22132F"), Color.parseColor("#120919"), Shader.TileMode.CLAMP)
-            c.drawRect(l, topBottom, l + 1f, t + 1f, fill)
-            fill.shader = null
-            stroke.color = Color.parseColor("#2C1A3B"); stroke.strokeWidth = 0.03f
-            for (k in 1..3) {
-                val sx = l + k * 0.25f + (rnd(i, 20 + k) - 0.5f) * 0.1f
-                c.drawLine(sx, topBottom + 0.05f, sx, t + 0.97f, stroke)
-            }
-            stroke.color = Color.parseColor("#5B3F7C"); stroke.strokeWidth = 0.045f
-            c.drawLine(l, topBottom, l + 1f, topBottom, stroke)
-        }
-        // Kanten zu offenen Feldern: Lichtkante oben, dicke Umrisslinie
-        stroke.color = Color.parseColor("#4E3570"); stroke.strokeWidth = 0.05f
-        if (open(g, x, y - 1)) c.drawLine(l, t + 0.03f, l + 1f, t + 0.03f, stroke)
-        if (open(g, x - 1, y)) c.drawLine(l + 0.03f, t, l + 0.03f, topBottom, stroke)
-        if (open(g, x + 1, y)) c.drawLine(l + 0.97f, t, l + 0.97f, topBottom, stroke)
-        stroke.color = Pal.OUTLINE; stroke.strokeWidth = 0.07f
-        if (open(g, x, y - 1)) c.drawLine(l, t, l + 1f, t, stroke)
-        if (open(g, x - 1, y)) c.drawLine(l, t, l, t + 1f, stroke)
-        if (open(g, x + 1, y)) c.drawLine(l + 1f, t, l + 1f, t + 1f, stroke)
-        if (faceSouth) c.drawLine(l, t + 1f, l + 1f, t + 1f, stroke)
-        // Kristalle und Erzadern
+        // Erz und Kristalle
         if (!hard && isCrystal(g, x, y, i)) {
-            val cx = l + 0.3f + rnd(i, 40) * 0.4f; val cy = topBottom - 0.18f
-            for (k in 0 until 3) {
-                val ox = (k - 1) * 0.12f; val hgt = 0.22f + rnd(i, 41 + k) * 0.18f
-                path.reset(); path.moveTo(cx + ox - 0.06f, cy); path.lineTo(cx + ox, cy - hgt); path.lineTo(cx + ox + 0.06f, cy); path.close()
-                fill.color = if (k == 1) Color.parseColor("#C89BFF") else Color.parseColor("#8A5BD8")
-                c.drawPath(path, fill)
-                stroke.color = Pal.OUTLINE; stroke.strokeWidth = 0.025f; c.drawPath(path, stroke)
+            val cx = x * TP + 4 + (hash(i, 40) and 7); val base = y * TP + faceTop + 2
+            val cP = Sprites.PALETTE['P']!!; val cc = Sprites.PALETTE['c']!!; val ck = Sprites.PALETTE['k']!!; val cp = Sprites.PALETTE['p']!!
+            for ((k, hgt) in listOf(4, 7, 5).withIndex()) {
+                val sx = cx + (k - 1) * 3
+                for (d in 0 until hgt) {
+                    val yy = base - d
+                    put(sx - 1, yy, ck); put(sx + 2, yy, ck)
+                    put(sx, yy, if (d == hgt - 1) cc else cP); put(sx + 1, yy, if (d == hgt - 1) ck else cp)
+                }
+                put(sx, base - hgt, ck); put(sx + 1, base - hgt, ck)
             }
-        } else if (!hard && hash(i, 50) % 29 == 0) {
-            fill.color = Pal.GOLD
-            for (k in 0 until 4) c.drawCircle(l + 0.2f + rnd(i, 51 + k) * 0.6f, t + 0.15f + rnd(i, 55 + k) * (topBottom - t - 0.3f), 0.035f, fill)
+        } else if (!hard && hash(i, 50) % 23 == 0) {
+            val gU = Sprites.PALETTE['U']!!; val gv = Sprites.PALETTE['v']!!; val gu = Sprites.PALETTE['u']!!
+            for (k in 0 until 4) {
+                val px = x * TP + 3 + (hash(i, 51 + k) and 7); val py = y * TP + 2 + (hash(i, 55 + k) and 5)
+                put(px, py, gU); put(px + 1, py, gu); put(px, py - 1, gv)
+            }
         }
     }
 
     fun isCrystal(g: Game, x: Int, y: Int, i: Int) =
         g.tiles[i] == Tile.ROCK && hash(i, 39) % 17 == 0 && open(g, x, y + 1)
 
-    private fun drawFloor(c: Canvas, g: Game, x: Int, y: Int, i: Int) {
-        val l = x.toFloat(); val t = y.toFloat()
-        fill.shader = null
-        fill.color = Color.parseColor("#251932")
-        c.drawRect(l, t, l + 1f, t + 1f, fill)
-        // Steinplatten: zwei Reihen mit versetzten Fugen
-        val split = 0.35f + rnd(i, 1) * 0.3f
-        val cols = listOf(Color.parseColor("#47355D"), Color.parseColor("#413052"), Color.parseColor("#4C3A64"), Color.parseColor("#3D2D4F"))
-        fun slab(a: Float, b: Float, cc: Float, d: Float, k: Int) {
-            rect.set(a + 0.025f, b + 0.025f, cc - 0.025f, d - 0.025f)
-            fill.color = cols[(hash(i, k) and 3)]
-            c.drawRoundRect(rect, 0.06f, 0.06f, fill)
-            fill.color = Color.argb(28, 255, 255, 255)
-            c.drawRect(rect.left + 0.03f, rect.top + 0.02f, rect.right - 0.03f, rect.top + 0.05f, fill)
+    private val floorTones = intArrayOf(col(0xFF5E4D3F), col(0xFF665443), col(0xFF6E5B48))
+    private val mortar = col(0xFF2E231C)
+
+    private fun floorTile(g: Game, x: Int, y: Int, i: Int) {
+        val split0 = 4 + (hash(i, 1) and 7); val split1 = 4 + (hash(i, 4) and 7)
+        val nT = !open(g, x, y - 1); val nL = !open(g, x - 1, y); val nR = !open(g, x + 1, y)
+        for (py in 0 until TP) for (px in 0 until TP) {
+            val gx = x * TP + px; val gy = y * TP + py
+            val row = if (py < 8) 0 else 1
+            val split = if (row == 0) split0 else split1
+            val slab = row * 2 + if (px < split) 0 else 1
+            var c = if (py == 7 || py == 15 || px == split - 1 || px == TP - 1) mortar else {
+                val base = floorTones[(hash(i, 10 + slab) and 0x7fff) % 3]
+                when {
+                    py == 0 || py == 8 -> scale(base, 1.16f)
+                    px == 0 || px == split -> scale(base, 1.07f)
+                    hash(gx * 31 + gy, 77) % 19 == 0 -> scale(base, 0.82f)
+                    else -> base
+                }
+            }
+            // Schatten der Wände, in Stufen gerastert
+            var f = 1f
+            if (nT) f *= when (py) { 0 -> 0.42f; 1 -> 0.52f; 2 -> if ((px + py) % 2 == 0) 0.62f else 0.75f; 3 -> if ((px + py) % 2 == 0) 0.82f else 1f; else -> 1f }
+            if (nL) f *= when (px) { 0 -> 0.6f; 1 -> if ((px + py) % 2 == 0) 0.75f else 0.9f; else -> 1f }
+            if (nR) f *= when (px) { 15 -> 0.6f; 14 -> if ((px + py) % 2 == 0) 0.75f else 0.9f; else -> 1f }
+            if (f < 1f) c = scale(c, f)
+            put(gx, gy, c)
         }
-        slab(l, t, l + split, t + 0.5f, 2); slab(l + split, t, l + 1f, t + 0.5f, 3)
-        val split2 = 0.3f + rnd(i, 4) * 0.4f
-        slab(l, t + 0.5f, l + split2, t + 1f, 5); slab(l + split2, t + 0.5f, l + 1f, t + 1f, 6)
         if (hash(i, 7) % 5 == 0) {
-            fill.color = Color.parseColor("#3E5A3A")
-            c.drawCircle(l + rnd(i, 8) * 0.8f + 0.1f, t + rnd(i, 9) * 0.8f + 0.1f, 0.07f, fill)
-            c.drawCircle(l + rnd(i, 10) * 0.8f + 0.1f, t + rnd(i, 12) * 0.8f + 0.1f, 0.05f, fill)
-        }
-        if (hash(i, 13) % 4 == 0) {
-            fill.color = Color.parseColor("#2A1D38")
-            c.drawCircle(l + rnd(i, 14) * 0.8f + 0.1f, t + rnd(i, 15) * 0.8f + 0.1f, 0.04f, fill)
-        }
-        // Schatten der Felswände
-        if (!open(g, x, y - 1)) {
-            fill.alpha = 255; fill.shader = LinearGradient(0f, t, 0f, t + 0.45f, Color.argb(170, 8, 2, 14), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-            c.drawRect(l, t, l + 1f, t + 0.45f, fill); fill.shader = null
-        }
-        if (!open(g, x - 1, y)) {
-            fill.alpha = 255; fill.shader = LinearGradient(l, 0f, l + 0.25f, 0f, Color.argb(120, 8, 2, 14), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-            c.drawRect(l, t, l + 0.25f, t + 1f, fill); fill.shader = null
-        }
-        if (!open(g, x + 1, y)) {
-            fill.alpha = 255; fill.shader = LinearGradient(l + 1f, 0f, l + 0.75f, 0f, Color.argb(120, 8, 2, 14), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-            c.drawRect(l + 0.75f, t, l + 1f, t + 1f, fill); fill.shader = null
+            val m1 = col(0xFF3E5A30); val m2 = col(0xFF5E7A3A)
+            val cx = x * TP + 3 + (hash(i, 8) and 7); val cy = y * TP + 4 + (hash(i, 9) and 7)
+            put(cx, cy, m1); put(cx + 1, cy, m2); put(cx - 1, cy + 1, m1); put(cx, cy + 1, m1); put(cx + 2, cy + 1, m1)
         }
     }
 
-    private fun drawRoomProps(c: Canvas, g: Game, x: Int, y: Int, i: Int, type: RoomType) {
-        val l = x.toFloat(); val t = y.toFloat()
+    private fun roomTile(g: Game, x: Int, y: Int, i: Int, type: RoomType) {
         val works = g.roomWorks(type)
-        // Raumboden
-        when (type) {
-            RoomType.TEMPEL -> {
-                fill.color = Color.parseColor("#5A1F2E"); c.drawRect(l, t, l + 1f, t + 1f, fill)
-                stroke.color = Color.parseColor("#B08A3A"); stroke.strokeWidth = 0.03f
-                c.drawLine(l + 0.5f, t + 0.2f, l + 0.8f, t + 0.5f, stroke); c.drawLine(l + 0.8f, t + 0.5f, l + 0.5f, t + 0.8f, stroke)
-                c.drawLine(l + 0.5f, t + 0.8f, l + 0.2f, t + 0.5f, stroke); c.drawLine(l + 0.2f, t + 0.5f, l + 0.5f, t + 0.2f, stroke)
-            }
-            RoomType.ALTAR -> { fill.color = Color.parseColor("#26121A"); c.drawRect(l, t, l + 1f, t + 1f, fill) }
-            RoomType.FARM -> { fill.color = Color.parseColor("#2D2418"); c.drawRect(l + 0.04f, t + 0.04f, l + 0.96f, t + 0.96f, fill) }
-            RoomType.SCHATZ -> { fill.color = withAlpha(type.color, 40); c.drawRect(l, t, l + 1f, t + 1f, fill) }
-            else -> { fill.color = withAlpha(type.color, 46); c.drawRect(l, t, l + 1f, t + 1f, fill) }
+        val (tint, k) = when (type) {
+            RoomType.TEMPEL -> col(0xFF6A2232) to 0.55f
+            RoomType.ALTAR -> col(0xFF3A1420) to 0.5f
+            RoomType.FARM -> col(0xFF4A3420) to 0.6f
+            else -> type.color to 0.24f
         }
-        val cx = l + 0.5f; val cy = t + 0.5f
-        when (type) {
-            RoomType.FARM -> {
-                for (k in 0 until 3) {
-                    val mx = l + 0.2f + rnd(i, 60 + k) * 0.6f; val my = t + 0.3f + rnd(i, 64 + k) * 0.55f
-                    mushroom(c, mx, my, 0.12f + rnd(i, 68 + k) * 0.08f, if (k == 0) Color.parseColor("#5FD3A0") else Color.parseColor("#7BD389"))
-                }
-            }
-            RoomType.BRUT -> {
-                rect.set(l + 0.15f, t + 0.45f, l + 0.85f, t + 0.85f)
-                fill.color = Color.parseColor("#7A5A26"); c.drawOval(rect, fill)
-                stroke.color = Color.parseColor("#A07A3A"); stroke.strokeWidth = 0.02f
-                for (k in 0 until 6) { val a = rnd(i, 70 + k) * PI.toFloat(); c.drawLine(cx - cos(a) * 0.3f, t + 0.65f - sin(a) * 0.1f, cx + cos(a) * 0.3f, t + 0.65f + sin(a) * 0.1f, stroke) }
-                egg(c, cx - 0.12f, t + 0.55f, 0.13f, i)
-                if (hash(i, 75) % 2 == 0) egg(c, cx + 0.14f, t + 0.6f, 0.11f, i + 3)
-            }
-            RoomType.SCHATZ -> {
-                val n = 2 + (hash(i, 80) and 1)
-                for (k in 0 until n) {
-                    val px = l + 0.25f + rnd(i, 81 + k) * 0.5f; val py = t + 0.35f + rnd(i, 85 + k) * 0.45f
-                    for (s in 0 until 4) {
-                        rect.set(px - 0.13f + s * 0.02f, py - s * 0.05f - 0.04f, px + 0.13f - s * 0.02f, py - s * 0.05f + 0.04f)
-                        fill.color = if (s % 2 == 0) Pal.GOLD else Color.parseColor("#D9A23A")
-                        c.drawOval(rect, fill)
-                    }
-                    stroke.color = Color.parseColor("#7A5210"); stroke.strokeWidth = 0.02f
-                    rect.set(px - 0.13f, py - 0.08f, px + 0.13f, py + 0.04f); c.drawOval(rect, stroke)
-                }
-            }
-            RoomType.WERKSTATT -> {
-                when (hash(i, 90) % 3) {
-                    0 -> Icons.draw(c, Icon.ANVIL, cx, cy + 0.05f, 0.7f)
-                    1 -> {
-                        rect.set(cx - 0.25f, cy - 0.15f, cx + 0.25f, cy + 0.25f); fill.color = Color.parseColor("#6A4A2A"); c.drawRect(rect, fill)
-                        stroke.color = Pal.OUTLINE; stroke.strokeWidth = 0.03f; c.drawRect(rect, stroke)
-                        stroke.color = Color.parseColor("#3A2A1A"); c.drawLine(rect.left, rect.top, rect.right, rect.bottom, stroke); c.drawLine(rect.right, rect.top, rect.left, rect.bottom, stroke)
-                    }
-                    else -> {
-                        stroke.color = Color.parseColor("#9A9AB0"); stroke.strokeWidth = 0.05f
-                        c.drawCircle(cx, cy, 0.18f, stroke)
-                        for (k in 0 until 6) { val a = k * PI.toFloat() / 3; c.drawLine(cx + cos(a) * 0.18f, cy + sin(a) * 0.18f, cx + cos(a) * 0.27f, cy + sin(a) * 0.27f, stroke) }
-                    }
-                }
-            }
-            RoomType.TEMPEL -> {
-                if (hash(i, 95) % 2 == 0) for (p in candlesOf(i)) {
-                    fill.color = Color.parseColor("#EDE0C8"); rect.set(l + p.first - 0.035f, t + p.second - 0.14f, l + p.first + 0.035f, t + p.second); c.drawRect(rect, fill)
-                    stroke.color = Pal.OUTLINE; stroke.strokeWidth = 0.015f; c.drawRect(rect, stroke)
-                }
-            }
-            RoomType.ALTAR -> {
-                stroke.color = Color.parseColor("#9A3A1A"); stroke.strokeWidth = 0.035f
-                val glyph = hash(i, 97) % 4
-                when (glyph) {
-                    0 -> { c.drawLine(cx - 0.2f, cy - 0.2f, cx + 0.2f, cy + 0.2f, stroke); c.drawLine(cx - 0.2f, cy + 0.2f, cx, cy, stroke) }
-                    1 -> { c.drawCircle(cx, cy, 0.15f, stroke); c.drawLine(cx, cy - 0.25f, cx, cy + 0.25f, stroke) }
-                    2 -> { path.reset(); path.moveTo(cx, cy - 0.22f); path.lineTo(cx + 0.2f, cy + 0.15f); path.lineTo(cx - 0.2f, cy + 0.15f); path.close(); c.drawPath(path, stroke) }
-                    else -> { c.drawLine(cx - 0.22f, cy, cx + 0.22f, cy, stroke); c.drawLine(cx - 0.1f, cy - 0.18f, cx + 0.1f, cy + 0.18f, stroke) }
-                }
-            }
-        }
-        // Grenzen des Raums
-        stroke.color = withAlpha(type.color, if (works) 230 else 120)
-        stroke.strokeWidth = 0.06f
-        stroke.pathEffect = if (works) null else android.graphics.DashPathEffect(floatArrayOf(0.12f, 0.08f), 0f)
         fun same(nx: Int, ny: Int) = g.inside(nx, ny) && g.room[g.idx(nx, ny)] == type.ordinal
-        val inset = 0.05f
-        if (!same(x, y - 1)) c.drawLine(l, t + inset, l + 1f, t + inset, stroke)
-        if (!same(x, y + 1)) c.drawLine(l, t + 1f - inset, l + 1f, t + 1f - inset, stroke)
-        if (!same(x - 1, y)) c.drawLine(l + inset, t, l + inset, t + 1f, stroke)
-        if (!same(x + 1, y)) c.drawLine(l + 1f - inset, t, l + 1f - inset, t + 1f, stroke)
-        stroke.pathEffect = null
-    }
-
-    fun candlesOf(i: Int): List<Pair<Float, Float>> =
-        listOf(0.25f + rnd(i, 100) * 0.15f to 0.4f + rnd(i, 101) * 0.2f, 0.6f + rnd(i, 102) * 0.15f to 0.55f + rnd(i, 103) * 0.25f)
-
-    private fun mushroom(c: Canvas, x: Float, y: Float, s: Float, color: Int) {
-        fill.color = Color.parseColor("#E6D9BE"); rect.set(x - s * 0.28f, y - s * 0.6f, x + s * 0.28f, y + s * 0.4f); c.drawRoundRect(rect, s * 0.1f, s * 0.1f, fill)
-        path.reset(); path.moveTo(x - s, y - s * 0.45f); path.cubicTo(x - s, y - s * 1.6f, x + s, y - s * 1.6f, x + s, y - s * 0.45f); path.close()
-        fill.color = color; c.drawPath(path, fill)
-        stroke.color = Pal.OUTLINE; stroke.strokeWidth = 0.022f; c.drawPath(path, stroke)
-        fill.color = Color.parseColor("#F0FFF0"); c.drawCircle(x - s * 0.35f, y - s * 0.95f, s * 0.14f, fill); c.drawCircle(x + s * 0.3f, y - s * 0.8f, s * 0.11f, fill)
-    }
-
-    private fun egg(c: Canvas, x: Float, y: Float, s: Float, i: Int) {
-        rect.set(x - s * 0.75f, y - s, x + s * 0.75f, y + s * 0.8f)
-        fill.color = Color.parseColor("#D9E8B4"); c.drawOval(rect, fill)
-        stroke.color = Pal.OUTLINE; stroke.strokeWidth = 0.02f; c.drawOval(rect, stroke)
-        fill.color = Color.parseColor("#6FA83A"); c.drawCircle(x - s * 0.2f, y - s * 0.3f, s * 0.15f, fill); c.drawCircle(x + s * 0.25f, y + s * 0.2f, s * 0.18f, fill)
-    }
-
-    private fun drawDais(c: Canvas) {
-        val x = Game.HEART_X + 0.5f; val y = Game.HEART_Y + 0.5f
-        fill.alpha = 255; fill.shader = RadialGradient(x, y, 1.6f, Color.parseColor("#3A2350"), Color.parseColor("#1D1028"), Shader.TileMode.CLAMP)
-        c.drawCircle(x, y, 1.45f, fill); fill.shader = null
-        stroke.color = Pal.OUTLINE; stroke.strokeWidth = 0.08f; c.drawCircle(x, y, 1.45f, stroke)
-        stroke.color = Color.parseColor("#7A4A2A"); stroke.strokeWidth = 0.04f; c.drawCircle(x, y, 1.2f, stroke)
-        for (k in 0 until 12) {
-            val a = k * PI.toFloat() / 6
-            stroke.color = Color.parseColor("#B0602A")
-            c.drawLine(x + cos(a) * 1.22f, y + sin(a) * 1.22f, x + cos(a) * 1.38f, y + sin(a) * 1.38f, stroke)
+        val bT = !same(x, y - 1); val bB = !same(x, y + 1); val bL = !same(x - 1, y); val bR = !same(x + 1, y)
+        val border = lerpColor(type.color, Color.WHITE, 0.15f)
+        val borderDark = scale(type.color, 0.45f)
+        for (py in 0 until TP) for (px in 0 until TP) {
+            val gx = x * TP + px; val gy = y * TP + py
+            val idx = gy * mw + gx
+            var c = lerpColor(pix[idx], tint, k)
+            if (type == RoomType.FARM && hash(gx * 17 + gy, 5) % 3 == 0) c = scale(c, 0.85f)
+            if (type == RoomType.TEMPEL && (abs(px - 8) + abs(py - 8) == 5)) c = col(0xFF9A7432)
+            val edge = (bT && py == 1) || (bB && py == TP - 2) || (bL && px == 1) || (bR && px == TP - 2)
+            val outer = (bT && py == 0) || (bB && py == TP - 1) || (bL && px == 0) || (bR && px == TP - 1)
+            if (edge && (works || ((px + py) / 2) % 2 == 0)) c = border
+            else if (outer && works) c = borderDark
+            pix[idx] = c
         }
     }
 
-    private fun drawGate(c: Canvas) {
-        val x = Game.GATE_X.toFloat(); val y = 0f
-        fill.alpha = 255; fill.shader = LinearGradient(0f, y, 0f, y + 1f, Color.parseColor("#FFF6D0"), Color.parseColor("#806A50"), Shader.TileMode.CLAMP)
-        c.drawRect(x + 0.18f, y, x + 0.82f, y + 1f, fill); fill.shader = null
-        fill.color = Color.parseColor("#5A4A60")
-        c.drawRect(x - 0.05f, y, x + 0.18f, y + 1f, fill); c.drawRect(x + 0.82f, y, x + 1.05f, y + 1f, fill)
-        stroke.color = Pal.OUTLINE; stroke.strokeWidth = 0.06f
-        c.drawRect(x - 0.05f, y, x + 0.18f, y + 1f, stroke); c.drawRect(x + 0.82f, y, x + 1.05f, y + 1f, stroke)
-        stroke.color = Pal.GOLD; stroke.strokeWidth = 0.04f
-        c.drawLine(x + 0.5f, y + 0.15f, x + 0.5f, y + 0.55f, stroke); c.drawLine(x + 0.3f, y + 0.3f, x + 0.7f, y + 0.3f, stroke)
+    private fun dais(g: Game) {
+        val cx = Game.HEART_X * TP + 8f; val cy = Game.HEART_Y * TP + 8f
+        val r0 = (1.45f * TP).toInt() + 1
+        val s1 = col(0xFF3A2F28); val s2 = col(0xFF453830); val ring = col(0xFF6A3A1E); val rune = col(0xFFC86A2A); val k = Sprites.PALETTE['k']!!
+        for (gy in (cy - r0).toInt()..(cy + r0).toInt()) for (gx in (cx - r0).toInt()..(cx + r0).toInt()) {
+            if (!open(g, gx / TP, gy / TP)) continue
+            val d = hypot(gx + 0.5f - cx, gy + 0.5f - cy) / TP
+            if (d > 1.45f) continue
+            val ang = ((atan2(gy + 0.5f - cy, gx + 0.5f - cx) * 180f / PI.toFloat()) + 360f) % 30f
+            val c = when {
+                d > 1.38f -> k
+                d > 1.18f && d < 1.3f -> if (ang < 5f || ang > 25f) rune else ring
+                d > 1.31f -> scale(s1, 0.8f)
+                else -> if (noise(gx, gy, 4, 7) > 0.5f) s2 else s1
+            }
+            put(gx, gy, c)
+        }
     }
 
     private fun drawTrap(c: Canvas, x: Int, y: Int, t: TrapType, broken: Boolean) {
-        val l = x.toFloat(); val tt = y.toFloat(); val cx = l + 0.5f; val cy = tt + 0.5f
-        when (t) {
-            TrapType.SPIESS -> {
-                rect.set(l + 0.12f, tt + 0.12f, l + 0.88f, tt + 0.88f); fill.color = Color.parseColor("#120818"); c.drawRoundRect(rect, 0.08f, 0.08f, fill)
-                stroke.color = Color.parseColor("#3A2A48"); stroke.strokeWidth = 0.04f; c.drawRoundRect(rect, 0.08f, 0.08f, stroke)
-                fill.color = if (broken) Color.parseColor("#5A5060") else Color.parseColor("#D0D0E0")
-                for (k in 0 until 3) for (m in 0 until 3) {
-                    val sx = l + 0.25f + k * 0.25f; val sy = tt + 0.32f + m * 0.24f
-                    path.reset(); path.moveTo(sx - 0.05f, sy + 0.06f); path.lineTo(sx, sy - (if (broken) 0.02f else 0.1f)); path.lineTo(sx + 0.05f, sy + 0.06f); path.close(); c.drawPath(path, fill)
-                }
-            }
-            TrapType.FUNKEN -> {
-                fill.color = Color.parseColor("#2A1A20"); c.drawCircle(cx, cy, 0.38f, fill)
-                stroke.color = if (broken) Color.parseColor("#5A5060") else Color.parseColor("#FFB040"); stroke.strokeWidth = 0.04f
-                c.drawCircle(cx, cy, 0.38f, stroke)
-                path.reset(); path.moveTo(cx - 0.2f, cy - 0.15f); path.lineTo(cx + 0.05f, cy - 0.05f); path.lineTo(cx - 0.05f, cy + 0.05f); path.lineTo(cx + 0.2f, cy + 0.17f); c.drawPath(path, stroke)
-            }
-            TrapType.NEBEL -> {
-                fill.color = Color.parseColor("#22202A"); c.drawCircle(cx, cy, 0.38f, fill)
-                stroke.color = if (broken) Color.parseColor("#4A4458") else Color.parseColor("#A8B0C8"); stroke.strokeWidth = 0.04f
-                c.drawCircle(cx, cy, 0.38f, stroke)
-                rect.set(cx - 0.22f, cy - 0.22f, cx + 0.22f, cy + 0.22f); c.drawArc(rect, 0f, 270f, false, stroke)
-                rect.set(cx - 0.11f, cy - 0.11f, cx + 0.11f, cy + 0.11f); c.drawArc(rect, 90f, 270f, false, stroke)
-            }
-        }
+        val name = when (t) { TrapType.SPIESS -> "spiess"; TrapType.FUNKEN -> "funken"; TrapType.NEBEL -> "nebel" }
+        blit(c, Sprites.get(name), x.toFloat(), y.toFloat(), paint = if (broken) dimPaint else bmpPaint)
         if (broken) {
-            stroke.color = Pal.DANGER; stroke.strokeWidth = 0.04f
-            c.drawLine(l + 0.2f, tt + 0.2f, l + 0.8f, tt + 0.8f, stroke)
+            val red = Pal.DANGER
+            for (k in 3..12) { dot(c, x.toFloat(), y.toFloat(), k, k, red); dot(c, x.toFloat(), y.toFloat(), 15 - k, k, red) }
         }
     }
 
+    /** Ein Gebäude, unten mittig bei (cx, cy + 0.45). Auch für Vorschauen im Baumenü. */
     fun drawBuilding(c: Canvas, cx: Float, cy: Float, b: BuildingType) {
-        fill.color = Color.argb(90, 0, 0, 0); rect.set(cx - 0.4f, cy + 0.15f, cx + 0.4f, cy + 0.38f); c.drawOval(rect, fill)
-        stroke.color = Pal.OUTLINE; stroke.strokeWidth = 0.045f
-        when (b) {
-            BuildingType.SCHENKE -> {
-                rect.set(cx - 0.3f, cy - 0.32f, cx + 0.3f, cy + 0.28f)
-                fill.alpha = 255; fill.shader = LinearGradient(rect.left, 0f, rect.right, 0f, intArrayOf(Color.parseColor("#6A3E1E"), Color.parseColor("#A0683A"), Color.parseColor("#6A3E1E")), null, Shader.TileMode.CLAMP)
-                c.drawRoundRect(rect, 0.12f, 0.12f, fill); fill.shader = null
-                c.drawRoundRect(rect, 0.12f, 0.12f, stroke)
-                stroke.color = Color.parseColor("#3A3A48"); stroke.strokeWidth = 0.04f
-                c.drawLine(rect.left + 0.02f, cy - 0.15f, rect.right - 0.02f, cy - 0.15f, stroke); c.drawLine(rect.left + 0.02f, cy + 0.12f, rect.right - 0.02f, cy + 0.12f, stroke)
-                mushroom(c, cx, cy - 0.33f, 0.14f, Pal.FUNGUS)
-            }
-            BuildingType.GESANG -> {
-                for ((k, h) in listOf(0.45f, 0.62f, 0.52f).withIndex()) {
-                    rect.set(cx - 0.3f + k * 0.2f, cy + 0.25f - h, cx - 0.12f + k * 0.2f, cy + 0.25f)
-                    fill.alpha = 255; fill.shader = LinearGradient(rect.left, 0f, rect.right, 0f, Color.parseColor("#FFE7A0"), Color.parseColor("#B8862A"), Shader.TileMode.CLAMP)
-                    c.drawRoundRect(rect, 0.06f, 0.06f, fill); fill.shader = null
-                    c.drawRoundRect(rect, 0.06f, 0.06f, stroke)
-                    fill.color = Color.parseColor("#3A2410"); c.drawCircle(rect.centerX(), rect.top + 0.1f, 0.035f, fill)
-                }
-            }
-            BuildingType.MAHNMAL -> {
-                path.reset(); path.moveTo(cx - 0.22f, cy + 0.27f); path.lineTo(cx - 0.12f, cy - 0.45f); path.lineTo(cx, cy - 0.58f); path.lineTo(cx + 0.12f, cy - 0.45f); path.lineTo(cx + 0.22f, cy + 0.27f); path.close()
-                fill.alpha = 255; fill.shader = LinearGradient(cx - 0.2f, 0f, cx + 0.2f, 0f, Color.parseColor("#5A4870"), Color.parseColor("#2A1E38"), Shader.TileMode.CLAMP)
-                c.drawPath(path, fill); fill.shader = null; c.drawPath(path, stroke)
-                rect.set(cx - 0.1f, cy - 0.25f, cx + 0.1f, cy - 0.13f); fill.color = Color.parseColor("#E0D0FF"); c.drawOval(rect, fill)
-                fill.color = Pal.VIOLET; c.drawCircle(cx, cy - 0.19f, 0.045f, fill)
-            }
-            BuildingType.WACHTURM -> {
-                path.reset(); path.moveTo(cx - 0.24f, cy + 0.27f); path.lineTo(cx - 0.17f, cy - 0.3f); path.lineTo(cx - 0.26f, cy - 0.3f); path.lineTo(cx - 0.26f, cy - 0.5f)
-                path.lineTo(cx + 0.26f, cy - 0.5f); path.lineTo(cx + 0.26f, cy - 0.3f); path.lineTo(cx + 0.17f, cy - 0.3f); path.lineTo(cx + 0.24f, cy + 0.27f); path.close()
-                fill.alpha = 255; fill.shader = LinearGradient(cx - 0.25f, 0f, cx + 0.25f, 0f, Color.parseColor("#3E3050"), Color.parseColor("#1A1024"), Shader.TileMode.CLAMP)
-                c.drawPath(path, fill); fill.shader = null; c.drawPath(path, stroke)
-                fill.color = Color.parseColor("#120818"); rect.set(cx - 0.05f, cy - 0.15f, cx + 0.05f, cy + 0.05f); c.drawRect(rect, fill)
-                path.reset(); path.moveTo(cx, cy - 0.78f); path.lineTo(cx + 0.09f, cy - 0.55f); path.lineTo(cx, cy - 0.48f); path.lineTo(cx - 0.09f, cy - 0.55f); path.close()
-                fill.color = Color.parseColor("#C89BFF"); c.drawPath(path, fill)
-            }
+        val name = when (b) {
+            BuildingType.SCHENKE -> "schenke"; BuildingType.GESANG -> "gesang"
+            BuildingType.MAHNMAL -> "mahnmal"; BuildingType.WACHTURM -> "turm"
         }
+        shadow(c, cx, cy + 0.36f, 0.38f)
+        unit(c, name, cx, cy + 0.42f, false)
     }
 
     // =====================================================================
@@ -457,17 +388,18 @@ class Renderer {
         heldX: Float, heldY: Float, cursor: Cursor?, showDanger: Boolean,
     ) {
         if (cacheVersion != g.mapVersion || cache == null) rebuild(g)
+        if (lastHeart >= 0f && g.heartHp < lastHeart - 0.5f) shake = max(shake, 0.3f)
+        lastHeart = g.heartHp
         c.drawColor(Pal.BG0)
         c.save()
         c.translate(-camX, -camY)
         c.scale(tile, tile)
 
-        // statische Ebene, nur der sichtbare Ausschnitt
         val vx0 = max(0f, camX / tile); val vy0 = max(0f, camY / tile)
-        val vx1 = min(Game.W.toFloat(), (camX + w) / tile); val vy1 = min(Game.H.toFloat(), (camY + h) / tile)
+        val vx1 = min(Game.W.toFloat(), (camX + w) / tile + 1); val vy1 = min(Game.H.toFloat(), (camY + h) / tile + 1)
         if (vx1 > vx0 && vy1 > vy0) {
-            src.set((vx0 * TP).toInt(), (vy0 * TP).toInt(), (vx1 * TP).toInt().coerceAtMost(Game.W * TP), (vy1 * TP).toInt().coerceAtMost(Game.H * TP))
-            dst.set(src.left / TP.toFloat(), src.top / TP.toFloat(), src.right / TP.toFloat(), src.bottom / TP.toFloat())
+            src.set(vx0.toInt() * TP, vy0.toInt() * TP, vx1.toInt() * TP, vy1.toInt() * TP)
+            dst.set(vx0.toInt().toFloat(), vy0.toInt().toFloat(), vx1.toInt().toFloat(), vy1.toInt().toFloat())
             c.drawBitmap(cache!!, src, dst, bmpPaint)
         }
 
@@ -477,7 +409,6 @@ class Renderer {
         drawHeart(c, g, time)
         cursor?.let { drawCursor(c, it, time) }
 
-        // Figuren nach y sortiert
         val drawables = ArrayList<Pair<Float, () -> Unit>>()
         for (imp in g.imps) if (!imp.held) drawables += imp.y to { drawImp(c, imp, time, 1f) }
         for (cr in g.creatures) if (!cr.held && cr.state != CreatureState.EXPEDITION && !(cr.state == CreatureState.VERWUNDET && cr.injuredUntilMs > 0))
@@ -490,16 +421,15 @@ class Renderer {
         updateParticles(g, dt, time)
         drawParticles(c)
 
-        // Gehaltenes schwebt über allem
         g.heldCreature?.let { cr ->
-            shadow(c, heldX, heldY + 0.35f, 0.4f, 70)
-            drawCreature(c, cr, heldX, heldY - 0.35f + sin(time * 6f) * 0.05f, 1.15f, time)
+            shadow(c, heldX, heldY + 0.4f, 0.35f, 90)
+            drawCreature(c, cr, heldX, heldY - 0.3f + (if (sin(time * 6f) > 0) P else 0f), 1f, time)
         }
         g.heldImp?.let { imp ->
-            shadow(c, heldX, heldY + 0.3f, 0.3f, 70)
+            shadow(c, heldX, heldY + 0.4f, 0.28f, 90)
             val ox = imp.x; val oy = imp.y
-            imp.x = heldX; imp.y = heldY - 0.3f + sin(time * 6f) * 0.05f
-            drawImp(c, imp, time, 1.15f)
+            imp.x = heldX; imp.y = heldY - 0.3f + (if (sin(time * 6f) > 0) P else 0f)
+            drawImp(c, imp, time, 1f)
             imp.x = ox; imp.y = oy
         }
         c.restore()
@@ -508,17 +438,22 @@ class Renderer {
     }
 
     private fun drawDigMarks(c: Canvas, g: Game, time: Float) {
-        val pulse = 0.5f + 0.5f * sin(time * 4f)
+        val on = sin(time * 5f) > -0.3f
+        val gold = Pal.GOLD; val k = Sprites.PALETTE['k']!!
         for (i in g.digMark.indices) {
             if (!g.digMark[i]) continue
             val l = (i % Game.W).toFloat(); val t = (i / Game.W).toFloat()
-            fill.color = Color.argb((50 + 50 * pulse).toInt(), 255, 190, 70)
-            c.drawRect(l + 0.04f, t + 0.04f, l + 0.96f, t + 0.96f, fill)
-            stroke.color = Color.argb(230, 255, 208, 90); stroke.strokeWidth = 0.05f
-            stroke.pathEffect = android.graphics.DashPathEffect(floatArrayOf(0.15f, 0.1f), time * 0.6f)
-            rect.set(l + 0.08f, t + 0.08f, l + 0.92f, t + 0.92f); c.drawRect(rect, stroke)
-            stroke.pathEffect = null
-            Icons.draw(c, Icon.PICK, l + 0.5f, t + 0.5f, 0.42f, alpha = 200)
+            fill.color = withAlpha(gold, if (on) 70 else 40)
+            c.drawRect(l + 2 * P, t + 2 * P, l + 14 * P, t + 14 * P, fill)
+            val col = if (on) gold else scale(gold, 0.7f)
+            // Eckklammern mit dunklem Schlagschatten
+            val br = listOf(intArrayOf(1, 1, 1, 1), intArrayOf(11, 1, 14, 1), intArrayOf(1, 14, 1, 11), intArrayOf(11, 14, 14, 11))
+            for (sh in 1 downTo 0) for (q in br) {
+                val cc = if (sh == 1) k else col
+                dot(c, l, t, q[0], q[1] + sh, cc, 4, 1); dot(c, l, t, q[2], q[3] + sh, cc, 1, 4)
+            }
+            val ps = Sprites.get("imp_pick")
+            blit(c, ps, l - 4 * P, t - 3 * P + (if (on) 0f else P), alpha = 230)
         }
     }
 
@@ -528,20 +463,27 @@ class Renderer {
             val d = g.lichtwacht.danger[i]
             if (d < 0.2f || !g.walkable(i)) continue
             val l = (i % Game.W).toFloat(); val t = (i / Game.W).toFloat()
-            fill.color = Color.argb((40 + 140 * (d / maxD)).toInt().coerceAtMost(180), 255, 60, 60)
+            val lvl = ((d / maxD) * 3).toInt().coerceIn(0, 2)
+            fill.color = Color.argb(60 + lvl * 45, 230, 50, 40)
             c.drawRect(l, t, l + 1f, t + 1f, fill)
+            fill.color = Color.argb(140 + lvl * 40, 255, 80, 60)
+            for (k in 0 until 4) c.drawRect(l + (2 + k * 4) * P, t + (2 + k * 4) * P, l + (3 + k * 4) * P, t + (3 + k * 4) * P, fill)
         }
     }
 
     private fun drawAnimatedProps(c: Canvas, g: Game, time: Float) {
+        val y1 = Sprites.PALETTE['y']!!; val w1 = Sprites.PALETTE['W']!!; val o1 = Sprites.PALETTE['O']!!
         for (i in g.room.indices) {
-            val r = g.room[i]
-            if (r == RoomType.TEMPEL.ordinal && Renderer.hash(i, 95) % 2 == 0) {
-                val l = (i % Game.W).toFloat(); val t = (i / Game.W).toFloat()
-                for ((k, p) in candlesOf(i).withIndex()) {
-                    val flick = 0.8f + 0.2f * sin(time * 11f + i + k * 2f)
-                    flame(c, l + p.first, t + p.second - 0.15f, 0.07f * flick)
-                }
+            if (g.room[i] != RoomType.TEMPEL.ordinal || hash(i, 95) % 2 != 0) continue
+            val x = i % Game.W; val y = i / Game.W
+            if (!open(g, x, y)) continue
+            val l = x + ((hash(i, 61) and 3) - 1.5f) * P; val t = y.toFloat()
+            // Flammen flackern: Spitze springt um ein Pixel
+            for ((k, fx) in listOf(4, 10, 13).withIndex()) {
+                val fy = if (k == 2) 7 else 3
+                val f = sin(time * 11f + i + k * 2.3f)
+                dot(c, snap(l), t, fx, fy - 1, if (f > 0.3f) y1 else o1)
+                if (f > 0.6f) dot(c, snap(l), t, fx, fy - 2, w1)
             }
         }
         // Funkelnde Kristalle
@@ -549,41 +491,37 @@ class Renderer {
             val x = i % Game.W; val y = i / Game.W
             if (!isCrystal(g, x, y, i)) continue
             val tw = sin(time * 2.2f + i)
-            if (tw > 0.7f) {
-                val cx = x + 0.3f + rnd(i, 40) * 0.4f; val cy = y + 0.62f - 0.3f
-                Icons.star(c, cx, cy, 0.09f * (tw - 0.7f) / 0.3f + 0.02f, 0.02f, Color.parseColor("#F0E0FF"))
+            if (tw > 0.75f) {
+                val px = x + (4 + (hash(i, 40) and 7) + 1) * P; val py = y + 3 * P
+                pixel(c, px, py, w1)
+                if (tw > 0.9f) { pixel(c, px - P, py, Sprites.PALETTE['c']!!); pixel(c, px + P, py, Sprites.PALETTE['c']!!); pixel(c, px, py - P, Sprites.PALETTE['c']!!); pixel(c, px, py + P, Sprites.PALETTE['c']!!) }
             }
         }
     }
 
-    private fun flame(c: Canvas, x: Float, y: Float, s: Float) {
-        path.reset(); path.moveTo(x, y - s * 2f); path.cubicTo(x + s, y - s * 0.5f, x + s, y + s * 0.6f, x, y + s * 0.6f); path.cubicTo(x - s, y + s * 0.6f, x - s, y - s * 0.5f, x, y - s * 2f); path.close()
-        fill.color = Color.parseColor("#FFB040"); c.drawPath(path, fill)
-        fill.color = Color.parseColor("#FFF4C0"); c.drawCircle(x, y + s * 0.1f, s * 0.4f, fill)
-    }
-
     private fun drawHeart(c: Canvas, g: Game, time: Float) {
-        val x = Game.HEART_X + 0.5f
-        val y = Game.HEART_Y + 0.35f + sin(time * 1.6f) * 0.08f
         val frac = (g.heartHp / Balance.HEART_HP).coerceIn(0f, 1f)
-        // Runenkreis
-        stroke.color = withAlpha(Pal.EMBER, 150); stroke.strokeWidth = 0.05f
+        val cx = Game.HEART_X + 0.5f
+        // Runen kreisen
+        val ember = Pal.EMBER
         for (k in 0 until 8) {
             val a = time * 0.5f + k * PI.toFloat() / 4
-            c.drawCircle(Game.HEART_X + 0.5f + cos(a) * 1.05f, Game.HEART_Y + 0.5f + sin(a) * 1.05f, 0.05f, stroke)
+            pixel(c, cx + cos(a) * 1.05f, Game.HEART_Y + 0.5f + sin(a) * 1.05f, if (k % 2 == 0) ember else Pal.GOLD)
         }
-        shadow(c, Game.HEART_X + 0.5f, Game.HEART_Y + 1.05f, 0.55f, 120)
-        path.reset(); path.moveTo(x, y - 0.95f); path.lineTo(x + 0.6f, y - 0.05f); path.lineTo(x, y + 0.75f); path.lineTo(x - 0.6f, y - 0.05f); path.close()
-        fill.alpha = 255; fill.shader = LinearGradient(x - 0.6f, y - 0.9f, x + 0.6f, y + 0.7f, Color.parseColor("#FFD86A"), lerpColor(Color.parseColor("#7A2A10"), Pal.EMBER, frac), Shader.TileMode.CLAMP)
-        c.drawPath(path, fill); fill.shader = null
-        stroke.color = Pal.OUTLINE; stroke.strokeWidth = 0.09f; c.drawPath(path, stroke)
-        fill.color = Color.argb(160, 255, 250, 220)
-        path.reset(); path.moveTo(x - 0.05f, y - 0.75f); path.lineTo(x - 0.4f, y - 0.08f); path.lineTo(x - 0.1f, y - 0.1f); path.close(); c.drawPath(path, fill)
+        shadow(c, cx, Game.HEART_Y + 1.0f, 0.55f, 120)
+        val bob = (if (sin(time * 1.6f) > 0.3f) -1 else if (sin(time * 1.6f) < -0.3f) 1 else 0) * P
+        val heart = Sprites.get("heart")
+        val l = snap(cx - 1f); val t = snap(Game.HEART_Y + 0.3f - 14 * P) + bob
+        blit(c, heart, l, t)
+        // Glanzpunkt wandert
+        val gl = ((time * 0.7f) % 3f)
+        if (gl < 1f) dot(c, l, t, 12 + (gl * 4).toInt(), 6 + (gl * 4).toInt(), Sprites.PALETTE['W']!!, spriteW = 32)
         if (frac < 1f) {
-            stroke.color = Color.parseColor("#2A0A05"); stroke.strokeWidth = 0.04f
-            if (frac < 0.7f) c.drawLine(x + 0.1f, y - 0.5f, x + 0.25f, y + 0.1f, stroke)
-            if (frac < 0.4f) c.drawLine(x - 0.2f, y + 0.1f, x + 0.05f, y + 0.45f, stroke)
-            bar(c, Game.HEART_X + 0.5f, Game.HEART_Y - 0.95f, 1.6f, frac, Pal.EMBER)
+            val k = Sprites.PALETTE['k']!!
+            if (frac < 0.7f) for (d in 0 until 6) dot(c, l, t, 18 + d / 2, 6 + d, k, spriteW = 32)
+            if (frac < 0.4f) for (d in 0 until 7) dot(c, l, t, 11 + d / 3, 13 + d, k, spriteW = 32)
+            if (frac < 0.2f && sin(time * 8f) > 0) blit(c, heart, l, t, paint = flashPaint, alpha = 60)
+            bar(c, cx, Game.HEART_Y - 1.0f, 1.6f, frac, ember)
         }
     }
 
@@ -591,24 +529,39 @@ class Renderer {
         val col = if (cur.ok) Pal.GOOD else Pal.DANGER
         if (cur.radius > 0f) {
             fill.color = withAlpha(col, 50); c.drawCircle(cur.x + 0.5f, cur.y + 0.5f, cur.radius, fill)
-            stroke.color = withAlpha(col, 200); stroke.strokeWidth = 0.05f; c.drawCircle(cur.x + 0.5f, cur.y + 0.5f, cur.radius, stroke)
+            stroke.color = col; stroke.strokeWidth = P; c.drawCircle(cur.x + 0.5f, cur.y + 0.5f, cur.radius, stroke)
         } else {
-            stroke.color = withAlpha(col, (180 + 60 * sin(time * 8f)).toInt()); stroke.strokeWidth = 0.07f
-            rect.set(cur.x + 0.04f, cur.y + 0.04f, cur.x + 0.96f, cur.y + 0.96f); c.drawRoundRect(rect, 0.1f, 0.1f, stroke)
+            val l = cur.x.toFloat(); val t = cur.y.toFloat()
+            val k = Sprites.PALETTE['k']!!
+            fill.color = withAlpha(col, 60); c.drawRect(l + P, t + P, l + 15 * P, t + 15 * P, fill)
+            val inset = if (sin(time * 8f) > 0) 0 else 1
+            for (o in listOf(inset, 15 - inset)) {
+                dot(c, l, t, inset, o, col, 16 - inset * 2, 1); dot(c, l, t, o, inset, col, 1, 16 - inset * 2)
+            }
+            dot(c, l, t, inset + 1, inset + 1, k, 14 - inset * 2, 1)
         }
     }
 
+    /** Pixeliger Schatten als flache Ellipse. */
     fun shadow(c: Canvas, x: Float, y: Float, r: Float, a: Int = 90) {
-        fill.shader = null; fill.color = Color.argb(a, 0, 0, 0)
-        rect.set(x - r, y - r * 0.38f, x + r, y + r * 0.38f); c.drawOval(rect, fill)
+        fill.color = Color.argb(a, 0, 0, 0)
+        val rx = snap(r + P / 2); val ry = max(2 * P, snap(r * 0.38f))
+        rect.set(snap(x) - rx, snap(y) - ry, snap(x) + rx, snap(y) + ry); c.drawOval(rect, fill)
     }
 
+    /** Lebensbalken aus Kunstpixeln: 1 Pixel Rand, 2 Pixel Füllung. */
     fun bar(c: Canvas, cx: Float, y: Float, w: Float, frac: Float, color: Int) {
-        fill.shader = null
-        fill.color = Color.argb(200, 10, 4, 16)
-        rect.set(cx - w / 2 - 0.03f, y - 0.03f, cx + w / 2 + 0.03f, y + 0.1f); c.drawRoundRect(rect, 0.05f, 0.05f, fill)
+        val pw = max(6, (w * TP).toInt())
+        val l = snap(cx - pw * P / 2); val t = snap(y)
+        fill.color = Sprites.PALETTE['k']!!
+        c.drawRect(l - P, t - P, l + (pw + 1) * P, t + 3 * P, fill)
+        fill.color = col(0xFF3A2A22)
+        c.drawRect(l, t, l + pw * P, t + 2 * P, fill)
+        val fw = (pw * frac.coerceIn(0f, 1f)).toInt().coerceAtLeast(if (frac > 0f) 1 else 0)
         fill.color = color
-        rect.set(cx - w / 2, y, cx - w / 2 + w * frac.coerceIn(0f, 1f), y + 0.07f); c.drawRoundRect(rect, 0.035f, 0.035f, fill)
+        c.drawRect(l, t, l + fw * P, t + 2 * P, fill)
+        fill.color = lerpColor(color, Color.WHITE, 0.4f)
+        c.drawRect(l, t, l + fw * P, t + P, fill)
     }
 
     // ---------- Figuren ----------
@@ -616,243 +569,137 @@ class Renderer {
     fun drawImp(c: Canvas, imp: Imp, time: Float, scale: Float) {
         val working = imp.task >= 0 && imp.path.isEmpty() && !imp.held
         val walking = imp.path.isNotEmpty()
-        val bob = if (walking) abs(sin(time * 14f + imp.x * 3f)) * 0.05f else 0f
-        val x = imp.x; val y = imp.y - bob
-        val s = 0.21f * scale
-        shadow(c, imp.x, imp.y + s * 0.9f, s * 0.9f)
-        c.save(); c.translate(x, y); c.scale(imp.facing, 1f)
-        // Ohren
-        fill.color = Color.parseColor("#A9672F")
-        path.reset(); path.moveTo(-s * 0.6f, -s * 0.3f); path.lineTo(-s * 1.55f, -s * 0.8f); path.lineTo(-s * 0.75f, s * 0.15f); path.close()
-        path.moveTo(s * 0.6f, -s * 0.3f); path.lineTo(s * 1.55f, -s * 0.8f); path.lineTo(s * 0.75f, s * 0.15f); path.close()
-        c.drawPath(path, fill); stroke.color = Pal.OUTLINE; stroke.strokeWidth = 0.03f; c.drawPath(path, stroke)
-        // Körper
-        fill.alpha = 255; fill.shader = RadialGradient(-s * 0.3f, -s * 0.4f, s * 1.4f, Color.parseColor("#E3A66A"), Color.parseColor("#9A5A2A"), Shader.TileMode.CLAMP)
-        c.drawCircle(0f, 0f, s, fill); fill.shader = null
-        stroke.strokeWidth = 0.045f; c.drawCircle(0f, 0f, s, stroke)
-        // Gesicht
-        fill.color = Color.parseColor("#FFE070")
-        c.drawCircle(s * 0.15f, -s * 0.15f, s * 0.2f, fill); c.drawCircle(s * 0.6f, -s * 0.15f, s * 0.17f, fill)
-        fill.color = Pal.OUTLINE
-        c.drawCircle(s * 0.2f, -s * 0.13f, s * 0.08f, fill); c.drawCircle(s * 0.63f, -s * 0.13f, s * 0.07f, fill)
-        stroke.strokeWidth = 0.02f; c.drawLine(s * 0.2f, s * 0.35f, s * 0.6f, s * 0.3f, stroke)
-        // Spitzhacke
-        val swing = if (working) sin(time * 16f) * 50f else 20f
-        c.save(); c.translate(s * 0.7f, s * 0.2f); c.rotate(-60f + swing)
-        stroke.color = Color.parseColor("#8A5A2A"); stroke.strokeWidth = 0.04f; c.drawLine(0f, 0f, 0f, -s * 1.6f, stroke)
-        stroke.color = Color.parseColor("#D8D8E8"); stroke.strokeWidth = 0.045f
-        path.reset(); path.moveTo(-s * 0.7f, -s * 1.4f); path.quadTo(0f, -s * 1.85f, s * 0.7f, -s * 1.4f); c.drawPath(path, stroke)
-        c.restore()
-        c.restore()
-        if (imp.boost > 0f) {
-            stroke.color = withAlpha(Pal.GOLD, 160); stroke.strokeWidth = 0.03f
-            c.drawCircle(x, y, s * 1.5f + 0.03f * sin(time * 12f), stroke)
+        val bob = if (walking && sin(time * 14f + imp.x * 3f) > 0) P else 0f
+        val flip = imp.facing < 0
+        shadow(c, imp.x, imp.y + 0.36f * scale, 0.22f * scale)
+        val (ox, oy) = unit(c, "imp", imp.x, imp.y + 0.4f * scale - bob, flip, scale)
+        // Spitzhacke: beim Arbeiten im Takt hoch und runter
+        val swing = if (working && sin(time * 16f) > 0) -2 else 0
+        val pick = if (flip) Sprites.getFlipped("imp_pick") else Sprites.get("imp_pick")
+        blit(c, pick, ox, oy + swing * P * scale, scale)
+        if (imp.boost > 0f && sin(time * 10f) > 0) {
+            dot(c, ox, oy, 1, 1, Pal.GOLD, scale = scale); dot(c, ox, oy, 14, 3, Pal.GOLD, scale = scale); dot(c, ox, oy, 2, 12, Pal.GOLD, scale = scale)
         }
     }
 
     fun drawCreature(c: Canvas, cr: Creature, x: Float, y: Float, scale: Float, time: Float) {
+        val name = when (cr.body) { Body.ROTZAHN -> "rotzahn"; Body.MOOSSPAEHER -> "moos"; Body.SCHLACKENHAND -> "schlacke" }
+        val flip = cr.facing < 0
         if (cr.state == CreatureState.VERWUNDET) {
-            fill.color = Color.argb(140, 120, 120, 130); rect.set(x - 0.3f, y - 0.12f, x + 0.3f, y + 0.15f); c.drawOval(rect, fill)
-            text.textSize = 0.22f; text.color = Color.argb(200, 230, 230, 255); c.drawText("z", x + 0.2f, y - 0.25f - (time % 1f) * 0.2f, text)
+            shadow(c, x, y + 0.3f * scale, 0.3f * scale)
+            unit(c, name, x, y + 0.4f * scale, flip, scale, dimPaint)
+            val z = Sprites.get("zz")
+            val k = ((time * 1.2f) % 1f)
+            blit(c, z, x + 0.15f, y - 0.55f - k * 0.25f, scale * 0.9f, alpha = (255 * (1f - k)).toInt())
             return
         }
-        val s = scale * when (cr.body) { Body.ROTZAHN -> 0.34f; Body.MOOSSPAEHER -> 0.28f; Body.SCHLACKENHAND -> 0.31f }
-        val lunge = if (cr.attackAnim > 0f) cr.attackAnim / 0.25f * 0.15f else 0f
+        val lunge = if (cr.attackAnim > 0f) (cr.facing * 2 * P) else 0f
         val moving = cr.path.isNotEmpty()
-        val bob = if (moving) abs(sin(time * 10f + cr.id)) * 0.05f else sin(time * 2f + cr.id) * 0.015f
-        shadow(c, x, y + s * 0.85f, s * 0.95f)
-        if (cr.frenzy > 0f) {
-            fill.alpha = 255; fill.shader = RadialGradient(x, y, s * 1.8f, Color.argb(110, 255, 60, 30), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-            c.drawCircle(x, y, s * 1.8f, fill); fill.shader = null
+        val bob = if (moving) (if (sin(time * 10f + cr.id) > 0) P else 0f) else (if (sin(time * 2f + cr.id) > 0.6f) P else 0f)
+        shadow(c, x, y + 0.36f * scale, 0.3f * scale)
+        val feet = y + 0.4f * scale - bob
+        // Glut unter rasenden oder brennenden Kreaturen
+        if (cr.frenzy > 0f || Aspect.GLUTPANZER in cr.aspects) {
+            val col = if (cr.frenzy > 0f) Color.argb(110, 255, 60, 30) else Color.argb(90, 255, 122, 47)
+            fill.color = col
+            rect.set(snap(x) - 7 * P * scale, snap(y + 0.36f * scale) - 3 * P, snap(x) + 7 * P * scale, snap(y + 0.36f * scale) + 3 * P); c.drawOval(rect, fill)
         }
-        if (Aspect.GLUTPANZER in cr.aspects) {
-            fill.alpha = 255; fill.shader = RadialGradient(x, y, s * 1.5f, Color.argb(120, 255, 122, 47), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-            c.drawCircle(x, y, s * 1.5f, fill); fill.shader = null
-        }
-        c.save(); c.translate(x + lunge * cr.facing, y - bob); c.scale(cr.facing, 1f)
+        val ox0 = snap(x + lunge - 8 * P * scale); val oy0 = snap(feet - 15 * P * scale)
+        val k = Sprites.PALETTE['k']!!
         // Flügel hinter dem Körper
         if (Aspect.ASCHENSCHWINGEN in cr.aspects) {
-            val flap = sin(time * 9f + cr.id) * 0.15f
-            fill.color = Color.parseColor("#4A2828")
-            for (side in listOf(-1f, 1f)) {
-                path.reset(); path.moveTo(side * s * 0.4f, -s * 0.2f)
-                path.lineTo(side * s * 1.7f, -s * (1.1f + flap)); path.lineTo(side * s * 1.4f, -s * 0.2f)
-                path.lineTo(side * s * 1.6f, s * 0.2f); path.lineTo(side * s * 1.1f, 0f); path.lineTo(side * s * 0.9f, s * 0.4f); path.close()
-                c.drawPath(path, fill); stroke.color = Pal.OUTLINE; stroke.strokeWidth = 0.03f; c.drawPath(path, stroke)
+            val up = if (sin(time * 9f + cr.id) > 0) 1 else 0
+            val wing = col(0xFF5A2A2A); val wingL = col(0xFF8A3A30)
+            for (side in 0..1) {
+                val f = side == 1
+                dot(c, ox0, oy0, 0, 4 - up, k, 3, 6, f, scale); dot(c, ox0, oy0, 1, 5 - up, wing, 2, 4, f, scale)
+                dot(c, ox0, oy0, 1, 5 - up, wingL, 1, 1, f, scale)
             }
         }
-        // Körper
-        val bodyCol = cr.body.color
-        val light = lerpColor(bodyCol, Color.WHITE, 0.35f); val dark = lerpColor(bodyCol, Color.BLACK, 0.35f)
-        fill.alpha = 255; fill.shader = RadialGradient(-s * 0.3f, -s * 0.45f, s * 1.5f, light, dark, Shader.TileMode.CLAMP)
-        when (cr.body) {
-            Body.ROTZAHN -> { rect.set(-s * 1.05f, -s * 0.9f, s * 1.05f, s * 0.95f); c.drawOval(rect, fill) }
-            Body.MOOSSPAEHER -> c.drawCircle(0f, 0f, s, fill)
-            Body.SCHLACKENHAND -> { rect.set(-s * 0.95f, -s, s * 0.95f, s); c.drawRoundRect(rect, s * 0.7f, s * 0.7f, fill) }
+        blit(c, if (flip) Sprites.getFlipped(name) else Sprites.get(name), ox0, oy0, scale)
+        val ox = ox0; val oy = oy0
+        // Augenfarbe nach Wesenszug
+        cr.trait?.let { tr ->
+            val eye = if (!tr.good) Sprites.PALETTE['B']!! else Sprites.PALETTE['w']!!
+            val eyes = when (cr.body) { Body.ROTZAHN -> listOf(5 to 5, 9 to 5); Body.MOOSSPAEHER -> listOf(7 to 6, 9 to 6); Body.SCHLACKENHAND -> listOf(6 to 5, 9 to 5) }
+            for ((ex, ey) in eyes) dot(c, ox, oy, ex, ey, eye, flip = flip, scale = scale)
         }
-        fill.shader = null
-        stroke.color = Pal.OUTLINE; stroke.strokeWidth = 0.06f * scale
-        when (cr.body) {
-            Body.ROTZAHN -> c.drawOval(rect, stroke)
-            Body.MOOSSPAEHER -> c.drawCircle(0f, 0f, s, stroke)
-            Body.SCHLACKENHAND -> c.drawRoundRect(rect, s * 0.7f, s * 0.7f, stroke)
-        }
-        // Körpermerkmale
-        when (cr.body) {
-            Body.ROTZAHN -> {
-                fill.color = Color.parseColor("#F4EAD0")
-                path.reset(); path.moveTo(s * 0.2f, s * 0.35f); path.lineTo(s * 0.32f, s * 0.05f); path.lineTo(s * 0.44f, s * 0.35f); path.close(); c.drawPath(path, fill)
-                stroke.strokeWidth = 0.02f; c.drawPath(path, stroke)
-            }
-            Body.MOOSSPAEHER -> {
-                fill.color = Color.parseColor("#2E6A48")
-                path.reset(); path.moveTo(-s * 1.05f, -s * 0.05f); path.quadTo(-s * 0.2f, -s * 1.7f, s * 1.05f, -s * 0.05f); path.quadTo(0f, -s * 0.55f, -s * 1.05f, -s * 0.05f); path.close()
-                c.drawPath(path, fill); stroke.strokeWidth = 0.03f; c.drawPath(path, stroke)
-            }
-            Body.SCHLACKENHAND -> {
-                fill.color = Color.parseColor("#7A7A80")
-                c.drawCircle(s * 0.95f, s * 0.35f, s * 0.42f, fill); stroke.strokeWidth = 0.03f; c.drawCircle(s * 0.95f, s * 0.35f, s * 0.42f, stroke)
-                fill.color = Color.parseColor("#FF9040"); c.drawCircle(s * 0.95f, s * 0.35f, s * 0.12f, fill)
-            }
-        }
-        // Augen
-        val eye = if (cr.trait?.good == false) Color.parseColor("#9AD0FF") else if (cr.trait != null) Color.parseColor("#FF60D0") else Color.parseColor("#FFE040")
-        fill.color = eye
-        c.drawCircle(s * 0.12f, -s * 0.2f, s * 0.16f, fill); c.drawCircle(s * 0.55f, -s * 0.2f, s * 0.14f, fill)
-        fill.color = Pal.OUTLINE; c.drawCircle(s * 0.17f, -s * 0.18f, s * 0.06f, fill); c.drawCircle(s * 0.59f, -s * 0.18f, s * 0.055f, fill)
-        // Aspekte
         for (a in cr.aspects) when (a) {
             Aspect.HORNSCHAEDEL -> {
-                fill.color = Color.parseColor("#EEDFC0")
-                for (side in listOf(-1f, 1f)) {
-                    path.reset(); path.moveTo(side * s * 0.25f, -s * 0.75f); path.quadTo(side * s * 0.9f, -s * 1.1f, side * s * 0.75f, -s * 1.55f)
-                    path.quadTo(side * s * 0.55f, -s * 1.0f, side * s * 0.6f, -s * 0.6f); path.close()
-                    c.drawPath(path, fill); stroke.strokeWidth = 0.025f; c.drawPath(path, stroke)
-                }
-                // Stirnplatte
-                fill.color = Color.parseColor("#6A5A70"); rect.set(-s * 0.35f, -s * 0.75f, s * 0.75f, -s * 0.45f); c.drawRoundRect(rect, s * 0.1f, s * 0.1f, fill)
+                val bone = Sprites.PALETTE['w']!!; val boneD = Sprites.PALETTE['l']!!
+                dot(c, ox, oy, 3, 0, k, 2, 3, flip, scale); dot(c, ox, oy, 11, 0, k, 2, 3, flip, scale)
+                dot(c, ox, oy, 3, 1, bone, 1, 2, flip, scale); dot(c, ox, oy, 12, 1, bone, 1, 2, flip, scale)
+                dot(c, ox, oy, 4, 2, boneD, 1, 1, flip, scale); dot(c, ox, oy, 11, 2, boneD, 1, 1, flip, scale)
             }
             Aspect.FLAMMENMAUL -> {
-                fill.alpha = 255; fill.shader = RadialGradient(s * 0.45f, s * 0.35f, s * 0.4f, Color.parseColor("#FFF0A0"), Pal.EMBER, Shader.TileMode.CLAMP)
-                rect.set(s * 0.1f, s * 0.15f, s * 0.8f, s * 0.55f); c.drawOval(rect, fill); fill.shader = null
-                stroke.strokeWidth = 0.025f; c.drawOval(rect, stroke)
+                val f = sin(time * 12f + cr.id) > 0
+                dot(c, ox, oy, 6, 8, Sprites.PALETTE['o']!!, 4, 1, flip, scale)
+                dot(c, ox, oy, 7, 8, if (f) Sprites.PALETTE['y']!! else Sprites.PALETTE['O']!!, 2, 1, flip, scale)
+                if (f) dot(c, ox, oy, 11, 7, Sprites.PALETTE['O']!!, 1, 1, flip, scale)
             }
             Aspect.KLAUEN -> {
-                stroke.color = Color.parseColor("#F4F0FF"); stroke.strokeWidth = 0.03f
-                for (k in 0 until 3) c.drawLine(s * (0.8f + k * 0.08f), s * 0.35f, s * (1.15f + k * 0.08f), s * (0.65f + k * 0.05f), stroke)
+                val w = Sprites.PALETTE['W']!!
+                dot(c, ox, oy, 15, 10, w, 1, 1, flip, scale); dot(c, ox, oy, 15, 12, w, 1, 1, flip, scale); dot(c, ox, oy, 14, 13, w, 1, 1, flip, scale)
+                dot(c, ox, oy, 0, 10, w, 1, 1, flip, scale); dot(c, ox, oy, 0, 12, w, 1, 1, flip, scale)
             }
             Aspect.KETTENFAEUSTE -> {
-                stroke.color = Color.parseColor("#8A8AA0"); stroke.strokeWidth = 0.025f
-                val sw = sin(time * 4f + cr.id) * s * 0.2f
-                for (k in 0 until 3) c.drawCircle(s * (1.0f + k * 0.18f), s * 0.3f + sw * k / 3f, s * 0.07f, stroke)
-                fill.color = Color.parseColor("#6A4A9A"); c.drawCircle(s * 1.6f, s * 0.35f + sw, s * 0.2f, fill)
-                stroke.color = Pal.OUTLINE; c.drawCircle(s * 1.6f, s * 0.35f + sw, s * 0.2f, stroke)
+                val sw = if (sin(time * 4f + cr.id) > 0) 1 else 0
+                val m = Sprites.PALETTE['M']!!; val md = Sprites.PALETTE['m']!!
+                dot(c, ox, oy, 14, 12 + sw, md, 1, 1, flip, scale)
+                dot(c, ox, oy, 13, 13 + sw, k, 3, 3, flip, scale); dot(c, ox, oy, 14, 14 + sw, m, 1, 1, flip, scale)
             }
             Aspect.GLUTPANZER -> {
-                stroke.color = Pal.EMBER; stroke.strokeWidth = 0.03f
-                path.reset(); path.moveTo(-s * 0.8f, -s * 0.1f); path.lineTo(-s * 0.5f, s * 0.2f); path.lineTo(-s * 0.6f, s * 0.6f); c.drawPath(path, stroke)
-                path.reset(); path.moveTo(-s * 0.2f, s * 0.55f); path.lineTo(0f, s * 0.75f); c.drawPath(path, stroke)
+                val e = if (sin(time * 5f + cr.id) > 0) Sprites.PALETTE['O']!! else Sprites.PALETTE['o']!!
+                dot(c, ox, oy, 5, 10, e, 1, 1, flip, scale); dot(c, ox, oy, 6, 11, e, 1, 1, flip, scale)
+                dot(c, ox, oy, 10, 9, e, 1, 1, flip, scale); dot(c, ox, oy, 9, 10, e, 1, 1, flip, scale)
             }
             Aspect.ASCHENSCHWINGEN -> {}
         }
-        c.restore()
         if (cr.state == CreatureState.FUSION) {
-            stroke.color = withAlpha(Pal.EMBER, 200); stroke.strokeWidth = 0.035f
-            for (k in 0 until 6) {
-                val a = time * 2.5f + k * PI.toFloat() / 3
-                c.drawCircle(x + cos(a) * s * 1.6f, y + sin(a) * s * 1.0f, 0.04f, stroke)
+            for (n in 0 until 6) {
+                val a = time * 2.5f + n * PI.toFloat() / 3
+                pixel(c, x + cos(a) * 0.5f * scale, y + sin(a) * 0.3f * scale, if (n % 2 == 0) Pal.EMBER else Pal.GOLD)
             }
         }
-        if (cr.hp < cr.maxHp && scale <= 1f) bar(c, x, y - s - 0.22f, 0.6f, cr.hp / cr.maxHp, Pal.GOOD)
+        if (cr.hp < cr.maxHp && scale <= 1f) bar(c, x, oy - 3 * P, 0.6f, cr.hp / cr.maxHp, Pal.GOOD)
     }
 
     fun drawHero(c: Canvas, h: Hero, time: Float) {
         val big = h.type == HeroType.PALADIN
-        val s = if (big) 0.38f else 0.29f
+        val name = when (h.type) {
+            HeroType.KNAPPE -> "knappe"; HeroType.BOGEN -> "bogen"; HeroType.SCHILDRITTER -> "schild"
+            HeroType.PRIESTERIN -> "priest"; HeroType.PALADIN -> "paladin"
+        }
         val moving = h.blind <= 0f && h.stun <= 0f
-        val bob = if (moving) abs(sin(time * 9f + h.x * 2f)) * 0.04f else 0f
-        val lunge = if (h.attackAnim > 0f) h.attackAnim / 0.25f * 0.12f else 0f
-        val x = h.x + lunge * h.facing; val y = h.y - bob
-        shadow(c, h.x, h.y + s * 0.85f, s * 0.95f)
+        val bob = if (moving && sin(time * 9f + h.x * 2f) > 0) P else 0f
+        val lunge = if (h.attackAnim > 0f) h.facing * 2 * P else 0f
+        val flip = h.facing < 0
+        shadow(c, h.x, h.y + 0.36f, if (big) 0.36f else 0.3f)
         if (big) {
-            fill.alpha = 255; fill.shader = RadialGradient(h.x, h.y, s * 2f, Color.argb(90, 255, 230, 150), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-            c.drawCircle(h.x, h.y, s * 2f, fill); fill.shader = null
+            fill.color = Color.argb(50, 255, 230, 150)
+            rect.set(snap(h.x) - 10 * P, snap(h.y) - 12 * P, snap(h.x) + 10 * P, snap(h.y) + 8 * P); c.drawOval(rect, fill)
         }
-        c.save(); c.translate(x, y); c.scale(h.facing, 1f)
-        // Umhang
-        if (big || h.type == HeroType.PRIESTERIN) {
-            fill.color = if (big) Color.parseColor("#B02A2A") else Color.parseColor("#D8D0F0")
-            path.reset(); path.moveTo(-s * 0.7f, -s * 0.3f); path.lineTo(-s * 1.2f, s * 1.0f); path.lineTo(s * 0.2f, s * 0.9f); path.close(); c.drawPath(path, fill)
-        }
-        // Rumpf
-        val armor = when (h.type) {
-            HeroType.PALADIN -> Color.parseColor("#F2D27A")
-            HeroType.PRIESTERIN -> Color.parseColor("#FAF6FF")
-            HeroType.SCHILDRITTER -> Color.parseColor("#B8C0D8")
-            HeroType.BOGEN -> Color.parseColor("#6A8A5A")
-            HeroType.KNAPPE -> Color.parseColor("#D0D4E4")
-        }
-        fill.alpha = 255; fill.shader = RadialGradient(-s * 0.3f, -s * 0.4f, s * 1.5f, Color.WHITE, lerpColor(armor, Color.BLACK, 0.3f), Shader.TileMode.CLAMP)
-        c.drawCircle(0f, 0f, s, fill); fill.shader = null
-        stroke.color = Color.parseColor("#1A2A6A"); stroke.strokeWidth = 0.055f; c.drawCircle(0f, 0f, s, stroke)
-        // Wappenrock
-        if (h.type != HeroType.PRIESTERIN && h.type != HeroType.BOGEN) {
-            fill.color = Color.parseColor("#2E4FB8"); rect.set(-s * 0.4f, s * 0.05f, s * 0.4f, s * 0.85f); c.drawRect(rect, fill)
-            fill.color = Pal.GOLD; c.drawCircle(0f, s * 0.4f, s * 0.15f, fill)
-        }
-        // Kopf: Helm mit Sehschlitz, Kapuze oder Heiligenschein
-        when (h.type) {
-            HeroType.BOGEN -> {
-                fill.color = Color.parseColor("#3A5A30")
-                path.reset(); path.moveTo(-s, 0f); path.quadTo(0f, -s * 1.9f, s, 0f); path.quadTo(0f, -s * 0.5f, -s, 0f); c.drawPath(path, fill)
-                stroke.color = Color.parseColor("#7A5A3A"); stroke.strokeWidth = 0.035f
-                rect.set(s * 0.4f, -s * 1.0f, s * 1.5f, s * 1.0f); c.drawArc(rect, -80f, 160f, false, stroke)
-                stroke.color = Color.parseColor("#E0E0E0"); stroke.strokeWidth = 0.012f; c.drawLine(s * 0.97f, -s * 0.98f, s * 0.97f, s * 0.98f, stroke)
-            }
-            HeroType.PRIESTERIN -> {
-                stroke.color = Pal.GOLD; stroke.strokeWidth = 0.035f
-                rect.set(-s * 0.55f, -s * 1.35f, s * 0.55f, -s * 0.95f); c.drawOval(rect, stroke)
-                stroke.color = Color.parseColor("#8A6A3A"); stroke.strokeWidth = 0.04f; c.drawLine(s * 0.9f, -s * 1.1f, s * 0.9f, s * 1.0f, stroke)
-                fill.color = Color.parseColor("#FFF2A0"); c.drawCircle(s * 0.9f, -s * 1.15f, s * 0.18f, fill)
-            }
-            else -> {
-                stroke.color = Color.parseColor("#1A1A2A"); stroke.strokeWidth = 0.04f
-                c.drawLine(-s * 0.1f, -s * 0.3f, s * 0.75f, -s * 0.3f, stroke)
-                if (big) { fill.color = Color.parseColor("#D03030"); path.reset(); path.moveTo(-s * 0.1f, -s * 0.95f); path.quadTo(-s * 0.6f, -s * 1.6f, -s * 1.0f, -s * 1.2f); path.lineTo(-s * 0.3f, -s * 0.8f); path.close(); c.drawPath(path, fill) }
-            }
-        }
-        // Waffe und Schild
-        if (h.type == HeroType.KNAPPE || h.type == HeroType.SCHILDRITTER || big) {
-            val swing = if (h.attackAnim > 0f) -50f * h.attackAnim / 0.25f else 0f
-            c.save(); c.translate(s * 0.75f, s * 0.1f); c.rotate(-30f + swing)
-            stroke.color = Color.parseColor("#E8ECFF"); stroke.strokeWidth = 0.045f; c.drawLine(0f, 0f, 0f, -s * (if (big) 2.0f else 1.5f), stroke)
-            stroke.color = Pal.GOLD; stroke.strokeWidth = 0.04f; c.drawLine(-s * 0.25f, -s * 0.1f, s * 0.25f, -s * 0.1f, stroke)
-            c.restore()
-        }
-        if (h.type == HeroType.SCHILDRITTER || big) {
-            path.reset(); path.moveTo(-s * 1.05f, -s * 0.55f); path.lineTo(-s * 0.35f, -s * 0.55f); path.lineTo(-s * 0.35f, s * 0.3f); path.quadTo(-s * 0.7f, s * 0.95f, -s * 1.05f, s * 0.3f); path.close()
-            fill.color = Color.parseColor("#2E4FB8"); c.drawPath(path, fill)
-            stroke.color = Color.parseColor("#E8ECFF"); stroke.strokeWidth = 0.03f; c.drawPath(path, stroke)
-            fill.color = Pal.GOLD; c.drawCircle(-s * 0.7f, -s * 0.05f, s * 0.15f, fill)
-        }
-        c.restore()
-        // Zustände
+        val (ox, oy) = unit(c, name, h.x + lunge, h.y + 0.4f - bob, flip)
+        if (h.attackAnim > 0f && h.attackAnim > 0.18f) blit(c, if (flip) Sprites.getFlipped(name) else Sprites.get(name), ox, oy, paint = flashPaint, alpha = 120)
         when {
             h.stun > 0f -> for (k in 0 until 3) {
                 val a = time * 6f + k * 2.1f
-                Icons.star(c, h.x + cos(a) * s * 0.9f, h.y - s - 0.15f + sin(a) * 0.06f, 0.07f, 0.03f, Pal.GOLD)
+                pixel(c, h.x + cos(a) * 0.3f, oy - 2 * P + sin(a) * 0.06f, Pal.GOLD)
             }
             h.blind > 0f -> {
-                fill.color = Color.argb(200, 40, 20, 60)
-                for (k in 0 until 3) c.drawCircle(h.x - 0.15f + k * 0.15f, h.y - s - 0.15f + sin(time * 3f + k) * 0.03f, 0.12f, fill)
+                fill.color = Color.argb(220, 40, 28, 20)
+                for (k in 0 until 3) {
+                    val l = snap(h.x - 5 * P + k * 3 * P); val t = snap(oy + 2 * P + (if (sin(time * 3f + k) > 0) P else 0f))
+                    c.drawRect(l, t, l + 3 * P, t + 3 * P, fill)
+                }
             }
             h.confused > 0f -> {
-                stroke.color = Color.parseColor("#C0C8E0"); stroke.strokeWidth = 0.03f
-                rect.set(h.x - 0.12f, h.y - s - 0.35f, h.x + 0.12f, h.y - s - 0.11f)
-                c.drawArc(rect, time * 300f, 270f, false, stroke)
+                val a = time * 5f
+                pixel(c, h.x + cos(a) * 0.18f, oy - P + sin(a) * 0.08f, Sprites.PALETTE['c']!!)
+                pixel(c, h.x + cos(a + PI.toFloat()) * 0.18f, oy - P + sin(a + PI.toFloat()) * 0.08f, Sprites.PALETTE['c']!!)
             }
         }
-        if (h.hp < h.type.stats.hp) bar(c, h.x, h.y - s - 0.22f, if (big) 0.9f else 0.6f, h.hp / h.type.stats.hp, Pal.DANGER)
+        if (h.hp < h.type.stats.hp) bar(c, h.x, oy - 3 * P, if (big) 0.8f else 0.6f, h.hp / h.type.stats.hp, Pal.DANGER)
     }
 
     // ---------- Effekte und Partikel ----------
@@ -864,59 +711,80 @@ class Renderer {
             val k = 1f - e.ttl / e.maxTtl
             val a = (255 * (e.ttl / e.maxTtl)).toInt().coerceIn(0, 255)
             val first = seenEffects.put(e, true) == null
+            if (first) {
+                onEffect?.invoke(e.kind)
+                when (e.kind) {
+                    EffectKind.IMPACT -> shake = max(shake, 0.22f)
+                    EffectKind.SPELL -> shake = max(shake, 0.16f)
+                    else -> {}
+                }
+            }
             when (e.kind) {
                 EffectKind.HIT -> {
                     val d = hypot(e.x2 - e.x, e.y2 - e.y)
                     if (d > 1.6f) {
+                        // Geschoss: 2×2 Pixel mit Spur
                         val px = e.x + (e.x2 - e.x) * k; val py = e.y + (e.y2 - e.y) * k
-                        fill.color = e.color; c.drawCircle(px, py, 0.08f, fill)
-                        stroke.color = withAlpha(e.color, 140); stroke.strokeWidth = 0.05f
-                        val tx = px - (e.x2 - e.x) / d * 0.35f; val ty = py - (e.y2 - e.y) / d * 0.35f
-                        c.drawLine(tx, ty, px, py, stroke)
+                        for (s in 1..3) pixel(c, px - (e.x2 - e.x) / d * s * 2 * P, py - (e.y2 - e.y) / d * s * 2 * P, withAlpha(e.color, 200 - s * 50))
+                        pixel(c, px - P / 2, py - P / 2, e.color, 2)
                     } else {
-                        stroke.color = withAlpha(e.color, a); stroke.strokeWidth = 0.06f
-                        val ang = Math.toDegrees(kotlin.math.atan2((e.y2 - e.y).toDouble(), (e.x2 - e.x).toDouble())).toFloat()
-                        rect.set(e.x2 - 0.3f, e.y2 - 0.3f, e.x2 + 0.3f, e.y2 + 0.3f)
-                        c.drawArc(rect, ang - 60f + k * 60f, 70f, false, stroke)
+                        // Hieb: drei helle Pixelstriche
+                        val ang = atan2(e.y2 - e.y, e.x2 - e.x)
+                        for (s in 0 until 4) {
+                            val aa = ang - 0.8f + (s + k * 3) * 0.35f
+                            pixel(c, e.x2 + cos(aa) * 0.28f, e.y2 + sin(aa) * 0.28f, withAlpha(if (s % 2 == 0) Color.WHITE else e.color, a))
+                        }
                     }
                 }
                 EffectKind.SPELL -> {
                     if (first) burst(e.x, e.y, e.color, if (e.radius > 1f) 26 else 8, e.radius * 1.6f, glow = true)
                     val rr = e.radius * (0.3f + 0.7f * k)
-                    fill.alpha = 255; fill.shader = RadialGradient(e.x, e.y, max(0.01f, rr), withAlpha(e.color, a / 2), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-                    c.drawCircle(e.x, e.y, rr, fill); fill.shader = null
-                    stroke.color = withAlpha(e.color, a); stroke.strokeWidth = 0.06f; c.drawCircle(e.x, e.y, rr, stroke)
+                    stroke.color = withAlpha(e.color, a); stroke.strokeWidth = 2 * P
+                    c.drawCircle(snap(e.x), snap(e.y), snap(rr), stroke)
+                    stroke.color = withAlpha(e.color, a / 3); stroke.strokeWidth = P
+                    c.drawCircle(snap(e.x), snap(e.y), snap(rr * 0.7f), stroke)
                 }
-                EffectKind.DIG -> if (first) burst(e.x, e.y, Color.parseColor("#9A80B8"), 10, 1.2f, gravity = 3f)
+                EffectKind.DIG -> if (first) burst(e.x, e.y, col(0xFF8E7660), 10, 1.2f, gravity = 3f)
                 EffectKind.DEATH -> {
                     if (first) burst(e.x, e.y, e.color, 14, 1.4f)
-                    fill.color = withAlpha(e.color, a / 3); c.drawCircle(e.x, e.y - k * 0.6f, 0.25f * (1f - k * 0.5f), fill)
+                    val gy = e.y - k * 0.6f
+                    fill.color = withAlpha(e.color, a / 2)
+                    c.drawRect(snap(e.x) - 3 * P, snap(gy) - 3 * P, snap(e.x) + 3 * P, snap(gy) + 3 * P, fill)
                 }
                 EffectKind.SLAP -> {
                     if (first) burst(e.x, e.y, Pal.GOLD, 8, 1.5f, glow = true)
-                    stroke.color = withAlpha(Pal.GOLD, a); stroke.strokeWidth = 0.05f
                     for (m in 0 until 8) {
                         val ang = m * PI.toFloat() / 4
-                        c.drawLine(e.x + cos(ang) * (0.2f + k * 0.3f), e.y + sin(ang) * (0.2f + k * 0.3f), e.x + cos(ang) * (0.35f + k * 0.45f), e.y + sin(ang) * (0.35f + k * 0.45f), stroke)
+                        val r = 0.25f + k * 0.4f
+                        pixel(c, e.x + cos(ang) * r, e.y + sin(ang) * r, withAlpha(Pal.GOLD, a))
+                        pixel(c, e.x + cos(ang) * (r + 0.1f), e.y + sin(ang) * (r + 0.1f), withAlpha(Pal.GOLD, a / 2))
                     }
-                    Icons.draw(c, Icon.HAND, e.x + 0.25f, e.y - 0.5f - k * 0.3f, 0.45f, alpha = a)
+                    blit(c, Sprites.get("hand"), e.x - 2 * P, e.y - 0.9f - k * 0.3f, alpha = a)
                 }
                 EffectKind.IMPACT -> {
-                    if (first) burst(e.x, e.y, Color.parseColor("#C0A0FF"), 12, 2f)
-                    stroke.color = withAlpha(e.color, a); stroke.strokeWidth = 0.08f * (1f - k)
-                    rect.set(e.x - e.radius * k, e.y - e.radius * k * 0.5f, e.x + e.radius * k, e.y + e.radius * k * 0.5f); c.drawOval(rect, stroke)
+                    if (first) burst(e.x, e.y, col(0xFFC0A0FF), 12, 2f)
+                    stroke.color = withAlpha(e.color, a); stroke.strokeWidth = (if (k < 0.5f) 2 else 1) * P
+                    rect.set(snap(e.x - e.radius * k), snap(e.y - e.radius * k * 0.5f), snap(e.x + e.radius * k), snap(e.y + e.radius * k * 0.5f)); c.drawOval(rect, stroke)
                 }
-                EffectKind.TEXT -> {
-                    text.textSize = if (e.text.startsWith("+")) 0.32f else 0.3f
-                    val ty = e.y - k * 0.6f
-                    text.style = Paint.Style.STROKE; text.strokeWidth = 0.06f; text.color = withAlpha(Pal.OUTLINE, a)
-                    c.drawText(e.text, e.x, ty, text)
-                    text.style = Paint.Style.FILL; text.color = withAlpha(e.color, a)
-                    c.drawText(e.text, e.x, ty, text)
-                }
+                EffectKind.TEXT -> {} // immer scharf über [drawTexts]
             }
         }
         seenEffects.keys.retainAll(alive.keys)
+    }
+
+    /** Schwebende Zahlen in voller Auflösung (Bildschirmkoordinaten). */
+    fun drawTexts(c: Canvas, g: Game, tile: Float, camX: Float, camY: Float, ox: Float, oy: Float) {
+        for (e in g.effects) {
+            if (e.kind != EffectKind.TEXT) continue
+            val k = 1f - e.ttl / e.maxTtl
+            val a = (255 * (e.ttl / e.maxTtl)).toInt().coerceIn(0, 255)
+            val sx = e.x * tile - camX + ox; val sy = (e.y - k * 0.6f) * tile - camY + oy
+            sharpText.textSize = tile * (if (e.text.startsWith("+")) 0.42f else 0.38f)
+            sharpText.style = Paint.Style.STROKE; sharpText.strokeWidth = tile * 0.08f; sharpText.color = withAlpha(Pal.OUTLINE, a)
+            c.drawText(e.text, sx, sy, sharpText)
+            sharpText.style = Paint.Style.FILL; sharpText.color = withAlpha(e.color, a)
+            c.drawText(e.text, sx, sy, sharpText)
+        }
     }
 
     private fun burst(x: Float, y: Float, color: Int, n: Int, speed: Float, gravity: Float = 0f, glow: Boolean = false) {
@@ -928,17 +796,15 @@ class Renderer {
     }
 
     private fun updateParticles(g: Game, dt: Float, time: Float) {
-        // Glut über dem Herzstein
         emberTimer -= dt
         if (emberTimer <= 0f) {
-            emberTimer = 0.12f
+            emberTimer = 0.15f
             particles += Particle(
-                Game.HEART_X + 0.5f + (Math.random().toFloat() - 0.5f) * 0.9f, Game.HEART_Y + 0.4f,
+                Game.HEART_X + 0.5f + (Math.random().toFloat() - 0.5f) * 0.9f, Game.HEART_Y + 0.2f,
                 (Math.random().toFloat() - 0.5f) * 0.2f, -0.5f - Math.random().toFloat() * 0.4f, 1.6f, 1.6f, 0.035f, Pal.EMBER, 0f, true,
             )
-            // Fusionsfunken
             g.creatures.firstOrNull { it.state == CreatureState.FUSION }?.let { cr ->
-                particles += Particle(cr.x + (Math.random().toFloat() - 0.5f) * 0.6f, cr.y + 0.2f, 0f, -0.8f, 0.8f, 0.8f, 0.03f, Color.parseColor("#FFB060"), 0f, true)
+                particles += Particle(cr.x + (Math.random().toFloat() - 0.5f) * 0.6f, cr.y + 0.2f, 0f, -0.8f, 0.8f, 0.8f, 0.03f, col(0xFFFFB060), 0f, true)
             }
         }
         val it = particles.iterator()
@@ -955,86 +821,106 @@ class Renderer {
 
     private fun drawParticles(c: Canvas) {
         for (p in particles) {
-            val a = (255 * (p.life / p.maxLife)).toInt().coerceIn(0, 255)
-            fill.color = withAlpha(p.color, a)
-            c.drawCircle(p.x, p.y, p.size, fill)
+            val life = p.life / p.maxLife
+            // Kein Ausblenden: Pixel werden dunkler und kleiner, wie früher
+            val color = if (life > 0.5f) p.color else lerpColor(p.color, Color.BLACK, (0.5f - life) * 1.2f)
+            pixel(c, p.x, p.y, color, if (p.size > 0.065f && life > 0.4f) 2 else 1)
         }
     }
 
     // ---------- Licht ----------
+    // Licht wird auf einem groben Raster berechnet, dann je Kunstpixel
+    // auf feste Helligkeitsstufen gerundet und multipliziert. Das ergibt die harten Lichtbänder alter Spiele.
+
+    private var lightBmp: Bitmap? = null
+    private var lightPx = IntArray(0)
+    private var cr = FloatArray(0); private var cg = FloatArray(0); private var cb = FloatArray(0)
+    private val cell = 4
+    private val levels = 7f
+    private val mulPaint = Paint(0).apply { isFilterBitmap = false; xfermode = PorterDuffXfermode(PorterDuff.Mode.MULTIPLY) }
 
     private fun drawLighting(c: Canvas, g: Game, tile: Float, camX: Float, camY: Float, w: Int, h: Int, time: Float) {
         if (w <= 0 || h <= 0) return
-        val scale = 3
-        val lw = max(1, w / scale); val lh = max(1, h / scale)
-        if (light == null || light!!.width != lw || light!!.height != lh) {
-            light = Bitmap.createBitmap(lw, lh, Bitmap.Config.ARGB_8888)
-            lightCanvas = Canvas(light!!)
+        if (lightBmp == null || lightBmp!!.width != w || lightBmp!!.height != h) {
+            lightBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            lightPx = IntArray(w * h)
         }
-        val lc = lightCanvas!!
+        val cw = w / cell + 2; val ch = h / cell + 2
+        if (cr.size != cw * ch) { cr = FloatArray(cw * ch); cg = FloatArray(cw * ch); cb = FloatArray(cw * ch) }
         val p = g.dayTime / Balance.DAY_SECONDS
-        val ambient = when {
-            g.waveActive -> 0.62f
-            p < 0.25f -> 0.42f
-            p < 0.6f -> 0.36f
-            p < 0.85f -> 0.55f
-            else -> 0.68f
+        val amb = when {
+            g.waveActive -> 0.58f
+            p < 0.25f -> 0.66f
+            p < 0.6f -> 0.74f
+            p < 0.85f -> 0.58f
+            else -> 0.46f
         }
-        light!!.eraseColor(Color.argb((ambient * 255).toInt(), 8, 2, 18))
-        val glows = ArrayList<FloatArray>() // x, y, radius, color, strength
-
+        // Grundlicht leicht violett; Vignette an den Rändern
+        for (yy in 0 until ch) for (xx in 0 until cw) {
+            val nx = (xx * cell - w / 2f) / (w / 2f); val ny = (yy * cell - h / 2f) / (h / 2f)
+            val v = 1f - 0.35f * ((sqrt(nx * nx + ny * ny) - 0.75f) / 0.6f).coerceIn(0f, 1f)
+            val k = yy * cw + xx
+            cr[k] = amb * 0.92f * v; cg[k] = amb * 0.86f * v; cb[k] = amb * 1.0f * v
+        }
         fun lightAt(wx: Float, wy: Float, r: Float, color: Int, strength: Float = 1f) {
-            val sx = (wx * tile - camX); val sy = (wy * tile - camY); val sr = r * tile
+            val sx = wx * tile - camX; val sy = wy * tile - camY; val sr = r * tile
             if (sx + sr < 0 || sy + sr < 0 || sx - sr > w || sy - sr > h) return
-            glows += floatArrayOf(sx, sy, sr, Float.fromBits(color), strength)
+            val rr = Color.red(color) / 255f * 0.5f + 0.5f; val gg = Color.green(color) / 255f * 0.5f + 0.5f; val bb = Color.blue(color) / 255f * 0.5f + 0.5f
+            val x0 = max(0, ((sx - sr) / cell).toInt()); val x1 = min(cw - 1, ((sx + sr) / cell).toInt() + 1)
+            val y0 = max(0, ((sy - sr) / cell).toInt()); val y1 = min(ch - 1, ((sy + sr) / cell).toInt() + 1)
+            for (yy in y0..y1) for (xx in x0..x1) {
+                val dx = xx * cell - sx; val dy = yy * cell - sy
+                val d2 = (dx * dx + dy * dy) / (sr * sr)
+                if (d2 >= 1f) continue
+                val f = (1f - d2) * (1f - d2) * strength * 0.9f
+                val k = yy * cw + xx
+                cr[k] += f * rr; cg[k] += f * gg; cb[k] += f * bb
+            }
         }
-        val pulse = 0.9f + 0.1f * sin(time * 2f)
+        val pulse = 0.92f + 0.08f * sin(time * 2f)
         lightAt(Game.HEART_X + 0.5f, Game.HEART_Y + 0.3f, 5.5f * pulse, Pal.EMBER, 1f)
-        lightAt(Game.GATE_X + 0.5f, 0.6f, 3.2f, Color.parseColor("#FFF4C8"), 0.9f)
+        lightAt(Game.GATE_X + 0.5f, 0.6f, 3.2f, col(0xFFFFF4C8), 0.9f)
         for (i in g.tiles.indices) {
             val x = i % Game.W; val y = i / Game.W
             when {
-                g.room[i] == RoomType.TEMPEL.ordinal && hash(i, 95) % 2 == 0 -> lightAt(x + 0.5f, y + 0.4f, 2.0f + 0.15f * sin(time * 9f + i), Color.parseColor("#FFC060"), 0.8f)
-                g.room[i] == RoomType.ALTAR.ordinal && hash(i, 98) % 3 == 0 -> lightAt(x + 0.5f, y + 0.5f, 2.2f, Pal.EMBER, 0.6f)
-                g.room[i] == RoomType.FARM.ordinal && hash(i, 99) % 4 == 0 -> lightAt(x + 0.5f, y + 0.5f, 1.6f, Pal.FUNGUS, 0.45f)
-                g.building[i] == BuildingType.WACHTURM.ordinal || g.building[i] == BuildingType.MAHNMAL.ordinal -> lightAt(x + 0.5f, y + 0.2f, 1.8f, Pal.VIOLET, 0.7f)
-                g.building[i] >= 0 -> lightAt(x + 0.5f, y + 0.4f, 2.0f, Color.parseColor("#FFC070"), 0.7f)
-                isCrystal(g, x, y, i) -> lightAt(x + 0.5f, y + 0.5f, 1.4f, Pal.VIOLET, 0.55f)
-                g.digMark[i] -> lightAt(x + 0.5f, y + 0.5f, 0.9f, Pal.GOLD, 0.35f)
+                g.room[i] == RoomType.TEMPEL.ordinal && hash(i, 95) % 2 == 0 -> lightAt(x + 0.5f, y + 0.4f, 2.0f + (if (sin(time * 9f + i) > 0.5f) 0.15f else 0f), col(0xFFFFC060), 0.75f)
+                g.room[i] == RoomType.ALTAR.ordinal && hash(i, 98) % 3 == 0 -> lightAt(x + 0.5f, y + 0.5f, 2.2f, Pal.EMBER, 0.55f)
+                g.room[i] == RoomType.FARM.ordinal && hash(i, 99) % 4 == 0 -> lightAt(x + 0.5f, y + 0.5f, 1.6f, Pal.FUNGUS, 0.4f)
+                g.building[i] == BuildingType.WACHTURM.ordinal || g.building[i] == BuildingType.MAHNMAL.ordinal -> lightAt(x + 0.5f, y + 0.2f, 1.8f, Pal.VIOLET, 0.6f)
+                g.building[i] >= 0 -> lightAt(x + 0.5f, y + 0.4f, 2.0f, col(0xFFFFC070), 0.6f)
+                isCrystal(g, x, y, i) -> lightAt(x + 0.5f, y + 0.6f, 1.4f, Pal.VIOLET, 0.5f)
+                g.digMark[i] -> lightAt(x + 0.5f, y + 0.5f, 0.9f, Pal.GOLD, 0.3f)
             }
         }
-        for (hero in g.heroes) lightAt(hero.x, hero.y, 2.6f, Color.parseColor("#FFE6A0"), 0.9f) // Fackeln der Lichtwacht
-        for (cr in g.creatures) if (cr.state == CreatureState.AKTIV || cr.state == CreatureState.FUSION)
-            lightAt(cr.x, cr.y, if (Aspect.FLAMMENMAUL in cr.aspects || Aspect.GLUTPANZER in cr.aspects) 1.8f else 1.2f, if (cr.state == CreatureState.FUSION) Pal.EMBER else Pal.FUNGUS, 0.45f)
-        for (imp in g.imps) lightAt(imp.x, imp.y, 1.0f, Color.parseColor("#FFB070"), 0.35f)
+        for (hero in g.heroes) lightAt(hero.x, hero.y, 2.6f, col(0xFFFFE6A0), 0.85f)
+        for (cre in g.creatures) if (cre.state == CreatureState.AKTIV || cre.state == CreatureState.FUSION)
+            lightAt(cre.x, cre.y, if (Aspect.FLAMMENMAUL in cre.aspects || Aspect.GLUTPANZER in cre.aspects) 1.8f else 1.2f, if (cre.state == CreatureState.FUSION) Pal.EMBER else Pal.FUNGUS, 0.35f)
+        for (imp in g.imps) lightAt(imp.x, imp.y, 1.0f, col(0xFFFFB070), 0.3f)
         for (e in g.effects) if (e.kind == EffectKind.SPELL || e.kind == EffectKind.SLAP || e.kind == EffectKind.IMPACT)
             lightAt(e.x, e.y, e.radius * 2.2f + 1f, e.color, e.ttl / e.maxTtl)
-        for (part in particles) if (part.glow && part.life > 0.2f) lightAt(part.x, part.y, 0.35f, part.color, 0.25f)
 
-        // Dunkelheit wegradieren
-        for (gl in glows) {
-            val sx = gl[0] / scale; val sy = gl[1] / scale; val sr = gl[2] / scale
-            eraser.alpha = (255 * gl[4].coerceIn(0f, 1f)).toInt()
-            dst.set(sx - sr, sy - sr, sx + sr, sy + sr)
-            lc.drawBitmap(blob, null, dst, eraser)
+        // Je Pixel: bilinear zwischen Zellen, dann gerastert auf feste Stufen
+        val inv = 1f / cell
+        for (y in 0 until h) {
+            val fy = y * inv; val yi = fy.toInt(); val ty = fy - yi
+            val row0 = yi * cw; val row1 = min(ch - 1, yi + 1) * cw
+            for (x in 0 until w) {
+                val fx = x * inv; val xi = fx.toInt(); val tx = fx - xi
+                val a = row0 + xi; val b = a + 1; val cc = row1 + xi; val d = cc + 1
+                val thr = 0.5f
+                fun q(arr: FloatArray): Int {
+                    val top = arr[a] + (arr[b] - arr[a]) * tx
+                    val bot = arr[cc] + (arr[d] - arr[cc]) * tx
+                    val v = (top + (bot - top) * ty).coerceIn(0f, 1f)
+                    return (floor(v * levels + thr) / levels * 255f).toInt().coerceIn(0, 255)
+                }
+                lightPx[y * w + x] = (0xFF shl 24) or (q(cr) shl 16) or (q(cg) shl 8) or q(cb)
+            }
         }
-        dst.set(0f, 0f, w.toFloat(), h.toFloat())
-        c.drawBitmap(light!!, null, dst, bmpPaint)
-
-        // farbiger Schein
-        for (gl in glows) {
-            val col = gl[3].toBits()
-            glowPaint.colorFilter = PorterDuffColorFilter(withAlpha(col, 255), PorterDuff.Mode.SRC_IN)
-            glowPaint.alpha = (70 * gl[4].coerceIn(0f, 1f)).toInt()
-            val r = gl[2] * 0.8f
-            dst.set(gl[0] - r, gl[1] - r, gl[0] + r, gl[1] + r)
-            c.drawBitmap(blob, null, dst, glowPaint)
-        }
-        glowPaint.colorFilter = null
-
-        // Vignette
-        fill.alpha = 255; fill.shader = RadialGradient(w / 2f, h / 2f, max(w, h) * 0.75f, intArrayOf(Color.TRANSPARENT, Color.TRANSPARENT, Color.argb(170, 5, 0, 10)), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
-        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), fill)
-        fill.shader = null
+        lightBmp!!.setPixels(lightPx, 0, w, 0, 0, w, h)
+        c.drawBitmap(lightBmp!!, 0f, 0f, mulPaint)
     }
+
+    /** Kerzenpositionen eines Tempelfelds (für Licht und alte Aufrufer). */
+    fun candlesOf(i: Int): List<Pair<Float, Float>> = listOf(4.5f / TP to 6f / TP, 10.5f / TP to 6f / TP)
 }

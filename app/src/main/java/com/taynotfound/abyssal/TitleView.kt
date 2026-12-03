@@ -77,7 +77,7 @@ class TitleView(context: Context, private val listener: Listener) : View(context
     }
 
     private fun drawBackdrop(c: Canvas, w: Float, h: Float, t: Float, dt: Float) {
-        fill.alpha = 255; fill.shader = LinearGradient(0f, 0f, 0f, h, intArrayOf(Color.parseColor("#1A0F2A"), Color.parseColor("#0E0718"), Color.parseColor("#050208")), null, Shader.TileMode.CLAMP)
+        fill.alpha = 255; fill.shader = LinearGradient(0f, 0f, 0f, h, intArrayOf(Color.parseColor("#231C16"), Color.parseColor("#130F0C"), Color.parseColor("#060504")), null, Shader.TileMode.CLAMP)
         c.drawRect(0f, 0f, w, h, fill); fill.shader = null
         // Sterne
         for (i in 0 until 60) {
@@ -100,9 +100,9 @@ class TitleView(context: Context, private val listener: Listener) : View(context
             path.lineTo(w, h); path.close()
             fill.color = color; c.drawPath(path, fill)
         }
-        ridge(h * 0.46f, h * 0.2f, Color.parseColor("#22143A"), 7, true)
-        ridge(h * 0.56f, h * 0.14f, Color.parseColor("#170C26"), 9, false)
-        ridge(h * 0.66f, h * 0.08f, Color.parseColor("#0D0617"), 11, false)
+        ridge(h * 0.46f, h * 0.2f, Color.parseColor("#30261E"), 7, true)
+        ridge(h * 0.56f, h * 0.14f, Color.parseColor("#1F1913"), 9, false)
+        ridge(h * 0.66f, h * 0.08f, Color.parseColor("#120E0B"), 11, false)
         // Riss: glühende Spalte im Berg
         val gx = w * 0.5f; val gy = h * 0.42f
         stroke.color = Renderer.withAlpha(Pal.EMBER, 200); stroke.strokeWidth = dp(2.5f)
@@ -150,13 +150,10 @@ class TitleView(context: Context, private val listener: Listener) : View(context
     private fun button(c: Canvas, b: Btn, x: Float, y: Float, w: Float) {
         b.rect.set(x - w / 2, y, x + w / 2, y + dp(52f))
         if (b.primary) {
-            fill.alpha = 255; fill.shader = LinearGradient(0f, b.rect.top, 0f, b.rect.bottom, Color.parseColor("#F7CF6E"), Color.parseColor("#C98E2E"), Shader.TileMode.CLAMP)
-            c.drawRoundRect(b.rect, dp(14f), dp(14f), fill); fill.shader = null
-            stroke.color = Color.parseColor("#FFE6A0"); stroke.strokeWidth = dp(1.5f); c.drawRoundRect(b.rect, dp(14f), dp(14f), stroke)
+            Px.frame(c, b.rect, Color.parseColor("#C8902F"), Color.parseColor("#F0C868"))
             centered(c, b.label, x, b.rect.centerY() + dp(6f), 17f, Color.parseColor("#2A1406"), bold = true)
         } else {
-            fill.color = Color.argb(200, 30, 18, 42); c.drawRoundRect(b.rect, dp(14f), dp(14f), fill)
-            stroke.color = Pal.BORDER_HI; stroke.strokeWidth = dp(1.2f); c.drawRoundRect(b.rect, dp(14f), dp(14f), stroke)
+            Px.frame(c, b.rect, Pal.PANEL, Pal.BORDER_HI)
             centered(c, b.label, x, b.rect.centerY() + dp(6f), 16f, Pal.TEXT, bold = true)
         }
         buttons += b
@@ -191,11 +188,11 @@ class TitleView(context: Context, private val listener: Listener) : View(context
         stroke.color = Renderer.withAlpha(Pal.GOLD, (180 * a).toInt()); stroke.strokeWidth = dp(1.2f)
         c.drawLine(w / 2 - dp(60f), top + dp(16f), w / 2 + dp(60f), top + dp(16f), stroke)
         tp.textSize = 17f * d; tp.typeface = Pal.SERIF; tp.color = Renderer.withAlpha(Pal.TEXT, alpha)
-        tp.typeface = android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.NORMAL)
+        tp.typeface = Pal.SANS
         val layout = StaticLayout.Builder.obtain(body, 0, body.length, tp, (w - 2 * pad).toInt()).setLineSpacing(0f, 1.3f).setAlignment(Layout.Alignment.ALIGN_CENTER).build()
         // Halbtransparente Tafel hinter dem Text
         r.set(pad - dp(14f), top + dp(32f), w - pad + dp(14f), top + dp(52f) + layout.height + dp(20f))
-        fill.color = Color.argb((150 * a).toInt(), 10, 4, 18); c.drawRoundRect(r, dp(18f), dp(18f), fill)
+        Px.frame(c, r, Renderer.withAlpha(Pal.PANEL2, 225), Pal.BORDER, (255 * a).toInt())
         c.save(); c.translate(pad, top + dp(52f)); layout.draw(c); c.restore()
         // Seitenpunkte
         val dy = h - insetBottom - dp(100f)
@@ -209,7 +206,7 @@ class TitleView(context: Context, private val listener: Listener) : View(context
         if (!last && s.pages.size > 1) {
             val b = Btn("skip", "Überspringen", false)
             b.rect.set(w - dp(130f), insetTop + dp(12f), w - dp(14f), insetTop + dp(46f))
-            fill.color = Color.argb(150, 30, 18, 42); c.drawRoundRect(b.rect, dp(12f), dp(12f), fill)
+            Px.frame(c, b.rect, Pal.PANEL, Pal.BORDER, thin = true)
             centered(c, b.label, b.rect.centerX(), b.rect.centerY() + dp(5f), 13f, Pal.DIM, bold = true)
             buttons += b
         }

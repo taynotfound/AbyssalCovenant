@@ -67,13 +67,10 @@ class TechTreeView(context: Context, private val game: Game, var selected: Tech?
             val can = game.canResearch(t)
             val afford = can && game.research >= game.researchCost(t)
             val sel = t == selected
-            val top1 = when { done -> Color.parseColor("#4A3418"); afford -> Color.parseColor("#3A2650"); can -> Color.parseColor("#2A1C38"); else -> Color.parseColor("#1A1222") }
-            val bot1 = when { done -> Color.parseColor("#2A1C0C"); else -> Color.parseColor("#150D1C") }
-            fill.alpha = 255; fill.shader = LinearGradient(0f, rr.top, 0f, rr.bottom, top1, bot1, Shader.TileMode.CLAMP)
-            c.drawRoundRect(rr, dp(12f), dp(12f), fill); fill.shader = null
-            stroke.color = when { sel -> Color.WHITE; done -> Pal.GOLD; afford -> Pal.GOOD; can -> Pal.BORDER_HI; else -> Pal.BORDER }
-            stroke.strokeWidth = dp(if (sel) 2.4f else 1.3f)
-            c.drawRoundRect(rr, dp(12f), dp(12f), stroke)
+            val top1 = when { done -> Color.parseColor("#4A3418"); afford -> Color.parseColor("#443A32"); can -> Color.parseColor("#302A24"); else -> Color.parseColor("#1E1A16") }
+            val bot1 = when { done -> Color.parseColor("#2A1C0C"); else -> Color.parseColor("#181411") }
+            @Suppress("UNUSED_VARIABLE") val unused = bot1
+            Px.frame(c, rr, top1, when { sel -> Color.WHITE; done -> Pal.GOLD; afford -> Pal.GOOD; can -> Pal.BORDER_HI; else -> Pal.BORDER })
             // Name (zweizeilig)
             tp.textSize = 11.5f * d; tp.typeface = Pal.SANS_BOLD; tp.color = if (can || done) Pal.TEXT else Pal.MUTED
             val words = t.label
