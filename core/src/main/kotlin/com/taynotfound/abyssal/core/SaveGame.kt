@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 /** Spielstand als JSON. org.json ist auf Android eingebaut; für Tests kommt es als Abhängigkeit dazu. */
 object SaveGame {
-    const val VERSION = 1
+    const val VERSION = 2
 
     fun save(g: Game, nowMs: Long): String {
         val o = JSONObject()
@@ -46,6 +46,14 @@ object SaveGame {
         o.put("waveDoneToday", g.waveDoneToday); o.put("waveDelay", g.waveDelay.toDouble()); o.put("tradeUsedToday", g.tradeUsedToday)
         o.put("heartHp", g.heartHp.toDouble()); o.put("gameOver", g.gameOver); o.put("victory", g.victory)
         o.put("testExpeditions", g.testExpeditions)
+        o.put("commandments", JSONArray(g.commandments.map { it.name }))
+        o.put("commandmentDay", g.commandmentDay); o.put("renown", g.renown)
+        o.put("objectiveIndex", g.objectiveIndex); o.put("tilesDug", g.tilesDug)
+        o.put("handUses", g.handUses); o.put("expeditionsSent", g.expeditionsSent)
+        o.put("followerTimer", g.followerTimer.toDouble())
+        o.put("lwDanger", JSONArray(g.lichtwacht.danger.map { (it * 100).toInt() }))
+        o.put("lwWeights", JSONArray(g.lichtwacht.weights.map { it.toDouble() }))
+        o.put("lwWaves", g.lichtwacht.wavesLearned)
         return o.toString()
     }
 
@@ -100,6 +108,16 @@ object SaveGame {
         g.tradeUsedToday = o.getBoolean("tradeUsedToday")
         g.heartHp = o.getDouble("heartHp").toFloat(); g.gameOver = o.getBoolean("gameOver"); g.victory = o.getBoolean("victory")
         g.testExpeditions = o.optBoolean("testExpeditions", false)
+        o.optJSONArray("commandments")?.let { a ->
+            for (i in 0 until a.length()) runCatching { Commandment.valueOf(a.getString(i)) }.getOrNull()?.let { g.commandments += it }
+        }
+        g.commandmentDay = o.optInt("commandmentDay", 0); g.renown = o.optInt("renown", 0)
+        g.objectiveIndex = o.optInt("objectiveIndex", 0); g.tilesDug = o.optInt("tilesDug", 0)
+        g.handUses = o.optInt("handUses", 0); g.expeditionsSent = o.optInt("expeditionsSent", 0)
+        o.optJSONArray("lwDanger")?.let { a -> for (i in g.lichtwacht.danger.indices) g.lichtwacht.danger[i] = a.optInt(i) / 100f }
+        o.optJSONArray("lwWeights")?.let { a -> for (i in g.lichtwacht.weights.indices) g.lichtwacht.weights[i] = a.optDouble(i, 1.0).toFloat() }
+        g.lichtwacht.wavesLearned = o.optInt("lwWaves", 0)
+        g.mapVersion++
         // Kreaturen, die mitten im Kampf verwundet wurden, warten wieder ihre 30 s ab.
         return g to o.getLong("savedAt")
     }

@@ -1,8 +1,8 @@
-# Abyssal Covenant – Android Proof of Concept
+# Abyssal Covenant – Android Alpha 0.2
 
 Dungeon-Management mit schwarzem Humor und kosmischem Grusel: Du führst einen Kult unter dem eingestürzten Berg Karrak Ul,
 gräbst Hallen, verschmilzt Goblins mit Dämonen-Aspekten und hältst fünf Wellen der Lichtwacht vom Herzstein fern.
-Umgesetzt nach dem Game-Konzept-Dokument (PoC-Umfang).
+Umgesetzt nach dem Game-Konzept-Dokument, inzwischen als spielbare Alpha zum Weitergeben.
 
 ## APK holen
 
@@ -13,6 +13,23 @@ Jeder Push auf `main` baut per GitHub Actions eine APK:
 - oder unter **Actions → Android APK → Artifacts**.
 
 Lokal (mit Android SDK): `./gradlew :app:assembleDebug` → `app/build/outputs/apk/debug/`.
+
+## Neu in Alpha 0.2
+
+- **Geführter Einstieg**: Grubba Rotzahn erklärt jede Mechanik in 13 Zielen der Reihe nach (mit Belohnungen), zeigt per
+  „Zeig's mir“ direkt das passende Werkzeug, lässt die Felder leuchten, die gemeint sind, und gibt situative Tipps
+  (Welle naht, Nahrung knapp, Stimmung kippt …). Dazu ein Handbuch mit allen Regeln.
+- **Die fünf Gebote**: 11 Gebote mit Vor- und Nachteil. Ränge von Anwärter bis Hohepriester schalten bis zu fünf Plätze frei,
+  Ansehen kommt aus Zielen, Forschung und abgewehrten Wellen.
+- **Hand des Bundes**: Wichtel und Kreaturen antippen (antreiben) oder halten und ziehen (aufheben und absetzen).
+  Der Aufprall lässt Helden in der Nähe taumeln.
+- **Die Lichtwacht lernt**: Die Helden merken sich über die Wellen hinweg, wo sie getroffen werden und sterben
+  (Gefahrenkarte, mit Kosten je nach Vorsicht des Heldentyps im Wegenetz), gewichten Verstärkung nach Erfolg der
+  Heldentypen und kämpfen taktisch (Bogenschützen weichen aus, Priesterin bleibt hinten, Verwundete ziehen sich zurück,
+  Fokusfeuer). Das Gedächtnis wird mitgespeichert. Im Menü zeigt der „Späherbericht“ die gelernte Karte.
+- **Neue Grafik und Oberfläche**: Gestein mit Kanten, Bodenplatten, Raumausstattung, dynamisches Licht, Partikel,
+  animierte Figuren; Titelbildschirm, Erzählseiten statt Popups, Banner statt Dialogen, Menüs als Blätter mit
+  Vorschaubildern, Technologiebaum. Randlos mit Rücksicht auf Statusleiste, Notch und Gestenleiste.
 
 ## Was drin ist
 
@@ -28,14 +45,16 @@ Lokal (mit Android SDK): `./gradlew :app:assembleDebug` → `app/build/outputs/a
 | Offline | Zellen-Expeditionen (Hellbach 2 h, Sankt Lucan 4 h, Eisenmund 8 h) mit gespeichertem Seed, Haltungen, 8-h-Nachwachsen; gedrosselte Offline-Produktion (50 %, max. 8 h, negative Zeitsprünge = 0) |
 | Sonst | Tageszyklus mit Omen, Eisenzunft-Handel ab Welle 3, Relikte für Bindung, Speichern/Laden, Prolog in vier Karten, Ereigniskarten nach jeder Welle |
 
-Für schnelles Testen gibt es im Menü ☰ „Test-Expeditionen“ (2 h → 1 min).
+Für schnelles Testen gibt es im Menü ☰ „Schnelle Expeditionen“ (2 h → 1 min).
 
 ## Bedienung
 
-- **⛏ Graben**: über Fels wischen. **🏠 Räume**: Raumart wählen, über Boden wischen.
-- **🕯 Bauten / ⚙ Fallen / ✨ Zauber**: wählen, dann Feld antippen.
-- **Zwei Finger**: zoomen und verschieben. Im Modus *Ansicht* mit einem Finger verschieben, Kreaturen und Räume antippen.
-- Untere Leiste: Fusion, Forschung, Kult, Zellen, Tempo (1×/2×/3×/Pause), Menü.
+- **Hand** (Standard): Kreatur oder Wichtel antippen = antreiben, halten und ziehen = tragen, leeres Feld ziehen = Karte verschieben.
+- **Zwei Finger**: zoomen und verschieben.
+- **Bauen**: Graben, Räume (wischen), Bauten und Fallen (tippen). „Fertig“ beendet das Werkzeug.
+- **Zauber**: Zauberleiste öffnen, Zauber wählen, Ziel antippen.
+- Untere Leiste: Kreaturen (mit Fusion), Forschung, Kult (Gebote, Gemeinde, Handel), Zellen (Expeditionen).
+- Oben: Ressourcen, Tag, nächste Welle, Herzstein, Tempo (1×/2×/3×/Pause), Menü, Stimmung und aktuelles Ziel (antippen erklärt).
 
 ## Technik
 
@@ -43,6 +62,8 @@ Kotlin, natives Android ohne Fremdbibliotheken, Darstellung über einen eigenen 
 
 - `core/` – reine Kotlin-Simulation, kennt keine Grafik (Konzept: „Simulation und Darstellung getrennt“).
   Alle Werte stehen gesammelt in `Data.kt`. Tests: `./gradlew :core:test` (läuft ohne Android SDK).
-- `app/` – Android-App: `GameView` (Zeichnen, Touch) und `MainActivity` (HUD, Menüs, Speichern).
+- `core/Lichtwacht.kt` – lernende Gegner-KI (Gefahrengedächtnis, Gewichte, Wegekosten).
+- `app/` – Android-App: `Renderer` (Karte, Figuren, Licht), `GameView` (Kamera, Gesten, Hand), `UiOverlay` (HUD, Leiste,
+  Berater, Banner), `Screens` (Menüblätter), `TitleView` (Titel, Erzählung, Ende), `Tutorial` (Ziele, Tipps, Handbuch).
 
-Grafik besteht aus einfachen Formen mit dicken Umrissen in Violett-Schwarz mit Glutorange, Pilzgrün und Gelb.
+Alle Grafik wird zur Laufzeit gezeichnet (keine Bilddateien): Violett-Schwarz mit Glutorange, Pilzgrün und Gold.

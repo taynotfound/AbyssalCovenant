@@ -201,3 +201,85 @@ object Balance {
     const val OFFLINE_MAX_MS = 8L * 3600 * 1000
     const val REFILL_MS = 8L * 3600 * 1000
 }
+
+// =====================================================================
+// Die fünf Gebote: Regeln wie Politiken, jede mit Vorteil und Preis.
+// =====================================================================
+
+/** Summe aller Modifikatoren aus den verkündeten Geboten. */
+data class Mods(
+    val devotion: Float = 0f, val fear: Float = 0f,
+    val work: Float = 0f, val dig: Float = 0f,
+    val gold: Float = 0f, val food: Float = 0f, val essence: Float = 0f,
+    val creatureDamage: Float = 0f, val binding: Int = 0, val fusionCost: Float = 0f,
+    val expedition: Float = 0f, val followerCap: Int = 0, val noTheft: Boolean = false,
+    val freeHand: Boolean = false,
+) {
+    operator fun plus(o: Mods) = Mods(
+        devotion + o.devotion, fear + o.fear, work + o.work, dig + o.dig, gold + o.gold, food + o.food,
+        essence + o.essence, creatureDamage + o.creatureDamage, binding + o.binding, fusionCost + o.fusionCost,
+        expedition + o.expedition, followerCap + o.followerCap, noTheft || o.noTheft, freeHand || o.freeHand,
+    )
+}
+
+enum class Commandment(val label: String, val pro: String, val con: String, val mods: Mods) {
+    GESANG("Niemand verlässt die Halle vor dem Gesang", "+Hingabe", "−15 % Arbeit", Mods(devotion = 0.07f, work = -0.15f)),
+    TIEFER("Tiefer, immer tiefer", "Graben +50 %", "−Hingabe", Mods(dig = 0.5f, devotion = -0.03f)),
+    ZEHNT("Der Zehnt ist heilig", "Gold +25 %", "−Hingabe", Mods(gold = 0.25f, devotion = -0.04f)),
+    PILZE("Jeder Pilz ist ein Gebet", "Nahrung +30 %", "Essenz −25 %", Mods(food = 0.3f, essence = -0.25f)),
+    STILLE("Die Nacht der Stille", "Essenz +40 %, +Hingabe", "Graben −30 %", Mods(essence = 0.4f, devotion = 0.02f, dig = -0.3f)),
+    FURCHT("Fürchte den Schläfer", "+Furcht", "Gold −10 %", Mods(fear = 0.06f, gold = -0.1f)),
+    FLEISCH("Das Fleisch ist formbar", "Bindung +2", "Fusion kostet 50 % mehr", Mods(binding = 2, fusionCost = 0.5f)),
+    KEIN_HELD("Kein Held kehrt heim", "Kreaturen +20 % Schaden, +Furcht", "−Hingabe", Mods(creatureDamage = 0.2f, fear = 0.02f, devotion = -0.04f)),
+    TEILEN("Wer hat, der teilt", "Keine Diebstähle, +Hingabe", "Gold −10 %", Mods(noTheft = true, gold = -0.1f, devotion = 0.02f)),
+    SCHWEIGEN("Die Zellen schweigen", "Expeditionen +15 % Erfolg", "−4 Anhängerplätze", Mods(expedition = 0.15f, followerCap = -4)),
+    GNADE("Die Hand ist gnädig", "Antreiben kostet keine Stimmung", "−5 % Arbeit", Mods(freeHand = true, work = -0.05f)),
+}
+
+/** Kultränge: Jeder Rang öffnet einen weiteren Platz für ein Gebot. */
+enum class Rank(val label: String, val renown: Int) {
+    ANWAERTER("Anwärter", 0), JUENGER("Jünger", 3), FACKELTRAEGER("Fackelträger", 7),
+    FLUESTERER("Flüsterer", 12), HOHEPRIESTER("Hohepriester", 18),
+}
+
+// =====================================================================
+// Ziele: führen durch die ersten Minuten und geben kleine Belohnungen.
+// =====================================================================
+
+enum class Hint { DIG, ROOMS, BUILDINGS, TRAPS, RESEARCH, CULT, CREATURES, EXPEDITIONS, HAND, NONE }
+
+class Objective(
+    val title: String, val text: String, val hint: Hint, val reward: String,
+    val done: (Game) -> Boolean, val grant: (Game) -> Unit,
+)
+
+object Objectives {
+    val list = listOf(
+        Objective("Tiefer!", "Tippe ⛏ Bauen → Graben und wische über 6 Felsfelder. Deine Wichtel schlagen sie frei.", Hint.DIG, "+30 Basalt",
+            { it.tilesDug >= 6 }, { it.basalt += 30f }),
+        Objective("Nahrung für den Bund", "Lege eine Pilzfarm mit mindestens 9 Feldern auf freiem Boden an.", Hint.ROOMS, "+40 Gold",
+            { it.roomWorks(RoomType.FARM) }, { it.gold += 40f }),
+        Objective("Die Hand des Bundes", "Tippe einen Wichtel an, um ihn anzutreiben – oder ziehe eine Kreatur an einen anderen Ort.", Hint.HAND, "+20 Gold",
+            { it.handUses >= 1 }, { it.gold += 20f }),
+        Objective("Wissen ist Macht", "Erforsche eine Technologie. Forschungspunkte sammeln sich von selbst.", Hint.RESEARCH, "+20 Essenz",
+            { it.techs.isNotEmpty() }, { it.essence += 20f }),
+        Objective("Das erste Gebot", "Verkünde im Kult-Menü ein Gebot. Jedes hat einen Vorteil und einen Preis.", Hint.CULT, "+10 Essenz",
+            { it.commandments.isNotEmpty() }, { it.essence += 10f }),
+        Objective("Neues Leben", "Baue eine Brutkammer (9 Felder). Dort schlüpfen neue Goblins.", Hint.ROOMS, "+30 Nahrung",
+            { it.roomWorks(RoomType.BRUT) }, { it.food += 30f }),
+        Objective("Die Lichtwacht kommt", "Überstehe die erste Welle. Wirke Funkensturm auf die Helden, wenn es eng wird.", Hint.NONE, "+50 Gold",
+            { it.waveIndex >= 1 }, { it.gold += 50f }),
+        Objective("Furcht und Hingabe", "Errichte ein Gebäude für Unterhaltung oder Abschreckung.", Hint.BUILDINGS, "+20 Essenz",
+            { g -> g.building.any { it >= 0 } }, { it.essence += 20f }),
+        Objective("Die Halle", "Erforsche Stollenbau. Damit wird der Bund zur Halle und kann Tempel und Fusionsaltar bauen.", Hint.RESEARCH, "+40 Basalt",
+            { it.has(Tech.STOLLENBAU) }, { it.basalt += 40f }),
+        Objective("Feuer im Fleisch", "Baue einen Fusionsaltar, erforsche Erste Bindung und verschmelze einen Goblin.", Hint.CREATURES, "+25 Essenz",
+            { g -> g.creatures.any { it.aspects.isNotEmpty() } }, { it.essence += 25f }),
+        Objective("Eine Zelle zieht aus", "Schicke bis zu drei Kreaturen auf Expedition. Sie kommen zurück, auch wenn die App zu ist.", Hint.EXPEDITIONS, "+30 Gold",
+            { it.expeditionsSent >= 1 }, { it.gold += 30f }),
+        Objective("Spieß und Funken", "Baue eine Werkstatt, erforsche Fallenbau und stelle eine Falle in den Gang.", Hint.TRAPS, "+30 Basalt",
+            { g -> g.trap.any { it >= 0 } }, { it.basalt += 30f }),
+        Objective("Der Schläfer träumt weiter", "Überstehe alle fünf Wellen der Lichtwacht.", Hint.NONE, "Sieg",
+            { it.waveIndex >= Waves.list.size }, { }),
+    )
+}

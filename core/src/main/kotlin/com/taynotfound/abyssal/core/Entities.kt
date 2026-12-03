@@ -6,6 +6,11 @@ class Imp(var x: Float, var y: Float) {
     var taskIsRepair = false
     var work = 0f
     var idleTimer = 0f
+    var boost = 0f
+    var held = false
+    var prodCooldown = 0f
+    /** Blickrichtung für die Darstellung (−1 links, 1 rechts). */
+    var facing = 1f
 }
 
 enum class CreatureState { AKTIV, FUSION, VERWUNDET, EXPEDITION }
@@ -24,6 +29,11 @@ class Creature(val id: Int, val body: Body) {
     /** Echtzeit-Ende einer Verletzung aus einer Expedition (ms, Systemzeit). */
     var injuredUntilMs = 0L
     var pendingAspects: List<Aspect> = emptyList()
+    var frenzy = 0f
+    var held = false
+    var prodCooldown = 0f
+    var facing = 1f
+    var attackAnim = 0f
 
     val name: String get() = buildString {
         append(body.label)
@@ -60,7 +70,8 @@ class Creature(val id: Int, val body: Body) {
     val upkeepFood: Float get() = (if (body == Body.SCHLACKENHAND) 0.015f else 0.03f) * (if (trait == Trait.HUNGRIG) 2f else 1f)
     val power: Int get() = 1 + aspects.size
     val instability: Int get() = aspects.sumOf { it.instability }
-    val available: Boolean get() = state == CreatureState.AKTIV
+    val available: Boolean get() = state == CreatureState.AKTIV && !held
+    val fighting: Boolean get() = state == CreatureState.AKTIV && !held
 }
 
 class Hero(val type: HeroType, var x: Float, var y: Float) {
@@ -71,9 +82,12 @@ class Hero(val type: HeroType, var x: Float, var y: Float) {
     var confused = 0f
     var lastTile = -1
     var wanderTarget = -1
+    var stun = 0f
+    var facing = 1f
+    var attackAnim = 0f
 }
 
-enum class EffectKind { HIT, SPELL, DIG, TEXT }
+enum class EffectKind { HIT, SPELL, DIG, TEXT, SLAP, IMPACT, DEATH }
 
 class Effect(val kind: EffectKind, val x: Float, val y: Float, val x2: Float, val y2: Float, val color: Int, var ttl: Float, val radius: Float = 0f, val text: String = "") {
     val maxTtl = ttl
@@ -90,4 +104,6 @@ class Expedition(
     val endMs: Long get() = startMs + durationMs
 }
 
-data class Card(val title: String, val text: String)
+enum class CardKind { STORY, INFO, GOOD, BAD, MAJOR }
+
+data class Card(val title: String, val text: String, val kind: CardKind = CardKind.INFO, val icon: String = "")
