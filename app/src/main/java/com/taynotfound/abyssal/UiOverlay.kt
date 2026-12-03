@@ -18,7 +18,6 @@ import android.view.MotionEvent
 import android.view.View
 import com.taynotfound.abyssal.core.Card
 import com.taynotfound.abyssal.core.CardKind
-import com.taynotfound.abyssal.core.CreatureState
 import com.taynotfound.abyssal.core.Game
 import com.taynotfound.abyssal.core.Hint
 import com.taynotfound.abyssal.core.Objectives
@@ -98,7 +97,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
 
     fun pushBanner(card: Card) {
         banners += Banner(card, System.currentTimeMillis())
-        while (banners.size > 3) banners.removeAt(0)
+        while (banners.size > 2) banners.removeAt(0)
     }
 
     private var toastText: String? = null
@@ -119,13 +118,16 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         modeRect.setEmpty(); spellBarRect.setEmpty(); advisorRect.setEmpty()
         if (host.mode != Mode.Hand) y = drawModeChip(c, w, y) - dp(8f)
         if (spellBarOpen || g.waveActive || host.mode is Mode.Cast) y = drawSpellBar(c, g, w, y) - dp(8f)
-        host.advisor?.let { y = drawAdvisor(c, w, y, it) - dp(8f) }
+        objRect.setEmpty()
+        val adv = host.advisor
+        if (adv != null) y = drawAdvisor(c, w, y, adv) - dp(8f)
+        else if (g.objective != null && host.mode == Mode.Hand && !g.waveActive) y = drawQuest(c, g, w, y) - dp(8f)
         drawBanners(c, w)
         drawToast(c, w, y)
     }
 
     private fun text(c: Canvas, s: String, x: Float, y: Float, sizeSp: Float, color: Int, bold: Boolean = false, align: Paint.Align = Paint.Align.LEFT, serif: Boolean = false) {
-        tp.textSize = sizeSp * d * context.resources.configuration.fontScale.coerceAtMost(1.2f)
+        tp.textSize = sizeSp * d
         tp.color = color
         tp.typeface = if (serif) Pal.SERIF else if (bold) Pal.SANS_BOLD else Pal.SANS
         tp.textAlign = align
@@ -142,141 +144,102 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
 
     // ---------------------------------------------------------------- Kopfzeile
 
+    private val resRects = ArrayList<Pair<RectF, String>>()
+
     private fun drawHud(c: Canvas, g: Game, w: Float) {
-        val pad = dp(10f)
-        val objective = g.objective
-        val h = insetTop + dp(8f) + dp(36f) + dp(6f) + dp(30f) + dp(6f) + dp(26f) + dp(8f) + (if (objective != null) dp(34f) else 0f)
+        val pad = dp(8f)
+        val gap = dp(6f)
+        val row1 = dp(36f); val row2 = dp(32f)
+        val h = insetTop + dp(6f) + row1 + gap + row2 + dp(8f)
         hudRect.set(0f, 0f, w, h)
-        fill.alpha = 255; fill.shader = LinearGradient(0f, 0f, 0f, h + dp(18f), intArrayOf(Color.argb(250, 14, 7, 20), Color.argb(235, 18, 10, 26), Color.argb(0, 14, 7, 20)), floatArrayOf(0f, 0.85f, 1f), Shader.TileMode.CLAMP)
-        c.drawRect(0f, 0f, w, h + dp(18f), fill); fill.shader = null
-        stroke.color = Renderer.withAlpha(Pal.BORDER_HI, 120); stroke.strokeWidth = dp(1f)
-        c.drawLine(0f, h, w, h, stroke)
+        fill.alpha = 255; fill.shader = LinearGradient(0f, 0f, 0f, h + dp(16f), intArrayOf(Color.argb(245, 12, 6, 18), Color.argb(225, 16, 9, 24), Color.argb(0, 14, 7, 20)), floatArrayOf(0f, 0.8f, 1f), Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, w, h + dp(16f), fill); fill.shader = null
 
-        // Zeile 1: Ressourcen
-        var y = insetTop + dp(8f)
-        val chips = listOf(
-            Triple(Icon.GOLD, g.gold.toInt().toString(), "/${g.storage.toInt()}"),
-            Triple(Icon.BASALT, g.basalt.toInt().toString(), "Basalt"),
-            Triple(Icon.FOOD, g.food.toInt().toString(), rate(g.foodRate() - g.foodUse())),
-            Triple(Icon.ESSENCE, g.essence.toInt().toString(), rate(g.essenceRate())),
-            Triple(Icon.RESEARCH, g.research.toInt().toString(), "FP"),
-            Triple(Icon.RELIC, g.relics.toString(), "Relikte"),
-        )
-        val gap = dp(5f)
-        val cw = (w - 2 * pad - gap * (chips.size - 1)) / chips.size
-        chips.forEachIndexed { i, (icon, value, sub) ->
-            val x = pad + i * (cw + gap)
-            r.set(x, y, x + cw, y + dp(36f))
-            pill(c, r, radius = dp(10f))
-            Icons.draw(c, icon, x + dp(13f), y + dp(18f), dp(19f))
-            text(c, value, x + dp(25f), y + dp(16f), 13.5f, Pal.TEXT, bold = true)
-            val subColor = when {
-                sub.startsWith("−") -> Pal.DANGER
-                sub.startsWith("+") -> Pal.GOOD
-                else -> Pal.MUTED
-            }
-            text(c, sub, x + dp(25f), y + dp(29f), 9.5f, subColor)
+        // Zeile 1: alle Vorräte in einer Leiste
+        var y = insetTop + dp(6f)
+        r.set(pad, y, w - pad, y + row1); pill(c, r, radius = dp(12f))
+        val foodRate = g.foodRate() - g.foodUse()
+        data class Res(val icon: Icon, val value: String, val color: Int, val info: String)
+        val items = buildList {
+            add(Res(Icon.GOLD, g.gold.toInt().toString(), if (g.gold >= g.storage - 1f) Pal.EMBER else Pal.TEXT,
+                "Gold ${g.gold.toInt()}/${g.storage.toInt()} · ${rate(g.goldRate())} aus dem Zehnt"))
+            add(Res(Icon.BASALT, g.basalt.toInt().toString(), Pal.TEXT, "Basalt ${g.basalt.toInt()}/${g.storage.toInt()} · aus dem Graben"))
+            add(Res(Icon.FOOD, g.food.toInt().toString(), if (foodRate < -0.05f) Color.parseColor("#FF8A8A") else Pal.TEXT,
+                "Nahrung ${g.food.toInt()} · ${rate(foodRate)} (Pilzfarm minus Verbrauch)"))
+            add(Res(Icon.ESSENCE, g.essence.toInt().toString(), Pal.TEXT, "Essenz ${g.essence.toInt()}/${g.essenceCap.toInt()} · ${rate(g.essenceRate())} aus dem Tempel"))
+            add(Res(Icon.RESEARCH, g.research.toInt().toString(), Pal.TEXT, "Forschung ${g.research.toInt()} FP · ${rate(g.researchRate())}"))
+            if (g.relics > 0) add(Res(Icon.RELIC, g.relics.toString(), Pal.TEXT, "Relikte: im Kult weihen für mehr Bindung"))
         }
-        y += dp(36f) + dp(6f)
+        resRects.clear()
+        val segW = (w - 2 * pad - dp(8f)) / items.size
+        items.forEachIndexed { i, it ->
+            val x = pad + dp(4f) + i * segW
+            resRects += RectF(x, y, x + segW, y + row1) to it.info
+            tp.textSize = 14f * d; tp.typeface = Pal.SANS_BOLD
+            val tw = tp.measureText(it.value)
+            val total = dp(20f) + dp(4f) + tw
+            val sx = x + (segW - total) / 2
+            Icons.draw(c, it.icon, sx + dp(10f), y + row1 / 2, dp(19f))
+            text(c, it.value, sx + dp(24f), y + row1 / 2 + dp(5f), 14f, it.color, bold = true)
+            if (i > 0) { fill.color = Renderer.withAlpha(Pal.BORDER, 160); c.drawRect(x, y + dp(9f), x + dp(1f), y + row1 - dp(9f), fill) }
+        }
+        y += row1 + gap
 
-        // Zeile 2: Tag, Welle, Tempo, Menü
-        val rowH = dp(30f)
-        val menuW = dp(38f); val speedW = dp(58f)
-        menuRect.set(w - pad - menuW, y, w - pad, y + rowH)
-        speedRect.set(menuRect.left - gap - speedW, y, menuRect.left - gap, y + rowH)
-        val dayW = dp(118f)
-        r.set(pad, y, pad + dayW, y + rowH); pill(c, r)
+        // Zeile 2: Tag · Welle · Stimmung · Tempo · Menü
+        val menuW = dp(40f); val speedW = dp(50f); val moodW = dp(56f); val dayW = dp(74f)
+        menuRect.set(w - pad - menuW, y, w - pad, y + row2)
+        speedRect.set(menuRect.left - gap - speedW, y, menuRect.left - gap, y + row2)
+        moodRect.set(speedRect.left - gap - moodW, y, speedRect.left - gap, y + row2)
+        r.set(pad, y, pad + dayW, y + row2); pill(c, r)
         val night = g.phaseName == "Nacht" || g.phaseName == "Abend"
-        Icons.draw(c, if (night) Icon.MOON else Icon.SUN, pad + dp(15f), y + rowH / 2, dp(17f))
-        text(c, "Tag ${g.day}", pad + dp(28f), y + dp(13f), 11.5f, Pal.TEXT, bold = true)
-        text(c, g.phaseName.substringBefore(" –"), pad + dp(28f), y + dp(25f), 9.5f, Pal.DIM)
-        // Tagesfortschritt
-        val prog = g.dayTime / com.taynotfound.abyssal.core.Balance.DAY_SECONDS
-        fill.color = Pal.GOLD; c.drawRect(pad + dp(8f), y + rowH - dp(3f), pad + dp(8f) + (dayW - dp(16f)) * prog, y + rowH - dp(1.5f), fill)
+        val prog = (g.dayTime / com.taynotfound.abyssal.core.Balance.DAY_SECONDS).coerceIn(0f, 1f)
+        val icx = pad + dp(16f); val icy = y + row2 / 2
+        stroke.color = Renderer.withAlpha(Pal.BORDER_HI, 160); stroke.strokeWidth = dp(2f)
+        c.drawCircle(icx, icy, dp(10f), stroke)
+        stroke.color = Pal.GOLD; r.set(icx - dp(10f), icy - dp(10f), icx + dp(10f), icy + dp(10f))
+        c.drawArc(r, -90f, 360f * prog, false, stroke)
+        Icons.draw(c, if (night) Icon.MOON else Icon.SUN, icx, icy, dp(13f))
+        text(c, "Tag ${g.day}", pad + dp(31f), y + dp(21f), 12.5f, Pal.TEXT, bold = true)
 
-        val waveL = pad + dayW + gap; val waveR = speedRect.left - gap
-        r.set(waveL, y, waveR, y + rowH)
+        val waveL = pad + dayW + gap; val waveR = moodRect.left - gap
+        r.set(waveL, y, waveR, y + row2)
         val urgent = g.waveActive || (g.secondsToWave in 0f..30f)
         val pulse = 0.5f + 0.5f * sin(time * 6f)
         if (urgent) pill(c, r, Renderer.lerpColor(Color.parseColor("#4A1420"), Color.parseColor("#6A1A28"), pulse), Color.parseColor("#2A0A12"), Pal.DANGER)
         else pill(c, r)
-        Icons.draw(c, Icon.SWORD, waveL + dp(15f), y + rowH / 2, dp(16f))
+        Icons.draw(c, Icon.SWORD, waveL + dp(15f), y + row2 / 2, dp(15f))
         val waveText = when {
             g.victory -> "Sieg!"
-            g.gameOver -> "Herzstein gefallen"
-            g.waveActive -> "Welle ${g.waveIndex + 1}: ${g.heroes.size + g.waveQueue.size} Helden"
-            g.secondsToWave >= 0 -> "Welle ${g.waveIndex + 1} in ${fmt(g.secondsToWave)}"
-            else -> "Welle abgewehrt"
+            g.gameOver -> "Gefallen"
+            g.waveActive -> "${g.heroes.size + g.waveQueue.size} Helden"
+            g.secondsToWave >= 0 -> fmt(g.secondsToWave)
+            else -> "Ruhe"
         }
-        // Herzstein rechts in der Wellenpille
-        val hx = waveR - dp(44f)
-        tp.textSize = 12f * d * context.resources.configuration.fontScale.coerceAtMost(1.2f); tp.typeface = Pal.SANS_BOLD
-        val room = hx - dp(12f) - (waveL + dp(28f))
-        val shownWave = if (tp.measureText(waveText) <= room) waveText else waveText.substringAfter(": ").let { short ->
-            if (tp.measureText(short) <= room) short else android.text.TextUtils.ellipsize(short, tp, room, android.text.TextUtils.TruncateAt.END).toString()
-        }
-        text(c, shownWave, waveL + dp(28f), y + dp(19.5f), 12f, if (urgent) Color.WHITE else Pal.TEXT, bold = true)
-        Icons.draw(c, Icon.HEART, hx, y + rowH / 2, dp(15f))
-        text(c, g.heartHp.toInt().toString(), hx + dp(9f), y + dp(19.5f), 11f, if (g.heartHp < 200f) Pal.DANGER else Pal.DIM, bold = true)
+        text(c, waveText, waveL + dp(27f), y + dp(21f), 12.5f, if (urgent) Color.WHITE else Pal.TEXT, bold = true)
+        val hpCol = if (g.heartHp < 200f) Pal.DANGER else Pal.DIM
+        text(c, g.heartHp.toInt().toString(), waveR - dp(10f), y + dp(21f), 11.5f, hpCol, bold = true, align = Paint.Align.RIGHT)
+        tp.textSize = 11.5f * d; tp.typeface = Pal.SANS_BOLD
+        Icons.draw(c, Icon.HEART, waveR - dp(16f) - tp.measureText(g.heartHp.toInt().toString()), y + row2 / 2, dp(13f))
+
+        // Stimmung als Gesicht
+        val moodColor = when { g.mood < 30f -> Pal.DANGER; g.mood > 70f -> Pal.EMBER; else -> Pal.GOOD }
+        pill(c, moodRect, border = Renderer.withAlpha(moodColor, 150))
+        val fx = moodRect.left + dp(15f); val fy = moodRect.centerY()
+        fill.color = moodColor; c.drawCircle(fx, fy, dp(9f), fill)
+        fill.color = Pal.OUTLINE; c.drawCircle(fx - dp(3f), fy - dp(2f), dp(1.4f), fill); c.drawCircle(fx + dp(3f), fy - dp(2f), dp(1.4f), fill)
+        stroke.color = Pal.OUTLINE; stroke.strokeWidth = dp(1.4f)
+        val bend = when { g.mood < 30f -> -dp(2.5f); g.mood > 70f -> dp(3f); else -> dp(0.8f) }
+        path.reset(); path.moveTo(fx - dp(4f), fy + dp(3f)); path.quadTo(fx, fy + dp(3f) + bend, fx + dp(4f), fy + dp(3f)); c.drawPath(path, stroke)
+        text(c, g.mood.toInt().toString(), moodRect.left + dp(29f), y + dp(21f), 12.5f, Pal.TEXT, bold = true)
 
         pill(c, speedRect)
-        Icons.draw(c, if (host.userPaused) Icon.PAUSE else Icon.PLAY, speedRect.left + dp(16f), y + rowH / 2, dp(14f), if (host.userPaused) Pal.DANGER else Pal.GOLD)
-        text(c, if (host.userPaused) "Pause" else "${host.speed.toInt()}×", speedRect.left + dp(27f), y + dp(19.5f), 12f, Pal.TEXT, bold = true)
+        if (host.userPaused) Icons.draw(c, Icon.PAUSE, speedRect.centerX(), speedRect.centerY(), dp(14f), Pal.DANGER)
+        else {
+            Icons.draw(c, Icon.PLAY, speedRect.left + dp(15f), speedRect.centerY(), dp(12f), Pal.GOLD)
+            text(c, "${host.speed.toInt()}×", speedRect.left + dp(25f), y + dp(21f), 12.5f, Pal.TEXT, bold = true)
+        }
         pill(c, menuRect)
-        Icons.draw(c, Icon.MENU, menuRect.centerX(), menuRect.centerY(), dp(18f), Pal.TEXT)
-        y += rowH + dp(6f)
-
-        // Zeile 3: Hingabe, Furcht, Stimmung + Zähler
-        val barsW = (w - 2 * pad) * 0.64f
-        moodRect.set(pad, y, pad + barsW, y + dp(26f))
-        val bw = (barsW - 2 * gap) / 3
-        fun moodBar(i: Int, label: String, v: Float, color: Int) {
-            val x = pad + i * (bw + gap)
-            text(c, label, x, y + dp(9f), 8.5f, Pal.DIM, bold = true)
-            text(c, v.toInt().toString(), x + bw, y + dp(9f), 9.5f, Pal.TEXT, bold = true, align = Paint.Align.RIGHT)
-            r.set(x, y + dp(14f), x + bw, y + dp(21f)); fill.color = Color.parseColor("#2A1E38"); c.drawRoundRect(r, dp(4f), dp(4f), fill)
-            r.set(x, y + dp(14f), x + bw * (v / 100f).coerceIn(0f, 1f), y + dp(21f))
-            fill.alpha = 255; fill.shader = LinearGradient(r.left, 0f, x + bw, 0f, Renderer.lerpColor(color, Color.WHITE, 0.3f), color, Shader.TileMode.CLAMP)
-            c.drawRoundRect(r, dp(4f), dp(4f), fill); fill.shader = null
-        }
-        moodBar(0, "HINGABE", g.devotion, Color.parseColor("#FFD45A"))
-        moodBar(1, "FURCHT", g.fear, Color.parseColor("#A77BFF"))
-        val moodColor = when { g.mood < 30f -> Pal.DANGER; g.mood > 70f -> Pal.EMBER; else -> Pal.GOOD }
-        moodBar(2, g.moodLabel.uppercase(), g.mood, moodColor)
-        // Schwellen auf dem Stimmungsbalken
-        val mx = pad + 2 * (bw + gap)
-        fill.color = Color.argb(160, 255, 255, 255)
-        c.drawRect(mx + bw * 0.3f - 1f, y + dp(13f), mx + bw * 0.3f + 1f, y + dp(22f), fill)
-        c.drawRect(mx + bw * 0.7f - 1f, y + dp(13f), mx + bw * 0.7f + 1f, y + dp(22f), fill)
-        // Zähler
-        val counters = listOf(
-            Icon.FOLLOWERS to "${g.followers}",
-            Icon.IMP to "${g.imps.size}",
-            Icon.CREATURE to "${g.creatures.count { it.state == CreatureState.AKTIV }}/${g.creatures.size}",
-        )
-        var cx = pad + barsW + dp(10f)
-        val cwid = (w - pad - cx) / 3
-        for ((icon, v) in counters) {
-            Icons.draw(c, icon, cx + dp(8f), y + dp(14f), dp(16f))
-            text(c, v, cx + dp(18f), y + dp(18.5f), 11f, Pal.TEXT, bold = true)
-            cx += cwid
-        }
-        y += dp(26f) + dp(8f)
-
-        // Ziel
-        objRect.setEmpty()
-        if (objective != null) {
-            objRect.set(pad, y, w - pad, y + dp(28f))
-            pill(c, objRect, Color.parseColor("#2C1C10"), Color.parseColor("#1E130A"), Renderer.withAlpha(Pal.GOLD, 160), dp(9f))
-            stroke.color = Pal.GOLD; stroke.strokeWidth = dp(1.6f)
-            c.drawCircle(objRect.left + dp(14f), objRect.centerY(), dp(6f), stroke)
-            fill.color = Pal.GOLD; c.drawCircle(objRect.left + dp(14f), objRect.centerY(), dp(2.2f), fill)
-            text(c, "ZIEL ${g.objectiveIndex + 1}/${Objectives.list.size}", objRect.left + dp(26f), objRect.centerY() + dp(4f), 9.5f, Pal.GOLD, bold = true)
-            tp.textSize = 12.5f * d; tp.typeface = Pal.SANS_BOLD
-            val title = TextUtils.ellipsize(objective.title + " · " + objective.reward, tp, objRect.width() - dp(110f), TextUtils.TruncateAt.END).toString()
-            text(c, title, objRect.left + dp(96f), objRect.centerY() + dp(4.5f), 12.5f, Pal.TEXT, bold = true)
-            text(c, "?", objRect.right - dp(14f), objRect.centerY() + dp(5f), 14f, Pal.GOLD, bold = true, align = Paint.Align.CENTER)
-        }
+        Icons.draw(c, Icon.MENU, menuRect.centerX(), menuRect.centerY(), dp(17f), Pal.TEXT)
         hudBottom = h
     }
 
@@ -286,7 +249,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
     // ---------------------------------------------------------------- Leiste unten
 
     private fun drawDock(c: Canvas, g: Game, w: Float) {
-        val h = dp(66f) + insetBottom
+        val h = dp(58f) + insetBottom
         dockTop = height - h
         dockRect.set(0f, dockTop, w, height.toFloat())
         fill.alpha = 255; fill.shader = LinearGradient(0f, dockTop - dp(14f), 0f, height.toFloat(), intArrayOf(Color.argb(0, 14, 7, 20), Color.argb(245, 18, 10, 26), Color.argb(255, 11, 6, 16)), floatArrayOf(0f, 0.2f, 1f), Shader.TileMode.CLAMP)
@@ -299,7 +262,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         for ((i, dk) in Dock.entries.withIndex()) {
             val x = dp(4f) + i * bw
             val rect = dockRects[i]
-            rect.set(x + dp(2f), dockTop + dp(6f), x + bw - dp(2f), dockTop + dp(60f))
+            rect.set(x + dp(2f), dockTop + dp(5f), x + bw - dp(2f), dockTop + dp(53f))
             val active = host.activeDock == dk
             if (active) {
                 fill.alpha = 255; fill.shader = LinearGradient(0f, rect.top, 0f, rect.bottom, Color.parseColor("#4A3066"), Color.parseColor("#2A1A3C"), Shader.TileMode.CLAMP)
@@ -315,8 +278,8 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
                 path.reset(); path.moveTo(ax - dp(7f), ay - dp(8f)); path.lineTo(ax + dp(7f), ay - dp(8f)); path.lineTo(ax, ay); path.close()
                 fill.color = Pal.GOLD; c.drawPath(path, fill)
             }
-            Icons.draw(c, dk.icon, rect.centerX(), rect.top + dp(20f), dp(25f), if (active) Icons.color(dk.icon) else Renderer.lerpColor(Icons.color(dk.icon), Pal.DIM, 0.25f))
-            text(c, dk.label, rect.centerX(), rect.top + dp(46f), 10f, if (active) Pal.GOLD else Pal.DIM, bold = active, align = Paint.Align.CENTER)
+            Icons.draw(c, dk.icon, rect.centerX(), rect.top + dp(18f), dp(22f), if (active) Icons.color(dk.icon) else Renderer.lerpColor(Icons.color(dk.icon), Pal.DIM, 0.25f))
+            text(c, dk.label, rect.centerX(), rect.top + dp(41f), 9.5f, if (active) Pal.GOLD else Pal.DIM, bold = active, align = Paint.Align.CENTER)
             if (host.dockBadge(dk)) {
                 fill.color = Pal.EMBER; c.drawCircle(rect.centerX() + dp(14f), rect.top + dp(8f), dp(4.5f), fill)
                 stroke.color = Pal.OUTLINE; stroke.strokeWidth = dp(1.2f); c.drawCircle(rect.centerX() + dp(14f), rect.top + dp(8f), dp(4.5f), stroke)
@@ -379,35 +342,62 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         return spellBarRect.top
     }
 
+    /** Kurze Fassung: lange Reden zeigen nur den Arbeitsauftrag (letzter Absatz). */
+    private fun advisorText(msg: AdvisorMsg): String =
+        if (msg.text.length <= 200 || !msg.text.contains("\n\n")) msg.text else msg.text.substringAfterLast("\n\n")
+
     private fun drawAdvisor(c: Canvas, w: Float, bottom: Float, msg: AdvisorMsg): Float {
         val pad = dp(10f)
-        val textLeft = pad + dp(74f)
-        val textW = (w - textLeft - pad - dp(12f)).toInt().coerceAtLeast(10)
+        val inner = dp(12f)
+        val textLeft = pad + inner + dp(46f)
+        val textW = (w - textLeft - pad - inner).toInt().coerceAtLeast(10)
+        val body = advisorText(msg)
         tp.textSize = 13.5f * d; tp.typeface = Pal.SANS; tp.color = Pal.TEXT
-        val layout = StaticLayout.Builder.obtain(msg.text, 0, msg.text.length, tp, textW).setLineSpacing(0f, 1.1f).setAlignment(Layout.Alignment.ALIGN_NORMAL).build()
-        val h = dp(30f) + layout.height + dp(56f)
+        val layout = StaticLayout.Builder.obtain(body, 0, body.length, tp, textW).setLineSpacing(0f, 1.08f).setAlignment(Layout.Alignment.ALIGN_NORMAL).build()
+        val btnH = dp(34f)
+        val h = inner + dp(18f) + layout.height + dp(10f) + btnH + inner
         advisorRect.set(pad, bottom - h, w - pad, bottom)
-        // Sprechblase
-        pill(c, advisorRect, Color.parseColor("#2A1C38"), Color.parseColor("#1A1024"), Renderer.withAlpha(Pal.GOLD, 170), dp(16f))
-        // Porträt
-        drawGrubba(c, pad + dp(38f), advisorRect.top + dp(40f), dp(30f))
-        text(c, "Grubba Rotzahn", textLeft, advisorRect.top + dp(22f), 12.5f, Pal.GOLD, bold = true, serif = true)
-        c.save(); c.translate(textLeft, advisorRect.top + dp(30f))
+        pill(c, advisorRect, Color.parseColor("#2A1C38"), Color.parseColor("#1A1024"), Renderer.withAlpha(Pal.GOLD, 150), dp(16f))
+        drawGrubba(c, pad + inner + dp(19f), advisorRect.top + inner + dp(19f), dp(17f))
+        val head = if (msg.id.startsWith("obj")) host.game.objective?.let { "Ziel ${host.game.objectiveIndex + 1}/${Objectives.list.size} · ${it.title}" } ?: "Grubba" else "Grubba"
+        tp.textSize = 12f * d; tp.typeface = Pal.SANS_BOLD
+        text(c, TextUtils.ellipsize(head, tp, textW.toFloat(), TextUtils.TruncateAt.END).toString(), textLeft, advisorRect.top + inner + dp(11f), 12f, Pal.GOLD, bold = true)
+        c.save(); c.translate(textLeft, advisorRect.top + inner + dp(18f))
         tp.textSize = 13.5f * d; tp.typeface = Pal.SANS; tp.color = Pal.TEXT
         layout.draw(c); c.restore()
-        // Knöpfe
-        val by = advisorRect.bottom - dp(46f)
-        advisorOkRect.set(advisorRect.right - dp(122f), by, advisorRect.right - dp(12f), by + dp(36f))
+        // Knöpfe rechts unten, kompakt
+        val by = advisorRect.bottom - inner - btnH
+        tp.textSize = 13f * d; tp.typeface = Pal.SANS_BOLD
+        val okW = tp.measureText("OK") + dp(36f)
+        advisorOkRect.set(advisorRect.right - inner - okW, by, advisorRect.right - inner, by + btnH)
         advisorActionRect.setEmpty()
         if (msg.action != null) {
-            advisorActionRect.set(advisorOkRect.left - dp(140f), by, advisorOkRect.left - dp(10f), by + dp(36f))
-            fill.alpha = 255; fill.shader = LinearGradient(0f, by, 0f, by + dp(36f), Color.parseColor("#F7CF6E"), Color.parseColor("#C98E2E"), Shader.TileMode.CLAMP)
+            val aw = tp.measureText(msg.action) + dp(32f)
+            advisorActionRect.set(advisorOkRect.left - dp(8f) - aw, by, advisorOkRect.left - dp(8f), by + btnH)
+            fill.alpha = 255; fill.shader = LinearGradient(0f, by, 0f, by + btnH, Color.parseColor("#F7CF6E"), Color.parseColor("#C98E2E"), Shader.TileMode.CLAMP)
             c.drawRoundRect(advisorActionRect, dp(10f), dp(10f), fill); fill.shader = null
-            text(c, msg.action, advisorActionRect.centerX(), advisorActionRect.centerY() + dp(5f), 13f, Color.parseColor("#2A1406"), bold = true, align = Paint.Align.CENTER)
+            text(c, msg.action, advisorActionRect.centerX(), advisorActionRect.centerY() + dp(4.5f), 13f, Color.parseColor("#2A1406"), bold = true, align = Paint.Align.CENTER)
         }
         pill(c, advisorOkRect, Color.parseColor("#3A2850"), Color.parseColor("#2A1A3C"), Pal.BORDER_HI, dp(10f))
-        text(c, "Verstanden", advisorOkRect.centerX(), advisorOkRect.centerY() + dp(5f), 13f, Pal.TEXT, bold = true, align = Paint.Align.CENTER)
+        text(c, "OK", advisorOkRect.centerX(), advisorOkRect.centerY() + dp(4.5f), 13f, Pal.TEXT, bold = true, align = Paint.Align.CENTER)
         return advisorRect.top
+    }
+
+    /** Schmale Zielzeile über der Leiste; antippen holt Grubbas Erklärung zurück. */
+    private fun drawQuest(c: Canvas, g: Game, w: Float, bottom: Float): Float {
+        val o = g.objective ?: return bottom
+        val h = dp(36f)
+        objRect.set(dp(10f), bottom - h, w - dp(10f), bottom)
+        pill(c, objRect, Color.parseColor("#2C1C10"), Color.parseColor("#1E130A"), Renderer.withAlpha(Pal.GOLD, 150), dp(12f))
+        val cx = objRect.left + dp(18f); val cy = objRect.centerY()
+        stroke.color = Pal.GOLD; stroke.strokeWidth = dp(1.6f); c.drawCircle(cx, cy, dp(7f), stroke)
+        fill.color = Pal.GOLD; c.drawCircle(cx, cy, dp(2.5f), fill)
+        text(c, "${g.objectiveIndex + 1}/${Objectives.list.size}", objRect.left + dp(32f), cy + dp(4.5f), 12f, Pal.GOLD, bold = true)
+        tp.textSize = 13f * d; tp.typeface = Pal.SANS_BOLD
+        val title = TextUtils.ellipsize(o.title, tp, objRect.width() - dp(110f), TextUtils.TruncateAt.END).toString()
+        text(c, title, objRect.left + dp(68f), cy + dp(4.5f), 13f, Pal.TEXT, bold = true)
+        text(c, "?", objRect.right - dp(16f), cy + dp(5f), 15f, Pal.GOLD, bold = true, align = Paint.Align.CENTER)
+        return objRect.top
     }
 
     /** Grubba Rotzahn: grüner Goblinkopf mit Hauer und misstrauischem Blick. */
@@ -459,16 +449,16 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
 
     private fun drawBanners(c: Canvas, w: Float) {
         val now = System.currentTimeMillis()
-        banners.removeAll { now - it.born > 5200 }
+        banners.removeAll { now - it.born > 4200 }
         var y = hudBottom + dp(8f)
         for (b in banners) {
             val age = (now - b.born) / 1000f
             val inT = min(1f, age / 0.25f)
-            val outT = if (age > 4.7f) (age - 4.7f) / 0.5f else 0f
+            val outT = if (age > 3.7f) (age - 3.7f) / 0.5f else 0f
             val a = (255 * (1f - outT)).toInt().coerceIn(0, 255)
-            val h = dp(54f)
-            val off = (1f - inT) * -dp(30f)
-            b.rect.set(dp(12f), y + off, w - dp(12f), y + off + h)
+            val h = dp(46f)
+            val off = (1f - inT) * -dp(24f)
+            b.rect.set(dp(16f), y + off, w - dp(16f), y + off + h)
             val accent = when (b.card.kind) {
                 CardKind.GOOD -> Pal.GOOD
                 CardKind.BAD -> Pal.DANGER
@@ -480,13 +470,13 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
             stroke.color = Renderer.withAlpha(accent, a * 200 / 255); stroke.strokeWidth = dp(1.3f); c.drawRoundRect(b.rect, dp(14f), dp(14f), stroke)
             fill.color = Renderer.withAlpha(accent, a); c.drawRoundRect(b.rect.left, b.rect.top + dp(10f), b.rect.left + dp(4f), b.rect.bottom - dp(10f), dp(2f), dp(2f), fill)
             val icon = iconFor(b.card)
-            Icons.draw(c, icon, b.rect.left + dp(28f), b.rect.centerY(), dp(26f), alpha = a)
-            tp.textSize = 13.5f * d; tp.typeface = Pal.SANS_BOLD
-            val title = TextUtils.ellipsize(b.card.title, tp, b.rect.width() - dp(64f), TextUtils.TruncateAt.END).toString()
-            text(c, title, b.rect.left + dp(50f), b.rect.top + dp(22f), 13.5f, Renderer.withAlpha(Pal.TEXT, a), bold = true)
-            tp.textSize = 11.5f * d; tp.typeface = Pal.SANS
-            val body = TextUtils.ellipsize(b.card.text.replace("\n", " · "), tp, b.rect.width() - dp(64f), TextUtils.TruncateAt.END).toString()
-            text(c, body, b.rect.left + dp(50f), b.rect.top + dp(40f), 11.5f, Renderer.withAlpha(Pal.DIM, a))
+            Icons.draw(c, icon, b.rect.left + dp(24f), b.rect.centerY(), dp(22f), alpha = a)
+            tp.textSize = 13f * d; tp.typeface = Pal.SANS_BOLD
+            val title = TextUtils.ellipsize(b.card.title, tp, b.rect.width() - dp(56f), TextUtils.TruncateAt.END).toString()
+            text(c, title, b.rect.left + dp(44f), b.rect.top + dp(19f), 13f, Renderer.withAlpha(Pal.TEXT, a), bold = true)
+            tp.textSize = 11f * d; tp.typeface = Pal.SANS
+            val body = TextUtils.ellipsize(b.card.text.replace("\n", " · "), tp, b.rect.width() - dp(56f), TextUtils.TruncateAt.END).toString()
+            text(c, body, b.rect.left + dp(44f), b.rect.top + dp(35f), 11f, Renderer.withAlpha(Pal.DIM, a))
             y += h + dp(6f)
         }
     }
@@ -517,7 +507,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
             MotionEvent.ACTION_DOWN -> {
                 downTarget = hit(x, y)
                 downInside = downTarget != null || hudRect.contains(x, y) || dockRect.contains(x, y) ||
-                    modeRect.contains(x, y) || spellBarRect.contains(x, y) || advisorRect.contains(x, y) || banners.any { it.rect.contains(x, y) }
+                    modeRect.contains(x, y) || spellBarRect.contains(x, y) || advisorRect.contains(x, y) || objRect.contains(x, y) || banners.any { it.rect.contains(x, y) }
                 return downInside
             }
             MotionEvent.ACTION_UP -> {
@@ -539,6 +529,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         for ((i, rr) in dockRects.withIndex()) if (rr.contains(x, y)) return { host.onDock(Dock.entries[i]) }
         if (speedRect.contains(x, y)) return { host.onSpeed() }
         if (menuRect.contains(x, y)) return { host.onMenu() }
+        for ((rr, info) in resRects) if (rr.contains(x, y)) return { toast(info) }
         if (!objRect.isEmpty && objRect.contains(x, y)) return { host.onObjective() }
         if (moodRect.contains(x, y)) return { host.onMood() }
         if (!modeDoneRect.isEmpty && modeRect.contains(x, y) && modeDoneRect.contains(x, y)) return { host.onModeDone() }

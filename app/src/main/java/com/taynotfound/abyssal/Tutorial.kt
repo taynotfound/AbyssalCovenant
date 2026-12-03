@@ -23,7 +23,7 @@ object Tutorial {
         // 2 Hand
         "Du hast eine Hand, Hohepriester. Benutze sie!\n\nTippe einen Wichtel oder Goblin an: Ein Klaps treibt ihn an. Das kostet aber etwas Hingabe. Halte und ziehe eine Kreatur, um sie woanders abzusetzen. Wenn du sie neben Helden fallen lässt, taumeln die kurz.",
         // 3 Forschung
-        "Der Bund lernt mit der Zeit. Forschungspunkte sammeln sich von selbst, mehr Wichtel bringen mehr Punkte.\n\nÖffne Forschung und wähle eine Technologie. Spitzhackenschliff macht das Graben schneller und führt zum Stollenbau.\n\nTipp: Oben rechts stellst du das Tempo auf 2× oder 3×, wenn du auf etwas wartest.",
+        "Der Bund lernt mit der Zeit. Forschungspunkte sammeln sich von selbst, mehr Wichtel bringen mehr Punkte.\n\nÖffne Forschung und wähle eine Technologie. Spitzhackenschliff macht das Graben schneller und führt zum Stollenbau. Wartest du? Oben rechts stellst du das Tempo auf 2× oder 3×.",
         // 4 Gebot
         "Ein Kult braucht Regeln! Im Kult-Menü kannst du Gebote verkünden.\n\nJedes Gebot hat einen Vorteil und einen Preis. Als Anwärter hast du einen Platz. Mit jedem Rang kommt ein weiterer dazu, bis zu fünf. Ränge bekommst du für erfüllte Ziele, Forschung und abgewehrte Wellen.",
         // 5 Brutkammer
@@ -50,7 +50,7 @@ object Tutorial {
         Tip("wave_soon", "Achtung, die Welle ist gleich da! Stell deine Kreaturen nah an den Gang – mit der Hand kannst du sie hinziehen. Halte Essenz für Zauber bereit.", Hint.HAND) {
             it.secondsToWave in 0f..40f && it.waveIndex == 0
         },
-        Tip("wave_start", "Sie sind da! Oben siehst du die Zauberleiste. Wähle einen Zauber und tippe auf die Helden. Schwere Rüstung (Schildritter) hält Hieb gut aus – Feuer und Dunkel nicht.") { it.heroes.isNotEmpty() },
+        Tip("wave_start", "Sie sind da! Unten erscheint die Zauberleiste. Wähle einen Zauber und tippe auf die Helden. Schwere Rüstung (Schildritter) hält Hieb gut aus – Feuer und Dunkel nicht.") { it.heroes.isNotEmpty() },
         Tip("wounded", "Eine Kreatur ist verwundet. Keine Sorge: Nach der Welle ruht sie 30 Sekunden und ist dann wieder dabei.") { g -> g.creatures.any { it.state == com.taynotfound.abyssal.core.CreatureState.VERWUNDET && it.injuredUntilMs == 0L } },
         Tip("mood_low", "Die Stimmung sinkt! Unter 30 stehlen die Anhänger und laufen davon. Hebe die Hingabe mit Schenke, Gesangshalle oder einer reichlichen Ration – oder senke den Zehnt. Im Kult-Menü siehst du alles.", Hint.CULT) { it.mood < 36f },
         Tip("food", "Die Nahrung geht zur Neige! Ohne Essen sinkt die Hingabe schnell. Vergrößere die Pilzfarm oder stelle die Ration auf mager.", Hint.ROOMS) { it.food < 20f && it.foodRate() - it.foodUse() < 0f },

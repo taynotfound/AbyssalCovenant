@@ -266,7 +266,13 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
             if (g.waveActive && g.heroes.isNotEmpty() && !overlay.spellBarOpen && mode == Mode.Hand && !spellBarAutoOpened) {
                 overlay.spellBarOpen = true; spellBarAutoOpened = true
             }
-            if (!g.waveActive) spellBarAutoOpened = false
+            if (!g.waveActive && spellBarAutoOpened) {
+                spellBarAutoOpened = false
+                if (mode == Mode.Hand) overlay.spellBarOpen = false
+                if (mode is Mode.Cast) setMode(Mode.Hand)
+            }
+            // Tipps, deren Anlass vorbei ist, verschwinden wieder
+            advisorQueue.removeAll { m -> m.id.startsWith("tip_") && Tutorial.tips.firstOrNull { "tip_" + it.id == m.id }?.check(g) == false }
         }
         autosaveTimer += dt
         if (autosaveTimer > 30f) { autosaveTimer = 0f; save() }
