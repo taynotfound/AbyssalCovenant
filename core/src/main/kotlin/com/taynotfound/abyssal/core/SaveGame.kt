@@ -1,0 +1,106 @@
+package com.taynotfound.abyssal.core
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Spielstand als JSON. org.json ist auf Android eingebaut; für Tests kommt es als Abhängigkeit dazu. */
+object SaveGame {
+    const val VERSION = 1
+
+    fun save(g: Game, nowMs: Long): String {
+        val o = JSONObject()
+        o.put("version", VERSION)
+        o.put("savedAt", nowMs)
+        o.put("tiles", g.tiles.joinToString("") { it.ordinal.toString() })
+        o.put("room", JSONArray(g.room.toList()))
+        o.put("building", JSONArray(g.building.toList()))
+        o.put("trap", JSONArray(g.trap.toList()))
+        o.put("trapUses", JSONArray(g.trapUses.toList()))
+        o.put("digMark", g.digMark.joinToString("") { if (it) "1" else "0" })
+        o.put("gold", g.gold.toDouble()); o.put("basalt", g.basalt.toDouble()); o.put("food", g.food.toDouble())
+        o.put("essence", g.essence.toDouble()); o.put("relics", g.relics); o.put("research", g.research.toDouble())
+        o.put("techs", JSONArray(g.techs.map { it.name }))
+        o.put("devotion", g.devotion.toDouble()); o.put("fear", g.fear.toDouble()); o.put("followers", g.followers)
+        o.put("ration", g.ration.name); o.put("tithe", g.tithe.name); o.put("relicBinding", g.relicBinding)
+        o.put("imps", g.imps.size)
+        o.put("broodBody", g.broodBody.name)
+        o.put("nextCreatureId", g.nextCreatureId)
+        o.put("creatures", JSONArray(g.creatures.map { c ->
+            JSONObject().apply {
+                put("id", c.id); put("body", c.body.name)
+                put("aspects", JSONArray(c.aspects.map { it.name }))
+                put("pending", JSONArray(c.pendingAspects.map { it.name }))
+                put("trait", c.trait?.name ?: "")
+                put("x", c.x.toDouble()); put("y", c.y.toDouble()); put("hp", c.hp.toDouble())
+                put("state", c.state.name); put("timer", c.timer.toDouble()); put("injuredUntil", c.injuredUntilMs)
+            }
+        }))
+        o.put("expeditions", JSONArray(g.expeditions.map { e ->
+            JSONObject().apply {
+                put("target", e.target.name); put("stance", e.stance.name)
+                put("ids", JSONArray(e.creatureIds)); put("start", e.startMs); put("duration", e.durationMs); put("seed", e.seed)
+            }
+        }))
+        o.put("lastRaid", JSONArray(g.lastRaidMs.toList()))
+        o.put("day", g.day); o.put("dayTime", g.dayTime.toDouble()); o.put("waveIndex", g.waveIndex)
+        o.put("waveDoneToday", g.waveDoneToday); o.put("waveDelay", g.waveDelay.toDouble()); o.put("tradeUsedToday", g.tradeUsedToday)
+        o.put("heartHp", g.heartHp.toDouble()); o.put("gameOver", g.gameOver); o.put("victory", g.victory)
+        o.put("testExpeditions", g.testExpeditions)
+        return o.toString()
+    }
+
+    /** Lädt einen Spielstand. Eine laufende Welle wird beim Laden auf den Wellenbeginn zurückgesetzt. */
+    fun load(json: String): Pair<Game, Long> {
+        val o = JSONObject(json)
+        val g = Game()
+        val t = o.getString("tiles")
+        for (i in g.tiles.indices) g.tiles[i] = Tile.entries[t[i].digitToInt()]
+        fun ints(key: String, into: IntArray) { val a = o.getJSONArray(key); for (i in into.indices) into[i] = a.getInt(i) }
+        ints("room", g.room); ints("building", g.building); ints("trap", g.trap); ints("trapUses", g.trapUses)
+        val dm = o.getString("digMark"); for (i in g.digMark.indices) g.digMark[i] = dm[i] == '1'
+        g.gold = o.getDouble("gold").toFloat(); g.basalt = o.getDouble("basalt").toFloat(); g.food = o.getDouble("food").toFloat()
+        g.essence = o.getDouble("essence").toFloat(); g.relics = o.getInt("relics"); g.research = o.getDouble("research").toFloat()
+        g.techs.clear()
+        o.getJSONArray("techs").let { a -> for (i in 0 until a.length()) g.techs += Tech.valueOf(a.getString(i)) }
+        g.devotion = o.getDouble("devotion").toFloat(); g.fear = o.getDouble("fear").toFloat(); g.followers = o.getInt("followers")
+        g.ration = Ration.valueOf(o.getString("ration")); g.tithe = Tithe.valueOf(o.getString("tithe"))
+        g.relicBinding = o.optInt("relicBinding", 0)
+        g.imps.clear()
+        repeat(o.getInt("imps")) { g.imps += Imp(Game.HEART_X + 0.5f + (it % 4 - 1.5f), Game.HEART_Y - 1.5f) }
+        g.broodBody = Body.valueOf(o.getString("broodBody"))
+        g.nextCreatureId = o.getInt("nextCreatureId")
+        g.creatures.clear()
+        o.getJSONArray("creatures").let { a ->
+            for (i in 0 until a.length()) {
+                val co = a.getJSONObject(i)
+                val c = Creature(co.getInt("id"), Body.valueOf(co.getString("body")))
+                co.getJSONArray("aspects").let { x -> for (k in 0 until x.length()) c.aspects += Aspect.valueOf(x.getString(k)) }
+                c.pendingAspects = co.getJSONArray("pending").let { x -> (0 until x.length()).map { Aspect.valueOf(x.getString(it)) } }
+                c.trait = co.getString("trait").takeIf { it.isNotEmpty() }?.let { Trait.valueOf(it) }
+                c.x = co.getDouble("x").toFloat(); c.y = co.getDouble("y").toFloat(); c.hp = co.getDouble("hp").toFloat()
+                c.state = CreatureState.valueOf(co.getString("state")); c.timer = co.getDouble("timer").toFloat()
+                c.injuredUntilMs = co.getLong("injuredUntil")
+                if (c.state == CreatureState.AKTIV) c.hp = c.maxHp
+                g.creatures += c
+            }
+        }
+        o.getJSONArray("expeditions").let { a ->
+            for (i in 0 until a.length()) {
+                val e = a.getJSONObject(i)
+                val ids = e.getJSONArray("ids").let { x -> (0 until x.length()).map { x.getInt(it) } }
+                g.expeditions += Expedition(
+                    ExpeditionTarget.valueOf(e.getString("target")), Stance.valueOf(e.getString("stance")), ids,
+                    e.getLong("start"), e.getLong("duration"), e.getLong("seed"),
+                )
+            }
+        }
+        o.getJSONArray("lastRaid").let { a -> for (i in g.lastRaidMs.indices) g.lastRaidMs[i] = a.getLong(i) }
+        g.day = o.getInt("day"); g.dayTime = o.getDouble("dayTime").toFloat(); g.waveIndex = o.getInt("waveIndex")
+        g.waveDoneToday = o.getBoolean("waveDoneToday"); g.waveDelay = o.getDouble("waveDelay").toFloat()
+        g.tradeUsedToday = o.getBoolean("tradeUsedToday")
+        g.heartHp = o.getDouble("heartHp").toFloat(); g.gameOver = o.getBoolean("gameOver"); g.victory = o.getBoolean("victory")
+        g.testExpeditions = o.optBoolean("testExpeditions", false)
+        // Kreaturen, die mitten im Kampf verwundet wurden, warten wieder ihre 30 s ab.
+        return g to o.getLong("savedAt")
+    }
+}

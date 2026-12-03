@@ -1,0 +1,50 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Simulation testen
+        run: ./gradlew :core:test
+
+      - name: APK bauen
+        run: ./gradlew :app:assembleRelease
+
+      - name: APK umbenennen
+        run: cp app/build/outputs/apk/release/app-release.apk abyssal-covenant-poc.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: abyssal-covenant-apk
+          path: abyssal-covenant-poc.apk
+
+      - name: Als „latest“-Vorabversion veröffentlichen
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Abyssal Covenant – neuester PoC-Build
+          prerelease: true
+          make_latest: false
+          files: abyssal-covenant-poc.apk
+          body: |
+            Automatischer Build von ${{ github.sha }}.
+            APK auf dem Handy herunterladen und installieren (Installation aus unbekannten Quellen erlauben).
