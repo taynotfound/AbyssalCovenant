@@ -23,13 +23,13 @@ object Tutorial {
         // 2 Hand
         "Du hast eine Hand, Hohepriester. Benutze sie!\n\nTippe einen Wichtel oder Goblin an: Ein Klaps treibt ihn an. Das kostet aber etwas Hingabe. Halte und ziehe eine Kreatur, um sie woanders abzusetzen. Wenn du sie neben Helden fallen lässt, taumeln die kurz.",
         // 3 Forschung
-        "Der Bund lernt mit der Zeit. Forschungspunkte sammeln sich von selbst, mehr Wichtel bringen mehr Punkte.\n\nÖffne Forschung und wähle eine Technologie. Spitzhackenschliff macht das Graben schneller und führt zum Stollenbau.",
+        "Der Bund lernt mit der Zeit. Forschungspunkte sammeln sich von selbst, mehr Wichtel bringen mehr Punkte.\n\nÖffne Forschung und wähle eine Technologie. Spitzhackenschliff macht das Graben schneller und führt zum Stollenbau.\n\nTipp: Oben rechts stellst du das Tempo auf 2× oder 3×, wenn du auf etwas wartest.",
         // 4 Gebot
         "Ein Kult braucht Regeln! Im Kult-Menü kannst du Gebote verkünden.\n\nJedes Gebot hat einen Vorteil und einen Preis. Als Anwärter hast du einen Platz. Mit jedem Rang kommt ein weiterer dazu, bis zu fünf. Ränge bekommst du für erfüllte Ziele, Forschung und abgewehrte Wellen.",
         // 5 Brutkammer
         "Wir brauchen mehr Kämpfer! In einer Brutkammer (9 Felder) schlüpfen Goblins. Jeder kostet 10 Nahrung.\n\nIm Kreaturen-Menü legst du unter Brut fest, welcher Körper schlüpft: Rotzahn hält die Linie, Moosspäher schießt, Schlackenhand heilt.",
         // 6 erste Welle
-        "Die Lichtwacht kommt durch das Tor oben, sobald der Abend anbricht. Oben siehst du die Zeit bis zur Welle.\n\nDeine Kreaturen kämpfen von selbst. Du hilfst mit Zaubern: Tippe in der Zauberleiste auf Funkensturm und dann auf die Helden. Fällt der Herzstein, ist alles verloren!",
+        "Die Lichtwacht hat uns bemerkt! In weniger als einer Minute kommt sie durch das Tor oben. Oben siehst du die Zeit bis zur Welle.\n\nDeine Kreaturen kämpfen von selbst. Du hilfst mit Zaubern: Tippe in der Zauberleiste auf Funkensturm und dann auf die Helden. Fällt der Herzstein, ist alles verloren!",
         // 7 Gebäude
         "Die Stimmung der Anhänger ist unsere Wirtschaft. Sie setzt sich aus Hingabe und Furcht zusammen.\n\nSchenke und Gesangshalle heben die Hingabe, Mahnmal und Wachturm die Furcht. Der Wachturm schießt sogar auf Helden. Bauen → Bauten, dann ein Gangfeld antippen.",
         // 8 Stollenbau

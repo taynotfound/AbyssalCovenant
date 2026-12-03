@@ -182,7 +182,7 @@ object Lore {
 }
 
 object Balance {
-    const val DAY_SECONDS = 360f
+    const val DAY_SECONDS = 300f
     const val WAVE_AT = 0.6f
     const val DIG_SECONDS = 2.5f
     const val BASALT_PER_DIG = 6f
@@ -193,7 +193,7 @@ object Balance {
     const val WOUNDED_SECONDS = 30f
     const val FUSION_SECONDS_PER_ASPECT = 45f
     const val ESSENCE_PER_ASPECT = 15f
-    const val HATCH_SECONDS = 25f
+    const val HATCH_SECONDS = 15f
     const val HATCH_FOOD = 10f
     const val BASE_STORAGE = 300f
     const val STORAGE_PER_TREASURY_TILE = 60f

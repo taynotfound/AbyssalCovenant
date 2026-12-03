@@ -36,7 +36,7 @@ class Game(seed: Long = System.nanoTime()) {
     var food = 60f
     var essence = 30f
     var relics = 0
-    var research = 0f
+    var research = 12f
     val techs = mutableSetOf<Tech>()
 
     // ---------- Kult ----------
@@ -211,7 +211,7 @@ class Game(seed: Long = System.nanoTime()) {
         (if (has(Tech.GESANGSKUNST)) 1.1f else 1f) * (if (fanatic) 1.2f else 1f) * (1f + mods.gold)
     fun digSeconds() = Balance.DIG_SECONDS * (if (has(Tech.SPITZHACKE)) 0.75f else 1f) / max(0.2f, 1f + mods.dig)
     fun fusionEssence(aspects: Int) = Balance.ESSENCE_PER_ASPECT * aspects * (1f + mods.fusionCost)
-    fun researchRate() = imps.size * 0.04f + roomTiles(RoomType.TEMPEL) * 0.02f
+    fun researchRate() = 0.1f + imps.size * 0.05f + roomTiles(RoomType.TEMPEL) * 0.02f
     fun foodUse() = followers * ration.foodPerFollower +
         creatures.filter { it.state != CreatureState.EXPEDITION }.sumOf { it.upkeepFood.toDouble() }.toFloat() +
         buildingCount(BuildingType.SCHENKE) * 0.05f
@@ -606,6 +606,10 @@ class Game(seed: Long = System.nanoTime()) {
         o.grant(this)
         objectiveIndex++
         addRenown(1)
+        // Tutorial-Takt: Ist der Bund für die erste Welle bereit, lässt die Lichtwacht nicht mehr lange warten.
+        if (objectiveIndex == 6 && day == 1 && !waveActive && !waveDoneToday) {
+            dayTime = max(dayTime, waveTime - 40f)
+        }
         if (objectiveIndex < Objectives.list.size) cards.addLast(Card("Ziel erfüllt: ${o.title}", o.reward, CardKind.GOOD, "✔"))
     }
 
