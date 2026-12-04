@@ -10,13 +10,22 @@ import kotlin.math.exp
  * (keine Audiodateien). Klingt bewusst nach alter Spielkonsole.
  */
 object Sfx {
-    enum class S { SELECT, TAB, OPEN, CLOSE, PAGE, TOGGLE_ON, TOGGLE_OFF, POP, CLICK, DIG, SLAP, THUD, SPELL, HIT, DEATH, COIN, HORN, BLIP, BUILD, FANFARE, PICK, DROP, DENY, HEART, SPAWN, SOUL, STEP_IN }
+    enum class S { PRESS, TICK, TOCK, MARK, PORTAL, WHOOSH, BUILT, TRAPPED, GOB0, GOB1, GOB2, GOB3, GOB4, GOB5, NAR0, NAR1, NAR2, NAR3, SELECT, TAB, OPEN, CLOSE, PAGE, TOGGLE_ON, TOGGLE_OFF, POP, CLICK, DIG, SLAP, THUD, SPELL, HIT, DEATH, COIN, HORN, BLIP, BUILD, FANFARE, PICK, DROP, DENY, HEART, SPAWN, SOUL, STEP_IN }
 
     var enabled = true
     var volume = 0.75f
 
     /** Geräusch der Bedienung (Knöpfe, Reiter, Blätter) – einzeln abschaltbar. */
     fun ui(s: S) { if (Settings.uiSounds) play(s, 30) }
+
+    private var voiceI = 0
+    /** Eine Silbe sprechen: Grubba kehlig und hoch, der Erzähler tief und weich. */
+    fun voice(goblin: Boolean) {
+        if (!Settings.voices) return
+        voiceI = (voiceI + 1 + (Math.random() * 3).toInt())
+        val s = if (goblin) S.entries[S.GOB0.ordinal + voiceI % 6] else S.entries[S.NAR0.ordinal + voiceI % 4]
+        play(s, 0)
+    }
     private const val RATE = 22050
     private val tracks = HashMap<S, AudioTrack>()
     private val lastPlayed = HashMap<S, Long>()
@@ -67,6 +76,33 @@ object Sfx {
 
     private fun buf(sec: Float) = FloatArray((RATE * sec).toInt())
 
+    /**
+     * Eine Sprechsilbe im Stil alter Rollenspiele: Konsonant als Rauschstoß, dann ein Vokal mit Tonhöhenbogen.
+     * Goblin: hoch, kehlig (Rechteck 25 %, rau moduliert). Erzähler: tief, weich (4-Bit-Dreieck).
+     */
+    private fun syllable(v: Int, goblin: Boolean): FloatArray {
+        val pitches = if (goblin) floatArrayOf(240f, 290f, 210f, 330f, 260f, 190f) else floatArrayOf(118f, 132f, 105f, 145f)
+        val f0 = pitches[v]
+        val dur = if (goblin) 0.075f else 0.11f
+        val out = buf(dur + 0.02f)
+        val n = (dur * RATE).toInt()
+        var ph = 0.0
+        val cons = if (goblin) 0.012f else 0.02f
+        for (i in 0 until n) {
+            val t = i.toFloat() / n
+            // Tonhöhe: Goblins kippen nach oben, der Erzähler sinkt leicht
+            val f = f0 * (if (goblin) 1f + 0.25f * t - 0.35f * t * t else 1.05f - 0.1f * t)
+            ph = (ph + f / RATE) % 1.0
+            val sec = i / RATE.toFloat()
+            var s = if (goblin) (if (ph < 0.25) 1f else -1f) * (0.75f + 0.25f * kotlin.math.sin(2 * Math.PI * 45 * sec).toFloat()) else tri4(ph)
+            val env = kotlin.math.min(1f, sec / 0.006f) * (1f - t).let { it * it * (3 - 2 * it) }
+            s *= env * (if (goblin) 0.16f else 0.26f)
+            if (sec < cons) s += noise() * (if (goblin) 0.12f else 0.06f) * (1f - sec / cons)
+            out[i] += s
+        }
+        return out
+    }
+
     /** Ton mit Frequenzverlauf f(t) und Hüllkurve. */
     private fun tone(out: FloatArray, start: Float, dur: Float, f0: Float, f1: Float, vol: Float, wave: Int = 0, decay: Float = 6f) {
         var phase = 0.0
@@ -85,6 +121,29 @@ object Sfx {
     private fun synth(s: S): ShortArray {
         val b: FloatArray = when (s) {
             // Bedienung: kurze, klare Rechteck-Töne
+            // Finger landet auf einem Knopf: ganz kurzer, tiefer Klick
+            S.PRESS -> buf(0.03f).also { tone(it, 0f, 0.02f, 300f, 260f, 0.16f, 0, 10f); tone(it, 0f, 0.012f, 0f, 0f, 0.08f, 2, 30f) }
+            // Uhr vor der Welle: Tick und (in den letzten Sekunden) Tock
+            S.TICK -> buf(0.05f).also { tone(it, 0f, 0.03f, 1800f, 1800f, 0.12f, 0, 14f); tone(it, 0f, 0.01f, 0f, 0f, 0.1f, 2, 40f) }
+            S.TOCK -> buf(0.08f).also { tone(it, 0f, 0.06f, 1100f, 1100f, 0.2f, 0, 8f); tone(it, 0f, 0.012f, 0f, 0f, 0.12f, 2, 40f) }
+            // Feld markieren (Graben, Raum, Bau): heller Mini-Tick
+            S.MARK -> buf(0.035f).also { tone(it, 0f, 0.025f, 2200f, 2000f, 0.08f, 0, 12f) }
+            // Eine andere Welt betreten: Sog nach unten, dann Schimmer nach oben
+            S.PORTAL -> buf(0.7f).also {
+                tone(it, 0f, 0.35f, 900f, 120f, 0.16f, 0, 2f); tone(it, 0f, 0.4f, 0f, 0f, 0.1f, 2, 3f)
+                for ((i, f) in listOf(392f, 523f, 659f, 784f, 1047f).withIndex()) tone(it, 0.3f + i * 0.06f, 0.12f, f, f, 0.1f, 0, 5f)
+            }
+            // Szenenwechsel (Geschichte, Spielstart): Windstoß
+            S.WHOOSH -> buf(0.4f).also { tone(it, 0f, 0.38f, 0f, 0f, 0.18f, 2, 3f); tone(it, 0f, 0.3f, 200f, 500f, 0.06f, 1, 4f) }
+            // Bau fertig: drei Hammerschläge und ein heller Ton
+            S.BUILT -> buf(0.55f).also {
+                for (i in 0 until 3) { tone(it, i * 0.11f, 0.05f, 0f, 0f, 0.25f, 2, 20f); tone(it, i * 0.11f, 0.06f, 700f, 640f, 0.12f, 0, 10f) }
+                tone(it, 0.34f, 0.18f, 1047f, 1047f, 0.13f, 0, 4f)
+            }
+            // Falle scharf: Feder spannt, Klacken
+            S.TRAPPED -> buf(0.2f).also { tone(it, 0f, 0.12f, 300f, 1200f, 0.12f, 0, 3f); tone(it, 0.13f, 0.04f, 0f, 0f, 0.25f, 2, 25f) }
+            S.GOB0, S.GOB1, S.GOB2, S.GOB3, S.GOB4, S.GOB5 -> syllable(s.ordinal - S.GOB0.ordinal, goblin = true)
+            S.NAR0, S.NAR1, S.NAR2, S.NAR3 -> syllable(s.ordinal - S.NAR0.ordinal, goblin = false)
             S.SELECT -> buf(0.07f).also { tone(it, 0f, 0.03f, 1200f, 1200f, 0.2f, 0, 6f); tone(it, 0.03f, 0.035f, 1600f, 1600f, 0.16f, 0, 8f) }
             S.TAB -> buf(0.06f).also { tone(it, 0f, 0.025f, 700f, 700f, 0.18f, 0, 5f); tone(it, 0.03f, 0.025f, 940f, 940f, 0.16f, 0, 5f) }
             S.OPEN -> buf(0.16f).also { tone(it, 0f, 0.14f, 260f, 780f, 0.16f, 0, 3f); tone(it, 0f, 0.05f, 0f, 0f, 0.08f, 2, 18f) }

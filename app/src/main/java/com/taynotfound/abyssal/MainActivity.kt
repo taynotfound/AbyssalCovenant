@@ -94,6 +94,8 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
                 "hero" -> Sfx.play(Sfx.S.STEP_IN, 250)
                 "spawn" -> Sfx.play(Sfx.S.SPAWN, 200)
                 "soul" -> Sfx.play(Sfx.S.SOUL, 200)
+                "built" -> Sfx.play(Sfx.S.BUILT, 300)
+                "trap" -> Sfx.play(Sfx.S.TRAPPED, 200)
             }
         }
         overlay = UiOverlay(this, this)
@@ -206,6 +208,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         storyOpen = false
         titleView.visibility = View.VISIBLE
         titleView.scene = TitleView.Scene.Title(prefs.contains("save"))
+        Sfx.play(Sfx.S.WHOOSH)
         refreshPause()
     }
 
@@ -238,6 +241,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         storyOpen = true
         titleView.visibility = View.VISIBLE
         titleView.scene = TitleView.Scene.Story(Lore.intro)
+        Sfx.play(Sfx.S.WHOOSH)
         refreshPause()
     }
 
@@ -247,6 +251,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     }
 
     private fun enterGame() {
+        Sfx.play(Sfx.S.PORTAL)
         inGame = true
         storyOpen = false
         titleView.visibility = View.GONE
@@ -267,6 +272,11 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         // Treffer am Herzstein hörbar machen
         if (g.heartHp < lastHeartHp - 0.5f) Sfx.play(Sfx.S.HEART, 380)
         lastHeartHp = g.heartHp
+        // Die Uhr tickt in den letzten zehn Sekunden vor einer Welle, die letzten drei schlagen tiefer
+        if (!g.waveActive && g.secondsToWave in 0f..10f) {
+            val sec = kotlin.math.ceil(g.secondsToWave).toInt()
+            if (sec != lastTickSec && sec > 0) { lastTickSec = sec; Sfx.play(if (sec <= 3) Sfx.S.TOCK else Sfx.S.TICK, 0) }
+        } else lastTickSec = -1
         // Karten der Simulation verteilen
         while (g.cards.isNotEmpty() && !storyOpen && inGame) {
             val card = g.cards.removeFirst()
@@ -281,7 +291,8 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
                         "🛡" -> if (m) Music.jingle(Music.Jingle.WAVE_WON) else Sfx.play(Sfx.S.FANFARE)
                         "⭐" -> if (m) Music.jingle(Music.Jingle.TUSCH) else Sfx.play(Sfx.S.FANFARE)
                         "✔" -> { Sfx.play(Sfx.S.COIN); if (m) Music.jingle(Music.Jingle.TUSCH) }
-                        else -> if (card.kind == CardKind.BAD) Sfx.play(Sfx.S.HORN)
+                        "🏛", "🏰" -> if (m) Music.jingle(Music.Jingle.TUSCH) else Sfx.play(Sfx.S.FANFARE)
+                        else -> if (card.kind == CardKind.BAD) Sfx.play(Sfx.S.HORN) else Sfx.play(Sfx.S.POP)
                     }
                 }
             }
@@ -321,6 +332,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
 
     private var spellBarAutoOpened = false
     private var lastHeartHp = Float.MAX_VALUE
+    private var lastTickSec = -1
     private var waveClock = 0f
 
     /**
@@ -331,10 +343,12 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         val g = game
         if (g.waveActive) waveClock += dt else waveClock = 0f
         val t = when {
-            titleView.visibility == View.VISIBLE -> when (titleView.scene) {
+            titleView.visibility == View.VISIBLE -> when (val sc = titleView.scene) {
                 is TitleView.Scene.Title -> Music.Track.TITLE
-                else -> Music.Track.STORY
+                is TitleView.Scene.Story -> Music.forStory(titleView.pageTitle)
+                is TitleView.Scene.End -> if (sc.victory) Music.Track.SLEEPER else Music.Track.RIFT
             }
+            sheet != null && !g.waveActive && screens.musicHint != null -> screens.musicHint!!
             g.waveActive -> if (waveClock > 70f || g.heartHp < com.taynotfound.abyssal.core.Balance.HEART_HP * 0.4f ||
                 g.waveIndex >= com.taynotfound.abyssal.core.Waves.list.size - 1) Music.Track.SIEGE else Music.Track.WAVE
             g.phaseName == "Nacht" || g.phaseName == "Abend" -> Music.Track.NIGHT
@@ -359,6 +373,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         storyOpen = true
         titleView.visibility = View.VISIBLE
         titleView.scene = TitleView.Scene.Story(listOf(card.title to card.text), "Weiter")
+        Sfx.play(Sfx.S.WHOOSH)
         refreshPause()
     }
 

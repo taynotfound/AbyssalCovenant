@@ -674,6 +674,8 @@ class Renderer {
                     poofs += Poof(x, y + 0.2f, big = true); burst(x, y, Pal.GOLD, 10, 1.6f, glow = true)
                 }
                 for (i in trapped) poofs += Poof(i % Game.W + 0.5f, i / Game.W + 0.6f)
+                if (built.isNotEmpty()) onSound?.invoke("built")
+                if (trapped.isNotEmpty()) onSound?.invoke("trap")
             }
         }
         lastTiles = g.tiles.copyOf(); lastBuildings = g.building.copyOf(); lastTraps = g.trap.copyOf()

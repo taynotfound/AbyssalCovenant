@@ -354,7 +354,8 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         if (msg !== typedMsg) { typedMsg = msg; typedStart = System.currentTimeMillis() }
         val shown = ((System.currentTimeMillis() - typedStart) * Settings.typeRate).toInt().coerceAtMost(Int.MAX_VALUE / 2)
         typing = shown < full.length
-        if (typing && shown / 3 != lastBlip) { lastBlip = shown / 3; Sfx.play(Sfx.S.BLIP, 40) }
+        // Grubba brabbelt: eine Silbe je drei Buchstaben, Pausen bei Leerzeichen und Satzzeichen
+        if (typing && shown / 3 != lastBlip) { lastBlip = shown / 3; if (full.getOrNull(shown - 1)?.isLetter() == true) Sfx.voice(goblin = true) }
         val body = full
         tp.textSize = 13.5f * d; tp.typeface = Pal.SANS; tp.color = Pal.TEXT
         val layout = StaticLayout.Builder.obtain(body, 0, body.length, tp, textW).setLineSpacing(0f, 1.08f).setAlignment(Layout.Alignment.ALIGN_NORMAL).build()
@@ -502,6 +503,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downTarget = hit(x, y)
+                if (downTarget != null) Sfx.ui(Sfx.S.PRESS)
                 downInside = downTarget != null || hudRect.contains(x, y) || dockRect.contains(x, y) ||
                     modeRect.contains(x, y) || spellBarRect.contains(x, y) || advisorRect.contains(x, y) || objRect.contains(x, y) || banners.any { it.rect.contains(x, y) }
                 return downInside

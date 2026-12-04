@@ -195,7 +195,7 @@ object Chip {
  * Schlagzeug: 16 Zeichen je Takt: k Kick, s Snare, h Hat, o offene Hat, c Becken, t Tom,
  * x Kick+Hat, S Kick+Snare, X Kick+Becken, . nichts.
  */
-class SongBuilder(private val name: String, private val bpm: Float) {
+class SongBuilder(private val name: String, private val bpm: Float, val barSteps: Int = 16) {
     private val ev = ArrayList<Chip.Ev>()
     private var maxStep = 0
 
@@ -215,7 +215,7 @@ class SongBuilder(private val name: String, private val bpm: Float) {
 
     /** Melodie ab Takt [bar]; gibt die Länge in Sechzehnteln zurück. */
     fun mel(ch: Int, bar: Int, text: String, vol: Float, duty: Float = 0.25f, transpose: Int = 0): Int {
-        var step = bar * 16
+        var step = bar * barSteps
         val start = step
         var len = 4
         for (tok in text.split(' ', '\n', '\t').filter { it.isNotBlank() && it != "|" }) {
@@ -233,7 +233,7 @@ class SongBuilder(private val name: String, private val bpm: Float) {
         for (tok in text.split(' ').filter { it.isNotBlank() && it != "|" }) {
             val parts = tok.split(':')
             val c = parts[0]
-            val len = if (parts.size > 1) parts[1].toInt() else 16
+            val len = if (parts.size > 1) parts[1].toInt() else barSteps
             var i = 1
             var root = mapOf('C' to 0, 'D' to 2, 'E' to 4, 'F' to 5, 'G' to 7, 'A' to 9, 'B' to 11)[c[0]] ?: error("Akkord $c")
             if (i < c.length && c[i] == '#') { root++; i++ } else if (i < c.length && c[i] == 'b') { root--; i++ }
@@ -252,7 +252,7 @@ class SongBuilder(private val name: String, private val bpm: Float) {
     }
 
     fun bass(bar: Int, text: String, style: String, vol: Float = 0.9f, oct: Int = 2) {
-        var step = bar * 16
+        var step = bar * barSteps
         for ((root, tones, len) in chords(text)) {
             val r = 12 * (oct + 1) + root
             val fifth = r + tones[2]
@@ -269,6 +269,8 @@ class SongBuilder(private val name: String, private val bpm: Float) {
                         add(Chip.BASS, step + i, 2, r, vol); add(Chip.BASS, step + i + 2, 1, r, vol); add(Chip.BASS, step + i + 3, 1, if ((i / 4) % 2 == 1) r + 12 else r, vol)
                         i += 4
                     }
+                    // Dreiertakt: Grundton auf der Eins
+                    "waltz" -> { if (i % 12 == 0) add(Chip.BASS, step + i, 3, r, vol); i += 4 }
                     "drive16" -> { add(Chip.BASS, step + i, 1, if (i % 8 == 6) r + 12 else r, vol); i += 1 }
                     else -> error("Bass $style")
                 }
@@ -278,7 +280,7 @@ class SongBuilder(private val name: String, private val bpm: Float) {
     }
 
     fun arp(bar: Int, text: String, style: String, vol: Float, duty: Float = 0.25f, oct: Int = 4) {
-        var step = bar * 16
+        var step = bar * barSteps
         for ((root, tones, len) in chords(text)) {
             val r = 12 * (oct + 1) + root
             val notes = tones.map { r + it }
@@ -290,6 +292,7 @@ class SongBuilder(private val name: String, private val bpm: Float) {
                     "alberti" -> { add(Chip.HARM, step + i, 2, notes[intArrayOf(0, 2, 1, 2)[(i / 2) % 4]], vol, duty); i += 2 }
                     "slow" -> { add(Chip.HARM, step + i, 4, notes[(i / 4) % 4], vol, duty); i += 4 }
                     "stab" -> { if (i % 4 == 2) add(Chip.HARM, step + i, 1, notes[(i / 4) % 2 * 2], vol, duty); i += 1 }
+                    "waltz" -> { if (i % 12 != 0) add(Chip.HARM, step + i, 3, notes[(i / 4) % 2 + 1], vol, duty); i += 4 }
                     "hold" -> { add(Chip.HARM, step + i, len, notes[1], vol, duty); i = len }
                     else -> error("Arp $style")
                 }
@@ -299,7 +302,7 @@ class SongBuilder(private val name: String, private val bpm: Float) {
     }
 
     fun drums(bar: Int, text: String, vol: Float = 0.8f) {
-        var step = bar * 16
+        var step = bar * barSteps
         for (pat in text.split(' ', '\n').filter { it.isNotBlank() && it != "|" }) {
             for (ch in pat) {
                 when (ch) {
@@ -318,5 +321,5 @@ class SongBuilder(private val name: String, private val bpm: Float) {
         }
     }
 
-    fun build(bars: Int, loopBar: Int = 0, loop: Boolean = true) = Chip.Song(name, bpm, bars * 16, loopBar * 16, loop, ev)
+    fun build(bars: Int, loopBar: Int = 0, loop: Boolean = true) = Chip.Song(name, bpm, bars * barSteps, loopBar * barSteps, loop, ev)
 }

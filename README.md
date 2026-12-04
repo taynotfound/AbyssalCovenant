@@ -27,12 +27,22 @@ Schlüssel verwenden.)
   „Mitternacht im Stollen“ (Nacht), „Die Lichtwacht greift an“ (Welle) und „Belagerung des Herzens“
   (lange Welle, wankendes Herz, letzte Welle). Übergänge werden überblendet; Fanfaren für Wellenbeginn, abgewehrte
   Welle, Ziel/Rang, Sieg und Niederlage legen sich darüber.
+- **Musik für Geschichte und Welten**: jede Erzählseite hat ihr Stück – „Der Riss“ (bedrohlich), „Tiefer! Und weiter!“
+  (Goblin-Umpa), „Die Lichtwacht“ (Aldrics Marsch), „Der Brief“ (Spieluhr), „Eisenmund“ (Zwerge mit Amboss),
+  „Vessa“ (Geisterwalzer im Dreiertakt), „Der Schläfer“ (Finale: Leitmotiv in Dur, das sich verdunkelt).
+  Die Expeditionsziele klingen nach ihrer Welt (Dorf Hellbach, Kloster Sankt Lucan, Eisenmund), der Kult nach dem
+  „Tempel des Bundes“. Sieg und Niederlage haben eigene Musik.
+- **Stimmen**: Grubba brabbelt beim Sprechen in Goblin-Silben, die Geschichte schreibt sich Buchstabe für Buchstabe
+  mit raunendem Erzähler (Tippen zeigt die Seite sofort ganz).
+- **Klicks und Ticks**: Druck- und Loslass-Klick auf allen Knöpfen, Ticken beim Markieren von Feldern, Countdown-Uhr in
+  den letzten zehn Sekunden vor einer Welle, Hammerschläge wenn ein Bau fertig ist, Federklacken bei Fallen,
+  Portal-Sog beim Betreten einer Welt (Spielstart, Kult, Expeditionsziel), Windstoß bei Szenenwechseln.
 - **Alles macht Geräusche**: Knöpfe, Karten, Reiter, Blätter auf/zu, Umblättern, Schalter, Hinweise, Aufheben,
   Absetzen, „geht nicht“, Herztreffer, Erscheinen von Kreaturen, Helden, aufsteigende Seelen.
 - **Alles bewegt sich**: Pixel-Druck auf Knöpfen, Menüeinträge rutschen nacheinander herein, Titel fällt ein,
   Titelknöpfe gleiten herein und glänzen, Ressourcen hüpfen und blinken bei Gewinn und Verlust.
 - **Einstellungen** (Menü oder „Optionen“ auf dem Titel): Musik- und Effektlautstärke, Knopfgeräusche, Vibration,
-  Bildschirmwackeln, Höhlenpartikel, Tipps, Textgeschwindigkeit, Späherbericht, schnelle Expeditionen.
+  Bildschirmwackeln, Höhlenpartikel, Tipps, Stimmen, Textgeschwindigkeit, Späherbericht, schnelle Expeditionen.
 
 ## Neu in Alpha 0.2
 

@@ -82,7 +82,7 @@ object Ui {
         v.setOnTouchListener { view, e ->
             when (e.actionMasked) {
                 // Pixel-Druck: ganzer Knopf rutscht einen Rahmenpixel nach unten und wird dunkler – kein unscharfes Skalieren
-                MotionEvent.ACTION_DOWN -> { view.translationY = Px.u; view.alpha = 0.86f }
+                MotionEvent.ACTION_DOWN -> { view.translationY = Px.u; view.alpha = 0.86f; Sfx.ui(Sfx.S.PRESS) }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { view.translationY = 0f; view.alpha = 1f }
             }
             false
@@ -200,6 +200,8 @@ class Sheet(context: Context, private val host: FrameLayout, private val bottomI
     private val scroll = ScrollView(context)
     var closed = false
         private set
+    /** Wahr nur beim ersten Füllen, nicht bei Aktualisierungen. */
+    var isNew = true
 
     init {
         setBackgroundColor(Color.argb(160, 6, 4, 2))

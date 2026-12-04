@@ -54,16 +54,22 @@ class Screens(private val a: MainActivity) {
         a.sheetDock = dock
         a.refreshPause()
         rebuild = {
+            musicHint = null
             live.clear(); liveViews.clear()
             s.content.removeAllViews()
             fill(s)
         }
         rebuild!!()
+        s.isNew = false
         s.show()
         return s
     }
 
     private fun refresh() = rebuild?.invoke()
+
+    /** Musik des gerade offenen Blatts (Kult-Tempel, Expeditionsziele), sonst null. */
+    var musicHint: Music.Track? = null
+        private set
 
     fun tick(dt: Float) {
         liveTimer += dt
@@ -409,6 +415,8 @@ class Screens(private val a: MainActivity) {
 
     fun cult() {
         open(Dock.CULT) { s ->
+            musicHint = Music.Track.TEMPLE
+            if (s.isNew) Sfx.ui(Sfx.S.PORTAL)
             s.header(Icon.EYE, "Kult", "${g.followers}/${g.followerCap} Anhänger · Rang ${g.rank.label}")
             s.setTabs(listOf("Gebote", "Gemeinde", "Handel"), cultTab) { cultTab = it; refresh(); s.scrollToTop() }
             when (cultTab) {
@@ -535,6 +543,8 @@ class Screens(private val a: MainActivity) {
                 }
             }
             s.section("Ziel")
+            if (s.isNew) Sfx.ui(Sfx.S.PORTAL)
+            musicHint = when (exTarget) { ExpeditionTarget.HELLBACH -> Music.Track.HELLBACH; ExpeditionTarget.LUCAN -> Music.Track.LUCAN; ExpeditionTarget.EISENMUND -> Music.Track.DWARVES }
             for (t in ExpeditionTarget.entries) {
                 val busy = g.expeditions.any { it.target == t }
                 val loot = buildList {
@@ -544,7 +554,7 @@ class Screens(private val a: MainActivity) {
                 val hours = if (g.testExpeditions) "${t.hours * 30} s (Test)" else "${t.hours} h"
                 s.add(Ui.card(a, iconPreview(Icon.MAP, null, if (t == exTarget) Pal.GOLD else Pal.BLUE), t.label, "$hours · Gefahr ${t.danger}\nBeute: $loot",
                     state = if (busy) stateChip("unterwegs", Pal.BLUE) else if (t == exTarget) stateChip("gewählt", Pal.GOLD, fill = true) else null,
-                    enabled = !busy, highlighted = t == exTarget && !busy) { if (!busy) { exTarget = t; refresh() } })
+                    enabled = !busy, highlighted = t == exTarget && !busy) { if (!busy) { if (exTarget != t) Sfx.ui(Sfx.S.PORTAL); exTarget = t; refresh() } })
             }
             s.section("Haltung")
             s.add(Ui.segmented(a, Stance.entries.map { it.label }, exStance.ordinal) { exStance = Stance.entries[it]; refresh() })
@@ -622,7 +632,8 @@ class Screens(private val a: MainActivity) {
 
             s.section("Grubba")
             toggle(Icon.CANDLE, "Tipps", "Grubba meldet sich mit Ratschlägen. Ziele erklärt er immer.", Settings.tips) { Settings.setTips(it) }
-            label("Textgeschwindigkeit", "Wie schnell Grubba spricht.")
+            toggle(Icon.SKULL, "Stimmen", "Grubba brabbelt, der Erzähler raunt beim Schreiben.", Settings.voices) { Settings.setVoices(it) }
+            label("Textgeschwindigkeit", "Wie schnell Grubba und die Geschichte schreiben.")
             s.add(Ui.segmented(a, listOf("Langsam", "Normal", "Schnell", "Sofort"), Settings.textSpeed) { Settings.setTextSpeed(it); refresh() }, 0f)
             s.add(View(a), 8f)
             s.add(Ui.card(a, iconPreview(Icon.BOOK), "Tipps wiederholen", "Grubba erklärt alles noch einmal.") { a.resetTips(); a.toast("Grubba erzählt wieder.") })

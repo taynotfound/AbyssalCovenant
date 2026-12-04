@@ -50,7 +50,11 @@ class TitleView(context: Context, private val listener: Listener) : View(context
     private var page = 0
     private var pageStart = 0f
     private var sceneStart = 0f
+    /** Überschrift der gerade gezeigten Geschichtsseite (für die passende Musik). */
+    val pageTitle: String? get() = (scene as? Scene.Story)?.pages?.getOrNull(page)?.first
     private var pressed: String? = null
+    private var storyTyping = false
+    private var lastNarr = -1
     private val version = try { context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "" } catch (_: Exception) { "" }
 
     private class Ember(var x: Float, var y: Float, val vx: Float, val vy: Float, var life: Float, val size: Float)
@@ -296,10 +300,15 @@ class TitleView(context: Context, private val listener: Listener) : View(context
         tp.textSize = 17f * d; tp.typeface = Pal.SERIF; tp.color = Renderer.withAlpha(Pal.TEXT, alpha)
         tp.typeface = Pal.SANS
         val layout = StaticLayout.Builder.obtain(body, 0, body.length, tp, (w - 2 * pad).toInt()).setLineSpacing(0f, 1.3f).setAlignment(Layout.Alignment.ALIGN_CENTER).build()
+        // Der Erzähler schreibt die Seite Buchstabe für Buchstabe und raunt dazu
+        val shown = (((t - pageStart - 0.45f) * 1000f * Settings.typeRate * 0.8f).toInt()).coerceIn(0, body.length)
+        storyTyping = shown < body.length
+        if (storyTyping && shown / 4 != lastNarr) { lastNarr = shown / 4; if (body.getOrNull(shown - 1)?.isLetter() == true) Sfx.voice(goblin = false) }
+        val visible = if (storyTyping) StaticLayout.Builder.obtain(body, 0, shown, tp, (w - 2 * pad).toInt()).setLineSpacing(0f, 1.3f).setAlignment(Layout.Alignment.ALIGN_CENTER).build() else layout
         // Halbtransparente Tafel hinter dem Text
         r.set(pad - dp(14f), top + dp(32f), w - pad + dp(14f), top + dp(52f) + layout.height + dp(20f))
         Px.frame(c, r, Renderer.withAlpha(Pal.PANEL2, 225), Pal.BORDER, (255 * a).toInt())
-        c.save(); c.translate(pad, top + dp(52f)); layout.draw(c); c.restore()
+        c.save(); c.translate(pad, top + dp(52f)); visible.draw(c); c.restore()
         // Seitenpunkte
         val dy = h - insetBottom - dp(100f)
         for (i in s.pages.indices) {
@@ -340,7 +349,7 @@ class TitleView(context: Context, private val listener: Listener) : View(context
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { downBtn = buttons.firstOrNull { it.rect.contains(e.x, e.y) }; pressed = downBtn?.id }
+            MotionEvent.ACTION_DOWN -> { downBtn = buttons.firstOrNull { it.rect.contains(e.x, e.y) }; pressed = downBtn?.id; if (downBtn != null) Sfx.ui(Sfx.S.PRESS) }
             MotionEvent.ACTION_CANCEL -> pressed = null
             MotionEvent.ACTION_UP -> {
                 pressed = null
@@ -359,7 +368,9 @@ class TitleView(context: Context, private val listener: Listener) : View(context
         val s = scene
         if (s is Scene.Story) {
             when (id) {
-                "next" -> if (page < s.pages.size - 1) { page++; pageStart = time } else listener.onStoryDone()
+                // Tippen während der Erzähler schreibt: Seite sofort fertig zeigen
+                "next" -> if (storyTyping) pageStart = time - 1000f
+                    else if (page < s.pages.size - 1) { page++; pageStart = time } else listener.onStoryDone()
                 "skip" -> listener.onStoryDone()
             }
             return

@@ -9,7 +9,7 @@ import android.media.AudioTrack
  * kurze Fanfaren (Jingles) liegen obendrauf und drücken die Musik solange leiser.
  */
 object Music {
-    enum class Track { TITLE, STORY, DAY, NIGHT, WAVE, SIEGE }
+    enum class Track { TITLE, STORY, DAY, NIGHT, WAVE, SIEGE, RIFT, GOBLINS, ALDRIC, LETTER, DWARVES, VESSA, SLEEPER, HELLBACH, LUCAN, TEMPLE }
     enum class Jingle { HORN, WAVE_WON, DEFEAT, VICTORY, TUSCH }
 
     @Volatile var enabled = true
@@ -36,6 +36,18 @@ object Music {
 
     fun jingle(j: Jingle) { if (enabled) pendingJingle = j }
 
+    /** Welches Stück zu welcher Geschichtsseite gehört. */
+    fun forStory(pageTitle: String?): Track = when (pageTitle) {
+        "Der Riss" -> Track.RIFT
+        "Der Bund", "Grubba Rotzahn" -> Track.GOBLINS
+        "Der erste Angriff" -> Track.ALDRIC
+        "Ein Brief" -> Track.LETTER
+        "Die Eisenzunft" -> Track.DWARVES
+        "Vessa" -> Track.VESSA
+        "Das Ende der Welle" -> Track.SLEEPER
+        else -> Track.STORY
+    }
+
     fun pause() { paused = true }
     fun resume() { paused = false }
 
@@ -46,6 +58,16 @@ object Music {
         Track.NIGHT -> Songs.night
         Track.WAVE -> Songs.wave
         Track.SIEGE -> Songs.siege
+        Track.RIFT -> Songs.rift
+        Track.GOBLINS -> Songs.goblins
+        Track.ALDRIC -> Songs.aldric
+        Track.LETTER -> Songs.letter
+        Track.DWARVES -> Songs.dwarves
+        Track.VESSA -> Songs.vessa
+        Track.SLEEPER -> Songs.sleeper
+        Track.HELLBACH -> Songs.hellbach
+        Track.LUCAN -> Songs.lucan
+        Track.TEMPLE -> Songs.temple
     }
 
     private fun song(j: Jingle) = when (j) {

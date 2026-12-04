@@ -279,10 +279,10 @@ class GameView(context: Context, private val host: Host) : View(context) {
         if (i == lastPaint) return
         lastPaint = i
         when (val m = mode) {
-            Mode.Dig -> { g.setDigMark(tx, ty, digValue); buzz(HapticFeedbackConstants.CLOCK_TICK) }
+            Mode.Dig -> { g.setDigMark(tx, ty, digValue); buzz(HapticFeedbackConstants.CLOCK_TICK); Sfx.play(Sfx.S.MARK, 35) }
             is Mode.Room -> {
                 val err = g.paintRoom(tx, ty, m.type)
-                if (err != null) error(err) else buzz(HapticFeedbackConstants.CLOCK_TICK)
+                if (err != null) error(err) else { buzz(HapticFeedbackConstants.CLOCK_TICK); Sfx.play(Sfx.S.MARK, 35) }
             }
             else -> {}
         }
