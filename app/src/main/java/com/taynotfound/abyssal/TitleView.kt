@@ -36,7 +36,7 @@ class TitleView(context: Context, private val listener: Listener) : View(context
     }
 
     var scene: Scene = Scene.Title(false)
-        set(v) { field = v; page = 0; pageStart = time; invalidate() }
+        set(v) { field = v; page = 0; pageStart = time; sceneStart = time; invalidate() }
     var insetTop = 0
     var insetBottom = 0
 
@@ -49,6 +49,9 @@ class TitleView(context: Context, private val listener: Listener) : View(context
     private val time get() = (System.nanoTime() - start) / 1e9f
     private var page = 0
     private var pageStart = 0f
+    private var sceneStart = 0f
+    private var pressed: String? = null
+    private val version = try { context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "" } catch (_: Exception) { "" }
 
     private class Ember(var x: Float, var y: Float, val vx: Float, val vy: Float, var life: Float, val size: Float)
     private val embers = ArrayList<Ember>()
@@ -225,13 +228,33 @@ class TitleView(context: Context, private val listener: Listener) : View(context
         tp.letterSpacing = 0f; tp.textAlign = Paint.Align.LEFT
     }
 
-    private fun button(c: Canvas, b: Btn, x: Float, y: Float, w: Float) {
-        b.rect.set(x - w / 2, y, x + w / 2, y + dp(52f))
+    private fun button(c: Canvas, b: Btn, x: Float, y: Float, w: Float, h: Float = dp(52f)) {
+        // Hereinrutschen in ganzen Rahmenpixeln, nacheinander
+        val idx = buttons.size
+        val k = ((time - sceneStart - 0.15f - idx * 0.08f) / 0.25f).coerceIn(0f, 1f)
+        if (k <= 0f) { b.rect.set(x - w / 2, y, x + w / 2, y + h); buttons += b; return }
+        val ease = 1f - (1f - k) * (1f - k) * (1f - k)
+        val u = Px.u
+        val slide = kotlin.math.floor((1f - ease) * dp(40f) / u) * u
+        val press = if (pressed == b.id) u else 0f
+        b.rect.set(x - w / 2, y + slide + press, x + w / 2, y + h + slide + press)
         if (b.primary) {
             Px.frame(c, b.rect, Color.parseColor("#C8902F"), Color.parseColor("#F0C868"))
+            // Glanz: alle paar Sekunden läuft ein schräger Pixelstreifen über den Knopf
+            val gt = ((time + idx * 0.7f) % 3.2f) / 0.6f
+            if (gt < 1f) {
+                val gx = kotlin.math.floor((b.rect.left + (b.rect.width() + dp(40f)) * gt - dp(20f)) / u) * u
+                fill.color = Color.argb(110, 255, 248, 210)
+                for (row in 0 until ((b.rect.height() - 4 * u) / u).toInt()) {
+                    val yy = b.rect.top + 2 * u + row * u
+                    val xx = gx - row * u * 0.5f
+                    val l = kotlin.math.max(b.rect.left + 2 * u, kotlin.math.floor(xx / u) * u); val r2 = kotlin.math.min(b.rect.right - 2 * u, l + 3 * u)
+                    if (r2 > l) c.drawRect(l, yy, r2, yy + u, fill)
+                }
+            }
             centered(c, b.label, x, b.rect.centerY() + dp(6f), 17f, Color.parseColor("#2A1406"), bold = true)
         } else {
-            Px.frame(c, b.rect, Pal.PANEL, Pal.BORDER_HI)
+            Px.frame(c, b.rect, if (pressed == b.id) Px.darken(Pal.PANEL, 0.2f) else Pal.PANEL, Pal.BORDER_HI)
             centered(c, b.label, x, b.rect.centerY() + dp(6f), 16f, Pal.TEXT, bold = true)
         }
         buttons += b
@@ -240,16 +263,20 @@ class TitleView(context: Context, private val listener: Listener) : View(context
     private fun drawTitle(c: Canvas, w: Float, h: Float, t: Float, s: Scene.Title) {
         val ty = insetTop + h * 0.16f
         // Titel mit Glühen
-        glowText(c, "ABYSSAL", w / 2, ty, 44f, Color.parseColor("#FFE6B0"), Pal.EMBER, true, 0.12f)
-        glowText(c, "COVENANT", w / 2, ty + dp(48f), 44f, Color.parseColor("#FFE6B0"), Pal.EMBER, true, 0.12f)
+        val k1 = ((t - sceneStart) / 0.5f).coerceIn(0f, 1f); val k2 = ((t - sceneStart - 0.15f) / 0.5f).coerceIn(0f, 1f)
+        val drop = { k: Float -> kotlin.math.floor((1f - k) * (1f - k) * -dp(30f) / Px.u) * Px.u }
+        glowText(c, "ABYSSAL", w / 2, ty + drop(k1), 44f, Color.parseColor("#FFE6B0"), Pal.EMBER, true, 0.12f, alpha = (255 * k1).toInt())
+        glowText(c, "COVENANT", w / 2, ty + dp(48f) + drop(k2), 44f, Color.parseColor("#FFE6B0"), Pal.EMBER, true, 0.12f, alpha = (255 * k2).toInt())
         centered(c, "Der Bund der Tiefe", w / 2, ty + dp(82f), 15f, Pal.DIM, serif = true, spacing = 0.2f)
         // Knöpfe
         var y = h - insetBottom - dp(52f) * 3 - dp(12f) * 2 - dp(54f)
         val bw = min(w - dp(64f), dp(320f))
         if (s.canContinue) { button(c, Btn("continue", "Fortsetzen", true), w / 2, y, bw); y += dp(64f) }
         button(c, Btn("new", "Neues Spiel", !s.canContinue), w / 2, y, bw); y += dp(64f)
-        button(c, Btn("handbook", "Handbuch", false), w / 2, y, bw)
-        centered(c, "Alpha 0.2 · „Tiefer!“ – „Und weiter!“", w / 2, h - insetBottom - dp(18f), 11f, Pal.MUTED)
+        val half = (bw - dp(10f)) / 2
+        button(c, Btn("handbook", "Handbuch", false), w / 2 - bw / 2 + half / 2, y, half)
+        button(c, Btn("settings", "Optionen", false), w / 2 + bw / 2 - half / 2, y, half)
+        centered(c, (if (version.isEmpty()) "Alpha" else "Alpha $version") + " · „Tiefer!“ – „Und weiter!“", w / 2, h - insetBottom - dp(18f), 11f, Pal.MUTED)
     }
 
     private fun drawStory(c: Canvas, w: Float, h: Float, t: Float, s: Scene.Story) {
@@ -313,13 +340,16 @@ class TitleView(context: Context, private val listener: Listener) : View(context
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> downBtn = buttons.firstOrNull { it.rect.contains(e.x, e.y) }
+            MotionEvent.ACTION_DOWN -> { downBtn = buttons.firstOrNull { it.rect.contains(e.x, e.y) }; pressed = downBtn?.id }
+            MotionEvent.ACTION_CANCEL -> pressed = null
             MotionEvent.ACTION_UP -> {
+                pressed = null
                 val b = buttons.firstOrNull { it.rect.contains(e.x, e.y) }
                 if (b != null && b.id == downBtn?.id) {
-                    performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                    Sfx.ui(if (b.id == "next") Sfx.S.PAGE else if (b.primary) Sfx.S.SELECT else Sfx.S.CLICK)
+                    buzz(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
                     click(b.id)
-                } else if (b == null && scene is Scene.Story && time - pageStart > 0.6f) click("next")
+                } else if (b == null && scene is Scene.Story && time - pageStart > 0.6f) { Sfx.ui(Sfx.S.PAGE); click("next") }
             }
         }
         return true

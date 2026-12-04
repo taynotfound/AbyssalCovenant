@@ -74,15 +74,16 @@ object Ui {
         minHeight = ctx.dp(48f)
         isEnabled = enabled
         pressFeedback(this)
-        setOnClickListener { if (enabled) { Sfx.play(Sfx.S.CLICK); onClick() } }
+        setOnClickListener { if (enabled) { Sfx.ui(Sfx.S.CLICK); it.buzz(android.view.HapticFeedbackConstants.VIRTUAL_KEY); onClick() } else Sfx.ui(Sfx.S.DENY) }
     }
 
     @SuppressLint("ClickableViewAccessibility")
     fun pressFeedback(v: View) {
         v.setOnTouchListener { view, e ->
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> view.animate().scaleX(0.96f).scaleY(0.96f).setDuration(70).start()
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> view.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
+                // Pixel-Druck: ganzer Knopf rutscht einen Rahmenpixel nach unten und wird dunkler – kein unscharfes Skalieren
+                MotionEvent.ACTION_DOWN -> { view.translationY = Px.u; view.alpha = 0.86f }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { view.translationY = 0f; view.alpha = 1f }
             }
             false
         }
@@ -136,7 +137,7 @@ object Ui {
      */
     fun card(
         ctx: Context, preview: View?, title: String, desc: CharSequence?, costs: List<View> = emptyList(),
-        state: View? = null, enabled: Boolean = true, highlighted: Boolean = false, onClick: (() -> Unit)?,
+        state: View? = null, enabled: Boolean = true, highlighted: Boolean = false, sound: Boolean = true, onClick: (() -> Unit)?,
     ): View {
         val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -163,7 +164,7 @@ object Ui {
         state?.let { root.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = ctx.dp(8f) }) }
         if (onClick != null) {
             pressFeedback(root)
-            root.setOnClickListener { onClick() }
+            root.setOnClickListener { if (sound) Sfx.ui(if (enabled) Sfx.S.SELECT else Sfx.S.DENY); onClick() }
         }
         root.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = ctx.dp(8f) }
         return root
@@ -179,7 +180,8 @@ object Ui {
                 gravity = Gravity.CENTER
                 setPadding(ctx.dp(6f), ctx.dp(9f), ctx.dp(6f), ctx.dp(9f))
                 if (on) background = panelBg(ctx, 10f, Color.parseColor("#C8902F"), Color.parseColor("#C8902F"), Color.parseColor("#F0C868"), 1f)
-                setOnClickListener { onPick(i) }
+                setOnClickListener { Sfx.ui(Sfx.S.TAB); onPick(i) }
+                if (!on) Ui.pressFeedback(this)
             }
             addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
@@ -254,14 +256,27 @@ class Sheet(context: Context, private val host: FrameLayout, private val bottomI
         animate().alpha(1f).setDuration(160).start()
         panel.translationY = context.dpf(400f)
         panel.animate().translationY(0f).setDuration(260).setInterpolator(DecelerateInterpolator(2f)).start()
+        Sfx.ui(Sfx.S.OPEN)
+        staggerIn(120L)
     }
 
     fun close() {
         if (closed) return
         closed = true
+        Sfx.ui(Sfx.S.CLOSE)
         panel.animate().translationY(panel.height.toFloat()).setDuration(180).start()
         animate().alpha(0f).setDuration(180).withEndAction { host.removeView(this); onClosed() }.start()
     }
 
     fun scrollToTop() = scroll.scrollTo(0, 0)
+
+    /** Einträge rutschen nacheinander in Pixelschritten herein. */
+    fun staggerIn(delay: Long = 0L) {
+        for (i in 0 until minOf(content.childCount, 12)) {
+            val v = content.getChildAt(i)
+            v.alpha = 0f; v.translationY = Px.u * 4
+            v.animate().alpha(1f).translationY(0f).setStartDelay(delay + i * 35L).setDuration(140)
+                .setUpdateListener { _ -> v.translationY = kotlin.math.floor(v.translationY / Px.u) * Px.u }.start()
+        }
+    }
 }

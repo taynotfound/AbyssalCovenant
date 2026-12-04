@@ -11,15 +11,30 @@ android {
         applicationId = "com.taynotfound.abyssal"
         minSdk = 26 // Android 8
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0-alpha"
+        // Jeder CI-Lauf bekommt eine höhere Versionsnummer, damit Updates über die alte App installiert werden.
+        val run = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+        versionCode = 100 + (run ?: 0)
+        versionName = "0.3.0-alpha" + (run?.let { ".$it" } ?: "-dev")
+    }
+
+    // Fester Alpha-Schlüssel im Repo: jede gebaute APK hat dieselbe Signatur, Updates klappen ohne Neuinstallation.
+    // (Für eine Store-Veröffentlichung später durch einen geheimen Schlüssel ersetzen.)
+    signingConfigs {
+        create("alpha") {
+            storeFile = file("signing/abyssal-alpha.jks")
+            storePassword = "abyssal-alpha"
+            keyAlias = "abyssal"
+            keyPassword = "abyssal-alpha"
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Für den PoC mit dem Debug-Schlüssel signiert, damit die APK direkt installierbar ist.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("alpha")
+        }
+        debug {
+            signingConfig = signingConfigs.getByName("alpha")
         }
     }
 

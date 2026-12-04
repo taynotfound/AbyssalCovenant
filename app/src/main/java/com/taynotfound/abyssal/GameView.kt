@@ -114,7 +114,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
         }
         val lcx = kotlin.math.floor(camX / px); val lcy = kotlin.math.floor(camY / px)
         renderer.shake *= kotlin.math.exp(-dt * 9f)
-        val sh = renderer.shake * tile
+        val sh = if (Settings.shake) renderer.shake * tile else 0f
         val shx = if (sh > 0.5f) ((Math.random() - 0.5) * 2 * sh).toFloat() else 0f
         val shy = if (sh > 0.5f) ((Math.random() - 0.5) * 2 * sh).toFloat() else 0f
         val ox = -(camX - lcx * px) + shx; val oy = -(camY - lcy * px) + shy
@@ -214,8 +214,8 @@ class GameView(context: Context, private val host: Host) : View(context) {
                     moved = true
                     if (grabCandidate && !multi && g.pickUp(worldX(downX), worldY(downY))) {
                         holding = true
-                        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                        Sfx.play(Sfx.S.BLIP)
+                        buzz(HapticFeedbackConstants.LONG_PRESS)
+                        Sfx.play(Sfx.S.PICK)
                     }
                 }
                 when {
@@ -237,7 +237,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
             }
             MotionEvent.ACTION_UP -> {
                 if (holding) {
-                    if (g.drop(worldX(e.x), worldY(e.y))) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    if (g.drop(worldX(e.x), worldY(e.y))) { buzz(HapticFeedbackConstants.VIRTUAL_KEY); Sfx.play(Sfx.S.DROP) }
                     else error("Nur auf freiem Boden absetzen.")
                     holding = false
                 } else if (!multi && (!moved || cursor != null)) tap(e.x, e.y)
@@ -279,10 +279,10 @@ class GameView(context: Context, private val host: Host) : View(context) {
         if (i == lastPaint) return
         lastPaint = i
         when (val m = mode) {
-            Mode.Dig -> { g.setDigMark(tx, ty, digValue); performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
+            Mode.Dig -> { g.setDigMark(tx, ty, digValue); buzz(HapticFeedbackConstants.CLOCK_TICK) }
             is Mode.Room -> {
                 val err = g.paintRoom(tx, ty, m.type)
-                if (err != null) error(err) else performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                if (err != null) error(err) else buzz(HapticFeedbackConstants.CLOCK_TICK)
             }
             else -> {}
         }
@@ -290,7 +290,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
 
     private fun error(msg: String) {
         val now = System.currentTimeMillis()
-        if (now - lastError > 1500) { lastError = now; host.toast(msg) }
+        if (now - lastError > 1500) { lastError = now; host.toast(msg); Sfx.play(Sfx.S.DENY) }
     }
 
     private fun tap(sx: Float, sy: Float) {
@@ -306,7 +306,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
             else -> null
         }
         if (err != null) error(err) else {
-            performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            buzz(HapticFeedbackConstants.VIRTUAL_KEY)
             if (mode !is Mode.Cast) Sfx.play(Sfx.S.BUILD)
         }
     }
@@ -315,7 +315,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
         val g = host.game
         if (nearUnit(wx, wy)) {
             val err = g.prod(wx, wy)
-            if (err != null) error(err) else performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            if (err != null) error(err) else buzz(HapticFeedbackConstants.VIRTUAL_KEY)
             return
         }
         val hero = g.heroes.minByOrNull { g.dist(it.x, it.y, wx, wy) }

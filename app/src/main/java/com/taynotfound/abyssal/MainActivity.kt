@@ -69,8 +69,9 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         super.onCreate(savedInstanceState)
         Pal.init(this)
         Px.init(this)
-        Sfx.enabled = prefs.getBoolean("sound", true)
+        Settings.load(prefs)
         Sfx.init()
+        Music.init()
         setupWindow()
         game = loadGame() ?: Game()
         screens = Screens(this)
@@ -86,6 +87,13 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
                 com.taynotfound.abyssal.core.EffectKind.HIT -> Sfx.play(Sfx.S.HIT, 110)
                 com.taynotfound.abyssal.core.EffectKind.DEATH -> Sfx.play(Sfx.S.DEATH)
                 else -> {}
+            }
+        }
+        gameView.renderer.onSound = { what ->
+            when (what) {
+                "hero" -> Sfx.play(Sfx.S.STEP_IN, 250)
+                "spawn" -> Sfx.play(Sfx.S.SPAWN, 200)
+                "soul" -> Sfx.play(Sfx.S.SOUL, 200)
             }
         }
         overlay = UiOverlay(this, this)
@@ -156,6 +164,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         save()
         pausedAt = System.currentTimeMillis()
         appPaused = true
+        Music.pause()
         refreshPause()
     }
 
@@ -166,6 +175,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
             game.applyOffline(pausedAt, System.currentTimeMillis())?.let { game.cards.addLast(it) }
         }
         appPaused = false
+        Music.resume()
         refreshPause()
     }
 
@@ -206,6 +216,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
                 screens.confirm("Neues Spiel beginnen?", "Dein bisheriger Bund geht dabei verloren.", "Neu beginnen") { startNewGame() }
             } else startNewGame()
             "handbook" -> screens.handbook()
+            "settings" -> screens.settings()
             "look" -> { titleView.visibility = View.GONE; inGame = true; refreshPause() }
         }
     }
@@ -250,8 +261,12 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
 
     override fun onFrame(dt: Float) {
         overlay.postInvalidateOnAnimation()
+        musicTick(dt)
         if (!inGame) return
         val g = game
+        // Treffer am Herzstein hörbar machen
+        if (g.heartHp < lastHeartHp - 0.5f) Sfx.play(Sfx.S.HEART, 380)
+        lastHeartHp = g.heartHp
         // Karten der Simulation verteilen
         while (g.cards.isNotEmpty() && !storyOpen && inGame) {
             val card = g.cards.removeFirst()
@@ -260,10 +275,12 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
                 CardKind.MAJOR -> showEnd(card)
                 else -> {
                     overlay.pushBanner(card)
+                    val m = Music.enabled
                     when (card.icon) {
-                        "⚔" -> Sfx.play(Sfx.S.HORN)
-                        "🛡", "⭐" -> Sfx.play(Sfx.S.FANFARE)
-                        "✔" -> Sfx.play(Sfx.S.COIN)
+                        "⚔" -> if (m) Music.jingle(Music.Jingle.HORN) else Sfx.play(Sfx.S.HORN)
+                        "🛡" -> if (m) Music.jingle(Music.Jingle.WAVE_WON) else Sfx.play(Sfx.S.FANFARE)
+                        "⭐" -> if (m) Music.jingle(Music.Jingle.TUSCH) else Sfx.play(Sfx.S.FANFARE)
+                        "✔" -> { Sfx.play(Sfx.S.COIN); if (m) Music.jingle(Music.Jingle.TUSCH) }
                         else -> if (card.kind == CardKind.BAD) Sfx.play(Sfx.S.HORN)
                     }
                 }
@@ -279,7 +296,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         tipTimer -= dt
         if (tipTimer <= 0f) {
             tipTimer = 1f
-            if (advisorQueue.none { !it.id.startsWith("obj") }) {
+            if (Settings.tips && advisorQueue.none { !it.id.startsWith("obj") }) {
                 Tutorial.tips.firstOrNull { it.id !in tipsSeen && it.check(g) }?.let { tip ->
                     tipsSeen += tip.id
                     prefs.edit().putStringSet("tips", tipsSeen.toSet()).apply()
@@ -303,6 +320,28 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     }
 
     private var spellBarAutoOpened = false
+    private var lastHeartHp = Float.MAX_VALUE
+    private var waveClock = 0f
+
+    /**
+     * Wählt die Musik nach Lage: Titel, Geschichte, Tag, Nacht, Welle –
+     * und „Belagerung“, wenn eine Welle lange dauert, das Herz wankt oder die letzte Welle anrückt.
+     */
+    private fun musicTick(dt: Float) {
+        val g = game
+        if (g.waveActive) waveClock += dt else waveClock = 0f
+        val t = when {
+            titleView.visibility == View.VISIBLE -> when (titleView.scene) {
+                is TitleView.Scene.Title -> Music.Track.TITLE
+                else -> Music.Track.STORY
+            }
+            g.waveActive -> if (waveClock > 70f || g.heartHp < com.taynotfound.abyssal.core.Balance.HEART_HP * 0.4f ||
+                g.waveIndex >= com.taynotfound.abyssal.core.Waves.list.size - 1) Music.Track.SIEGE else Music.Track.WAVE
+            g.phaseName == "Nacht" || g.phaseName == "Abend" -> Music.Track.NIGHT
+            else -> Music.Track.DAY
+        }
+        Music.play(t)
+    }
 
     fun resetTips() {
         tipsSeen.clear()
@@ -331,6 +370,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         titleView.visibility = View.VISIBLE
         val stats = "\n\nTag ${game.day} · ${game.waveIndex} von 5 Wellen · Rang ${game.rank.label}"
         titleView.scene = TitleView.Scene.End(game.victory, card.title, card.text + stats)
+        Music.jingle(if (game.victory) Music.Jingle.VICTORY else Music.Jingle.DEFEAT)
         prefs.edit().remove("save").apply()
         refreshPause()
     }

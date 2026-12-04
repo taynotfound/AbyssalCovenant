@@ -577,28 +577,60 @@ class Screens(private val a: MainActivity) {
 
     fun menu() {
         open(null) { s ->
-            s.header(Icon.MENU, "Abyssal Covenant", "Alpha 0.2 · Tag ${g.day}")
+            s.header(Icon.MENU, "Abyssal Covenant", "Alpha ${a.packageManager.getPackageInfo(a.packageName, 0).versionName} · Tag ${g.day}")
             fun item(icon: Icon, title: String, desc: String, state: View? = null, onClick: () -> Unit) =
                 s.add(Ui.card(a, iconPreview(icon), title, desc, state = state, onClick = onClick))
             item(Icon.PLAY, "Fortsetzen", "Zurück in den Berg.") { a.sheet?.close() }
             item(Icon.BOOK, "Handbuch", "Alle Regeln zum Nachlesen.") { handbook() }
-            item(Icon.BRAIN, "Späherbericht", "Zeigt, welche Felder die Lichtwacht als gefährlich gelernt hat.",
-                stateChip(if (a.gameView.showDanger) "an" else "aus", if (a.gameView.showDanger) Pal.GOOD else Pal.MUTED)) {
-                a.gameView.showDanger = !a.gameView.showDanger; refresh()
-            }
-            item(Icon.MAP, "Schnelle Expeditionen", "Zum Ausprobieren: Expeditionen dauern Sekunden statt Stunden.",
-                stateChip(if (g.testExpeditions) "an" else "aus", if (g.testExpeditions) Pal.GOOD else Pal.MUTED)) {
-                g.testExpeditions = !g.testExpeditions; refresh()
-            }
-            item(Icon.STAR, "Ton", "Geräusche und Signale.",
-                stateChip(if (Sfx.enabled) "an" else "aus", if (Sfx.enabled) Pal.GOOD else Pal.MUTED)) {
-                Sfx.enabled = !Sfx.enabled; a.prefs.edit().putBoolean("sound", Sfx.enabled).apply(); refresh()
-            }
+            item(Icon.GEAR, "Einstellungen", "Musik, Geräusche, Vibration, Effekte, Grubba.") { settings() }
             item(Icon.CANDLE, "Tipps wiederholen", "Grubba erklärt alles noch einmal.") { a.resetTips(); a.sheet?.close(); a.toast("Grubba erzählt wieder.") }
             item(Icon.MOON, "Titelbildschirm", "Das Spiel wird gespeichert.") { a.sheet?.close(); a.showTitle() }
             item(Icon.SKULL, "Neues Spiel", "Beginnt einen neuen Bund. Der jetzige geht verloren.") {
                 confirm("Neues Spiel beginnen?", "Dein bisheriger Bund geht dabei verloren.", "Neu beginnen") { a.startNewGame() }
             }
+        }
+    }
+
+    /** Alles, was sich einstellen lässt. Erreichbar aus dem Menü und vom Titelbild. */
+    fun settings() {
+        open(null) { s ->
+            s.header(Icon.GEAR, "Einstellungen", "Ton, Gefühl und Grubba")
+            val levels = listOf("Aus", "25", "50", "75", "100")
+            fun label(t: String, d: String) {
+                s.add(Ui.text(a, t, 15f, Pal.TEXT, bold = true).apply { setPadding(dp(4f), dp(6f), 0, 0) })
+                s.add(Ui.text(a, d, 12f, Pal.DIM).apply { setPadding(dp(4f), 0, 0, dp(6f)) })
+            }
+            fun toggle(icon: Icon, title: String, desc: String, on: Boolean, set: (Boolean) -> Unit) =
+                s.add(Ui.card(a, iconPreview(icon), title, desc, state = stateChip(if (on) "an" else "aus", if (on) Pal.GOOD else Pal.MUTED), sound = false) {
+                    set(!on)
+                    Sfx.ui(if (!on) Sfx.S.TOGGLE_ON else Sfx.S.TOGGLE_OFF)
+                    refresh()
+                })
+
+            s.section("Ton")
+            label("Musik", "8-Bit-Soundtrack: Titel, Tag, Nacht, Wellen, Belagerung.")
+            s.add(Ui.segmented(a, levels, Settings.musicLevel) { Settings.setMusic(it); refresh() }, 0f)
+            label("Effekte", "Graben, Treffer, Zauber, Fanfaren.")
+            s.add(Ui.segmented(a, levels, Settings.sfxLevel) { Settings.setSfx(it); Sfx.play(Sfx.S.COIN); refresh() }, 0f)
+            s.add(View(a), 8f)
+            toggle(Icon.HAND, "Knopfgeräusche", "Klicks, Reiter und Blätter.", Settings.uiSounds) { Settings.setUiSounds(it) }
+
+            s.section("Gefühl")
+            toggle(Icon.HAMMER, "Vibration", "Kurzes Rütteln bei Tippen, Graben und Greifen.", Settings.haptics) { Settings.setHaptics(it) }
+            toggle(Icon.FIRE, "Bildschirmwackeln", "Einschläge und Herztreffer lassen die Höhle beben.", Settings.shake) { Settings.setShake(it) }
+            toggle(Icon.MUSHROOM, "Höhlenpartikel", "Staub, Sporen, Funken und Nebel.", Settings.particles) { Settings.setParticles(it) }
+
+            s.section("Grubba")
+            toggle(Icon.CANDLE, "Tipps", "Grubba meldet sich mit Ratschlägen. Ziele erklärt er immer.", Settings.tips) { Settings.setTips(it) }
+            label("Textgeschwindigkeit", "Wie schnell Grubba spricht.")
+            s.add(Ui.segmented(a, listOf("Langsam", "Normal", "Schnell", "Sofort"), Settings.textSpeed) { Settings.setTextSpeed(it); refresh() }, 0f)
+            s.add(View(a), 8f)
+            s.add(Ui.card(a, iconPreview(Icon.BOOK), "Tipps wiederholen", "Grubba erklärt alles noch einmal.") { a.resetTips(); a.toast("Grubba erzählt wieder.") })
+
+            s.section("Spiel")
+            toggle(Icon.BRAIN, "Späherbericht", "Zeigt, welche Felder die Lichtwacht als gefährlich gelernt hat.", a.gameView.showDanger) { a.gameView.showDanger = it }
+            toggle(Icon.MAP, "Schnelle Expeditionen", "Zum Ausprobieren: Expeditionen dauern Sekunden statt Stunden.", g.testExpeditions) { g.testExpeditions = it }
+            s.add(Ui.text(a, "Version ${a.packageManager.getPackageInfo(a.packageName, 0).versionName}", 11f, Pal.MUTED).apply { setPadding(dp(4f), dp(12f), 0, 0) })
         }
     }
 

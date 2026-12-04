@@ -96,7 +96,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
 
     private var toastText: String? = null
     private var toastAt = 0L
-    fun toast(msg: String) { toastText = msg; toastAt = System.currentTimeMillis() }
+    fun toast(msg: String) { toastText = msg; toastAt = System.currentTimeMillis(); Sfx.ui(Sfx.S.POP) }
 
     private val start = System.nanoTime()
     private val time get() = (System.nanoTime() - start) / 1e9f
@@ -140,6 +140,8 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
     // ---------------------------------------------------------------- Kopfzeile
 
     private val resRects = ArrayList<Pair<RectF, String>>()
+    private val resLast = HashMap<Icon, Int>()
+    private val resFlash = HashMap<Icon, Pair<Float, Boolean>>()
 
     private fun drawHud(c: Canvas, g: Game, w: Float) {
         val pad = dp(8f)
@@ -173,8 +175,16 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
             val tw = tp.measureText(it.value)
             val total = dp(20f) + dp(4f) + tw
             val sx = x + (segW - total) / 2
-            Icons.draw(c, it.icon, sx + dp(10f), y + row1 / 2, dp(19f))
-            text(c, it.value, sx + dp(24f), y + row1 / 2 + dp(5f), 14f, it.color, bold = true)
+            // Größere Sprünge und Ausgaben: Icon hüpft einen Pixel, Zahl blinkt grün oder rot
+            val v = it.value.toIntOrNull() ?: 0
+            val last = resLast[it.icon]
+            if (last != null && (v - last >= 5 || v < last)) resFlash[it.icon] = time to (v > last)
+            resLast[it.icon] = v
+            val fl = resFlash[it.icon]?.takeIf { f -> time - f.first < 0.4f }
+            val hop = if (fl != null && time - fl.first < 0.15f) -Px.u else 0f
+            val col = if (fl == null) it.color else if (fl.second) Color.parseColor("#9CE07A") else Pal.DANGER
+            Icons.draw(c, it.icon, sx + dp(10f), y + row1 / 2 + hop, dp(19f))
+            text(c, it.value, sx + dp(24f), y + row1 / 2 + dp(5f), 14f, col, bold = true)
             if (i > 0) { fill.color = Renderer.withAlpha(Pal.BORDER, 160); c.drawRect(x, y + dp(9f), x + dp(1f), y + row1 - dp(9f), fill) }
         }
         y += row1 + gap
@@ -342,7 +352,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         val textW = (w - textLeft - pad - inner).toInt().coerceAtLeast(10)
         val full = advisorText(msg)
         if (msg !== typedMsg) { typedMsg = msg; typedStart = System.currentTimeMillis() }
-        val shown = ((System.currentTimeMillis() - typedStart) * 0.05f).toInt()
+        val shown = ((System.currentTimeMillis() - typedStart) * Settings.typeRate).toInt().coerceAtMost(Int.MAX_VALUE / 2)
         typing = shown < full.length
         if (typing && shown / 3 != lastBlip) { lastBlip = shown / 3; Sfx.play(Sfx.S.BLIP, 40) }
         val body = full
@@ -500,8 +510,8 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
                 if (downInside) {
                     val t = hit(x, y)
                     if (t != null && t === downTarget || (t != null && downTarget != null)) {
-                        performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
-                        Sfx.play(Sfx.S.CLICK)
+                        buzz(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                        Sfx.ui(Sfx.S.CLICK)
                         t.invoke()
                     }
                 }

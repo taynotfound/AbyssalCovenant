@@ -1,0 +1,67 @@
+package com.taynotfound.abyssal
+
+import android.content.SharedPreferences
+import android.view.View
+
+/** Alle einstellbaren Dinge an einem Ort, gespeichert in den App-Einstellungen. */
+object Settings {
+    private var prefs: SharedPreferences? = null
+
+    /** Lautstärken in Stufen 0..4 (aus, 25 %, 50 %, 75 %, 100 %). */
+    var musicLevel = 3; private set
+    var sfxLevel = 3; private set
+    var uiSounds = true; private set
+    var haptics = true; private set
+    var shake = true; private set
+    var particles = true; private set
+    var tips = true; private set
+    /** 0 langsam, 1 normal, 2 schnell, 3 sofort. */
+    var textSpeed = 1; private set
+
+    val musicVolume get() = musicLevel / 4f
+    val sfxVolume get() = sfxLevel / 4f
+    /** Zeichen pro Millisekunde für Grubbas Schreibmaschine. */
+    val typeRate get() = when (textSpeed) { 0 -> 0.028f; 1 -> 0.05f; 2 -> 0.1f; else -> 100f }
+
+    fun load(p: SharedPreferences) {
+        prefs = p
+        // Alte Schalter übernehmen
+        musicLevel = p.getInt("musicLevel", if (p.getBoolean("music", true)) 3 else 0)
+        sfxLevel = p.getInt("sfxLevel", if (p.getBoolean("sound", true)) 3 else 0)
+        uiSounds = p.getBoolean("uiSounds", true)
+        haptics = p.getBoolean("haptics", true)
+        shake = p.getBoolean("shake", true)
+        particles = p.getBoolean("particles", true)
+        tips = p.getBoolean("tipsOn", true)
+        textSpeed = p.getInt("textSpeed", 1)
+        apply()
+    }
+
+    private fun apply() {
+        Music.volume = musicVolume
+        Music.enabled = musicLevel > 0
+        Sfx.volume = sfxVolume
+        Sfx.enabled = sfxLevel > 0
+    }
+
+    private fun save() {
+        prefs?.edit()
+            ?.putInt("musicLevel", musicLevel)?.putInt("sfxLevel", sfxLevel)
+            ?.putBoolean("uiSounds", uiSounds)?.putBoolean("haptics", haptics)?.putBoolean("shake", shake)
+            ?.putBoolean("particles", particles)?.putBoolean("tipsOn", tips)?.putInt("textSpeed", textSpeed)
+            ?.apply()
+        apply()
+    }
+
+    fun setMusic(l: Int) { musicLevel = l.coerceIn(0, 4); save() }
+    fun setSfx(l: Int) { sfxLevel = l.coerceIn(0, 4); save() }
+    fun setUiSounds(v: Boolean) { uiSounds = v; save() }
+    fun setHaptics(v: Boolean) { haptics = v; save() }
+    fun setShake(v: Boolean) { shake = v; save() }
+    fun setParticles(v: Boolean) { particles = v; save() }
+    fun setTips(v: Boolean) { tips = v; save() }
+    fun setTextSpeed(v: Int) { textSpeed = v.coerceIn(0, 3); save() }
+}
+
+/** Vibration nur, wenn sie eingeschaltet ist. */
+fun View.buzz(type: Int) { if (Settings.haptics) performHapticFeedback(type) }

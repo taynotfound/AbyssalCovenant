@@ -1,4 +1,4 @@
-# Abyssal Covenant – Android Alpha 0.2
+# Abyssal Covenant – Android Alpha 0.3
 
 Dungeon-Management mit schwarzem Humor und kosmischem Grusel: Du führst einen Kult unter dem eingestürzten Berg Karrak Ul,
 gräbst Hallen, verschmilzt Goblins mit Dämonen-Aspekten und hältst fünf Wellen der Lichtwacht vom Herzstein fern.
@@ -13,6 +13,26 @@ Jeder Push auf `main` baut per GitHub Actions eine APK:
 - oder unter **Actions → Android APK → Artifacts**.
 
 Lokal (mit Android SDK): `./gradlew :app:assembleDebug` → `app/build/outputs/apk/debug/`.
+
+**Updates ohne Neuinstallation:** Alle Builds sind mit demselben Alpha-Schlüssel signiert (`app/signing/`), und die
+Versionsnummer steigt mit jedem CI-Lauf (`versionCode = 100 + Laufnummer`, `versionName = 0.3.0-alpha.<Lauf>`).
+Neue APKs installieren sich also einfach über die alte, der Spielstand bleibt. Nur einmal, beim Wechsel von einer
+älteren Alpha, muss die alte App deinstalliert werden. (Für eine Store-Veröffentlichung später einen geheimen
+Schlüssel verwenden.)
+
+## Neu in Alpha 0.3
+
+- **8-Bit-Soundtrack**, komplett im Code erzeugt (zwei Pulskanäle, 4-Bit-Dreieck, Rauschen, Dreieck-Kick, Echo):
+  „Der Bund der Tiefe“ (Titel, mit Leitmotiv), „Erwachen“ (Geschichte), „Grabende Hände“ (Tag),
+  „Mitternacht im Stollen“ (Nacht), „Die Lichtwacht greift an“ (Welle) und „Belagerung des Herzens“
+  (lange Welle, wankendes Herz, letzte Welle). Übergänge werden überblendet; Fanfaren für Wellenbeginn, abgewehrte
+  Welle, Ziel/Rang, Sieg und Niederlage legen sich darüber.
+- **Alles macht Geräusche**: Knöpfe, Karten, Reiter, Blätter auf/zu, Umblättern, Schalter, Hinweise, Aufheben,
+  Absetzen, „geht nicht“, Herztreffer, Erscheinen von Kreaturen, Helden, aufsteigende Seelen.
+- **Alles bewegt sich**: Pixel-Druck auf Knöpfen, Menüeinträge rutschen nacheinander herein, Titel fällt ein,
+  Titelknöpfe gleiten herein und glänzen, Ressourcen hüpfen und blinken bei Gewinn und Verlust.
+- **Einstellungen** (Menü oder „Optionen“ auf dem Titel): Musik- und Effektlautstärke, Knopfgeräusche, Vibration,
+  Bildschirmwackeln, Höhlenpartikel, Tipps, Textgeschwindigkeit, Späherbericht, schnelle Expeditionen.
 
 ## Neu in Alpha 0.2
 

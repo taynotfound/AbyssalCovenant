@@ -92,6 +92,8 @@ class Renderer {
     var shake = 0f
     /** Wird einmal je neuem Effekt aufgerufen (für Töne). */
     var onEffect: ((EffectKind) -> Unit)? = null
+    /** Geräusche zu Dingen, die nur der Renderer bemerkt: "hero", "spawn", "soul". */
+    var onSound: ((String) -> Unit)? = null
     private var lastHeart = -1f
 
     private val rect = RectF()
@@ -591,7 +593,7 @@ class Renderer {
             val s = seenHeroes[h]
             if (s == null) {
                 seenHeroes[h] = Seen(h.x, h.y, h.hp, name = heroSprite(h.type), facing = h.facing)
-                if (tracking) poofs += Poof(h.x, h.y + 0.1f)
+                if (tracking) { poofs += Poof(h.x, h.y + 0.1f); onSound?.invoke("hero") }
             } else {
                 s.moving = abs(h.x - s.x) + abs(h.y - s.y) > 0.0005f
                 if (h.hp < s.hp - 0.01f) s.flash = 0.12f
@@ -609,7 +611,7 @@ class Renderer {
             val s = seenCreatures[cr]
             if (s == null) {
                 seenCreatures[cr] = Seen(cr.x, cr.y, cr.hp, name = bodySprite(cr.body), facing = cr.facing)
-                if (tracking) poofs += Poof(cr.x, cr.y + 0.1f)
+                if (tracking) { poofs += Poof(cr.x, cr.y + 0.1f); onSound?.invoke("spawn") }
             } else {
                 if (cr.hp < s.hp - 0.01f) s.flash = 0.12f
                 s.x = cr.x; s.y = cr.y; s.hp = cr.hp
@@ -620,7 +622,7 @@ class Renderer {
         for (imp in g.imps) {
             if (seenImps[imp] == null) {
                 seenImps[imp] = Seen(imp.x, imp.y, 0f, name = "imp", facing = imp.facing)
-                if (tracking) poofs += Poof(imp.x, imp.y + 0.1f)
+                if (tracking) { poofs += Poof(imp.x, imp.y + 0.1f); onSound?.invoke("spawn") }
             }
         }
         seenImps.keys.retainAll(g.imps.toSet())
@@ -631,6 +633,7 @@ class Renderer {
             val cp = itC.next(); cp.t += dt
             if (cp.t > 0.9f && !cp.souled) {
                 cp.souled = true
+                onSound?.invoke("soul")
                 repeat(6) { particles += Particle(cp.x + (Math.random().toFloat() - 0.5f) * 0.5f, cp.y, 0f, -0.6f - Math.random().toFloat() * 0.5f, 1.2f, 1.2f, 0.04f, col(0xFFE8F0FF), 0f, true) }
             }
             if (cp.t > 1.6f) itC.remove()
@@ -1147,7 +1150,7 @@ class Renderer {
         }
         // Umgebung: Staub im Licht, Sporen über Pilzen, Funken am Amboss, Nebel aus Fallen
         ambTimer -= dt
-        if (ambTimer <= 0f && dt > 0f) {
+        if (ambTimer <= 0f && dt > 0f && Settings.particles) {
             ambTimer = 0.08f
             val x = x0 + (Math.random() * (x1 - x0 + 1)).toInt(); val y = y0 + (Math.random() * (y1 - y0 + 1)).toInt()
             if (g.inside(x, y)) {
