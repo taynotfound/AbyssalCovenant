@@ -43,7 +43,7 @@ class TechTreeView(context: Context, private val game: Game, var selected: Tech?
         for ((i, b) in branches.withIndex()) {
             val x = i * (cw + gap)
             Icons.draw(c, branchIcons[i], x + dp(10f), dp(12f), dp(16f))
-            tp.textSize = 11f * d; tp.typeface = Pal.SANS_BOLD; tp.color = Pal.GOLD
+            tp.textSize = 11f * d * Pal.textScale; tp.typeface = Pal.SANS_BOLD; tp.color = Pal.GOLD
             c.drawText(b.uppercase(), x + dp(22f), dp(16f), tp)
         }
         rects.clear()
@@ -80,7 +80,7 @@ class TechTreeView(context: Context, private val game: Game, var selected: Tech?
             @Suppress("UNUSED_VARIABLE") val unused = bot1
             Px.frame(c, rr, top1, when { sel -> Color.WHITE; done -> Pal.GOLD; afford -> Pal.GOOD; can -> Pal.BORDER_HI; else -> Pal.BORDER })
             // Name (zweizeilig)
-            tp.textSize = 11.5f * d; tp.typeface = Pal.SANS_BOLD; tp.color = if (can || done) Pal.TEXT else Pal.MUTED
+            tp.textSize = 11.5f * d * Pal.textScale; tp.typeface = Pal.SANS_BOLD; tp.color = if (can || done) Pal.TEXT else Pal.MUTED
             val words = t.label
             val line1: String; val line2: String
             if (tp.measureText(words) > rr.width() - dp(12f) && words.contains(" ")) {
@@ -92,13 +92,13 @@ class TechTreeView(context: Context, private val game: Game, var selected: Tech?
             // Zustand unten
             val by = rr.bottom - dp(14f)
             when {
-                done -> { Icons.draw(c, Icon.CHECK, rr.left + dp(15f), by, dp(16f), Pal.GOLD); tp.color = Pal.GOLD; tp.textSize = 10.5f * d; c.drawText(tr("erforscht", "researched"), rr.left + dp(26f), by + dp(4f), tp) }
+                done -> { Icons.draw(c, Icon.CHECK, rr.left + dp(15f), by, dp(16f), Pal.GOLD); tp.color = Pal.GOLD; tp.textSize = 10.5f * d * Pal.textScale; c.drawText(tr("erforscht", "researched"), rr.left + dp(26f), by + dp(4f), tp) }
                 can -> {
                     Icons.draw(c, Icon.RESEARCH, rr.left + dp(15f), by, dp(15f))
-                    tp.color = if (afford) Pal.GOOD else Pal.DANGER; tp.textSize = 11f * d; tp.typeface = Pal.SANS_BOLD
+                    tp.color = if (afford) Pal.GOOD else Pal.DANGER; tp.textSize = 11f * d * Pal.textScale; tp.typeface = Pal.SANS_BOLD
                     c.drawText(tr("${game.researchCost(t)} FP", "${game.researchCost(t)} RP"), rr.left + dp(26f), by + dp(4f), tp)
                 }
-                else -> { Icons.draw(c, Icon.LOCK, rr.left + dp(15f), by, dp(14f), Pal.MUTED); tp.color = Pal.MUTED; tp.textSize = 10f * d; c.drawText(tr("gesperrt", "locked"), rr.left + dp(26f), by + dp(4f), tp) }
+                else -> { Icons.draw(c, Icon.LOCK, rr.left + dp(15f), by, dp(14f), Pal.MUTED); tp.color = Pal.MUTED; tp.textSize = 10f * d * Pal.textScale; c.drawText(tr("gesperrt", "locked"), rr.left + dp(26f), by + dp(4f), tp) }
             }
         }
     }

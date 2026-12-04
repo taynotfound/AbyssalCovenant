@@ -219,15 +219,24 @@ class TitleView(context: Context, private val listener: Listener) : View(context
     }
 
     /** Text mit hartem Pixelrand und farbigem Schlagschatten statt weichem Glühen. */
-    private fun glowText(c: Canvas, s: String, x: Float, y: Float, sp: Float, color: Int, glow: Int, serif: Boolean, spacing: Float = 0f, alpha: Int = 255) {
+    private fun glowText(c: Canvas, s: String, x: Float, y: Float, size: Float, color: Int, glow: Int, serif: Boolean, spacing: Float = 0f, alpha: Int = 255) {
         val o = Px.u
+        val sp = fitSp(s, size, serif, spacing, width - dp(40f))
         centered(c, s, x, y + 2 * o, sp, Renderer.withAlpha(glow, alpha * 3 / 4), serif = serif, spacing = spacing)
         for ((dx, dy) in arrayOf(-1 to 0, 1 to 0, 0 to -1, 0 to 1, 1 to 1)) centered(c, s, x + dx * o, y + dy * o, sp, Renderer.withAlpha(Pal.OUTLINE, alpha), serif = serif, spacing = spacing)
         centered(c, s, x, y, sp, Renderer.withAlpha(color, alpha), serif = serif, spacing = spacing)
     }
 
+    /** Verkleinert lange Überschriften (z. B. Kartentitel), bis sie in [maxW] passen. */
+    private fun fitSp(s: String, sp: Float, serif: Boolean, spacing: Float, maxW: Float): Float {
+        tp.textSize = sp * d * (if (serif) 1f else Pal.textScale); tp.typeface = if (serif) Pal.SERIF else Pal.SANS; tp.letterSpacing = spacing
+        val m = tp.measureText(s)
+        tp.letterSpacing = 0f
+        return if (maxW > 0f && m > maxW) sp * maxW / m else sp
+    }
+
     private fun centered(c: Canvas, s: String, x: Float, y: Float, sp: Float, color: Int, serif: Boolean = false, bold: Boolean = false, spacing: Float = 0f) {
-        tp.textSize = sp * d; tp.color = color; tp.typeface = if (serif) Pal.SERIF else if (bold) Pal.SANS_BOLD else Pal.SANS
+        tp.textSize = sp * d * (if (serif) 1f else Pal.textScale); tp.color = color; tp.typeface = if (serif) Pal.SERIF else if (bold) Pal.SANS_BOLD else Pal.SANS
         tp.letterSpacing = spacing; tp.textAlign = Paint.Align.CENTER
         c.drawText(s, x, y, tp)
         tp.letterSpacing = 0f; tp.textAlign = Paint.Align.LEFT
@@ -257,10 +266,10 @@ class TitleView(context: Context, private val listener: Listener) : View(context
                     if (r2 > l) c.drawRect(l, yy, r2, yy + u, fill)
                 }
             }
-            centered(c, b.label, x, b.rect.centerY() + dp(6f), 17f, Color.parseColor("#2A1406"), bold = true)
+            centered(c, b.label, x, b.rect.centerY() + dp(7f), 20f, Color.parseColor("#2A1406"), bold = true)
         } else {
             Px.frame(c, b.rect, if (pressed == b.id) Px.darken(Pal.PANEL, 0.2f) else Pal.PANEL, Pal.BORDER_HI)
-            centered(c, b.label, x, b.rect.centerY() + dp(6f), 16f, Pal.TEXT, bold = true)
+            centered(c, b.label, x, b.rect.centerY() + dp(7f), 19f, Pal.TEXT, bold = true)
         }
         buttons += b
     }
@@ -270,9 +279,9 @@ class TitleView(context: Context, private val listener: Listener) : View(context
         // Titel mit Glühen
         val k1 = ((t - sceneStart) / 0.5f).coerceIn(0f, 1f); val k2 = ((t - sceneStart - 0.15f) / 0.5f).coerceIn(0f, 1f)
         val drop = { k: Float -> kotlin.math.floor((1f - k) * (1f - k) * -dp(30f) / Px.u) * Px.u }
-        glowText(c, "ABYSSAL", w / 2, ty + drop(k1), 44f, Color.parseColor("#FFE6B0"), Pal.EMBER, true, 0.12f, alpha = (255 * k1).toInt())
-        glowText(c, "COVENANT", w / 2, ty + dp(48f) + drop(k2), 44f, Color.parseColor("#FFE6B0"), Pal.EMBER, true, 0.12f, alpha = (255 * k2).toInt())
-        centered(c, tr("Der Bund der Tiefe", "The Covenant of the Deep"), w / 2, ty + dp(82f), 15f, Pal.DIM, serif = true, spacing = 0.2f)
+        glowText(c, "ABYSSAL", w / 2, ty + drop(k1), 54f, Color.parseColor("#FFE6B0"), Pal.EMBER, true, 0.08f, alpha = (255 * k1).toInt())
+        glowText(c, "COVENANT", w / 2, ty + dp(50f) + drop(k2), 54f, Color.parseColor("#FFE6B0"), Pal.EMBER, true, 0.08f, alpha = (255 * k2).toInt())
+        centered(c, tr("Der Bund der Tiefe", "The Covenant of the Deep"), w / 2, ty + dp(84f), 19f, Pal.DIM, serif = true, spacing = 0.04f)
         // Knöpfe
         var y = h - insetBottom - dp(52f) * 3 - dp(12f) * 2 - dp(54f)
         val bw = min(w - dp(64f), dp(320f))
@@ -281,7 +290,7 @@ class TitleView(context: Context, private val listener: Listener) : View(context
         val half = (bw - dp(10f)) / 2
         button(c, Btn("handbook", tr("Handbuch", "Handbook"), false), w / 2 - bw / 2 + half / 2, y, half)
         button(c, Btn("settings", tr("Optionen", "Options"), false), w / 2 + bw / 2 - half / 2, y, half)
-        centered(c, (if (version.isEmpty()) "Alpha" else "Alpha $version") + tr(" · „Tiefer!“ – „Und weiter!“", " · “Deeper!” – “Onward!”"), w / 2, h - insetBottom - dp(18f), 11f, Pal.MUTED)
+        centered(c, (if (version.isEmpty()) "Alpha" else "Alpha $version") + tr(" · „Tiefer!“ – „Und weiter!“", " · “Deeper!” – “Onward!”"), w / 2, h - insetBottom - dp(18f), 13f, Pal.MUTED)
     }
 
     private fun drawStory(c: Canvas, w: Float, h: Float, t: Float, s: Scene.Story) {
@@ -298,8 +307,7 @@ class TitleView(context: Context, private val listener: Listener) : View(context
         val mx = kotlin.math.floor(w / 2 / u) * u
         fill.color = Renderer.withAlpha(Pal.OUTLINE, alpha); c.drawRect(mx - 3 * u, ly - 2 * u, mx + 4 * u, ly + 3 * u, fill)
         fill.color = Renderer.withAlpha(Pal.GOLD, alpha); c.drawRect(mx - 2 * u, ly - u, mx + 3 * u, ly + 2 * u, fill); c.drawRect(mx - u, ly - 2 * u, mx + 2 * u, ly + 3 * u, fill)
-        tp.textSize = 17f * d; tp.typeface = Pal.SERIF; tp.color = Renderer.withAlpha(Pal.TEXT, alpha)
-        tp.typeface = Pal.SANS
+        tp.textSize = 17f * d * Pal.textScale; tp.typeface = Pal.SANS; tp.color = Renderer.withAlpha(Pal.TEXT, alpha)
         val layout = StaticLayout.Builder.obtain(body, 0, body.length, tp, (w - 2 * pad).toInt()).setLineSpacing(0f, 1.3f).setAlignment(Layout.Alignment.ALIGN_CENTER).build()
         // Der Erzähler schreibt die Seite Buchstabe für Buchstabe und raunt dazu
         val shown = (((t - pageStart - 0.45f) * 1000f * Settings.typeRate * 0.8f).toInt()).coerceIn(0, body.length)
@@ -327,7 +335,7 @@ class TitleView(context: Context, private val listener: Listener) : View(context
             val b = Btn("skip", tr("Überspringen", "Skip"), false)
             b.rect.set(w - dp(130f), insetTop + dp(12f), w - dp(14f), insetTop + dp(46f))
             Px.frame(c, b.rect, Pal.PANEL, Pal.BORDER, thin = true)
-            centered(c, b.label, b.rect.centerX(), b.rect.centerY() + dp(5f), 13f, Pal.DIM, bold = true)
+            centered(c, b.label, b.rect.centerX(), b.rect.centerY() + dp(6f), 16f, Pal.DIM, bold = true)
             buttons += b
         }
     }
@@ -337,7 +345,7 @@ class TitleView(context: Context, private val listener: Listener) : View(context
         glowText(c, if (s.victory) tr("SIEG", "VICTORY") else tr("NIEDERLAGE", "DEFEAT"), w / 2, top, 42f, if (s.victory) Color.parseColor("#FFE6B0") else Color.parseColor("#FFB0B0"), if (s.victory) Pal.GOLD else Pal.DANGER, true, 0.15f)
         centered(c, s.title, w / 2, top + dp(40f), 18f, Pal.TEXT, serif = true)
         val pad = dp(32f)
-        tp.textSize = 15f * d; tp.color = Pal.DIM; tp.typeface = Pal.SANS
+        tp.textSize = 15f * d * Pal.textScale; tp.color = Pal.DIM; tp.typeface = Pal.SANS
         val layout = StaticLayout.Builder.obtain(s.text, 0, s.text.length, tp, (w - 2 * pad).toInt()).setLineSpacing(0f, 1.25f).setAlignment(Layout.Alignment.ALIGN_CENTER).build()
         c.save(); c.translate(pad, top + dp(70f)); layout.draw(c); c.restore()
         val bw = min(w - dp(64f), dp(300f))

@@ -31,27 +31,45 @@ object Pal {
     val BLUE = Color.parseColor("#6FA0D8")
     val OUTLINE = Color.parseColor("#0A0706")
 
+    /** Überschriften und Titel (Jersey 20): pixelig, aber gut lesbar. */
     var SERIF: Typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD); private set
     var SANS: Typeface = Typeface.create("sans-serif", Typeface.NORMAL); private set
     var SANS_BOLD: Typeface = Typeface.create("sans-serif", Typeface.BOLD); private set
     var SANS_MED: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL); private set
+    /** Faktor für alle Fließtext-Größen: die leicht lesbare Schrift läuft breiter als die Pixelschrift. */
+    var textScale = 1f; private set
 
-    /** Lädt die Spielschriften (Jersey 10, Jacquard 12; beide SIL Open Font License). */
+    private var pixel: Typeface = SANS
+    private var readable: Typeface = SANS
+    private var readableBold: Typeface = SANS_BOLD
+
+    /**
+     * Lädt die Spielschriften (Jersey 10, Jersey 20, Atkinson Hyperlegible; alle SIL Open Font License).
+     * Die Pixelschrift ist Standard, [useReadableFont] schaltet den Fließtext auf Atkinson Hyperlegible um.
+     */
     fun init(ctx: android.content.Context) {
-        try {
-            SANS = Typeface.createFromAsset(ctx.assets, "fonts/pixel.ttf")
-            SANS_MED = SANS
-            SANS_BOLD = Typeface.createFromAsset(ctx.assets, "fonts/pixel.ttf")
-            SERIF = Typeface.createFromAsset(ctx.assets, "fonts/gothic.ttf")
+        val load: (String) -> Typeface = try {
+            Typeface.createFromAsset(ctx.assets, "fonts/pixel.ttf")
+            ({ name: String -> Typeface.createFromAsset(ctx.assets, "fonts/$name") })
         } catch (_: Exception) {
             // Nur für Bildschirmfotos in der Testumgebung: Schriften direkt aus dem Quellordner
             val dir = System.getProperty("abyssal.fonts") ?: return
-            try {
-                SANS = Typeface.createFromFile("$dir/pixel.ttf"); SANS_MED = SANS
-                SANS_BOLD = Typeface.createFromFile("$dir/pixel.ttf")
-                SERIF = Typeface.createFromFile("$dir/gothic.ttf")
-            } catch (_: Exception) {}
+            ({ name: String -> Typeface.createFromFile("$dir/$name") })
         }
+        try {
+            pixel = load("pixel.ttf")
+            SERIF = load("title.ttf")
+            readable = load("readable.ttf")
+            readableBold = load("readable_bold.ttf")
+        } catch (_: Exception) {}
+        useReadableFont(false)
+    }
+
+    fun useReadableFont(on: Boolean) {
+        SANS = if (on) readable else pixel
+        SANS_MED = SANS
+        SANS_BOLD = if (on) readableBold else pixel
+        textScale = if (on) 0.82f else 1f
     }
 }
 

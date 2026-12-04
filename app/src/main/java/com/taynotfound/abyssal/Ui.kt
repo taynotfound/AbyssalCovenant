@@ -52,7 +52,7 @@ object Ui {
 
     fun text(ctx: Context, s: CharSequence, sp: Float = 14f, color: Int = Pal.TEXT, bold: Boolean = false, serif: Boolean = false) = TextView(ctx).apply {
         text = s
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, if (serif) sp else sp * Pal.textScale)
         setTextColor(color)
         typeface = when { serif -> Pal.SERIF; bold -> Pal.SANS_BOLD; else -> Pal.SANS }
         setLineSpacing(0f, 1.12f)
@@ -61,7 +61,7 @@ object Ui {
     fun button(ctx: Context, label: String, primary: Boolean = true, enabled: Boolean = true, onClick: () -> Unit) = TextView(ctx).apply {
         text = label
         gravity = Gravity.CENTER
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f * Pal.textScale)
         typeface = Pal.SANS_BOLD
         val (top, bottom, border, fg) = when {
             !enabled -> listOf(Color.parseColor("#2E2925"), Color.parseColor("#221E1B"), Pal.BORDER, Pal.MUTED)

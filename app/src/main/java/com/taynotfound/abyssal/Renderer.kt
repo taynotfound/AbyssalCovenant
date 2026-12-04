@@ -1169,7 +1169,8 @@ class Renderer {
             val a = (255 * (e.ttl / e.maxTtl)).toInt().coerceIn(0, 255)
             // Auf das Kunstpixelraster gerundet, damit die Zahlen mit der Welt „einrasten“
             val sx = floor((e.x * tile - camX) / px) * px + ox; val sy = floor(((e.y - k * 0.6f) * tile - camY) / px) * px + oy
-            sharpText.textSize = tile * (if (e.text.startsWith("+")) 0.42f else 0.38f)
+            sharpText.typeface = Pal.SANS_BOLD
+            sharpText.textSize = tile * (if (e.text.startsWith("+")) 0.42f else 0.38f) * Pal.textScale
             sharpText.style = Paint.Style.STROKE; sharpText.strokeWidth = px * 1.6f; sharpText.color = withAlpha(Pal.OUTLINE, a)
             c.drawText(e.text, sx, sy, sharpText)
             sharpText.style = Paint.Style.FILL; sharpText.color = withAlpha(e.color, a)

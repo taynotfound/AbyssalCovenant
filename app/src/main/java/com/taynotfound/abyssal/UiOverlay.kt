@@ -123,7 +123,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
     }
 
     private fun text(c: Canvas, s: String, x: Float, y: Float, sizeSp: Float, color: Int, bold: Boolean = false, align: Paint.Align = Paint.Align.LEFT, serif: Boolean = false) {
-        tp.textSize = sizeSp * d
+        tp.textSize = sizeSp * d * (if (serif) 1f else Pal.textScale)
         tp.color = color
         tp.typeface = if (serif) Pal.SERIF else if (bold) Pal.SANS_BOLD else Pal.SANS
         tp.textAlign = align
@@ -173,7 +173,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         items.forEachIndexed { i, it ->
             val x = pad + dp(4f) + i * segW
             resRects += RectF(x, y, x + segW, y + row1) to it.info
-            tp.textSize = 14f * d; tp.typeface = Pal.SANS_BOLD
+            tp.textSize = 14f * d * Pal.textScale; tp.typeface = Pal.SANS_BOLD
             val tw = tp.measureText(it.value)
             val total = dp(20f) + dp(4f) + tw
             val sx = x + (segW - total) / 2
@@ -222,7 +222,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         text(c, waveText, waveL + dp(27f), y + dp(21f), 12.5f, if (urgent) Color.WHITE else Pal.TEXT, bold = true)
         val hpCol = if (g.heartHp < 200f) Pal.DANGER else Pal.DIM
         text(c, g.heartHp.toInt().toString(), waveR - dp(10f), y + dp(21f), 11.5f, hpCol, bold = true, align = Paint.Align.RIGHT)
-        tp.textSize = 11.5f * d; tp.typeface = Pal.SANS_BOLD
+        tp.textSize = 11.5f * d * Pal.textScale; tp.typeface = Pal.SANS_BOLD
         Icons.draw(c, Icon.HEART, waveR - dp(16f) - tp.measureText(g.heartHp.toInt().toString()), y + row2 / 2, dp(13f))
 
         // Stimmung als Gesicht
@@ -325,10 +325,10 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         }
         Icons.draw(c, icon, modeRect.left + dp(24f), modeRect.centerY(), dp(24f))
         modeDoneRect.set(modeRect.right - dp(92f), modeRect.top + dp(7f), modeRect.right - dp(7f), modeRect.bottom - dp(7f))
-        tp.textSize = 13.5f * d; tp.typeface = Pal.SANS_BOLD
+        tp.textSize = 13.5f * d * Pal.textScale; tp.typeface = Pal.SANS_BOLD
         val title = TextUtils.ellipsize(host.mode.label, tp, modeDoneRect.left - modeRect.left - dp(56f), TextUtils.TruncateAt.END).toString()
         text(c, title, modeRect.left + dp(46f), modeRect.centerY() - dp(2f), 13.5f, Pal.TEXT, bold = true)
-        tp.textSize = 11f * d; tp.typeface = Pal.SANS
+        tp.textSize = 11f * d * Pal.textScale; tp.typeface = Pal.SANS
         val info = TextUtils.ellipsize(host.modeInfo(), tp, modeDoneRect.left - modeRect.left - dp(56f), TextUtils.TruncateAt.END).toString()
         text(c, info, modeRect.left + dp(46f), modeRect.centerY() + dp(13f), 11f, Pal.DIM)
         Px.frame(c, modeDoneRect, brass, brassEdge)
@@ -381,7 +381,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         // Grubba brabbelt: eine Silbe je drei Buchstaben, Pausen bei Leerzeichen und Satzzeichen
         if (typing && shown / 3 != lastBlip) { lastBlip = shown / 3; if (full.getOrNull(shown - 1)?.isLetter() == true) Sfx.voice(goblin = true) }
         val body = full
-        tp.textSize = 13.5f * d; tp.typeface = Pal.SANS; tp.color = Pal.TEXT
+        tp.textSize = 13.5f * d * Pal.textScale; tp.typeface = Pal.SANS; tp.color = Pal.TEXT
         val layout = StaticLayout.Builder.obtain(body, 0, body.length, tp, textW).setLineSpacing(0f, 1.08f).setAlignment(Layout.Alignment.ALIGN_NORMAL).build()
         val btnH = dp(34f)
         val h = inner + dp(18f) + layout.height + dp(10f) + btnH + inner
@@ -389,10 +389,10 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         pill(c, advisorRect, Color.parseColor("#302A24"), Color.parseColor("#1E1A15"), Renderer.withAlpha(Pal.GOLD, 150), dp(16f))
         drawGrubba(c, pad + inner + dp(19f), advisorRect.top + inner + dp(19f), dp(17f))
         val head = if (msg.id.startsWith("obj")) host.game.objective?.let { tr("Ziel ${host.game.objectiveIndex + 1}/${Objectives.list.size} · ${it.title}", "Goal ${host.game.objectiveIndex + 1}/${Objectives.list.size} · ${it.title}") } ?: "Grubba" else "Grubba"
-        tp.textSize = 12f * d; tp.typeface = Pal.SANS_BOLD
+        tp.textSize = 12f * d * Pal.textScale; tp.typeface = Pal.SANS_BOLD
         text(c, TextUtils.ellipsize(head, tp, textW.toFloat(), TextUtils.TruncateAt.END).toString(), textLeft, advisorRect.top + inner + dp(11f), 12f, Pal.GOLD, bold = true)
         c.save(); c.translate(textLeft, advisorRect.top + inner + dp(18f))
-        tp.textSize = 13.5f * d; tp.typeface = Pal.SANS; tp.color = Pal.TEXT
+        tp.textSize = 13.5f * d * Pal.textScale; tp.typeface = Pal.SANS; tp.color = Pal.TEXT
         if (typing) {
             // Nur den schon „gesprochenen“ Teil zeigen; Höhe bleibt die des ganzen Texts.
             val part = full.substring(0, shown.coerceIn(0, full.length))
@@ -401,7 +401,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         c.restore()
         // Knöpfe rechts unten, kompakt
         val by = advisorRect.bottom - inner - btnH
-        tp.textSize = 13f * d; tp.typeface = Pal.SANS_BOLD
+        tp.textSize = 13f * d * Pal.textScale; tp.typeface = Pal.SANS_BOLD
         val okW = tp.measureText("OK") + dp(36f)
         advisorOkRect.set(advisorRect.right - inner - okW, by, advisorRect.right - inner, by + btnH)
         advisorActionRect.setEmpty()
@@ -425,7 +425,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         val cx = objRect.left + dp(18f); val cy = objRect.centerY()
         Icons.draw(c, Icon.STAR, cx, cy + if ((time * 2f).toInt() % 2 == 0) 0f else -Px.u, dp(16f), Pal.GOLD)
         text(c, "${g.objectiveIndex + 1}/${Objectives.list.size}", objRect.left + dp(32f), cy + dp(4.5f), 12f, Pal.GOLD, bold = true)
-        tp.textSize = 13f * d; tp.typeface = Pal.SANS_BOLD
+        tp.textSize = 13f * d * Pal.textScale; tp.typeface = Pal.SANS_BOLD
         val title = TextUtils.ellipsize(o.title, tp, objRect.width() - dp(110f), TextUtils.TruncateAt.END).toString()
         text(c, title, objRect.left + dp(68f), cy + dp(4.5f), 13f, Pal.TEXT, bold = true)
         text(c, "?", objRect.right - dp(16f), cy + dp(5f), 15f, Pal.GOLD, bold = true, align = Paint.Align.CENTER)
@@ -458,7 +458,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         val age = (System.currentTimeMillis() - toastAt) / 1000f
         if (age > 2.6f) { toastText = null; return }
         val a = (255 * min(1f, (2.6f - age) / 0.4f)).toInt()
-        tp.textSize = 13f * d; tp.typeface = Pal.SANS_BOLD
+        tp.textSize = 13f * d * Pal.textScale; tp.typeface = Pal.SANS_BOLD
         val maxW = (w - dp(48f)).toInt()
         val layout = StaticLayout.Builder.obtain(msg, 0, msg.length, tp, maxW).setAlignment(Layout.Alignment.ALIGN_CENTER).build()
         var lw = 0f
@@ -492,10 +492,10 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
             Px.frame(c, b.rect, Pal.PANEL, accent, a)
             val icon = iconFor(b.card)
             Icons.draw(c, icon, b.rect.left + dp(24f), b.rect.centerY(), dp(22f), alpha = a)
-            tp.textSize = 13f * d; tp.typeface = Pal.SANS_BOLD
+            tp.textSize = 13f * d * Pal.textScale; tp.typeface = Pal.SANS_BOLD
             val title = TextUtils.ellipsize(b.card.title, tp, b.rect.width() - dp(56f), TextUtils.TruncateAt.END).toString()
             text(c, title, b.rect.left + dp(44f), b.rect.top + dp(19f), 13f, Renderer.withAlpha(Pal.TEXT, a), bold = true)
-            tp.textSize = 11f * d; tp.typeface = Pal.SANS
+            tp.textSize = 11f * d * Pal.textScale; tp.typeface = Pal.SANS
             val body = TextUtils.ellipsize(b.card.text.replace("\n", " · "), tp, b.rect.width() - dp(56f), TextUtils.TruncateAt.END).toString()
             text(c, body, b.rect.left + dp(44f), b.rect.top + dp(35f), 11f, Renderer.withAlpha(Pal.DIM, a))
             y += h + dp(6f)

@@ -466,7 +466,7 @@ class Screens(private val a: MainActivity) {
         val full = g.commandments.size >= g.commandmentSlots
         val state = if (active) Ui.button(a, tr("Widerrufen", "Revoke"), primary = false) {
             a.screens.confirm(tr("Gebot widerrufen?", "Revoke commandment?"), tr("„${c.label}“ wird aufgehoben. Das kostet 3 Hingabe.", "“${c.label}” will be lifted. That costs 3 devotion."), tr("Widerrufen", "Revoke")) { g.revoke(c); cult() }
-        }.apply { setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12.5f); minHeight = dp(36f); setPadding(dp(10f), dp(6f), dp(10f), dp(6f)) }
+        }.apply { setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12.5f * Pal.textScale); minHeight = dp(36f); setPadding(dp(10f), dp(6f), dp(10f), dp(6f)) }
         else null
         return Ui.card(a, iconPreview(Icon.TABLET, null, if (active) Pal.GOLD else Pal.VIOLET), tr("„${c.label}“", "“${c.label}”"), desc,
             if (active) emptyList() else costs(essence = 10), state, enabled = active || !full, highlighted = active) {
@@ -621,6 +621,8 @@ class Screens(private val a: MainActivity) {
 
             s.section("Sprache · Language")
             s.add(Ui.segmented(a, listOf("Deutsch", "English"), if (Settings.english) 1 else 0) { Settings.setEnglish(it == 1); a.languageChanged(); refresh() }, 0f)
+            s.add(View(a), 8f)
+            toggle(Icon.EYE, tr("Leicht lesbare Schrift", "Easy-read font"), tr("Klare Schrift statt Pixelschrift, z. B. bei Legasthenie.", "A clear font instead of the pixel font, e.g. for dyslexia."), Settings.readableFont) { Settings.setReadableFont(it); a.languageChanged() }
             s.section(tr("Ton", "Sound"))
             label(tr("Musik", "Music"), tr("8-Bit-Soundtrack: Titel, Tag, Nacht, Wellen, Belagerung.", "8-bit soundtrack: title, day, night, waves, siege."))
             s.add(Ui.segmented(a, levels, Settings.musicLevel) { Settings.setMusic(it); refresh() }, 0f)

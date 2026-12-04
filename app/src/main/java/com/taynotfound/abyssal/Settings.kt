@@ -20,6 +20,8 @@ object Settings {
     var textSpeed = 1; private set
     /** Sprache: Englisch oder Deutsch. Ohne Wahl folgt sie der Gerätesprache. */
     var english = false; private set
+    /** Leicht lesbare Schrift (Atkinson Hyperlegible) statt der Pixelschrift, z. B. bei Legasthenie. */
+    var readableFont = false; private set
 
     val musicVolume get() = musicLevel / 4f
     val sfxVolume get() = sfxLevel / 4f
@@ -39,6 +41,7 @@ object Settings {
         voices = p.getBoolean("voices", true)
         textSpeed = p.getInt("textSpeed", 1)
         english = p.getBoolean("english", java.util.Locale.getDefault().language != "de")
+        readableFont = p.getBoolean("readableFont", false)
         apply()
     }
 
@@ -48,13 +51,14 @@ object Settings {
         Sfx.volume = sfxVolume
         Sfx.enabled = sfxLevel > 0
         com.taynotfound.abyssal.core.Lang.english = english
+        Pal.useReadableFont(readableFont)
     }
 
     private fun save() {
         prefs?.edit()
             ?.putInt("musicLevel", musicLevel)?.putInt("sfxLevel", sfxLevel)
             ?.putBoolean("uiSounds", uiSounds)?.putBoolean("haptics", haptics)?.putBoolean("shake", shake)
-            ?.putBoolean("particles", particles)?.putBoolean("tipsOn", tips)?.putBoolean("voices", voices)?.putInt("textSpeed", textSpeed)?.putBoolean("english", english)
+            ?.putBoolean("particles", particles)?.putBoolean("tipsOn", tips)?.putBoolean("voices", voices)?.putInt("textSpeed", textSpeed)?.putBoolean("english", english)?.putBoolean("readableFont", readableFont)
             ?.apply()
         apply()
     }
@@ -68,6 +72,7 @@ object Settings {
     fun setTips(v: Boolean) { tips = v; save() }
     fun setVoices(v: Boolean) { voices = v; save() }
     fun setEnglish(v: Boolean) { english = v; save() }
+    fun setReadableFont(v: Boolean) { readableFont = v; save() }
     fun setTextSpeed(v: Int) { textSpeed = v.coerceIn(0, 3); save() }
 }
 
