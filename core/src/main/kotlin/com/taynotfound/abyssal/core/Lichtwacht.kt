@@ -125,6 +125,7 @@ class Lichtwacht {
             HeroType.SCHILDRITTER -> 0.3f
             HeroType.PRIESTERIN -> 1.2f
             HeroType.PALADIN -> 0.15f
+            HeroType.ALDRIC -> 0.1f
         }
     }
 }

@@ -380,6 +380,7 @@ khhk.khhhhk.khhk
         'U' to 'u', 'v' to 'U', 'P' to 'p', 'c' to 'P', 'B' to 'b', 'j' to 'B', 'M' to 'm', 'A' to 'a', 'w' to 'A', 'W' to 'w',
         'T' to 't', 'S' to 's', 'L' to 'S', 'l' to 'L', 'n' to 'N', 'I' to 'v')
     private val PURPLE = mapOf('o' to 'p', 'O' to 'P', 'y' to 'c', 'r' to 'p', 'R' to 'P')
+    private val CULT = mapOf('B' to 'P', 'b' to 'p', 'j' to 'c', 'i' to 'p')
     private val BAYER4 = intArrayOf(0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)
 
     private fun transform(g: Array<CharArray>, t: String): Array<CharArray> {
@@ -388,6 +389,8 @@ khhk.khhhhk.khhk
             t == "hot" -> Array(h) { y -> CharArray(w) { x -> LIGHTER[g[y][x]] ?: g[y][x] } }
             t == "cool" -> Array(h) { y -> CharArray(w) { x -> DARKER[g[y][x]] ?: g[y][x] } }
             t == "purple" -> Array(h) { y -> CharArray(w) { x -> PURPLE[g[y][x]] ?: g[y][x] } }
+            // Überläufer: der blaue Wappenrock wird violett
+            t == "cult" -> Array(h) { y -> CharArray(w) { x -> CULT[g[y][x]] ?: g[y][x] } }
             // 90° gekippt, Füße bleiben unten: liegende Figur
             t == "rotR" -> Array(w) { y -> CharArray(h) { x -> g[h - 1 - x][y] } }
             t == "rotL" -> Array(w) { y -> CharArray(h) { x -> g[x][w - 1 - y] } }

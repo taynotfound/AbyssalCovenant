@@ -33,6 +33,7 @@ object SaveGame {
                 put("trait", c.trait?.name ?: "")
                 put("x", c.x.toDouble()); put("y", c.y.toDouble()); put("hp", c.hp.toDouble())
                 put("state", c.state.name); put("timer", c.timer.toDouble()); put("injuredUntil", c.injuredUntilMs)
+                put("xp", c.xp.toDouble())
             }
         }))
         o.put("expeditions", JSONArray(g.expeditions.map { e ->
@@ -54,6 +55,13 @@ object SaveGame {
         o.put("lwDanger", JSONArray(g.lichtwacht.danger.map { (it * 100).toInt() }))
         o.put("lwWeights", JSONArray(g.lichtwacht.weights.map { it.toDouble() }))
         o.put("lwWaves", g.lichtwacht.wavesLearned)
+        o.put("dream", g.dream.toDouble())
+        o.put("boons", JSONArray(g.boons.map { it.name }))
+        o.put("dreamChoices", JSONArray(g.dreamChoices.map { it.name }))
+        o.put("bloodMoon", g.bloodMoon); o.put("bestStreak", g.bestStreak); o.put("heroesSlain", g.heroesSlain)
+        o.put("eventsSeen", JSONArray(g.eventsSeen.toList()))
+        o.put("pendingEvent", g.pendingEvent ?: ""); o.put("eventTimer", g.eventTimer.toDouble())
+        o.put("extraHeroes", g.extraHeroes); o.put("sealBroken", g.sealBroken)
         return o.toString()
     }
 
@@ -88,6 +96,7 @@ object SaveGame {
                 c.x = co.getDouble("x").toFloat(); c.y = co.getDouble("y").toFloat(); c.hp = co.getDouble("hp").toFloat()
                 c.state = CreatureState.valueOf(co.getString("state")); c.timer = co.getDouble("timer").toFloat()
                 c.injuredUntilMs = co.getLong("injuredUntil")
+                c.xp = co.optDouble("xp", 0.0).toFloat()
                 if (c.state == CreatureState.AKTIV) c.hp = c.maxHp
                 g.creatures += c
             }
@@ -117,6 +126,18 @@ object SaveGame {
         o.optJSONArray("lwDanger")?.let { a -> for (i in g.lichtwacht.danger.indices) g.lichtwacht.danger[i] = a.optInt(i) / 100f }
         o.optJSONArray("lwWeights")?.let { a -> for (i in g.lichtwacht.weights.indices) g.lichtwacht.weights[i] = a.optDouble(i, 1.0).toFloat() }
         g.lichtwacht.wavesLearned = o.optInt("lwWaves", 0)
+        fun names(key: String): List<String> = o.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
+        g.dream = o.optDouble("dream", 0.0).toFloat()
+        names("boons").forEach { n -> runCatching { Boon.valueOf(n) }.getOrNull()?.let { g.boons += it } }
+        g.dreamChoices = names("dreamChoices").mapNotNull { n -> runCatching { Boon.valueOf(n) }.getOrNull() }
+        g.bloodMoon = o.optBoolean("bloodMoon", false)
+        g.bestStreak = o.optInt("bestStreak", 0); g.heroesSlain = o.optInt("heroesSlain", 0)
+        g.eventsSeen += names("eventsSeen")
+        g.pendingEvent = o.optString("pendingEvent", "").takeIf { it.isNotEmpty() && Events.byKey(it) != null }
+        g.eventTimer = o.optDouble("eventTimer", 0.0).toFloat()
+        g.extraHeroes = o.optInt("extraHeroes", 0); g.sealBroken = o.optBoolean("sealBroken", false)
+        g.applyBoonStats()
+        g.creatures.filter { it.state == CreatureState.AKTIV }.forEach { it.hp = it.maxHp }
         g.mapVersion++
         // Kreaturen, die mitten im Kampf verwundet wurden, warten wieder ihre 30 s ab.
         return g to o.getLong("savedAt")

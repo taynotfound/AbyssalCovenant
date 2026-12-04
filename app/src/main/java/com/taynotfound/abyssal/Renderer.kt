@@ -25,6 +25,7 @@ import com.taynotfound.abyssal.core.Imp
 import com.taynotfound.abyssal.core.RoomType
 import com.taynotfound.abyssal.core.Tile
 import com.taynotfound.abyssal.core.TrapType
+import com.taynotfound.abyssal.core.diggable
 import java.util.IdentityHashMap
 import kotlin.math.PI
 import kotlin.math.abs
@@ -176,7 +177,7 @@ class Renderer {
         for (y in 0 until Game.H) for (x in 0 until Game.W) {
             val i = g.idx(x, y)
             when (g.tiles[i]) {
-                Tile.ROCK, Tile.HARD -> rockTile(g, x, y, i)
+                Tile.ROCK, Tile.HARD, Tile.GOLD, Tile.CRYSTAL -> rockTile(g, x, y, i)
                 else -> floorTile(g, x, y, i)
             }
         }
@@ -230,6 +231,30 @@ class Renderer {
             if ((oL && px == 0) || (oR && px == TP - 1) || (oT && py == 0)) c = Sprites.PALETTE['k']!!
             else if (oT && py == 1 && !(face && py >= faceTop)) c = cols[4]
             put(gx, gy, c)
+        }
+        // Echte Adern: viel Gold oder ein großer Seelenkristall – lohnt sich zu graben
+        if (g.tiles[i] == Tile.GOLD) {
+            val gU = Sprites.PALETTE['U']!!; val gv = Sprites.PALETTE['v']!!; val gu = Sprites.PALETTE['u']!!; val gk = Sprites.PALETTE['k']!!
+            for (k in 0 until 7) {
+                val px = x * TP + 2 + (hash(i, 151 + k) % 11); val py = y * TP + 3 + (hash(i, 161 + k) % 9)
+                put(px - 1, py, gk); put(px + 2, py, gk); put(px, py + 1, gk); put(px + 1, py + 1, gk)
+                put(px, py, gU); put(px + 1, py, gu); put(px, py - 1, gv)
+            }
+            return
+        }
+        if (g.tiles[i] == Tile.CRYSTAL) {
+            val cx = x * TP + 5; val base = y * TP + 12
+            val cP = Sprites.PALETTE['P']!!; val cc = Sprites.PALETTE['c']!!; val ck = Sprites.PALETTE['k']!!; val cp = Sprites.PALETTE['p']!!; val cW = Sprites.PALETTE['W']!!
+            for ((k, hgt) in listOf(5, 9, 6).withIndex()) {
+                val sx = cx + (k - 1) * 3
+                for (d in 0 until hgt) {
+                    val yy = base - d
+                    put(sx - 1, yy, ck); put(sx + 2, yy, ck)
+                    put(sx, yy, if (d >= hgt - 2) cc else cP); put(sx + 1, yy, if (d == hgt - 1) cW else cp)
+                }
+                put(sx, base - hgt, ck); put(sx + 1, base - hgt, ck)
+            }
+            return
         }
         // Erz und Kristalle
         if (!hard && isCrystal(g, x, y, i)) {
@@ -347,6 +372,7 @@ class Renderer {
             TrapType.SPIESS -> if (!broken && ((time + rnd(i) * 3f) % 3f) < 1.1f) "spiess" else "spiess2"
             TrapType.FUNKEN -> if (!broken && sin(time * 9f + i) > 0f) "funken" else "funken#cool"
             TrapType.NEBEL -> if (!broken && sin(time * 1.5f + i) > 0.6f) "nebel#hot" else "nebel"
+            TrapType.KETTEN -> if (!broken && sin(time * 4f + i) > 0.7f) "ketten#hot" else "ketten"
         }
         blit(c, Sprites.get(name), x.toFloat(), y.toFloat(), paint = if (broken) dimPaint else bmpPaint)
         if (broken) {
@@ -363,11 +389,18 @@ class Renderer {
             BuildingType.GESANG -> if (sin(time * 2.4f) > 0f) "gesang" else "gesang2"
             BuildingType.MAHNMAL -> if ((time % 4f) < 0.18f) "mahnmal2" else "mahnmal"
             BuildingType.WACHTURM -> if (sin(time * 3f) > 0.3f) "turm#hot" else "turm"
+            BuildingType.BRUNNEN -> if (sin(time * 2f) > 0.6f) "brunnen#hot" else "brunnen"
+            BuildingType.GLOCKE -> if (sin(time * 2.2f) > 0.85f) "glocke2" else "glocke"
         }
         shadow(c, cx, cy + 0.36f, 0.38f)
         val bob = if (b == BuildingType.WACHTURM && sin(time * 1.5f) > 0f) P else 0f
         val (ox, oy) = unit(c, name, cx, cy + 0.42f, false)
         if (b == BuildingType.WACHTURM && bob > 0f) dot(c, ox, oy, 7, 0, Sprites.PALETTE['W']!!)
+        if (b == BuildingType.BRUNNEN) {
+            // Blutstropfen fallen in das Becken
+            val k = (time * 1.1f) % 1f
+            dot(c, ox, oy, 7 + (if (k > 0.5f) 1 else 0), 5 + (k * 3).toInt(), Sprites.PALETTE['R']!!)
+        }
         if (b == BuildingType.SCHENKE) {
             // Dampf über dem Krug
             for (n in 0 until 3) {
@@ -581,9 +614,13 @@ class Renderer {
 
     private fun heroSprite(t: HeroType) = when (t) {
         HeroType.KNAPPE -> "knappe"; HeroType.BOGEN -> "bogen"; HeroType.SCHILDRITTER -> "schild"
-        HeroType.PRIESTERIN -> "priest"; HeroType.PALADIN -> "paladin"
+        HeroType.PRIESTERIN -> "priest"; HeroType.PALADIN -> "paladin"; HeroType.ALDRIC -> "aldric"
     }
-    private fun bodySprite(b: Body) = when (b) { Body.ROTZAHN -> "rotzahn"; Body.MOOSSPAEHER -> "moos"; Body.SCHLACKENHAND -> "schlacke" }
+    private fun bodySprite(b: Body) = when (b) {
+        Body.ROTZAHN -> "rotzahn"; Body.MOOSSPAEHER -> "moos"; Body.SCHLACKENHAND -> "schlacke"; Body.UEBERLAEUFER -> "knappe#cult"
+    }
+    /** Hängt eine Bildendung an den Namen, vor eventuellen Umwandlungen („knappe#cult“ → „knappe_a#cult“). */
+    private fun suffix(base: String, s: String) = if ('#' in base) base.substringBefore('#') + s + "#" + base.substringAfter('#') else base + s
 
     private fun track(g: Game, dt: Float) {
         // Helden: Ankunft, Bewegung, Treffer, Tod
@@ -657,7 +694,7 @@ class Renderer {
         if (lt != null && lb != null && ltr != null && lt.size == g.tiles.size) {
             val dug = ArrayList<Int>(); val built = ArrayList<Int>(); val trapped = ArrayList<Int>()
             for (i in g.tiles.indices) {
-                if ((lt[i] == Tile.ROCK || lt[i] == Tile.HARD) && g.tiles[i] == Tile.FLOOR) dug += i
+                if ((lt[i].diggable || lt[i] == Tile.HARD) && g.tiles[i] == Tile.FLOOR) dug += i
                 if (lb[i] < 0 && g.building[i] >= 0) built += i
                 if (ltr[i] < 0 && g.trap[i] >= 0) trapped += i
             }
@@ -687,9 +724,9 @@ class Renderer {
     private fun cycle(base: String, moving: Boolean, time: Float, phase: Float, fps: Float = 8f): Pair<String, Float> {
         if (!moving) return (if (((time * 0.8f + phase) % 2f) < 1f) base else "$base#breath") to 0f
         return when (((time * fps + phase).toInt()) and 3) {
-            0 -> (if (Sprites.has("${base}_w1")) "${base}_w1" else base) to 0f
+            0 -> suffix(base, "_w1").let { if (Sprites.has(it)) it else base } to 0f
             1 -> base to P
-            2 -> (if (Sprites.has("${base}_w2")) "${base}_w2" else base) to 0f
+            2 -> suffix(base, "_w2").let { if (Sprites.has(it)) it else base } to 0f
             else -> base to P
         }
     }
@@ -735,6 +772,7 @@ class Renderer {
         Body.ROTZAHN to Geo(listOf(5 to 6, 10 to 6), 8, 1, 14, 11, 10),
         Body.MOOSSPAEHER to Geo(listOf(7 to 6, 10 to 6), 7, 3, 12, 11, 9),
         Body.SCHLACKENHAND to Geo(listOf(5 to 5, 10 to 5), 7, 2, 13, 11, 9),
+        Body.UEBERLAEUFER to Geo(listOf(6 to 5, 8 to 5), 8, 2, 13, 10, 9),
     )
 
     fun drawCreature(c: Canvas, cr: Creature, x: Float, y: Float, scale: Float, time: Float, held: Boolean = false) {
@@ -754,7 +792,7 @@ class Renderer {
         val moving = cr.path.isNotEmpty() || held
         val attacking = cr.attackAnim > 0.06f
         val (frame, lift) = when {
-            attacking -> (if (cr.body == Body.SCHLACKENHAND) "schlacke#hot" else "${base}_a") to 0f
+            attacking -> (if (cr.body == Body.SCHLACKENHAND) "schlacke#hot" else suffix(base, "_a")) to 0f
             held -> cycle(base, true, time, cr.id.toFloat(), 14f)
             else -> cycle(base, moving, time, cr.id * 1.7f)
         }
@@ -829,10 +867,21 @@ class Renderer {
             }
         }
         if (cr.hp < cr.maxHp && scale <= 1f && !held) bar(c, x, oy - 3 * P, 0.6f, cr.hp / cr.maxHp, Pal.GOOD)
+        // Erfahrungsstufe: goldene Pixelsterne über dem Kopf (Legende funkelt)
+        if (cr.level > 0) {
+            val n = cr.level
+            val gold = if (n >= 4 && sin(time * 6f + cr.id) > 0.3f) Sprites.PALETTE['W']!! else Sprites.PALETTE['U']!!
+            val start = 8 - n * 2
+            for (s in 0 until n) {
+                val sx = start + s * 4
+                dot(c, ox, oy, sx, -2, k, 3, 3, scale = scale)
+                dot(c, ox, oy, sx + 1, -2, gold, 1, 3, scale = scale); dot(c, ox, oy, sx, -1, gold, 3, 1, scale = scale)
+            }
+        }
     }
 
     fun drawHero(c: Canvas, h: Hero, time: Float) {
-        val big = h.type == HeroType.PALADIN
+        val big = h.type == HeroType.PALADIN || h.boss
         val base = heroSprite(h.type)
         val seen = seenHeroes[h]
         val moving = (seen?.moving ?: false) && h.blind <= 0f && h.stun <= 0f
@@ -847,7 +896,7 @@ class Renderer {
         if (big) {
             // Heiliger Schein: pulsierender Pixelring
             val r = if (sin(time * 3f) > 0f) 9 else 10
-            fill.color = Color.argb(60, 255, 230, 150)
+            fill.color = if (h.enraged) Color.argb(if (sin(time * 10f) > 0f) 110 else 70, 255, 80, 40) else Color.argb(60, 255, 230, 150)
             rect.set(snap(h.x) - r * P, snap(h.y) - (r + 2) * P, snap(h.x) + r * P, snap(h.y) + (r - 2) * P); c.drawOval(rect, fill)
         }
         val (ox, oy) = unit(c, frame, h.x + lunge, h.y + 0.4f - lift, flip)
@@ -875,7 +924,7 @@ class Renderer {
                 }
             }
         }
-        if (h.hp < h.type.stats.hp) bar(c, h.x, oy - 3 * P, if (big) 0.8f else 0.6f, h.hp / h.type.stats.hp, Pal.DANGER)
+        if (h.hp < h.maxHp && !h.boss) bar(c, h.x, oy - 3 * P, if (big) 0.8f else 0.6f, h.hp / h.maxHp, Pal.DANGER)
     }
 
     /** Gefallener Held: Aufblitzen, umkippen, liegen, zu Staub zerfallen. */
@@ -1217,12 +1266,15 @@ class Renderer {
             p < 0.85f -> 0.58f
             else -> 0.46f
         }
+        // Blutmond: nachts und während der Welle färbt sich das Licht rot
+        val blood = g.bloodMoon && (g.waveActive || p >= 0.6f)
         // Grundlicht leicht violett; Vignette an den Rändern
         for (yy in 0 until ch) for (xx in 0 until cw) {
             val nx = (xx * cell - w / 2f) / (w / 2f); val ny = (yy * cell - h / 2f) / (h / 2f)
             val v = 1f - 0.35f * ((sqrt(nx * nx + ny * ny) - 0.75f) / 0.6f).coerceIn(0f, 1f)
             val k = yy * cw + xx
-            cr[k] = amb * 0.92f * v; cg[k] = amb * 0.86f * v; cb[k] = amb * 1.0f * v
+            if (blood) { cr[k] = amb * 1.05f * v; cg[k] = amb * 0.62f * v; cb[k] = amb * 0.66f * v }
+            else { cr[k] = amb * 0.92f * v; cg[k] = amb * 0.86f * v; cb[k] = amb * 1.0f * v }
         }
         fun lightAt(wx: Float, wy: Float, r: Float, color: Int, strength: Float = 1f) {
             val sx = wx * tile - camX; val sy = wy * tile - camY; val sr = r * tile
@@ -1249,6 +1301,9 @@ class Renderer {
                 g.room[i] == RoomType.ALTAR.ordinal && hash(i, 98) % 3 == 0 -> lightAt(x + 0.5f, y + 0.5f, 2.2f, Pal.EMBER, 0.55f)
                 g.room[i] == RoomType.FARM.ordinal && hash(i, 99) % 4 == 0 -> lightAt(x + 0.5f, y + 0.5f, 1.6f, Pal.FUNGUS, 0.4f)
                 g.building[i] == BuildingType.WACHTURM.ordinal || g.building[i] == BuildingType.MAHNMAL.ordinal -> lightAt(x + 0.5f, y + 0.2f, 1.8f, Pal.VIOLET, 0.6f)
+                g.building[i] == BuildingType.BRUNNEN.ordinal -> lightAt(x + 0.5f, y + 0.5f, 2.2f, col(0xFFFF4030), 0.7f)
+                g.tiles[i] == Tile.CRYSTAL -> lightAt(x + 0.5f, y + 0.6f, 1.6f, Pal.VIOLET, 0.6f)
+                g.tiles[i] == Tile.GOLD && sin(time * 2f + i) > 0.7f -> lightAt(x + 0.5f, y + 0.5f, 1.0f, Pal.GOLD, 0.35f)
                 g.building[i] >= 0 -> lightAt(x + 0.5f, y + 0.4f, 2.0f, col(0xFFFFC070), 0.6f)
                 isCrystal(g, x, y, i) -> lightAt(x + 0.5f, y + 0.6f, 1.4f, Pal.VIOLET, 0.5f)
                 g.digMark[i] -> lightAt(x + 0.5f, y + 0.5f, 0.9f, Pal.GOLD, 0.3f)

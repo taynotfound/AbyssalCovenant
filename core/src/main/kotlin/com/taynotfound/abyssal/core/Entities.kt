@@ -34,15 +34,25 @@ class Creature(val id: Int, val body: Body) {
     var prodCooldown = 0f
     var facing = 1f
     var attackAnim = 0f
+    /** Erfahrung aus Kämpfen; bestimmt die Stufe (siehe [Veterancy]). */
+    var xp = 0f
+    /** Vom Spiel gesetzt: Segen des Schläfers für Leben und Tempo. */
+    var hpMult = 1f
+    var speedMult = 1f
+
+    val level: Int get() = Veterancy.level(xp)
+    val rankName: String get() = Veterancy.names[level]
+    private val levelMult: Float get() = 1f + 0.12f * level
 
     val name: String get() = buildString {
+        if (level > 0) append(rankName).append(' ')
         append(body.label)
         if (aspects.isNotEmpty()) append(" mit ").append(aspects.joinToString(", ") { it.label })
     }
 
-    val maxHp: Float get() = body.stats.hp + (if (Aspect.HORNSCHAEDEL in aspects) 25f else 0f)
+    val maxHp: Float get() = (body.stats.hp + (if (Aspect.HORNSCHAEDEL in aspects) 25f else 0f)) * levelMult * hpMult
     val armor: ArmorClass get() = if (Aspect.HORNSCHAEDEL in aspects) ArmorClass.SCHWER else body.stats.armor
-    val speed: Float get() = body.stats.speed + (if (Aspect.ASCHENSCHWINGEN in aspects) 0.6f else 0f)
+    val speed: Float get() = (body.stats.speed + (if (Aspect.ASCHENSCHWINGEN in aspects) 0.6f else 0f)) * speedMult
     val damageType: DamageType get() = when {
         Aspect.FLAMMENMAUL in aspects -> DamageType.FEUER
         Aspect.KETTENFAEUSTE in aspects -> DamageType.DUNKEL
@@ -63,12 +73,12 @@ class Creature(val id: Int, val body: Body) {
             Trait.SCHUECHTERN -> a *= 0.7f
             else -> {}
         }
-        return a
+        return a * levelMult
     }
     val dodge: Float get() = if (Aspect.ASCHENSCHWINGEN in aspects) 0.2f else 0f
     val reflect: Float get() = if (Aspect.GLUTPANZER in aspects) 0.3f else 0f
     val upkeepFood: Float get() = (if (body == Body.SCHLACKENHAND) 0.015f else 0.03f) * (if (trait == Trait.HUNGRIG) 2f else 1f)
-    val power: Int get() = 1 + aspects.size
+    val power: Int get() = 1 + aspects.size + level / 2
     val instability: Int get() = aspects.sumOf { it.instability }
     val available: Boolean get() = state == CreatureState.AKTIV && !held
     val fighting: Boolean get() = state == CreatureState.AKTIV && !held
@@ -85,6 +95,12 @@ class Hero(val type: HeroType, var x: Float, var y: Float) {
     var stun = 0f
     var facing = 1f
     var attackAnim = 0f
+    /** Nur Bruder Aldric: Zeit bis zum nächsten Lichtstoß und ob er seinen Racheschwur gesprochen hat. */
+    var pulseTimer = 6f
+    var enraged = false
+    /** Blutmond: zähere Helden. */
+    var maxHp = type.stats.hp
+    val boss: Boolean get() = type == HeroType.ALDRIC
 }
 
 enum class EffectKind { HIT, SPELL, DIG, TEXT, SLAP, IMPACT, DEATH }

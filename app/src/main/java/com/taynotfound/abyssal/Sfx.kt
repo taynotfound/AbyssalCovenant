@@ -7,7 +7,7 @@ import kotlin.math.exp
  * (keine Audiodateien). Klingt bewusst nach alter Spielkonsole.
  */
 object Sfx {
-    enum class S { PRESS, TICK, TOCK, MARK, PORTAL, WHOOSH, BUILT, TRAPPED, GOB0, GOB1, GOB2, GOB3, GOB4, GOB5, NAR0, NAR1, NAR2, NAR3, SELECT, TAB, OPEN, CLOSE, PAGE, TOGGLE_ON, TOGGLE_OFF, POP, CLICK, DIG, SLAP, THUD, SPELL, HIT, DEATH, COIN, HORN, BLIP, BUILD, FANFARE, PICK, DROP, DENY, HEART, SPAWN, SOUL, STEP_IN }
+    enum class S { PRESS, TICK, TOCK, MARK, PORTAL, WHOOSH, BUILT, TRAPPED, GOB0, GOB1, GOB2, GOB3, GOB4, GOB5, NAR0, NAR1, NAR2, NAR3, SELECT, TAB, OPEN, CLOSE, PAGE, TOGGLE_ON, TOGGLE_OFF, POP, CLICK, DIG, SLAP, THUD, SPELL, HIT, DEATH, COIN, HORN, BLIP, BUILD, FANFARE, PICK, DROP, DENY, HEART, SPAWN, SOUL, STEP_IN, LEVEL, STREAK, BELL, DREAM, BOSS }
 
     var enabled = true
     var volume = 0.75f
@@ -164,6 +164,22 @@ object Sfx {
             S.SOUL -> buf(0.5f).also { tone(it, 0f, 0.45f, 1400f, 700f, 0.08f, 1, 4f); tone(it, 0.03f, 0.42f, 1410f, 705f, 0.06f, 0, 5f) }
             // Held tritt ein: Rüstungsklirren
             S.STEP_IN -> buf(0.18f).also { tone(it, 0f, 0.03f, 0f, 0f, 0.2f, 2, 25f); tone(it, 0f, 0.15f, 1250f, 1180f, 0.08f, 0, 9f); tone(it, 0.06f, 0.1f, 1660f, 1600f, 0.06f, 0, 12f) }
+            // Kreatur steigt auf: schnelle Dur-Leiter bis zur Oktave
+            S.LEVEL -> buf(0.6f).also {
+                for ((i, f) in listOf(523f, 659f, 784f, 1047f, 1319f).withIndex()) tone(it, i * 0.06f, 0.1f, f, f, 0.14f, 0, 4f)
+                tone(it, 0.3f, 0.28f, 1568f, 1568f, 0.12f, 0, 3f)
+            }
+            // Gemetzel: Schwerthieb und Kriegsschrei-Stoß
+            S.STREAK -> buf(0.35f).also { tone(it, 0f, 0.12f, 0f, 0f, 0.3f, 2, 10f); tone(it, 0.02f, 0.25f, 880f, 330f, 0.18f, 0, 3f); tone(it, 0.1f, 0.2f, 440f, 440f, 0.12f, 0, 4f) }
+            // Sturmglocke: tiefer Schlag mit Obertönen
+            S.BELL -> buf(1.2f).also { tone(it, 0f, 1.1f, 330f, 328f, 0.2f, 1, 3f); tone(it, 0f, 0.8f, 792f, 790f, 0.08f, 1, 4f); tone(it, 0f, 0.05f, 0f, 0f, 0.15f, 2, 30f) }
+            // Traum des Schläfers: verschwommener Schimmer abwärts
+            S.DREAM -> buf(1.0f).also {
+                for ((i, f) in listOf(1568f, 1319f, 1175f, 988f, 784f, 659f).withIndex()) tone(it, i * 0.1f, 0.35f, f, f * 0.99f, 0.07f, 1, 3f)
+                tone(it, 0f, 0.9f, 98f, 92f, 0.15f, 1, 2f)
+            }
+            // Aldrics Lichtstoß: heller Akkord, der aufbrandet
+            S.BOSS -> buf(0.8f).also { tone(it, 0f, 0.7f, 262f, 262f, 0.14f, 0, 2.5f); tone(it, 0f, 0.7f, 392f, 392f, 0.1f, 0, 2.5f); tone(it, 0.05f, 0.6f, 523f, 1047f, 0.08f, 1, 3f); tone(it, 0f, 0.3f, 0f, 0f, 0.12f, 2, 6f) }
             S.HORN -> buf(1.1f).also {
                 tone(it, 0f, 0.5f, 110f, 110f, 0.3f, 0, 1.5f); tone(it, 0f, 0.5f, 165f, 165f, 0.18f, 0, 1.5f)
                 tone(it, 0.5f, 0.6f, 98f, 98f, 0.3f, 0, 2.5f); tone(it, 0.5f, 0.6f, 147f, 147f, 0.18f, 0, 2.5f)

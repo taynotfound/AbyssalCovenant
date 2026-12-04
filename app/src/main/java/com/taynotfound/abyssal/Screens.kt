@@ -28,6 +28,7 @@ import com.taynotfound.abyssal.core.Stance
 import com.taynotfound.abyssal.core.Tech
 import com.taynotfound.abyssal.core.Tithe
 import com.taynotfound.abyssal.core.TrapType
+import com.taynotfound.abyssal.core.hatchable
 
 /** Alle Menüblätter. Jedes Blatt baut seinen Inhalt neu auf, wenn sich etwas ändert. */
 class Screens(private val a: MainActivity) {
@@ -308,7 +309,7 @@ class Screens(private val a: MainActivity) {
         val n = g.roomTiles(RoomType.BRUT)
         s.para(if (n >= MIN_ROOM_TILES) "Die Brutkammer ($n Felder) lässt regelmäßig einen Goblin schlüpfen. Jeder kostet 10 Nahrung. Wähle, welcher Körper als Nächstes kommt."
         else "Baue eine Brutkammer mit mindestens $MIN_ROOM_TILES Feldern. Dann schlüpfen hier Goblins.", if (n >= MIN_ROOM_TILES) Pal.DIM else Pal.EMBER)
-        for (b in Body.entries) {
+        for (b in Body.entries.filter { it.hatchable }) {
             val st = b.stats
             s.add(Ui.card(a, bodyPreview(b), b.label, "${b.info}\n${st.role.label} · Leben ${st.hp.toInt()} · Angriff ${st.attack.toInt()} · ${st.damageType.label}",
                 state = if (g.broodBody == b) stateChip("gewählt", Pal.GOLD, fill = true) else null, highlighted = g.broodBody == b) {
@@ -660,6 +661,47 @@ class Screens(private val a: MainActivity) {
             s.header(a.overlay.iconFor(card), card.title, when (card.kind) { CardKind.GOOD -> "Gute Nachricht"; CardKind.BAD -> "Gefahr"; else -> "Bericht" })
             s.para(card.text, Pal.TEXT, 15f)
             s.add(Ui.button(a, "Verstanden") { a.sheet?.close() }, 10f)
+        }
+    }
+
+    /** Porträt einer Figur, groß und pixelgenau. */
+    private fun portrait(name: String) = PreviewView(a) { c, w, h, t ->
+        Px.halo(c, w / 2, h / 2, w * 0.5f, Renderer.withAlpha(Pal.VIOLET, 50))
+        val sprite = when (name) {
+            "dream" -> if (kotlin.math.sin(t * 3f) > 0f) "sigil#hot" else "sigil"
+            "beben" -> if (kotlin.math.sin(t * 20f) > 0f) "mahnmal" else "mahnmal#cool"
+            "grubba" -> if (kotlin.math.sin(t * 7f) > 0f) "grubba_talk" else "grubba"
+            else -> name
+        }
+        val shake = if (name == "beben" && kotlin.math.sin(t * 31f) > 0f) Px.u else 0f
+        Px.sprite(c, Sprites.get(sprite), w / 2 + shake, h / 2, w * 0.9f)
+    }.also { liveViews += it }
+
+    /** Ein Ereignis oder Traum: Figur, Text und die Wahlmöglichkeiten. */
+    fun choice(ch: com.taynotfound.abyssal.core.Choice) {
+        open(null) { s ->
+            s.header(if (ch.key == "traum") Icon.EYE else Icon.BOOK, ch.title, ch.speaker)
+            val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+            row.addView(portrait(ch.portrait), LinearLayout.LayoutParams(dp(84f), dp(84f)).apply { rightMargin = dp(12f) })
+            row.addView(Ui.text(a, ch.text, 14.5f, Pal.TEXT), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            s.add(row, 4f)
+            s.section(if (ch.key == "traum") "Welcher Traum wird wahr?" else "Deine Entscheidung")
+            ch.options.forEachIndexed { i, o ->
+                s.add(Ui.card(a, null, o.label, o.detail, sound = false) {
+                    val err = g.choose(i)
+                    if (err != null) { a.toast(err); Sfx.play(Sfx.S.DENY) }
+                    else {
+                        Sfx.play(if (ch.key == "traum") Sfx.S.DREAM else Sfx.S.SELECT)
+                        a.choiceSnoozeUntil = 0L
+                        a.sheet?.close()
+                    }
+                }, 6f)
+            }
+            if (g.boons.isNotEmpty()) {
+                s.section("Erfüllte Träume")
+                s.para(g.boons.joinToString("\n") { "• ${it.label}: ${it.text}" })
+            }
+            s.para("Schließen geht – die Wahl wartet dann ein wenig.", Pal.MUTED, 12f)
         }
     }
 

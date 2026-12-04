@@ -20,6 +20,23 @@ Neue APKs installieren sich also einfach über die alte, der Spielstand bleibt. 
 älteren Alpha, muss die alte App deinstalliert werden. (Für eine Store-Veröffentlichung später einen geheimen
 Schlüssel verwenden.)
 
+## Neu: Mechaniken, Figuren, Wendungen
+
+- **Adern im Fels:** Goldadern (+30 Gold) und Seelenkristalle (+20 Essenz, nähren den Traum) liegen verstreut im Berg.
+- **Veteranen:** Kreaturen sammeln Erfahrung und steigen auf: Frischling → Veteran → Elite → Champion → Legende, je Stufe +12 % Leben und Schaden, goldene Sterne über dem Kopf.
+- **Gemetzel:** Drei oder mehr Helden kurz hintereinander gefällt bringen Bonusgold.
+- **Träume des Schläfers:** Ein violetter Balken füllt sich durch Kämpfe, Wellen und Kristalle. Ist er voll, wählst du einen von zwei dauerhaften Segen (10 Segen insgesamt).
+- **Bruder Aldric** führt die letzte Welle selbst an: eigene Lebensleiste, ein Lichtstoß, der Helden heilt und Kreaturen versengt, und ein Racheschwur unter halbem Leben. Dazu läuft seine eigene Musik.
+- **Blutmond-Omen:** zähere Helden, doppelte Beute, rotes Licht.
+- **Neue Bauten:** Blutbrunnen (Essenz, heilt Kreaturen in der Nähe) und Sturmglocke (Blutrausch zu Beginn jeder Welle). **Neue Falle:** Kettenschlinge (fesselt Helden).
+- **Besucher und Wendungen mit Wahl:**
+  - Tomas der Überläufer, der als Kreatur mitkämpfen kann
+  - ein Spitzel im Bund (umgedreht, vergisst die Lichtwacht alles Gelernte)
+  - Mortimer Krähenfuß, der fahrende Krämer
+  - Hanne, die Pilgerin aus Hellbach
+  - das Beben des Schläfers
+  - Vessa, die anbietet, ein Siegel zu brechen
+
 ## Neu in Alpha 0.3
 
 - **8-Bit-Soundtrack**, komplett im Code erzeugt (zwei Pulskanäle, 4-Bit-Dreieck, Rauschen, Dreieck-Kick, Echo):

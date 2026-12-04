@@ -287,17 +287,36 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
                     overlay.pushBanner(card)
                     val m = Music.enabled
                     when (card.icon) {
-                        "⚔" -> if (m) Music.jingle(Music.Jingle.HORN) else Sfx.play(Sfx.S.HORN)
+                        "⚔" -> {
+                            if (m) Music.jingle(Music.Jingle.HORN) else Sfx.play(Sfx.S.HORN)
+                            if (g.buildingCount(com.taynotfound.abyssal.core.BuildingType.GLOCKE) > 0) Sfx.play(Sfx.S.BELL)
+                        }
                         "🛡" -> if (m) Music.jingle(Music.Jingle.WAVE_WON) else Sfx.play(Sfx.S.FANFARE)
                         "⭐" -> if (m) Music.jingle(Music.Jingle.TUSCH) else Sfx.play(Sfx.S.FANFARE)
                         "✔" -> { Sfx.play(Sfx.S.COIN); if (m) Music.jingle(Music.Jingle.TUSCH) }
                         "🏛", "🏰" -> if (m) Music.jingle(Music.Jingle.TUSCH) else Sfx.play(Sfx.S.FANFARE)
+                        "👑" -> { Sfx.play(Sfx.S.BOSS); if (m) Music.jingle(Music.Jingle.HORN) }
+                        "🎖" -> Sfx.play(Sfx.S.LEVEL)
+                        "💤" -> Sfx.play(Sfx.S.DREAM)
+                        "📜" -> Sfx.play(Sfx.S.PAGE)
                         else -> if (card.kind == CardKind.BAD) Sfx.play(Sfx.S.HORN) else Sfx.play(Sfx.S.POP)
                     }
                 }
             }
         }
         if (!inGame) return
+        // Ereignisse hörbar machen
+        if (g.streakEvents != lastStreakEv) { lastStreakEv = g.streakEvents; Sfx.play(Sfx.S.STREAK, 150) }
+        if (g.levelEvents != lastLevelEv) { lastLevelEv = g.levelEvents; Sfx.play(Sfx.S.LEVEL, 200) }
+        if (g.veinEvents != lastVeinEv) { lastVeinEv = g.veinEvents; Sfx.play(Sfx.S.COIN, 120) }
+        if (g.pulseEvents != lastPulseEv) { lastPulseEv = g.pulseEvents; Sfx.play(Sfx.S.BOSS, 300) }
+        // Träume und Ereignisse mit Wahl
+        val ch = g.currentChoice()
+        if (ch != null && sheet == null && !storyOpen && System.currentTimeMillis() >= choiceSnoozeUntil) {
+            choiceSnoozeUntil = System.currentTimeMillis() + 25_000L
+            Sfx.play(if (ch.key == "traum") Sfx.S.DREAM else Sfx.S.PORTAL)
+            screens.choice(ch)
+        }
         // Ziele und Tipps
         if (g.objectiveIndex != lastObjective) {
             lastObjective = g.objectiveIndex
@@ -331,6 +350,9 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     }
 
     private var spellBarAutoOpened = false
+    /** Eine offene Wahl (Traum, Ereignis) öffnet sich erst wieder nach dieser Zeit, wenn man sie weggeklickt hat. */
+    var choiceSnoozeUntil = 0L
+    private var lastStreakEv = 0; private var lastLevelEv = 0; private var lastVeinEv = 0; private var lastPulseEv = 0
     private var lastHeartHp = Float.MAX_VALUE
     private var lastTickSec = -1
     private var waveClock = 0f
@@ -349,7 +371,8 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
                 is TitleView.Scene.End -> if (sc.victory) Music.Track.SLEEPER else Music.Track.RIFT
             }
             sheet != null && !g.waveActive && screens.musicHint != null -> screens.musicHint!!
-            g.waveActive -> if (waveClock > 70f || g.heartHp < com.taynotfound.abyssal.core.Balance.HEART_HP * 0.4f ||
+            g.waveActive && g.heroes.any { it.boss } -> Music.Track.ALDRIC
+            g.waveActive -> if (waveClock > 70f || g.heartHp < g.heartMax * 0.4f ||
                 g.waveIndex >= com.taynotfound.abyssal.core.Waves.list.size - 1) Music.Track.SIEGE else Music.Track.WAVE
             g.phaseName == "Nacht" || g.phaseName == "Abend" -> Music.Track.NIGHT
             else -> Music.Track.DAY

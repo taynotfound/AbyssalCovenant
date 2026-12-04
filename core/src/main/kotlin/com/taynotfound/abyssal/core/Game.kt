@@ -21,6 +21,7 @@ class Game(seed: Long = System.nanoTime()) {
     }
 
     var rng = Random(seed)
+    private val veinSeed = seed xor 0x5EED
 
     // ---------- Raster ----------
     val tiles = Array(W * H) { Tile.ROCK }
@@ -91,6 +92,28 @@ class Game(seed: Long = System.nanoTime()) {
     var totalTime = 0f
     var lastNowMs = 0L
 
+    // Träume des Schläfers, Blutmond, Gemetzel
+    var dream = 0f
+    val boons = mutableSetOf<Boon>()
+    var dreamChoices: List<Boon> = emptyList()
+    var bloodMoon = false
+    var streak = 0
+    var streakTimer = 0f
+    var bestStreak = 0
+    var heroesSlain = 0
+    /** Zähler, an denen die Darstellung Ereignisse hörbar macht. */
+    var streakEvents = 0
+    var levelEvents = 0
+    var veinEvents = 0
+    var pulseEvents = 0
+
+    // Ereignisse mit Wahl (siehe Events)
+    val eventsSeen = mutableSetOf<String>()
+    var pendingEvent: String? = null
+    var eventTimer = 0f
+    var extraHeroes = 0
+    var sealBroken = false
+
     // ---------- Hand des Bundes ----------
     var heldCreature: Creature? = null
     var heldImp: Imp? = null
@@ -132,8 +155,29 @@ class Game(seed: Long = System.nanoTime()) {
         carve(12, 17, 12, 19)
         carve(9, 19, 15, 23 - 1)
         for (y in HEART_Y - 1..HEART_Y + 1) for (x in HEART_X - 1..HEART_X + 1) tiles[idx(x, y)] = Tile.HEART
+        placeVeins(Random(veinSeed))
         repeat(4) { imps += Imp(HEART_X + 0.5f + (it - 1.5f), HEART_Y - 1.5f) }
         repeat(2) { spawnCreature(Body.ROTZAHN) }
+    }
+
+    /** Gold- und Seelenkristall-Adern im Fels, nicht direkt am Startgang. */
+    private fun placeVeins(r: Random, gold: Int = 7, crystal: Int = 4) {
+        fun nearOpen(x: Int, y: Int) = (-2..2).any { dy -> (-2..2).any { dx -> inside(x + dx, y + dy) && tiles[idx(x + dx, y + dy)] != Tile.ROCK && tiles[idx(x + dx, y + dy)] != Tile.HARD } }
+        fun vein(kind: Tile, clusters: Int, size: Int) {
+            var placed = 0; var tries = 0
+            while (placed < clusters && tries++ < 400) {
+                var x = 2 + r.nextInt(W - 4); var y = 2 + r.nextInt(H - 4)
+                if (tiles[idx(x, y)] != Tile.ROCK || nearOpen(x, y)) continue
+                placed++
+                repeat(size) {
+                    if (inside(x, y) && tiles[idx(x, y)] == Tile.ROCK && !nearOpen(x, y)) tiles[idx(x, y)] = kind
+                    when (r.nextInt(4)) { 0 -> x++; 1 -> x--; 2 -> y++; else -> y-- }
+                }
+            }
+        }
+        vein(Tile.GOLD, gold, 4)
+        vein(Tile.CRYSTAL, crystal, 2)
+        mapVersion++
     }
 
     fun spawnCreature(body: Body): Creature {
@@ -171,6 +215,8 @@ class Game(seed: Long = System.nanoTime()) {
         roomTiles(RoomType.TEMPEL) / 18 + relicBinding + mods.binding
 
     val mods: Mods get() = commandments.fold(Mods()) { acc, c -> acc + c.mods }
+    fun hasBoon(b: Boon) = b in boons
+    val heartMax: Float get() = Balance.HEART_HP + (if (hasBoon(Boon.STEINHERZ)) 150f else 0f)
 
     val rank: Rank get() = Rank.entries.last { renown >= it.renown }
     val nextRank: Rank? get() = Rank.entries.firstOrNull { it.renown > renown }
@@ -205,11 +251,11 @@ class Game(seed: Long = System.nanoTime()) {
         else max(0f, waveTime - dayTime)
 
     // Produktionsraten pro Sekunde (auch für die Offline-Berechnung)
-    fun foodRate() = roomTiles(RoomType.FARM) * 0.05f * workMultiplier * (1f + mods.food)
+    fun foodRate() = roomTiles(RoomType.FARM) * 0.05f * workMultiplier * (1f + mods.food) * (if (hasBoon(Boon.PILZTRAUM)) 1.25f else 1f)
     fun essenceRate() = roomTiles(RoomType.TEMPEL) * 0.012f * (if (has(Tech.KERZENWACHS)) 1.5f else 1f) * workMultiplier * (1f + mods.essence)
     fun goldRate() = followers * tithe.goldPerFollower * workMultiplier *
-        (if (has(Tech.GESANGSKUNST)) 1.1f else 1f) * (if (fanatic) 1.2f else 1f) * (1f + mods.gold)
-    fun digSeconds() = Balance.DIG_SECONDS * (if (has(Tech.SPITZHACKE)) 0.75f else 1f) / max(0.2f, 1f + mods.dig)
+        (if (has(Tech.GESANGSKUNST)) 1.1f else 1f) * (if (fanatic) 1.2f else 1f) * (1f + mods.gold) * (if (hasBoon(Boon.GOLDREGEN)) 1.2f else 1f)
+    fun digSeconds() = Balance.DIG_SECONDS * (if (has(Tech.SPITZHACKE)) 0.75f else 1f) / max(0.2f, 1f + mods.dig) / (if (hasBoon(Boon.WUEHLER)) 1.3f else 1f)
     fun fusionEssence(aspects: Int) = Balance.ESSENCE_PER_ASPECT * aspects * (1f + mods.fusionCost)
     fun researchRate() = 0.1f + imps.size * 0.05f + roomTiles(RoomType.TEMPEL) * 0.02f
     fun foodUse() = followers * ration.foodPerFollower +
@@ -228,7 +274,7 @@ class Game(seed: Long = System.nanoTime()) {
     fun setDigMark(x: Int, y: Int, mark: Boolean) {
         if (!inside(x, y)) return
         val i = idx(x, y)
-        if (tiles[i] == Tile.ROCK) digMark[i] = mark
+        if (tiles[i].diggable) digMark[i] = mark
     }
 
     /** Belegt ein Feld mit einer Raumart (null = Raum entfernen). Liefert eine Fehlermeldung oder null. */
@@ -521,11 +567,22 @@ class Game(seed: Long = System.nanoTime()) {
         }
         if (encourageTimer > 0) encourageTimer -= dt
         if (encourageCooldown > 0) encourageCooldown -= dt
+        if (streakTimer > 0f) { streakTimer -= dt; if (streakTimer <= 0f) streak = 0 }
+        applyBoonStats()
         updateDay(dt)
         imps.forEach { updateImp(it, dt) }
         updateCreatures(dt)
         updateHeroes(dt)
         updateTowers(dt)
+        updateWells(dt)
+    }
+
+    private fun updateWells(dt: Float) {
+        for (i in building.indices) {
+            if (building[i] != BuildingType.BRUNNEN.ordinal) continue
+            val x = i % W + 0.5f; val y = i / W + 0.5f
+            for (c in creatures) if (c.fighting && c.hp < c.maxHp && dist(c.x, c.y, x, y) < 2.5f) c.hp = min(c.maxHp, c.hp + 3f * dt)
+        }
     }
 
     private fun clampResources() {
@@ -595,9 +652,52 @@ class Game(seed: Long = System.nanoTime()) {
             it.injuredUntilMs = 0; it.state = CreatureState.AKTIV; it.hp = it.maxHp
             it.x = HEART_X + 0.5f; it.y = HEART_Y - 1.5f
         }
+        essence += buildingCount(BuildingType.BRUNNEN) * 0.05f
+        updateEvents()
         resolveExpeditions(nowMs)
         checkObjective()
         clampResources()
+    }
+
+    private fun updateEvents() {
+        if (pendingEvent != null || dreamChoices.isNotEmpty() || waveActive || waveIndex >= Waves.list.size) return
+        eventTimer += 1f
+        if (eventTimer < 50f) return
+        val ev = Events.list.firstOrNull { e -> (e.key == "haendler" || e.key !in eventsSeen) && e.canFire(this) }
+        if (ev == null) { eventTimer = 30f; return }
+        pendingEvent = ev.key
+        eventsSeen += if (ev.key == "haendler") "haendler_$day" else ev.key
+        eventTimer = 0f
+    }
+
+    /** Die offene Wahl: zuerst ein Traum des Schläfers, sonst ein Ereignis. */
+    fun currentChoice(): Choice? {
+        if (dreamChoices.isNotEmpty()) return Choice(
+            "traum", "Der Schläfer träumt", "Ysh’gorath, im Schlaf", "dream",
+            "Tief unter dem Herzstein murmelt der Schläfer. Zwei Träume ringen um Wirklichkeit – einer wird wahr, für immer.",
+            dreamChoices.map { b -> ChoiceOption(b.label, b.text, "Der Traum wird wahr: ${b.label}. ${b.text}") { g -> g.chooseDream(b) } },
+        )
+        return pendingEvent?.let { Events.byKey(it)?.build(this) }
+    }
+
+    fun choose(index: Int): String? {
+        val ch = currentChoice() ?: return "Hier gibt es nichts mehr zu wählen."
+        val opt = ch.options.getOrNull(index) ?: return "Diese Wahl gibt es nicht."
+        opt.apply(this)?.let { return it }
+        if (ch.key != "traum") pendingEvent = null
+        cards.addLast(Card(ch.title, opt.outcome, CardKind.INFO, if (ch.key == "traum") "💤" else "📜"))
+        clampResources()
+        return null
+    }
+
+    /** Ein Beben: neue Adern; ohne Opfer wird eine Falle verschüttet. */
+    fun quake(offering: Boolean) {
+        placeVeins(rng, gold = 3, crystal = 2)
+        if (!offering) {
+            val armed = trap.indices.filter { trap[it] >= 0 && trapUses[it] > 0 }
+            if (armed.isNotEmpty()) { trapUses[armed[rng.nextInt(armed.size)]] = 0; mapVersion++ }
+        }
+        heartHp = max(1f, heartHp - 20f)
     }
 
     private fun checkObjective() {
@@ -619,6 +719,9 @@ class Game(seed: Long = System.nanoTime()) {
             if (waveQueue.isNotEmpty() && spawnTimer <= 0f) {
                 spawnTimer = 1.6f
                 val h = Hero(waveQueue.removeAt(0), GATE_X + 0.5f, 0.5f)
+                h.maxHp = h.type.stats.hp * (if (bloodMoon) 1.25f else 1f) * (if (h.boss && sealBroken) 1.3f else 1f)
+                h.hp = h.maxHp
+                if (h.boss) cards.addLast(Card("Bruder Aldric betritt den Berg", "Der Anführer der Lichtwacht selbst. Sein Lichtstoß heilt die Helden um ihn und versengt deine Kreaturen. Fällt er unter die Hälfte, schwört er Rache.", CardKind.BAD, "👑"))
                 lichtwacht.recordSpawn(h.type)
                 heroes += h
             }
@@ -635,13 +738,19 @@ class Game(seed: Long = System.nanoTime()) {
     fun startWave() {
         if (waveActive || waveIndex >= Waves.list.size) return
         waveActive = true
-        val extra = lichtwacht.reinforcements(waveIndex, rng)
+        val extra = lichtwacht.reinforcements(waveIndex, rng) + List(extraHeroes) { HeroType.KNAPPE }
+        extraHeroes = 0
+        val bells = buildingCount(BuildingType.GLOCKE)
+        if (bells > 0) {
+            for (c in creatures) if (c.fighting) c.frenzy = max(c.frenzy, 10f + 4f * bells)
+            log("Die Sturmglocke läutet: Blutrausch!")
+        }
         // Gebündelt: Frontkämpfer zuerst, Fernkämpfer und Heiler dahinter
-        waveQueue = (Waves.list[waveIndex] + extra).sortedBy { it.stats.role.ordinal }.toMutableList()
+        waveQueue = (Waves.list[waveIndex] + extra).sortedBy { if (it == HeroType.ALDRIC) 9 else it.stats.role.ordinal }.toMutableList()
         if (extra.isNotEmpty()) log("Verstärkung: ${extra.joinToString { it.label }}")
         spawnTimer = 0f
         log("Welle ${waveIndex + 1}: Die Lichtwacht steht am Tor!")
-        cards.addLast(Card("Welle ${waveIndex + 1}: Die Lichtwacht greift an!", Waves.lessons[waveIndex], CardKind.BAD, "⚔"))
+        cards.addLast(Card("Welle ${waveIndex + 1}: Die Lichtwacht greift an!", Waves.lessons[waveIndex] + (if (bloodMoon) "\n\nBlutmond: Die Helden sind zäher, ihre Beute doppelt." else ""), CardKind.BAD, "⚔"))
     }
 
     private fun finishWave() {
@@ -660,7 +769,8 @@ class Game(seed: Long = System.nanoTime()) {
         cards.addLast(Card("Welle $waveIndex abgewehrt", "+${loot.toInt()} Gold, +10 Essenz", CardKind.GOOD, "🛡"))
         if (waveIndex < Waves.list.size) cards.addLast(Card("Die Lichtwacht lernt", report, CardKind.INFO, "🧠"))
         cards.addLast(Card(title, text, if (waveIndex >= Waves.list.size) CardKind.MAJOR else CardKind.STORY))
-        heartHp = min(Balance.HEART_HP, heartHp + 150f)
+        heartHp = min(heartMax, heartHp + 150f)
+        addDream(30f)
         if (waveIndex >= Waves.list.size) victory = true
         clampResources()
     }
@@ -671,7 +781,8 @@ class Game(seed: Long = System.nanoTime()) {
         waveDoneToday = false
         tradeUsedToday = false
         waveDelay = 0f
-        heartHp = Balance.HEART_HP
+        heartHp = heartMax
+        bloodMoon = false
         val omen = Omens.list[rng.nextInt(Omens.list.size)]
         omen.apply(this)
         var text = omen.text
@@ -758,7 +869,7 @@ class Game(seed: Long = System.nanoTime()) {
 
     // ---------- Wichtel ----------
 
-    private fun digTarget(i: Int) = tiles[i] == Tile.ROCK && digMark[i]
+    private fun digTarget(i: Int) = tiles[i].diggable && digMark[i]
 
     private fun updateImp(imp: Imp, dt: Float) {
         if (imp.held) return
@@ -802,17 +913,25 @@ class Game(seed: Long = System.nanoTime()) {
                     imp.task = -1; imp.work = 0f
                 }
             } else {
-                val need = digSeconds()
+                val need = digSeconds() * (if (tiles[imp.task] != Tile.ROCK) 1.6f else 1f)
                 imp.facing = if (imp.task % W + 0.5f > imp.x) 1f else if (imp.task % W + 0.5f < imp.x) -1f else imp.facing
                 if (imp.work >= need) {
                     val t = imp.task
+                    val was = tiles[t]
                     tiles[t] = Tile.FLOOR
                     digMark[t] = false
                     tilesDug++
                     mapVersion++
                     basalt += Balance.BASALT_PER_DIG * (if (has(Tech.TIEFENADER)) 1.25f else 1f)
                     effects += Effect(EffectKind.DIG, t % W + 0.5f, t / W + 0.5f, 0f, 0f, 0xFFB090D0.toInt(), 0.4f, 0.6f)
-                    if (rng.nextFloat() < 0.06f) {
+                    if (was == Tile.GOLD) {
+                        gold += Balance.VEIN_GOLD; veinEvents++
+                        effects += Effect(EffectKind.TEXT, t % W + 0.5f, t / W + 0.5f, 0f, 0f, 0xFFFFD040.toInt(), 1.4f, 0f, "+${Balance.VEIN_GOLD.toInt()} Gold")
+                    } else if (was == Tile.CRYSTAL) {
+                        essence += Balance.VEIN_ESSENCE; veinEvents++
+                        addDream(10f)
+                        effects += Effect(EffectKind.TEXT, t % W + 0.5f, t / W + 0.5f, 0f, 0f, 0xFFE070FF.toInt(), 1.4f, 0f, "Seelenkristall!")
+                    } else if (rng.nextFloat() < 0.06f) {
                         essence += 5f
                         effects += Effect(EffectKind.TEXT, t % W + 0.5f, t / W + 0.5f, 0f, 0f, 0xFFE070FF.toInt(), 1.2f, 0f, "+5 Essenz")
                     }
@@ -957,7 +1076,11 @@ class Game(seed: Long = System.nanoTime()) {
         // Unterstützer heilen
         if (c.body == Body.SCHLACKENHAND) {
             creatures.filter { it.fighting && it !== c && dist(it.x, it.y, c.x, c.y) < 2.5f }
-                .minByOrNull { it.hp / it.maxHp }?.let { it.hp = min(it.maxHp, it.hp + 4f * dt) }
+                .minByOrNull { it.hp / it.maxHp }?.let {
+                    val healed = min(it.maxHp, it.hp + 4f * dt) - it.hp
+                    it.hp += healed
+                    if (healed > 0f) gainXp(c, healed * 0.5f)
+                }
         }
         // Zielwahl: Heiler zuerst, dann Fernkämpfer, sonst der Nächste – solange sie erreichbar nah sind
         val near = heroes.filter { dist(it.x, it.y, c.x, c.y) <= c.range + 2.5f }
@@ -984,7 +1107,7 @@ class Game(seed: Long = System.nanoTime()) {
             if (c.cooldown <= 0f) {
                 c.cooldown = c.body.stats.cooldown * (if (c.frenzy > 0) 0.75f else 1f)
                 c.attackAnim = 0.25f
-                val mult = (if (fanatic) 1.2f else 1f) * (1f + mods.creatureDamage) * (if (c.frenzy > 0) 1.3f else 1f)
+                val mult = (if (fanatic) 1.2f else 1f) * (1f + mods.creatureDamage + (if (hasBoon(Boon.BLUTDURST)) 0.15f else 0f)) * (if (c.frenzy > 0) 1.3f else 1f)
                 val hits = if (c.trait == Trait.DOPPELSCHLAG) 2 else 1
                 repeat(hits) { damageHero(target, c.attack * mult, c.damageType, c) }
             }
@@ -1012,13 +1135,30 @@ class Game(seed: Long = System.nanoTime()) {
         }
         if (source != null) effects += Effect(EffectKind.HIT, source.x, source.y, h.x, h.y, color, 0.2f)
         effects += Effect(EffectKind.TEXT, h.x + rng.nextFloat() * 0.4f - 0.2f, h.y - 0.4f, 0f, 0f, color, 0.7f, 0f, dmg.toInt().coerceAtLeast(1).toString())
+        if (source != null && heroes.contains(h)) gainXp(source, dmg)
         if (h.hp <= 0f && heroes.contains(h)) {
             lichtwacht.recordDeath(tileOf(h.x, h.y))
             lichtwacht.recordProgress(h.type, progressOf(h))
             heroes.remove(h)
-            gold += 8f
+            heroesSlain++
+            val moon = if (bloodMoon) 2f else 1f
+            val bounty = (if (h.boss) 150f else 8f) * moon
+            gold += bounty
+            if (hasBoon(Boon.SEELENZUG)) essence += 4f
             effects += Effect(EffectKind.DEATH, h.x, h.y, 0f, 0f, 0xFFE0E8FF.toInt(), 0.6f, 0.6f)
-            effects += Effect(EffectKind.TEXT, h.x, h.y - 0.8f, 0f, 0f, 0xFFFFD040.toInt(), 1.2f, 0f, "+8 Gold")
+            effects += Effect(EffectKind.TEXT, h.x, h.y - 0.8f, 0f, 0f, 0xFFFFD040.toInt(), 1.2f, 0f, "+${bounty.toInt()} Gold")
+            source?.let { gainXp(it, 25f) }
+            // Gemetzel: Helden kurz nacheinander gefällt
+            streak = if (streakTimer > 0f) streak + 1 else 1
+            streakTimer = Balance.STREAK_SECONDS
+            if (streak >= 3) {
+                val bonus = 5f * streak
+                gold += bonus
+                bestStreak = max(bestStreak, streak)
+                streakEvents++
+                effects += Effect(EffectKind.TEXT, h.x, h.y - 1.4f, 0f, 0f, 0xFFFF5040.toInt(), 1.6f, 0f, "Gemetzel ×$streak  +${bonus.toInt()}")
+            }
+            addDream((if (h.boss) 40f else 6f) * moon)
         }
     }
 
@@ -1095,14 +1235,17 @@ class Game(seed: Long = System.nanoTime()) {
             if (h.stun > 0) { h.stun -= dt; continue }
             if (h.blind > 0) { h.blind -= dt; continue }
             val stats = h.type.stats
+            if (h.boss) { updateAldric(h, dt); if (h !in heroes) continue }
+            val atk = stats.attack * (if (h.enraged) 1.5f else 1f)
+            val cd = stats.cooldown * (if (h.enraged) 0.7f else 1f)
             if (h.type.healPerSec > 0f) {
-                heroes.filter { dist(it.x, it.y, h.x, h.y) < 3f }.minByOrNull { it.hp / it.type.stats.hp }
-                    ?.let { it.hp = min(it.type.stats.hp, it.hp + h.type.healPerSec * dt) }
+                heroes.filter { dist(it.x, it.y, h.x, h.y) < 3f }.minByOrNull { it.hp / it.maxHp }
+                    ?.let { it.hp = min(it.maxHp, it.hp + h.type.healPerSec * dt) }
             }
             val tile = tileOf(h.x, h.y)
             if (tile != h.lastTile) { h.lastTile = tile; triggerTrap(h, tile) }
             if (h !in heroes) continue
-            val speed = stats.speed * (if (h.slow > 0) 0.5f else 1f)
+            val speed = stats.speed * (if (h.slow > 0) 0.5f else 1f) * (if (h.enraged) 1.3f else 1f)
             if (h.confused > 0f) {
                 if (h.wanderTarget < 0 || !walkable(h.wanderTarget)) {
                     val opts = neighbors(tile % W, tile / W).map { idx(it.first, it.second) }.filter { walkable(it) }
@@ -1126,8 +1269,8 @@ class Game(seed: Long = System.nanoTime()) {
             if (target != null && stats.role != Role.STUETZE) {
                 h.facing = if (target.x >= h.x) 1f else -1f
                 if (h.cooldown <= 0f) {
-                    h.cooldown = stats.cooldown; h.attackAnim = 0.25f
-                    damageCreature(target, stats.attack, stats.damageType, h)
+                    h.cooldown = cd; h.attackAnim = 0.25f
+                    damageCreature(target, atk, stats.damageType, h)
                 }
                 continue
             }
@@ -1139,10 +1282,10 @@ class Game(seed: Long = System.nanoTime()) {
             val field = fieldFor(Lichtwacht.caution(h.type))
             if (field[tile] == 0f) {
                 if (h.cooldown <= 0f) {
-                    h.cooldown = stats.cooldown
+                    h.cooldown = cd
                     h.attackAnim = 0.25f
-                    heartHp -= stats.attack
-                    lichtwacht.recordDealt(h.type, stats.attack)
+                    heartHp -= atk
+                    lichtwacht.recordDealt(h.type, atk)
                     effects += Effect(EffectKind.HIT, h.x, h.y, HEART_X + 0.5f, HEART_Y + 0.5f, 0xFFFF4040.toInt(), 0.2f)
                     if (heartHp <= 0f) {
                         gameOver = true
@@ -1176,18 +1319,21 @@ class Game(seed: Long = System.nanoTime()) {
         if (trapUses[i] <= 0) mapVersion++
         effects += Effect(EffectKind.SPELL, i % W + 0.5f, i / W + 0.5f, 0f, 0f, 0xFFFFA040.toInt(), 0.4f, 0.7f)
         when (t) {
-            TrapType.SPIESS -> damageHero(h, 30f, DamageType.HIEB, null)
-            TrapType.FUNKEN -> { h.slow = 3f; damageHero(h, 8f, DamageType.FEUER, null) }
+            TrapType.SPIESS -> damageHero(h, 30f * trapMult, DamageType.HIEB, null)
+            TrapType.FUNKEN -> { h.slow = 3f; damageHero(h, 8f * trapMult, DamageType.FEUER, null) }
             TrapType.NEBEL -> { h.confused = 4f; h.wanderTarget = -1 }
+            TrapType.KETTEN -> { h.stun = max(h.stun, 2.5f); damageHero(h, 6f * trapMult, DamageType.HIEB, null) }
         }
     }
+
+    private val trapMult: Float get() = if (hasBoon(Boon.DORNEN)) 1.5f else 1f
 
     private var towerTimer = 0f
     private fun updateTowers(dt: Float) {
         if (heroes.isEmpty()) return
         towerTimer -= dt
         if (towerTimer > 0f) return
-        towerTimer = 1.5f
+        towerTimer = if (hasBoon(Boon.WACHE)) 0.75f else 1.5f
         for (i in building.indices) {
             if (building[i] != BuildingType.WACHTURM.ordinal) continue
             val x = i % W + 0.5f; val y = i / W + 0.5f
@@ -1197,6 +1343,73 @@ class Game(seed: Long = System.nanoTime()) {
                 damageHero(h, 6f, DamageType.DUNKEL, null)
             }
         }
+    }
+
+    // ---------- Bruder Aldric ----------
+
+    private fun updateAldric(h: Hero, dt: Float) {
+        if (!h.enraged && h.hp < h.maxHp * 0.5f) {
+            h.enraged = true
+            effects += Effect(EffectKind.SPELL, h.x, h.y, 0f, 0f, 0xFFFFE080.toInt(), 0.9f, 2.5f)
+            effects += Effect(EffectKind.TEXT, h.x, h.y - 1.2f, 0f, 0f, 0xFFFFE080.toInt(), 1.8f, 0f, "Für die sieben Siegel!")
+            cards.addLast(Card("Aldric schwört beim Licht", "„Für die sieben Siegel!“ Bruder Aldric schlägt nun schneller und härter zu – und läuft auf den Herzstein zu.", CardKind.BAD, "👑"))
+        }
+        h.pulseTimer -= dt
+        if (h.pulseTimer > 0f) return
+        h.pulseTimer = if (h.enraged) 5f else 7f
+        pulseEvents++
+        effects += Effect(EffectKind.SPELL, h.x, h.y, 0f, 0f, 0xFFFFF0B0.toInt(), 0.7f, 3f)
+        for (o in heroes) if (o !== h && dist(o.x, o.y, h.x, h.y) < 3f) o.hp = min(o.maxHp, o.hp + 35f)
+        for (c in creatures.toList()) if (c.fighting && dist(c.x, c.y, h.x, h.y) < 2.2f) damageCreature(c, 12f, DamageType.FEUER, h)
+    }
+
+    // ---------- Erfahrung ----------
+
+    private fun gainXp(c: Creature, amount: Float) {
+        val before = c.level
+        val oldMax = c.maxHp
+        c.xp += amount
+        if (c.level > before) {
+            c.hp += c.maxHp - oldMax
+            levelEvents++
+            effects += Effect(EffectKind.TEXT, c.x, c.y - 1.2f, 0f, 0f, 0xFFFFD040.toInt(), 1.6f, 0f, "${c.rankName}!")
+            cards.addLast(Card("${c.body.label} steigt auf: ${c.rankName}",
+                "Kampferfahrung macht stark: jetzt Stufe ${c.level + 1} von ${Veterancy.names.size}, +${12 * c.level} % Leben und Schaden." +
+                    (if (c.level >= 2) "\nAuf Expeditionen zählt die Kreatur mehr." else ""), CardKind.GOOD, "🎖"))
+        }
+    }
+
+    // ---------- Träume ----------
+
+    /** Segen auf die Werte der Kreaturen legen. */
+    fun applyBoonStats() {
+        val hm = if (hasBoon(Boon.ZAEHE)) 1.2f else 1f
+        val sm = if (hasBoon(Boon.FLINK)) 1.15f else 1f
+        for (c in creatures) {
+            if (c.hpMult != hm) { val f = c.hp / c.maxHp; c.hpMult = hm; c.hp = f * c.maxHp }
+            c.speedMult = sm
+        }
+    }
+
+    /** Füllt den Traum des Schläfers; ist er voll, gibt es eine Wahl aus zwei Segen. */
+    fun addDream(v: Float) {
+        dream = min(Balance.DREAM_MAX, dream + v)
+        if (dream < Balance.DREAM_MAX || dreamChoices.isNotEmpty()) return
+        val open = Boon.entries.filter { it !in boons }
+        dream = 0f
+        if (open.isEmpty()) { essence += 30f; log("Der Schläfer träumt von nichts Neuem. +30 Essenz."); return }
+        dreamChoices = open.shuffled(rng).take(2)
+        cards.addLast(Card("Der Schläfer träumt", "Im Schlaf murmelt Ysh’gorath. Zwei Träume ringen um Wirklichkeit – wähle einen.", CardKind.GOOD, "💤"))
+    }
+
+    fun chooseDream(b: Boon): String? {
+        if (b !in dreamChoices) return "Dieser Traum ist verflogen."
+        boons += b
+        dreamChoices = emptyList()
+        if (b == Boon.STEINHERZ) heartHp += 150f
+        applyBoonStats()
+        log("Traum erfüllt: ${b.label}")
+        return null
     }
 
     fun dist(x1: Float, y1: Float, x2: Float, y2: Float) = hypot(x1 - x2, y1 - y2)

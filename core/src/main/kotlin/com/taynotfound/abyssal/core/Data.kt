@@ -17,7 +17,11 @@ object DamageTable {
     fun factor(type: DamageType, armor: ArmorClass): Float = table.getValue(type)[armor.ordinal]
 }
 
-enum class Tile { HARD, ROCK, FLOOR, GATE, HEART }
+/** GOLD und CRYSTAL sind Adern im Fels: langsamer zu graben, dafür mit Beute. */
+enum class Tile { HARD, ROCK, FLOOR, GATE, HEART, GOLD, CRYSTAL }
+
+/** Fels, den Wichtel graben können (auch Adern). */
+val Tile.diggable: Boolean get() = this == Tile.ROCK || this == Tile.GOLD || this == Tile.CRYSTAL
 
 enum class Tech(
     val label: String, val era: String, val branch: String, val requires: Tech?, val cost: Int, val effect: String,
@@ -59,12 +63,15 @@ enum class BuildingType(
     GESANG("Gesangshalle", "🎶", 50, 0, 0.08f, 0f, Tech.GESANGSKUNST, "+Hingabe"),
     MAHNMAL("Mahnmal des Schläfers", "🗿", 40, 0, 0f, 0.06f, null, "+Furcht"),
     WACHTURM("Schwarzer Wachturm", "🗼", 40, 30, 0f, 0.04f, null, "+Furcht, beschießt Helden"),
+    BRUNNEN("Blutbrunnen", "⛲", 40, 40, 0.02f, 0.02f, Tech.KERZENWACHS, "+Essenz, heilt Kreaturen in der Nähe"),
+    GLOCKE("Sturmglocke", "🔔", 45, 25, 0f, 0.03f, Tech.FALLENBAU, "Läutet bei jeder Welle: Kreaturen im Blutrausch"),
 }
 
 enum class TrapType(val label: String, val icon: String, val basalt: Int, val uses: Int, val requires: Tech, val info: String) {
     SPIESS("Spießgrube", "▲", 20, 3, Tech.FALLENBAU, "30 Schaden"),
     FUNKEN("Funkenfeld", "✦", 25, 5, Tech.FALLENBAU, "Verlangsamt, 8 Feuerschaden"),
     NEBEL("Nebelkammer", "☁", 30, 3, Tech.NEBELKUNDE, "Helden irren 4 s umher"),
+    KETTEN("Kettenschlinge", "⛓", 25, 4, Tech.NEBELKUNDE, "Fesselt Helden 2,5 s, 6 Schaden"),
 }
 
 enum class Spell(val label: String, val school: String, val essence: Int, val radius: Float, val requires: Tech?, val info: String) {
@@ -85,7 +92,12 @@ enum class Body(val label: String, val stats: UnitStats, val color: Int, val inf
     ROTZAHN("Rotzahn", UnitStats(70f, 1.0f, 8f, DamageType.HIEB, 1.1f, ArmorClass.LEICHT, Role.FRONT), 0xFF7BC043.toInt(), "Hält die Linie, provoziert"),
     MOOSSPAEHER("Moosspäher", UnitStats(40f, 1.6f, 6f, DamageType.HIEB, 3.5f, ArmorClass.LEICHT, Role.FERN), 0xFF4FB08A.toInt(), "Fernkämpfer, schnell"),
     SCHLACKENHAND("Schlackenhand", UnitStats(55f, 0.8f, 4f, DamageType.HIEB, 1.1f, ArmorClass.LEICHT, Role.STUETZE), 0xFF8A9A50.toInt(), "Heilt Verbündete, isst weniger"),
+    /** Kein Brutkörper: ein Knappe, der die Seiten gewechselt hat (siehe Ereignis „Der Überläufer“). */
+    UEBERLAEUFER("Überläufer", UnitStats(85f, 0.9f, 9f, DamageType.HIEB, 1.1f, ArmorClass.SCHWER, Role.FRONT), 0xFF8A6AC0.toInt(), "Ehemaliger Knappe, schwere Rüstung"),
 }
+
+/** Körper, die in der Brutkammer schlüpfen können. */
+val Body.hatchable: Boolean get() = this != Body.UEBERLAEUFER
 
 enum class Slot(val label: String) { KOPF("Kopf"), ARME("Arme"), RUECKEN("Rücken") }
 
@@ -111,6 +123,8 @@ enum class HeroType(val label: String, val stats: UnitStats, val healPerSec: Flo
     SCHILDRITTER("Schildritter", UnitStats(95f, 0.6f, 7f, DamageType.HIEB, 1.1f, ArmorClass.SCHWER, Role.FRONT)),
     PRIESTERIN("Priesterin", UnitStats(45f, 0.8f, 4f, DamageType.FEUER, 3f, ArmorClass.GEIST, Role.STUETZE, 1.5f), 5f),
     PALADIN("Paladin", UnitStats(280f, 0.6f, 14f, DamageType.HIEB, 1.2f, ArmorClass.SCHWER, Role.FRONT, 1.4f), 2f),
+    /** Der Anführer der Lichtwacht: Lichtstoß heilt seine Leute, unter halbem Leben schwört er Rache. */
+    ALDRIC("Bruder Aldric", UnitStats(560f, 0.55f, 18f, DamageType.HIEB, 1.3f, ArmorClass.SCHWER, Role.FRONT, 1.3f)),
 }
 
 object Waves {
@@ -119,7 +133,7 @@ object Waves {
         List(4) { HeroType.KNAPPE } + HeroType.BOGEN,
         List(2) { HeroType.SCHILDRITTER } + List(3) { HeroType.KNAPPE },
         listOf(HeroType.PRIESTERIN) + List(3) { HeroType.SCHILDRITTER } + List(2) { HeroType.BOGEN },
-        listOf(HeroType.PALADIN, HeroType.PRIESTERIN, HeroType.SCHILDRITTER, HeroType.SCHILDRITTER, HeroType.KNAPPE, HeroType.KNAPPE, HeroType.BOGEN),
+        listOf(HeroType.PALADIN, HeroType.PRIESTERIN, HeroType.SCHILDRITTER, HeroType.SCHILDRITTER, HeroType.KNAPPE, HeroType.KNAPPE, HeroType.BOGEN, HeroType.ALDRIC),
     )
     val lessons = listOf(
         "Grundlagen, Fallen", "Fernkämpfer erkennen", "Schwere Rüstung braucht Feuer oder Dunkel",
@@ -162,7 +176,32 @@ object Omens {
         Omen("Ein Idol im Geröll", "Ein geschnitztes Idol bündelt die Hingabe. +5 Hingabe, +10 Essenz.") { it.devotion += 5f; it.essence += 10f },
         Omen("Verdächtiges Schweigen", "Niemand sagt „Tiefer!“. Niemand sagt „Und weiter!“. −6 Hingabe.") { it.devotion -= 6f },
         Omen("Gerölllawine", "Ein Stollen stürzt ein, doch das Geröll ist brauchbar. +40 Basalt.") { it.basalt += 40f },
+        Omen("Blutmond", "Der Mond über Karrak Ul färbt sich rot. Die Helden heute sind zäher (+25 % Leben), doch jeder Gefallene bringt doppelte Beute und nährt den Traum des Schläfers doppelt.") { it.bloodMoon = true },
     )
+}
+
+// =====================================================================
+// Träume des Schläfers: Wahl aus zwei dauerhaften Segen.
+// =====================================================================
+
+enum class Boon(val label: String, val text: String) {
+    BLUTDURST("Blutdurst", "Kreaturen richten 15 % mehr Schaden an."),
+    STEINHERZ("Steinherz", "Der Herzstein hält 150 Schläge mehr aus."),
+    GOLDREGEN("Goldregen", "Der Zehnt bringt 20 % mehr Gold."),
+    WUEHLER("Wühlende Träume", "Wichtel graben 30 % schneller."),
+    DORNEN("Dornenträume", "Fallen richten 50 % mehr Schaden an."),
+    SEELENZUG("Seelenzug", "Jeder gefallene Held gibt 4 Essenz."),
+    WACHE("Wache Augen", "Wachtürme schießen doppelt so oft."),
+    PILZTRAUM("Pilztraum", "Pilzfarmen wachsen 25 % schneller."),
+    ZAEHE("Zähe Brut", "Kreaturen haben 20 % mehr Leben."),
+    FLINK("Flinke Klauen", "Kreaturen laufen 15 % schneller."),
+}
+
+/** Erfahrungsstufen der Kreaturen: Schwelle (Erfahrung) und Name. */
+object Veterancy {
+    val thresholds = intArrayOf(0, 60, 160, 320, 560)
+    val names = listOf("Frischling", "Veteran", "Elite", "Champion", "Legende")
+    fun level(xp: Float): Int = thresholds.indexOfLast { xp >= it }.coerceAtLeast(0)
 }
 
 object Lore {
@@ -190,6 +229,10 @@ object Balance {
     const val IMP_COST_GOLD = 60f
     const val MAX_IMPS = 12
     const val HEART_HP = 400f
+    const val DREAM_MAX = 100f
+    const val STREAK_SECONDS = 5f
+    const val VEIN_GOLD = 30f
+    const val VEIN_ESSENCE = 20f
     const val WOUNDED_SECONDS = 30f
     const val FUSION_SECONDS_PER_ASPECT = 45f
     const val ESSENCE_PER_ASPECT = 15f

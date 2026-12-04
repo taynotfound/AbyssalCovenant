@@ -80,7 +80,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
     var dockTop = 0f; private set
     private val dockRects = Dock.entries.map { RectF() }
     private val speedRect = RectF(); private val menuRect = RectF(); private val objRect = RectF(); private val moodRect = RectF()
-    private val hudRect = RectF(); private val dockRect = RectF()
+    private val hudRect = RectF(); private val dockRect = RectF(); private val dreamRect = RectF()
     private val modeRect = RectF(); private val modeDoneRect = RectF()
     private val spellRects = Spell.entries.map { RectF() }
     private val spellBarRect = RectF()
@@ -199,7 +199,8 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         val prog = (g.dayTime / com.taynotfound.abyssal.core.Balance.DAY_SECONDS).coerceIn(0f, 1f)
         val icx = pad + dp(16f); val icy = y + row2 / 2
         Px.pipRing(c, icx, icy, dp(11f), prog, Pal.GOLD, Px.darken(Pal.BORDER_HI, 0.35f))
-        Icons.draw(c, if (night) Icon.MOON else Icon.SUN, icx, icy, dp(13f))
+        if (g.bloodMoon && night) Icons.draw(c, Icon.MOON, icx, icy, dp(13f), Pal.DANGER)
+        else Icons.draw(c, if (night) Icon.MOON else Icon.SUN, icx, icy, dp(13f))
         text(c, "Tag ${g.day}", pad + dp(31f), y + dp(21f), 12.5f, Pal.TEXT, bold = true)
 
         val waveL = pad + dayW + gap; val waveR = moodRect.left - gap
@@ -241,6 +242,27 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         }
         pill(c, menuRect)
         Icons.draw(c, Icon.MENU, menuRect.centerX(), menuRect.centerY(), dp(17f), Pal.TEXT)
+
+        // Traum des Schläfers: schmaler Pixelbalken am unteren Rand der Leiste, blinkt kurz vor dem Ziel
+        val df = (g.dream / com.taynotfound.abyssal.core.Balance.DREAM_MAX).coerceIn(0f, 1f)
+        val by = h - dp(5f); val bh = Px.u * 2
+        fill.color = Color.argb(200, 20, 12, 30); c.drawRect(pad, by, w - pad, by + bh, fill)
+        val ready = g.dreamChoices.isNotEmpty() || df > 0.9f
+        fill.color = if (ready && sin(time * 8f) > 0f) Color.parseColor("#E8D8FF") else Pal.VIOLET
+        c.drawRect(pad, by, pad + (w - 2 * pad) * (if (g.dreamChoices.isNotEmpty()) 1f else df), by + bh, fill)
+        dreamRect.set(pad, by - dp(6f), w - pad, by + bh + dp(4f))
+
+        // Bruder Aldric: große Lebensleiste unter der Leiste
+        val boss = g.heroes.firstOrNull { it.boss }
+        if (boss != null) {
+            val bw = w * 0.7f; val bx = (w - bw) / 2; val bt = h + dp(10f)
+            r.set(bx, bt, bx + bw, bt + dp(22f)); pill(c, r, Color.parseColor("#2A0A10"), Color.parseColor("#14050A"), if (boss.enraged) Pal.DANGER else Pal.GOLD)
+            val inner = RectF(r.left + dp(6f), r.bottom - dp(8f), r.right - dp(6f), r.bottom - dp(4f))
+            fill.color = Color.argb(255, 40, 10, 14); c.drawRect(inner, fill)
+            fill.color = if (boss.enraged && sin(time * 10f) > 0f) Color.parseColor("#FF6A40") else Pal.DANGER
+            c.drawRect(inner.left, inner.top, inner.left + inner.width() * (boss.hp / boss.maxHp).coerceIn(0f, 1f), inner.bottom, fill)
+            text(c, if (boss.enraged) "BRUDER ALDRIC · RACHESCHWUR" else "BRUDER ALDRIC", w / 2, r.top + dp(12f), 10.5f, Pal.GOLD, bold = true, align = Paint.Align.CENTER)
+        }
         hudBottom = h
     }
 
@@ -479,6 +501,10 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
     }
 
     fun iconFor(card: Card): Icon = when (card.icon) {
+        "👑" -> Icon.SKULL
+        "🎖" -> Icon.STAR
+        "💤" -> Icon.EYE
+        "📜" -> Icon.BOOK
         "⚔" -> Icon.SWORD
         "🛡" -> Icon.SHIELD
         "🔮" -> Icon.EYE
@@ -529,6 +555,11 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         if (speedRect.contains(x, y)) return { host.onSpeed() }
         if (menuRect.contains(x, y)) return { host.onMenu() }
         for ((rr, info) in resRects) if (rr.contains(x, y)) return { toast(info) }
+        if (dreamRect.contains(x, y)) return {
+            val g = host.game
+            toast(if (g.dreamChoices.isNotEmpty()) "Der Schläfer träumt – wähle einen Segen!"
+            else "Traum des Schläfers ${g.dream.toInt()}/100 · gefallene Helden, Wellen und Seelenkristalle füllen ihn. Segen: ${g.boons.size}")
+        }
         if (!objRect.isEmpty && objRect.contains(x, y)) return { host.onObjective() }
         if (moodRect.contains(x, y)) return { host.onMood() }
         if (!modeDoneRect.isEmpty && modeRect.contains(x, y) && modeDoneRect.contains(x, y)) return { host.onModeDone() }
