@@ -1,5 +1,6 @@
 package com.taynotfound.abyssal
 
+import com.taynotfound.abyssal.core.tr
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
@@ -21,9 +22,10 @@ import com.taynotfound.abyssal.core.Spell
 import kotlin.math.min
 import kotlin.math.sin
 
-enum class Dock(val label: String, val icon: Icon) {
-    HAND("Hand", Icon.HAND), BUILD("Bauen", Icon.HAMMER), SPELLS("Zauber", Icon.SPELL), CREATURES("Kreaturen", Icon.FUSION),
-    RESEARCH("Forschung", Icon.BOOK), CULT("Kult", Icon.EYE), CELLS("Zellen", Icon.MAP),
+enum class Dock(private val labelRaw: String, val icon: Icon) {
+    HAND("Hand|Hand", Icon.HAND), BUILD("Bauen|Build", Icon.HAMMER), SPELLS("Zauber|Spells", Icon.SPELL), CREATURES("Kreaturen|Creatures", Icon.FUSION),
+    RESEARCH("Forschung|Research", Icon.BOOK), CULT("Kult|Cult", Icon.EYE), CELLS("Zellen|Cells", Icon.MAP);
+    val label: String get() = com.taynotfound.abyssal.core.bi(labelRaw)
 }
 
 fun Hint.dock(): Dock? = when (this) {
@@ -158,13 +160,13 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         data class Res(val icon: Icon, val value: String, val color: Int, val info: String)
         val items = buildList {
             add(Res(Icon.GOLD, g.gold.toInt().toString(), if (g.gold >= g.storage - 1f) Pal.EMBER else Pal.TEXT,
-                "Gold ${g.gold.toInt()}/${g.storage.toInt()} · ${rate(g.goldRate())} aus dem Zehnt"))
-            add(Res(Icon.BASALT, g.basalt.toInt().toString(), Pal.TEXT, "Basalt ${g.basalt.toInt()}/${g.storage.toInt()} · aus dem Graben"))
+                tr("Gold ${g.gold.toInt()}/${g.storage.toInt()} · ${rate(g.goldRate())} aus dem Zehnt", "Gold ${g.gold.toInt()}/${g.storage.toInt()} · ${rate(g.goldRate())} from the tithe")))
+            add(Res(Icon.BASALT, g.basalt.toInt().toString(), Pal.TEXT, tr("Basalt ${g.basalt.toInt()}/${g.storage.toInt()} · aus dem Graben", "Basalt ${g.basalt.toInt()}/${g.storage.toInt()} · from digging")))
             add(Res(Icon.FOOD, g.food.toInt().toString(), if (foodRate < -0.05f) Color.parseColor("#FF8A8A") else Pal.TEXT,
-                "Nahrung ${g.food.toInt()} · ${rate(foodRate)} (Pilzfarm minus Verbrauch)"))
-            add(Res(Icon.ESSENCE, g.essence.toInt().toString(), Pal.TEXT, "Essenz ${g.essence.toInt()}/${g.essenceCap.toInt()} · ${rate(g.essenceRate())} aus dem Tempel"))
-            add(Res(Icon.RESEARCH, g.research.toInt().toString(), Pal.TEXT, "Forschung ${g.research.toInt()} FP · ${rate(g.researchRate())}"))
-            if (g.relics > 0) add(Res(Icon.RELIC, g.relics.toString(), Pal.TEXT, "Relikte: im Kult weihen für mehr Bindung"))
+                tr("Nahrung ${g.food.toInt()} · ${rate(foodRate)} (Pilzfarm minus Verbrauch)", "Food ${g.food.toInt()} · ${rate(foodRate)} (mushroom farm minus upkeep)")))
+            add(Res(Icon.ESSENCE, g.essence.toInt().toString(), Pal.TEXT, tr("Essenz ${g.essence.toInt()}/${g.essenceCap.toInt()} · ${rate(g.essenceRate())} aus dem Tempel", "Essence ${g.essence.toInt()}/${g.essenceCap.toInt()} · ${rate(g.essenceRate())} from the temple")))
+            add(Res(Icon.RESEARCH, g.research.toInt().toString(), Pal.TEXT, tr("Forschung ${g.research.toInt()} FP · ${rate(g.researchRate())}", "Research ${g.research.toInt()} RP · ${rate(g.researchRate())}")))
+            if (g.relics > 0) add(Res(Icon.RELIC, g.relics.toString(), Pal.TEXT, tr("Relikte: im Kult weihen für mehr Bindung", "Relics: consecrate in the Cult for more binding")))
         }
         resRects.clear()
         val segW = (w - 2 * pad - dp(8f)) / items.size
@@ -195,13 +197,13 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         speedRect.set(menuRect.left - gap - speedW, y, menuRect.left - gap, y + row2)
         moodRect.set(speedRect.left - gap - moodW, y, speedRect.left - gap, y + row2)
         r.set(pad, y, pad + dayW, y + row2); pill(c, r)
-        val night = g.phaseName == "Nacht" || g.phaseName == "Abend"
+        val night = g.isNight
         val prog = (g.dayTime / com.taynotfound.abyssal.core.Balance.DAY_SECONDS).coerceIn(0f, 1f)
         val icx = pad + dp(16f); val icy = y + row2 / 2
         Px.pipRing(c, icx, icy, dp(11f), prog, Pal.GOLD, Px.darken(Pal.BORDER_HI, 0.35f))
         if (g.bloodMoon && night) Icons.draw(c, Icon.MOON, icx, icy, dp(13f), Pal.DANGER)
         else Icons.draw(c, if (night) Icon.MOON else Icon.SUN, icx, icy, dp(13f))
-        text(c, "Tag ${g.day}", pad + dp(31f), y + dp(21f), 12.5f, Pal.TEXT, bold = true)
+        text(c, tr("Tag ${g.day}", "Day ${g.day}"), pad + dp(31f), y + dp(21f), 12.5f, Pal.TEXT, bold = true)
 
         val waveL = pad + dayW + gap; val waveR = moodRect.left - gap
         r.set(waveL, y, waveR, y + row2)
@@ -211,11 +213,11 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         else pill(c, r)
         Icons.draw(c, Icon.SWORD, waveL + dp(15f), y + row2 / 2, dp(15f))
         val waveText = when {
-            g.victory -> "Sieg!"
-            g.gameOver -> "Gefallen"
-            g.waveActive -> "${g.heroes.size + g.waveQueue.size} Helden"
+            g.victory -> tr("Sieg!", "Victory!")
+            g.gameOver -> tr("Gefallen", "Fallen")
+            g.waveActive -> tr("${g.heroes.size + g.waveQueue.size} Helden", "${g.heroes.size + g.waveQueue.size} heroes")
             g.secondsToWave >= 0 -> fmt(g.secondsToWave)
-            else -> "Ruhe"
+            else -> tr("Ruhe", "Calm")
         }
         text(c, waveText, waveL + dp(27f), y + dp(21f), 12.5f, if (urgent) Color.WHITE else Pal.TEXT, bold = true)
         val hpCol = if (g.heartHp < 200f) Pal.DANGER else Pal.DIM
@@ -261,7 +263,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
             fill.color = Color.argb(255, 40, 10, 14); c.drawRect(inner, fill)
             fill.color = if (boss.enraged && sin(time * 10f) > 0f) Color.parseColor("#FF6A40") else Pal.DANGER
             c.drawRect(inner.left, inner.top, inner.left + inner.width() * (boss.hp / boss.maxHp).coerceIn(0f, 1f), inner.bottom, fill)
-            text(c, if (boss.enraged) "BRUDER ALDRIC · RACHESCHWUR" else "BRUDER ALDRIC", w / 2, r.top + dp(12f), 10.5f, Pal.GOLD, bold = true, align = Paint.Align.CENTER)
+            text(c, if (boss.enraged) tr("BRUDER ALDRIC · RACHESCHWUR", "BROTHER ALDRIC · VENGEANCE") else tr("BRUDER ALDRIC", "BROTHER ALDRIC"), w / 2, r.top + dp(12f), 10.5f, Pal.GOLD, bold = true, align = Paint.Align.CENTER)
         }
         hudBottom = h
     }
@@ -386,7 +388,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         advisorRect.set(pad, bottom - h, w - pad, bottom)
         pill(c, advisorRect, Color.parseColor("#302A24"), Color.parseColor("#1E1A15"), Renderer.withAlpha(Pal.GOLD, 150), dp(16f))
         drawGrubba(c, pad + inner + dp(19f), advisorRect.top + inner + dp(19f), dp(17f))
-        val head = if (msg.id.startsWith("obj")) host.game.objective?.let { "Ziel ${host.game.objectiveIndex + 1}/${Objectives.list.size} · ${it.title}" } ?: "Grubba" else "Grubba"
+        val head = if (msg.id.startsWith("obj")) host.game.objective?.let { tr("Ziel ${host.game.objectiveIndex + 1}/${Objectives.list.size} · ${it.title}", "Goal ${host.game.objectiveIndex + 1}/${Objectives.list.size} · ${it.title}") } ?: "Grubba" else "Grubba"
         tp.textSize = 12f * d; tp.typeface = Pal.SANS_BOLD
         text(c, TextUtils.ellipsize(head, tp, textW.toFloat(), TextUtils.TruncateAt.END).toString(), textLeft, advisorRect.top + inner + dp(11f), 12f, Pal.GOLD, bold = true)
         c.save(); c.translate(textLeft, advisorRect.top + inner + dp(18f))
@@ -557,8 +559,8 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         for ((rr, info) in resRects) if (rr.contains(x, y)) return { toast(info) }
         if (dreamRect.contains(x, y)) return {
             val g = host.game
-            toast(if (g.dreamChoices.isNotEmpty()) "Der Schläfer träumt – wähle einen Segen!"
-            else "Traum des Schläfers ${g.dream.toInt()}/100 · gefallene Helden, Wellen und Seelenkristalle füllen ihn. Segen: ${g.boons.size}")
+            toast(if (g.dreamChoices.isNotEmpty()) tr("Der Schläfer träumt – wähle einen Segen!", "The Sleeper dreams – choose a boon!")
+            else tr("Traum des Schläfers ${g.dream.toInt()}/100 · gefallene Helden, Wellen und Seelenkristalle füllen ihn. Segen: ${g.boons.size}", "Sleeper's dream ${g.dream.toInt()}/100 · fallen heroes, waves and soul crystals fill it. Boons: ${g.boons.size}"))
         }
         if (!objRect.isEmpty && objRect.contains(x, y)) return { host.onObjective() }
         if (moodRect.contains(x, y)) return { host.onMood() }

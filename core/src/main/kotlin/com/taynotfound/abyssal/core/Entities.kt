@@ -47,7 +47,7 @@ class Creature(val id: Int, val body: Body) {
     val name: String get() = buildString {
         if (level > 0) append(rankName).append(' ')
         append(body.label)
-        if (aspects.isNotEmpty()) append(" mit ").append(aspects.joinToString(", ") { it.label })
+        if (aspects.isNotEmpty()) append(tr(" mit ", " with ")).append(aspects.joinToString(", ") { it.label })
     }
 
     val maxHp: Float get() = (body.stats.hp + (if (Aspect.HORNSCHAEDEL in aspects) 25f else 0f)) * levelMult * hpMult

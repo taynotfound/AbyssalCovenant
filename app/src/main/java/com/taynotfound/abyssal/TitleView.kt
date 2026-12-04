@@ -1,5 +1,6 @@
 package com.taynotfound.abyssal
 
+import com.taynotfound.abyssal.core.tr
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
@@ -31,7 +32,7 @@ class TitleView(context: Context, private val listener: Listener) : View(context
 
     sealed class Scene {
         data class Title(val canContinue: Boolean) : Scene()
-        data class Story(val pages: List<Pair<String, String>>, val finalLabel: String = "Tiefer!") : Scene()
+        data class Story(val pages: List<Pair<String, String>>, val finalLabel: String = tr("Tiefer!", "Deeper!")) : Scene()
         data class End(val victory: Boolean, val title: String, val text: String) : Scene()
     }
 
@@ -271,16 +272,16 @@ class TitleView(context: Context, private val listener: Listener) : View(context
         val drop = { k: Float -> kotlin.math.floor((1f - k) * (1f - k) * -dp(30f) / Px.u) * Px.u }
         glowText(c, "ABYSSAL", w / 2, ty + drop(k1), 44f, Color.parseColor("#FFE6B0"), Pal.EMBER, true, 0.12f, alpha = (255 * k1).toInt())
         glowText(c, "COVENANT", w / 2, ty + dp(48f) + drop(k2), 44f, Color.parseColor("#FFE6B0"), Pal.EMBER, true, 0.12f, alpha = (255 * k2).toInt())
-        centered(c, "Der Bund der Tiefe", w / 2, ty + dp(82f), 15f, Pal.DIM, serif = true, spacing = 0.2f)
+        centered(c, tr("Der Bund der Tiefe", "The Covenant of the Deep"), w / 2, ty + dp(82f), 15f, Pal.DIM, serif = true, spacing = 0.2f)
         // Knöpfe
         var y = h - insetBottom - dp(52f) * 3 - dp(12f) * 2 - dp(54f)
         val bw = min(w - dp(64f), dp(320f))
-        if (s.canContinue) { button(c, Btn("continue", "Fortsetzen", true), w / 2, y, bw); y += dp(64f) }
-        button(c, Btn("new", "Neues Spiel", !s.canContinue), w / 2, y, bw); y += dp(64f)
+        if (s.canContinue) { button(c, Btn("continue", tr("Fortsetzen", "Continue"), true), w / 2, y, bw); y += dp(64f) }
+        button(c, Btn("new", tr("Neues Spiel", "New Game"), !s.canContinue), w / 2, y, bw); y += dp(64f)
         val half = (bw - dp(10f)) / 2
-        button(c, Btn("handbook", "Handbuch", false), w / 2 - bw / 2 + half / 2, y, half)
-        button(c, Btn("settings", "Optionen", false), w / 2 + bw / 2 - half / 2, y, half)
-        centered(c, (if (version.isEmpty()) "Alpha" else "Alpha $version") + " · „Tiefer!“ – „Und weiter!“", w / 2, h - insetBottom - dp(18f), 11f, Pal.MUTED)
+        button(c, Btn("handbook", tr("Handbuch", "Handbook"), false), w / 2 - bw / 2 + half / 2, y, half)
+        button(c, Btn("settings", tr("Optionen", "Options"), false), w / 2 + bw / 2 - half / 2, y, half)
+        centered(c, (if (version.isEmpty()) "Alpha" else "Alpha $version") + tr(" · „Tiefer!“ – „Und weiter!“", " · “Deeper!” – “Onward!”"), w / 2, h - insetBottom - dp(18f), 11f, Pal.MUTED)
     }
 
     private fun drawStory(c: Canvas, w: Float, h: Float, t: Float, s: Scene.Story) {
@@ -321,9 +322,9 @@ class TitleView(context: Context, private val listener: Listener) : View(context
         }
         val last = page == s.pages.size - 1
         val bw = min(w - dp(64f), dp(300f))
-        button(c, Btn("next", if (last) s.finalLabel else "Weiter", true), w / 2, h - insetBottom - dp(80f), bw)
+        button(c, Btn("next", if (last) s.finalLabel else tr("Weiter", "Next"), true), w / 2, h - insetBottom - dp(80f), bw)
         if (!last && s.pages.size > 1) {
-            val b = Btn("skip", "Überspringen", false)
+            val b = Btn("skip", tr("Überspringen", "Skip"), false)
             b.rect.set(w - dp(130f), insetTop + dp(12f), w - dp(14f), insetTop + dp(46f))
             Px.frame(c, b.rect, Pal.PANEL, Pal.BORDER, thin = true)
             centered(c, b.label, b.rect.centerX(), b.rect.centerY() + dp(5f), 13f, Pal.DIM, bold = true)
@@ -333,15 +334,15 @@ class TitleView(context: Context, private val listener: Listener) : View(context
 
     private fun drawEnd(c: Canvas, w: Float, h: Float, t: Float, s: Scene.End) {
         val top = insetTop + h * 0.18f
-        glowText(c, if (s.victory) "SIEG" else "NIEDERLAGE", w / 2, top, 42f, if (s.victory) Color.parseColor("#FFE6B0") else Color.parseColor("#FFB0B0"), if (s.victory) Pal.GOLD else Pal.DANGER, true, 0.15f)
+        glowText(c, if (s.victory) tr("SIEG", "VICTORY") else tr("NIEDERLAGE", "DEFEAT"), w / 2, top, 42f, if (s.victory) Color.parseColor("#FFE6B0") else Color.parseColor("#FFB0B0"), if (s.victory) Pal.GOLD else Pal.DANGER, true, 0.15f)
         centered(c, s.title, w / 2, top + dp(40f), 18f, Pal.TEXT, serif = true)
         val pad = dp(32f)
         tp.textSize = 15f * d; tp.color = Pal.DIM; tp.typeface = Pal.SANS
         val layout = StaticLayout.Builder.obtain(s.text, 0, s.text.length, tp, (w - 2 * pad).toInt()).setLineSpacing(0f, 1.25f).setAlignment(Layout.Alignment.ALIGN_CENTER).build()
         c.save(); c.translate(pad, top + dp(70f)); layout.draw(c); c.restore()
         val bw = min(w - dp(64f), dp(300f))
-        button(c, Btn("new", "Neues Spiel", true), w / 2, h - insetBottom - dp(150f), bw)
-        button(c, Btn("look", "Dungeon ansehen", false), w / 2, h - insetBottom - dp(86f), bw)
+        button(c, Btn("new", tr("Neues Spiel", "New Game"), true), w / 2, h - insetBottom - dp(150f), bw)
+        button(c, Btn("look", tr("Dungeon ansehen", "View dungeon"), false), w / 2, h - insetBottom - dp(86f), bw)
     }
 
     private var downBtn: Btn? = null

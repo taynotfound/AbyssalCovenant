@@ -1,5 +1,6 @@
 package com.taynotfound.abyssal
 
+import com.taynotfound.abyssal.core.tr
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
@@ -18,14 +19,15 @@ import com.taynotfound.abyssal.core.TrapType
 import kotlin.math.abs
 import kotlin.math.sin
 
-sealed class Mode(val label: String) {
-    data object Hand : Mode("Hand des Bundes")
-    data object Dig : Mode("Graben – über Fels wischen")
-    data class Room(val type: RoomType?) : Mode(if (type == null) "Raum entfernen – über Boden wischen" else "${type.label} – über Boden wischen")
-    data class Build(val type: BuildingType) : Mode("${type.label} – Gangfeld antippen")
-    data class Trap(val type: TrapType) : Mode("${type.label} – Gangfeld antippen")
-    data class Cast(val spell: Spell) : Mode("${spell.label} – Ziel antippen")
-    data object Demolish : Mode("Abreißen – Feld antippen")
+sealed class Mode(private val labelFn: () -> String) {
+    val label: String get() = labelFn()
+    data object Hand : Mode({ tr("Hand des Bundes", "Hand of the Covenant") })
+    data object Dig : Mode({ tr("Graben – über Fels wischen", "Dig – swipe over rock") })
+    data class Room(val type: RoomType?) : Mode({ if (type == null) tr("Raum entfernen – über Boden wischen", "Remove room – swipe over floor") else "${type.label} – " + tr("über Boden wischen", "swipe over floor") })
+    data class Build(val type: BuildingType) : Mode({ "${type.label} – " + tr("Gangfeld antippen", "tap a corridor tile") })
+    data class Trap(val type: TrapType) : Mode({ "${type.label} – " + tr("Gangfeld antippen", "tap a corridor tile") })
+    data class Cast(val spell: Spell) : Mode({ "${spell.label} – " + tr("Ziel antippen", "tap a target") })
+    data object Demolish : Mode({ tr("Abreißen – Feld antippen", "Demolish – tap a tile") })
 }
 
 /** Spielfeld: Kamera, Gesten und Hand. Die Simulation läuft hier im Takt der Bildschirmaktualisierung. */
@@ -238,7 +240,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
             MotionEvent.ACTION_UP -> {
                 if (holding) {
                     if (g.drop(worldX(e.x), worldY(e.y))) { buzz(HapticFeedbackConstants.VIRTUAL_KEY); Sfx.play(Sfx.S.DROP) }
-                    else error("Nur auf freiem Boden absetzen.")
+                    else error(tr("Nur auf freiem Boden absetzen.", "Only drop on open floor."))
                     holding = false
                 } else if (!multi && (!moved || cursor != null)) tap(e.x, e.y)
                 cursor = null
@@ -320,7 +322,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
         }
         val hero = g.heroes.minByOrNull { g.dist(it.x, it.y, wx, wy) }
         if (hero != null && g.dist(hero.x, hero.y, wx, wy) < 0.7f) {
-            host.toast("${hero.type.label} · Leben ${hero.hp.toInt()}/${hero.type.stats.hp.toInt()} · Rüstung ${hero.type.stats.armor.label}")
+            host.toast(tr("${hero.type.label} · Leben ${hero.hp.toInt()}/${hero.maxHp.toInt()} · Rüstung ${hero.type.stats.armor.label}", "${hero.type.label} · Health ${hero.hp.toInt()}/${hero.maxHp.toInt()} · Armour ${hero.type.stats.armor.label}"))
             return
         }
         if (!g.inside(tx, ty)) return
@@ -329,12 +331,12 @@ class GameView(context: Context, private val host: Host) : View(context) {
             g.room[i] >= 0 -> {
                 val type = RoomType.entries[g.room[i]]
                 val n = g.roomTiles(type)
-                host.toast("${type.label}: $n Felder" + if (n < com.taynotfound.abyssal.core.MIN_ROOM_TILES) " – zu klein, braucht 9" else " – ${type.info}")
+                host.toast(tr("${type.label}: $n Felder", "${type.label}: $n tiles") + if (n < com.taynotfound.abyssal.core.MIN_ROOM_TILES) tr(" – zu klein, braucht 9", " – too small, needs 9") else " – ${type.info}")
             }
             g.building[i] >= 0 -> host.toast(BuildingType.entries[g.building[i]].let { "${it.label}: ${it.info}" })
-            g.trap[i] >= 0 -> host.toast(TrapType.entries[g.trap[i]].let { "${it.label}: ${it.info} · Ladungen ${g.trapUses[i]}" })
-            g.tiles[i] == com.taynotfound.abyssal.core.Tile.HEART -> host.toast("Der Herzstein: ${g.heartHp.toInt()} Leben. Fällt er, ist alles verloren.")
-            g.tiles[i] == com.taynotfound.abyssal.core.Tile.GATE -> host.toast("Das Oberwelttor. Hier kommt die Lichtwacht herein.")
+            g.trap[i] >= 0 -> host.toast(TrapType.entries[g.trap[i]].let { tr("${it.label}: ${it.info} · Ladungen ${g.trapUses[i]}", "${it.label}: ${it.info} · Charges ${g.trapUses[i]}") })
+            g.tiles[i] == com.taynotfound.abyssal.core.Tile.HEART -> host.toast(tr("Der Herzstein: ${g.heartHp.toInt()} Leben. Fällt er, ist alles verloren.", "The Heartstone: ${g.heartHp.toInt()} health. If it falls, all is lost."))
+            g.tiles[i] == com.taynotfound.abyssal.core.Tile.GATE -> host.toast(tr("Das Oberwelttor. Hier kommt die Lichtwacht herein.", "The surface gate. This is where the Lightwatch comes in."))
         }
     }
 }

@@ -61,9 +61,9 @@ class Lichtwacht {
         for (i in danger.indices) danger[i] *= 0.75f
         dealt.fill(0f); progress.fill(0f); spawned.fill(0)
         return buildString {
-            append("Bruder Aldric wertet die Welle aus.")
-            if (avoided > 0) append("\nDie Lichtwacht merkt sich $avoided gefährliche Felder und sucht neue Wege.")
-            bestType?.let { append("\nAm besten schlugen sich: ${it.label}. Davon kommen mehr.") }
+            append(tr("Bruder Aldric wertet die Welle aus.", "Brother Aldric reviews the wave."))
+            if (avoided > 0) append(tr("\nDie Lichtwacht merkt sich $avoided gefährliche Felder und sucht neue Wege.", "\nThe Lightwatch remembers $avoided dangerous tiles and looks for new paths."))
+            bestType?.let { append(tr("\nAm besten schlugen sich: ${it.label}. Davon kommen mehr.", "\nThe best performers: ${it.label}. More of them will come.")) }
         }
     }
 

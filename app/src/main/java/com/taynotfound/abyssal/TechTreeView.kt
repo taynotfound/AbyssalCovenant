@@ -1,5 +1,6 @@
 package com.taynotfound.abyssal
 
+import com.taynotfound.abyssal.core.tr
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
@@ -19,8 +20,8 @@ import com.taynotfound.abyssal.core.Tech
 class TechTreeView(context: Context, private val game: Game, var selected: Tech?, private val onSelect: (Tech) -> Unit) : View(context) {
     private val d = context.resources.displayMetrics.density
     private fun dp(v: Float) = v * d
-    private val branches = listOf("Grabung", "Kult", "Fusion", "Krieg")
-    private val eras = listOf("Erwachen", "Ausbau", "Erhebung")
+    private val branches get() = if (com.taynotfound.abyssal.core.Lang.english) listOf("Digging", "Cult", "Fusion", "War") else listOf("Grabung", "Kult", "Fusion", "Krieg")
+    private val eras get() = if (com.taynotfound.abyssal.core.Lang.english) listOf("Awakening", "Expansion", "Ascension") else listOf("Erwachen", "Ausbau", "Erhebung")
     private val fill = Paint(0).apply { isFilterBitmap = false }
     private val tp = TextPaint(Paint.ANTI_ALIAS_FLAG)
     private val rects = HashMap<Tech, RectF>()
@@ -91,13 +92,13 @@ class TechTreeView(context: Context, private val game: Game, var selected: Tech?
             // Zustand unten
             val by = rr.bottom - dp(14f)
             when {
-                done -> { Icons.draw(c, Icon.CHECK, rr.left + dp(15f), by, dp(16f), Pal.GOLD); tp.color = Pal.GOLD; tp.textSize = 10.5f * d; c.drawText("erforscht", rr.left + dp(26f), by + dp(4f), tp) }
+                done -> { Icons.draw(c, Icon.CHECK, rr.left + dp(15f), by, dp(16f), Pal.GOLD); tp.color = Pal.GOLD; tp.textSize = 10.5f * d; c.drawText(tr("erforscht", "researched"), rr.left + dp(26f), by + dp(4f), tp) }
                 can -> {
                     Icons.draw(c, Icon.RESEARCH, rr.left + dp(15f), by, dp(15f))
                     tp.color = if (afford) Pal.GOOD else Pal.DANGER; tp.textSize = 11f * d; tp.typeface = Pal.SANS_BOLD
-                    c.drawText("${game.researchCost(t)} FP", rr.left + dp(26f), by + dp(4f), tp)
+                    c.drawText(tr("${game.researchCost(t)} FP", "${game.researchCost(t)} RP"), rr.left + dp(26f), by + dp(4f), tp)
                 }
-                else -> { Icons.draw(c, Icon.LOCK, rr.left + dp(15f), by, dp(14f), Pal.MUTED); tp.color = Pal.MUTED; tp.textSize = 10f * d; c.drawText("gesperrt", rr.left + dp(26f), by + dp(4f), tp) }
+                else -> { Icons.draw(c, Icon.LOCK, rr.left + dp(15f), by, dp(14f), Pal.MUTED); tp.color = Pal.MUTED; tp.textSize = 10f * d; c.drawText(tr("gesperrt", "locked"), rr.left + dp(26f), by + dp(4f), tp) }
             }
         }
     }

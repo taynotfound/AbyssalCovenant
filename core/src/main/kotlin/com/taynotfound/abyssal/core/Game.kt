@@ -205,7 +205,7 @@ class Game(seed: Long = System.nanoTime()) {
         has(Tech.STOLLENBAU) -> 2
         else -> 1
     }
-    val settlementName: String get() = listOf("Lager", "Halle", "Zitadelle")[settlementLevel - 1]
+    val settlementName: String get() = listOf(tr("Lager", "Camp"), tr("Halle", "Hall"), tr("Zitadelle", "Citadel"))[settlementLevel - 1]
 
     val storage: Float get() = Balance.BASE_STORAGE + Balance.STORAGE_PER_TREASURY_TILE * roomTiles(RoomType.SCHATZ)
     val essenceCap: Float get() = 200f + 5f * roomTiles(RoomType.TEMPEL)
@@ -230,19 +230,21 @@ class Game(seed: Long = System.nanoTime()) {
     val workMultiplier: Float get() = (0.4f + mood / 100f) * (1f + mods.work)
     val fanatic: Boolean get() = mood > 70f
     val moodLabel: String get() = when {
-        mood < 30f -> "Unruhe"
-        mood > 70f -> "Fanatisch"
-        else -> "Ruhig"
+        mood < 30f -> tr("Unruhe", "Unrest")
+        mood > 70f -> tr("Fanatisch", "Fanatical")
+        else -> tr("Ruhig", "Calm")
     }
 
+    /** Abend oder Nacht (für Licht und Musik, unabhängig von der Sprache). */
+    val isNight: Boolean get() { val p = dayTime / Balance.DAY_SECONDS; return !waveActive && p >= Balance.WAVE_AT }
     val phaseName: String get() {
-        if (waveActive) return "Abend – Angriff!"
+        if (waveActive) return tr("Abend – Angriff!", "Evening – attack!")
         val p = dayTime / Balance.DAY_SECONDS
         return when {
-            p < 0.25f -> "Morgen"
-            p < Balance.WAVE_AT -> "Mittag"
-            p < 0.85f -> "Abend"
-            else -> "Nacht"
+            p < 0.25f -> tr("Morgen", "Morning")
+            p < Balance.WAVE_AT -> tr("Mittag", "Noon")
+            p < 0.85f -> tr("Abend", "Evening")
+            else -> tr("Nacht", "Night")
         }
     }
     private val waveTime: Float get() = Balance.DAY_SECONDS * (if (day == 1) 0.85f else Balance.WAVE_AT) + waveDelay
@@ -281,15 +283,15 @@ class Game(seed: Long = System.nanoTime()) {
     fun paintRoom(x: Int, y: Int, type: RoomType?): String? {
         if (!inside(x, y)) return null
         val i = idx(x, y)
-        if (tiles[i] != Tile.FLOOR) return "Nur auf freigelegtem Boden."
+        if (tiles[i] != Tile.FLOOR) return tr("Nur auf freigelegtem Boden.", "Only on cleared floor.")
         if (type == null) {
             if (room[i] >= 0) { room[i] = -1; mapVersion++ }
             return null
         }
         if (room[i] == type.ordinal) return null
-        if (type.needsHall && settlementLevel < 2) return "${type.label} braucht Siedlungsstufe Halle (Stollenbau)."
-        if (building[i] >= 0 || trap[i] >= 0) return "Hier steht schon etwas."
-        if (basalt < type.basaltPerTile || gold < type.goldPerTile) return "Nicht genug Basalt oder Gold."
+        if (type.needsHall && settlementLevel < 2) return tr("${type.label} braucht Siedlungsstufe Halle (Stollenbau).", "${type.label} needs settlement tier Hall (Tunnelling).")
+        if (building[i] >= 0 || trap[i] >= 0) return tr("Hier steht schon etwas.", "Something is already here.")
+        if (basalt < type.basaltPerTile || gold < type.goldPerTile) return tr("Nicht genug Basalt oder Gold.", "Not enough basalt or gold.")
         basalt -= type.basaltPerTile
         gold -= type.goldPerTile
         room[i] = type.ordinal
@@ -300,23 +302,23 @@ class Game(seed: Long = System.nanoTime()) {
     fun placeBuilding(x: Int, y: Int, type: BuildingType): String? {
         if (!inside(x, y)) return null
         val i = idx(x, y)
-        if (tiles[i] != Tile.FLOOR || room[i] >= 0 || building[i] >= 0 || trap[i] >= 0) return "Braucht ein freies Gangfeld."
-        type.requires?.let { if (!has(it)) return "Braucht Forschung: ${it.label}." }
-        if (basalt < type.basalt || gold < type.gold) return "Nicht genug Basalt oder Gold."
+        if (tiles[i] != Tile.FLOOR || room[i] >= 0 || building[i] >= 0 || trap[i] >= 0) return tr("Braucht ein freies Gangfeld.", "Needs a free corridor tile.")
+        type.requires?.let { if (!has(it)) return tr("Braucht Forschung: ${it.label}.", "Needs research: ${it.label}.") }
+        if (basalt < type.basalt || gold < type.gold) return tr("Nicht genug Basalt oder Gold.", "Not enough basalt or gold.")
         basalt -= type.basalt; gold -= type.gold
         building[i] = type.ordinal
         mapVersion++
-        log("${type.label} errichtet.")
+        log(tr("${type.label} errichtet.", "${type.label} built."))
         return null
     }
 
     fun placeTrap(x: Int, y: Int, type: TrapType): String? {
         if (!inside(x, y)) return null
         val i = idx(x, y)
-        if (!has(type.requires)) return "Braucht Forschung: ${type.requires.label}."
-        if (!roomWorks(RoomType.WERKSTATT)) return "Braucht eine Werkstatt (mind. $MIN_ROOM_TILES Felder)."
-        if (tiles[i] != Tile.FLOOR || room[i] >= 0 || building[i] >= 0 || trap[i] >= 0) return "Braucht ein freies Gangfeld."
-        if (basalt < type.basalt) return "Nicht genug Basalt."
+        if (!has(type.requires)) return tr("Braucht Forschung: ${type.requires.label}.", "Needs research: ${type.requires.label}.")
+        if (!roomWorks(RoomType.WERKSTATT)) return tr("Braucht eine Werkstatt (mind. $MIN_ROOM_TILES Felder).", "Needs a workshop (at least $MIN_ROOM_TILES tiles).")
+        if (tiles[i] != Tile.FLOOR || room[i] >= 0 || building[i] >= 0 || trap[i] >= 0) return tr("Braucht ein freies Gangfeld.", "Needs a free corridor tile.")
+        if (basalt < type.basalt) return tr("Nicht genug Basalt.", "Not enough basalt.")
         basalt -= type.basalt
         trap[i] = type.ordinal
         trapUses[i] = type.uses
@@ -332,8 +334,8 @@ class Game(seed: Long = System.nanoTime()) {
     }
 
     fun castSpell(x: Float, y: Float, spell: Spell): String? {
-        spell.requires?.let { if (!has(it)) return "Braucht Forschung: ${it.label}." }
-        if (essence < spell.essence) return "Nicht genug Essenz."
+        spell.requires?.let { if (!has(it)) return tr("Braucht Forschung: ${it.label}.", "Needs research: ${it.label}.") }
+        if (essence < spell.essence) return tr("Nicht genug Essenz.", "Not enough essence.")
         essence -= spell.essence
         val color = when (spell) {
             Spell.FUNKENSTURM -> 0xFFFF7A20.toInt()
@@ -352,19 +354,19 @@ class Game(seed: Long = System.nanoTime()) {
     }
 
     fun summonImp(): String? {
-        if (imps.size >= Balance.MAX_IMPS) return "Mehr Wichtel passen nicht in den Berg."
-        if (gold < Balance.IMP_COST_GOLD) return "Ein Wichtel kostet ${Balance.IMP_COST_GOLD.toInt()} Gold."
+        if (imps.size >= Balance.MAX_IMPS) return tr("Mehr Wichtel passen nicht in den Berg.", "No more imps fit in the mountain.")
+        if (gold < Balance.IMP_COST_GOLD) return tr("Ein Wichtel kostet ${Balance.IMP_COST_GOLD.toInt()} Gold.", "An imp costs ${Balance.IMP_COST_GOLD.toInt()} gold.")
         gold -= Balance.IMP_COST_GOLD
         imps += Imp(HEART_X + 0.5f, HEART_Y - 1.5f)
-        log("Ein Grubenwichtel schließt sich an.")
+        log(tr("Ein Grubenwichtel schließt sich an.", "A pit imp joins up."))
         return null
     }
 
     fun encourage(): String? {
-        if (encourageCooldown > 0) return "Die Wichtel brauchen eine Pause (${encourageCooldown.toInt()} s)."
+        if (encourageCooldown > 0) return tr("Die Wichtel brauchen eine Pause (${encourageCooldown.toInt()} s).", "The imps need a break (${encourageCooldown.toInt()} s).")
         encourageTimer = 30f; encourageCooldown = 90f
         devotion = (devotion - 5f).coerceAtLeast(0f)
-        log("„Tiefer!“ – „Und weiter!“ Die Wichtel arbeiten schneller.")
+        log(tr("„Tiefer!“ – „Und weiter!“ Die Wichtel arbeiten schneller.", "“Deeper!” – “Onward!” The imps work faster."))
         return null
     }
 
@@ -373,15 +375,15 @@ class Game(seed: Long = System.nanoTime()) {
         if (t == Tech.STOLLENBAU && roomTiles(RoomType.FARM) >= 27) t.cost / 2 else t.cost
 
     fun learn(t: Tech): String? {
-        if (!canResearch(t)) return "Voraussetzung fehlt."
+        if (!canResearch(t)) return tr("Voraussetzung fehlt.", "Prerequisite missing.")
         val cost = researchCost(t)
-        if (research < cost) return "Zu wenig Forschungspunkte."
+        if (research < cost) return tr("Zu wenig Forschungspunkte.", "Not enough research points.")
         research -= cost
         techs += t
         addRenown(1)
-        log("Erforscht: ${t.label}")
-        if (t == Tech.STOLLENBAU) cards.addLast(Card("Siedlungsstufe Halle", "Tempel und Fusionsaltar können jetzt gebaut werden.", CardKind.GOOD, "🏛"))
-        if (t == Tech.WURZELBUND) cards.addLast(Card("Siedlungsstufe Zitadelle", "Der Bund ist eine Zitadelle unter dem Berg.", CardKind.GOOD, "🏰"))
+        log(tr("Erforscht: ${t.label}", "Researched: ${t.label}"))
+        if (t == Tech.STOLLENBAU) cards.addLast(Card(tr("Siedlungsstufe Halle", "Settlement tier: Hall"), tr("Tempel und Fusionsaltar können jetzt gebaut werden.", "Temples and fusion altars can now be built."), CardKind.GOOD, "🏛"))
+        if (t == Tech.WURZELBUND) cards.addLast(Card(tr("Siedlungsstufe Zitadelle", "Settlement tier: Citadel"), tr("Der Bund ist eine Zitadelle unter dem Berg.", "The Covenant is a citadel beneath the mountain."), CardKind.GOOD, "🏰"))
         return null
     }
 
@@ -393,36 +395,36 @@ class Game(seed: Long = System.nanoTime()) {
     }
 
     fun startFusion(c: Creature, add: List<Aspect>): String? {
-        if (add.isEmpty()) return "Kein Aspekt gewählt."
-        if (!roomWorks(RoomType.ALTAR)) return "Braucht einen Fusionsaltar (mind. $MIN_ROOM_TILES Felder)."
-        if (!c.available) return "Die Kreatur ist nicht verfügbar."
-        if (waveActive) return "Nicht während eines Angriffs."
-        if (c.aspects.size + add.size > maxAspects) return "Höchstens $maxAspects Aspekte."
+        if (add.isEmpty()) return tr("Kein Aspekt gewählt.", "No aspect chosen.")
+        if (!roomWorks(RoomType.ALTAR)) return tr("Braucht einen Fusionsaltar (mind. $MIN_ROOM_TILES Felder).", "Needs a fusion altar (at least $MIN_ROOM_TILES tiles).")
+        if (!c.available) return tr("Die Kreatur ist nicht verfügbar.", "The creature is not available.")
+        if (waveActive) return tr("Nicht während eines Angriffs.", "Not during an attack.")
+        if (c.aspects.size + add.size > maxAspects) return tr("Höchstens $maxAspects Aspekte.", "At most $maxAspects aspects.")
         val slots = (c.aspects + add).map { it.slot }
-        if (slots.size != slots.toSet().size) return "Nur ein Aspekt pro Slot."
-        add.forEach { if (!has(it.requires)) return "${it.label} braucht ${it.requires.label}." }
-        if (c.aspects.size + add.size >= 3 && devotion < 50f) return "Eine so mächtige Kreatur verlangt mindestens 50 Hingabe."
+        if (slots.size != slots.toSet().size) return tr("Nur ein Aspekt pro Slot.", "Only one aspect per slot.")
+        add.forEach { if (!has(it.requires)) return tr("${it.label} braucht ${it.requires.label}.", "${it.label} needs ${it.requires.label}.") }
+        if (c.aspects.size + add.size >= 3 && devotion < 50f) return tr("Eine so mächtige Kreatur verlangt mindestens 50 Hingabe.", "Such a mighty creature demands at least 50 devotion.")
         val cost = fusionEssence(add.size)
-        if (essence < cost) return "Braucht ${cost.toInt()} Essenz."
+        if (essence < cost) return tr("Braucht ${cost.toInt()} Essenz.", "Needs ${cost.toInt()} essence.")
         essence -= cost
         val speedUp = (roomTiles(RoomType.ALTAR) / MIN_ROOM_TILES.toFloat()).coerceIn(1f, 2f)
         c.state = CreatureState.FUSION
         c.timer = Balance.FUSION_SECONDS_PER_ASPECT * add.size / speedUp
         c.pendingAspects = add
-        log("Fusion begonnen: ${c.body.label}")
+        log(tr("Fusion begonnen: ${c.body.label}", "Fusion started: ${c.body.label}"))
         return null
     }
 
     fun startExpedition(target: ExpeditionTarget, stance: Stance, team: List<Creature>, nowMs: Long): String? {
-        if (team.isEmpty() || team.size > 3) return "Eine Zelle besteht aus 1 bis 3 Kreaturen."
-        if (team.any { !it.available }) return "Nicht alle Kreaturen sind verfügbar."
-        if (expeditions.any { it.target == target }) return "Dort ist schon eine Zelle unterwegs."
+        if (team.isEmpty() || team.size > 3) return tr("Eine Zelle besteht aus 1 bis 3 Kreaturen.", "A cell consists of 1 to 3 creatures.")
+        if (team.any { !it.available }) return tr("Nicht alle Kreaturen sind verfügbar.", "Not all creatures are available.")
+        if (expeditions.any { it.target == target }) return tr("Dort ist schon eine Zelle unterwegs.", "A cell is already on its way there.")
         val hours = target.hours * 3600L * 1000L
         val duration = if (testExpeditions) hours / 120 else hours
         expeditions += Expedition(target, stance, team.map { it.id }, nowMs, duration, rng.nextLong())
         team.forEach { it.state = CreatureState.EXPEDITION }
         expeditionsSent++
-        log("Eine Zelle bricht nach ${target.label} auf.")
+        log(tr("Eine Zelle bricht nach ${target.label} auf.", "A cell sets out for ${target.label}."))
         return null
     }
 
@@ -432,26 +434,26 @@ class Game(seed: Long = System.nanoTime()) {
     // ---------- Gebote ----------
 
     fun proclaim(c: Commandment): String? {
-        if (c in commandments) return "Dieses Gebot gilt bereits."
-        if (commandments.size >= commandmentSlots) return "Alle Plätze belegt. Steige im Rang auf oder widerrufe ein Gebot."
-        if (commandmentDay == day && commandments.isNotEmpty()) return "Die Gemeinde verträgt nur ein neues Gebot pro Tag."
-        if (essence < 10f) return "Eine Verkündung kostet 10 Essenz."
+        if (c in commandments) return tr("Dieses Gebot gilt bereits.", "This commandment is already in force.")
+        if (commandments.size >= commandmentSlots) return tr("Alle Plätze belegt. Steige im Rang auf oder widerrufe ein Gebot.", "All slots taken. Rise in rank or revoke a commandment.")
+        if (commandmentDay == day && commandments.isNotEmpty()) return tr("Die Gemeinde verträgt nur ein neues Gebot pro Tag.", "The flock can only bear one new commandment per day.")
+        if (essence < 10f) return tr("Eine Verkündung kostet 10 Essenz.", "A proclamation costs 10 essence.")
         essence -= 10f
         commandments += c
         commandmentDay = day
-        log("Neues Gebot: „${c.label}“")
+        log(tr("Neues Gebot: „${c.label}“", "New commandment: “${c.label}”"))
         return null
     }
 
     fun revoke(c: Commandment) {
-        if (commandments.remove(c)) { devotion = (devotion - 3f).coerceAtLeast(0f); log("Gebot widerrufen: „${c.label}“") }
+        if (commandments.remove(c)) { devotion = (devotion - 3f).coerceAtLeast(0f); log(tr("Gebot widerrufen: „${c.label}“", "Commandment revoked: “${c.label}”")) }
     }
 
     private fun addRenown(n: Int) {
         val before = rank
         renown += n
         if (rank != before) cards.addLast(
-            Card("Neuer Rang: ${rank.label}", "Der Bund spricht von dir mit mehr Ehrfurcht. Ein weiterer Platz für ein Gebot ist frei.", CardKind.GOOD, "⭐"),
+            Card(tr("Neuer Rang: ${rank.label}", "New rank: ${rank.label}"), tr("Der Bund spricht von dir mit mehr Ehrfurcht. Ein weiterer Platz für ein Gebot ist frei.", "The Covenant speaks of you with more awe. Another commandment slot is free."), CardKind.GOOD, "⭐"),
         )
     }
 
@@ -503,7 +505,7 @@ class Game(seed: Long = System.nanoTime()) {
         val di = i?.let { dist(it.x, it.y, x, y) } ?: 99f
         val target: Any = (if (dc <= di) c else i) ?: return null
         val cd = if (target is Creature) target.prodCooldown else (target as Imp).prodCooldown
-        if (cd > 0f) return "Noch nicht wieder – sonst wird die Gemeinde unruhig."
+        if (cd > 0f) return tr("Noch nicht wieder – sonst wird die Gemeinde unruhig.", "Not again yet – the flock would grow restless.")
         if (!mods.freeHand) { devotion = (devotion - 1.5f).coerceAtLeast(0f); fear = (fear + 1f).coerceAtMost(100f) }
         val (ex, ey) = if (target is Creature) {
             target.frenzy = 10f; target.prodCooldown = 4f; target.x to target.y
@@ -516,27 +518,27 @@ class Game(seed: Long = System.nanoTime()) {
     }
 
     fun tradeBasalt(): String? {
-        if (waveIndex < 3) return "Die Eisenzunft handelt erst ab Welle 3."
-        if (basalt < 100f) return "Braucht 100 Basalt."
+        if (waveIndex < 3) return tr("Die Eisenzunft handelt erst ab Welle 3.", "The Iron Guild only trades from wave 3 on.")
+        if (basalt < 100f) return tr("Braucht 100 Basalt.", "Needs 100 basalt.")
         basalt -= 100f; gold = min(storage, gold + 60f)
-        log("Die Eisenzunft kauft 100 Basalt für 60 Gold.")
+        log(tr("Die Eisenzunft kauft 100 Basalt für 60 Gold.", "The Iron Guild buys 100 basalt for 60 gold."))
         return null
     }
 
     fun tradeDelay(): String? {
-        if (waveIndex < 3) return "Die Eisenzunft handelt erst ab Welle 3."
-        if (tradeUsedToday || waveDoneToday) return "Heute nicht mehr möglich."
-        if (gold < 150f) return "Braucht 150 Gold."
+        if (waveIndex < 3) return tr("Die Eisenzunft handelt erst ab Welle 3.", "The Iron Guild only trades from wave 3 on.")
+        if (tradeUsedToday || waveDoneToday) return tr("Heute nicht mehr möglich.", "Not possible again today.")
+        if (gold < 150f) return tr("Braucht 150 Gold.", "Needs 150 gold.")
         gold -= 150f; waveDelay += 60f; tradeUsedToday = true
-        log("Die Zwerge halten die Lichtwacht eine Minute auf.")
+        log(tr("Die Zwerge halten die Lichtwacht eine Minute auf.", "The dwarves hold off the Lightwatch for a minute."))
         return null
     }
 
     fun consecrateRelic(): String? {
-        if (relics <= 0) return "Keine Relikte."
-        if (relicBinding >= 3) return "Mehr Bindung können Relikte nicht geben."
+        if (relics <= 0) return tr("Keine Relikte.", "No relics.")
+        if (relicBinding >= 3) return tr("Mehr Bindung können Relikte nicht geben.", "Relics can't give more binding.")
         relics--; relicBinding++
-        log("Ein Relikt wird geweiht: Bindung +1.")
+        log(tr("Ein Relikt wird geweiht: Bindung +1.", "A relic is consecrated: binding +1."))
         return null
     }
 
@@ -619,17 +621,17 @@ class Game(seed: Long = System.nanoTime()) {
             unrestTimer += 1f
             if (unrestTimer >= 20f) {
                 unrestTimer = 0f
-                if (mods.noTheft) log("Unruhe: Die Gemeinde murrt.")
-                else if (rng.nextBoolean()) { gold *= 0.95f; log("Unruhe: Anhänger stehlen Gold.") }
-                else { food *= 0.9f; log("Unruhe: Anhänger plündern die Vorräte.") }
-                if (followers > 5) { followers--; log("Ein Anhänger verlässt den Bund.") }
+                if (mods.noTheft) log(tr("Unruhe: Die Gemeinde murrt.", "Unrest: the flock grumbles."))
+                else if (rng.nextBoolean()) { gold *= 0.95f; log(tr("Unruhe: Anhänger stehlen Gold.", "Unrest: followers steal gold.")) }
+                else { food *= 0.9f; log(tr("Unruhe: Anhänger plündern die Vorräte.", "Unrest: followers raid the stores.")) }
+                if (followers > 5) { followers--; log(tr("Ein Anhänger verlässt den Bund.", "A follower leaves the Covenant.")) }
             }
         } else unrestTimer = 0f
 
         followerTimer += 1f
         if (followerTimer >= 40f) {
             followerTimer = 0f
-            if (mood >= 50f && followers < followerCap) { followers++; log("Ein neuer Anwärter kommt in den Berg.") }
+            if (mood >= 50f && followers < followerCap) { followers++; log(tr("Ein neuer Anwärter kommt in den Berg.", "A new aspirant comes into the mountain.")) }
         }
 
         // Brutkammer
@@ -643,7 +645,7 @@ class Game(seed: Long = System.nanoTime()) {
                 val c = spawnCreature(broodBody)
                 val br = room.indexOfFirst { it == RoomType.BRUT.ordinal }
                 if (br >= 0) { c.x = br % W + 0.5f; c.y = br / W + 0.5f }
-                log("Ein ${broodBody.label} ist geschlüpft.")
+                log(tr("Ein ${broodBody.label} ist geschlüpft.", "A ${broodBody.label} has hatched."))
             }
         }
 
@@ -673,16 +675,16 @@ class Game(seed: Long = System.nanoTime()) {
     /** Die offene Wahl: zuerst ein Traum des Schläfers, sonst ein Ereignis. */
     fun currentChoice(): Choice? {
         if (dreamChoices.isNotEmpty()) return Choice(
-            "traum", "Der Schläfer träumt", "Ysh’gorath, im Schlaf", "dream",
-            "Tief unter dem Herzstein murmelt der Schläfer. Zwei Träume ringen um Wirklichkeit – einer wird wahr, für immer.",
-            dreamChoices.map { b -> ChoiceOption(b.label, b.text, "Der Traum wird wahr: ${b.label}. ${b.text}") { g -> g.chooseDream(b) } },
+            "traum", tr("Der Schläfer träumt", "The Sleeper Dreams"), tr("Ysh’gorath, im Schlaf", "Ysh’gorath, asleep"), "dream",
+            tr("Tief unter dem Herzstein murmelt der Schläfer. Zwei Träume ringen um Wirklichkeit – einer wird wahr, für immer.", "Deep beneath the Heartstone the Sleeper murmurs. Two dreams wrestle to become real – one will come true, forever."),
+            dreamChoices.map { b -> ChoiceOption(b.label, b.text, tr("Der Traum wird wahr: ${b.label}. ${b.text}", "The dream comes true: ${b.label}. ${b.text}")) { g -> g.chooseDream(b) } },
         )
         return pendingEvent?.let { Events.byKey(it)?.build(this) }
     }
 
     fun choose(index: Int): String? {
-        val ch = currentChoice() ?: return "Hier gibt es nichts mehr zu wählen."
-        val opt = ch.options.getOrNull(index) ?: return "Diese Wahl gibt es nicht."
+        val ch = currentChoice() ?: return tr("Hier gibt es nichts mehr zu wählen.", "There's nothing left to choose here.")
+        val opt = ch.options.getOrNull(index) ?: return tr("Diese Wahl gibt es nicht.", "That choice doesn't exist.")
         opt.apply(this)?.let { return it }
         if (ch.key != "traum") pendingEvent = null
         cards.addLast(Card(ch.title, opt.outcome, CardKind.INFO, if (ch.key == "traum") "💤" else "📜"))
@@ -710,7 +712,7 @@ class Game(seed: Long = System.nanoTime()) {
         if (objectiveIndex == 6 && day == 1 && !waveActive && !waveDoneToday) {
             dayTime = max(dayTime, waveTime - 40f)
         }
-        if (objectiveIndex < Objectives.list.size) cards.addLast(Card("Ziel erfüllt: ${o.title}", o.reward, CardKind.GOOD, "✔"))
+        if (objectiveIndex < Objectives.list.size) cards.addLast(Card(tr("Ziel erfüllt: ${o.title}", "Goal complete: ${o.title}"), o.reward, CardKind.GOOD, "✔"))
     }
 
     private fun updateDay(dt: Float) {
@@ -721,7 +723,7 @@ class Game(seed: Long = System.nanoTime()) {
                 val h = Hero(waveQueue.removeAt(0), GATE_X + 0.5f, 0.5f)
                 h.maxHp = h.type.stats.hp * (if (bloodMoon) 1.25f else 1f) * (if (h.boss && sealBroken) 1.3f else 1f)
                 h.hp = h.maxHp
-                if (h.boss) cards.addLast(Card("Bruder Aldric betritt den Berg", "Der Anführer der Lichtwacht selbst. Sein Lichtstoß heilt die Helden um ihn und versengt deine Kreaturen. Fällt er unter die Hälfte, schwört er Rache.", CardKind.BAD, "👑"))
+                if (h.boss) cards.addLast(Card(tr("Bruder Aldric betritt den Berg", "Brother Aldric Enters the Mountain"), tr("Der Anführer der Lichtwacht selbst. Sein Lichtstoß heilt die Helden um ihn und versengt deine Kreaturen. Fällt er unter die Hälfte, schwört er Rache.", "The leader of the Lightwatch himself. His holy pulse heals the heroes around him and scorches your creatures. Below half health he swears vengeance."), CardKind.BAD, "👑"))
                 lichtwacht.recordSpawn(h.type)
                 heroes += h
             }
@@ -743,14 +745,14 @@ class Game(seed: Long = System.nanoTime()) {
         val bells = buildingCount(BuildingType.GLOCKE)
         if (bells > 0) {
             for (c in creatures) if (c.fighting) c.frenzy = max(c.frenzy, 10f + 4f * bells)
-            log("Die Sturmglocke läutet: Blutrausch!")
+            log(tr("Die Sturmglocke läutet: Blutrausch!", "The storm bell rings: berserk!"))
         }
         // Gebündelt: Frontkämpfer zuerst, Fernkämpfer und Heiler dahinter
         waveQueue = (Waves.list[waveIndex] + extra).sortedBy { if (it == HeroType.ALDRIC) 9 else it.stats.role.ordinal }.toMutableList()
-        if (extra.isNotEmpty()) log("Verstärkung: ${extra.joinToString { it.label }}")
+        if (extra.isNotEmpty()) log(tr("Verstärkung: ${extra.joinToString { it.label }}", "Reinforcements: ${extra.joinToString { it.label }}"))
         spawnTimer = 0f
-        log("Welle ${waveIndex + 1}: Die Lichtwacht steht am Tor!")
-        cards.addLast(Card("Welle ${waveIndex + 1}: Die Lichtwacht greift an!", Waves.lessons[waveIndex] + (if (bloodMoon) "\n\nBlutmond: Die Helden sind zäher, ihre Beute doppelt." else ""), CardKind.BAD, "⚔"))
+        log(tr("Welle ${waveIndex + 1}: Die Lichtwacht steht am Tor!", "Wave ${waveIndex + 1}: the Lightwatch is at the gate!"))
+        cards.addLast(Card(tr("Welle ${waveIndex + 1}: Die Lichtwacht greift an!", "Wave ${waveIndex + 1}: the Lightwatch attacks!"), Waves.lessons[waveIndex] + (if (bloodMoon) tr("\n\nBlutmond: Die Helden sind zäher, ihre Beute doppelt.", "\n\nBlood Moon: the heroes are tougher, their loot doubled.") else ""), CardKind.BAD, "⚔"))
     }
 
     private fun finishWave() {
@@ -766,8 +768,8 @@ class Game(seed: Long = System.nanoTime()) {
         val (title, text) = Lore.afterWave[waveIndex]
         waveIndex++
         addRenown(2)
-        cards.addLast(Card("Welle $waveIndex abgewehrt", "+${loot.toInt()} Gold, +10 Essenz", CardKind.GOOD, "🛡"))
-        if (waveIndex < Waves.list.size) cards.addLast(Card("Die Lichtwacht lernt", report, CardKind.INFO, "🧠"))
+        cards.addLast(Card(tr("Welle $waveIndex abgewehrt", "Wave $waveIndex repelled"), tr("+${loot.toInt()} Gold, +10 Essenz", "+${loot.toInt()} gold, +10 essence"), CardKind.GOOD, "🛡"))
+        if (waveIndex < Waves.list.size) cards.addLast(Card(tr("Die Lichtwacht lernt", "The Lightwatch Learns"), report, CardKind.INFO, "🧠"))
         cards.addLast(Card(title, text, if (waveIndex >= Waves.list.size) CardKind.MAJOR else CardKind.STORY))
         heartHp = min(heartMax, heartHp + 150f)
         addDream(30f)
@@ -788,9 +790,9 @@ class Game(seed: Long = System.nanoTime()) {
         var text = omen.text
         if (fanatic && rng.nextFloat() < 0.35f) {
             essence = max(0f, essence - 15f); fear += 5f
-            text += "\n\nWahnsinn: Ein Fanatiker hat in der Nacht 15 Essenz „dem Schläfer zurückgegeben“."
+            text += tr("\n\nWahnsinn: Ein Fanatiker hat in der Nacht 15 Essenz „dem Schläfer zurückgegeben“.", "\n\nMadness: in the night a fanatic “gave back” 15 essence to the Sleeper.")
         }
-        cards.addLast(Card("Tag $day · ${omen.title}", text, CardKind.INFO, "🔮"))
+        cards.addLast(Card(tr("Tag $day · ${omen.title}", "Day $day · ${omen.title}"), text, CardKind.INFO, "🔮"))
         clampResources()
     }
 
@@ -810,9 +812,9 @@ class Game(seed: Long = System.nanoTime()) {
         clampResources()
         val mins = (s / 60f).toInt()
         val card = Card(
-            "Während du weg warst ($mins min)",
-            "Die Pilzfarm, der Tempel und der Zehnt liefen gedrosselt weiter.\n\n" +
-                "+${(gold - gold0).toInt()} Gold\n+${(food - food0).toInt()} Nahrung\n+${(essence - ess0).toInt()} Essenz",
+            tr("Während du weg warst ($mins min)", "While you were away ($mins min)"),
+            tr("Die Pilzfarm, der Tempel und der Zehnt liefen gedrosselt weiter.\n\n", "The mushroom farm, temple and tithe kept running at half pace.\n\n") +
+                tr("+${(gold - gold0).toInt()} Gold\n+${(food - food0).toInt()} Nahrung\n+${(essence - ess0).toInt()} Essenz", "+${(gold - gold0).toInt()} gold\n+${(food - food0).toInt()} food\n+${(essence - ess0).toInt()} essence"),
             CardKind.GOOD, "🌙",
         )
         resolveExpeditions(nowMs)
@@ -852,14 +854,14 @@ class Game(seed: Long = System.nanoTime()) {
                 }
             }
             val lootText = listOf(
-                g.toInt() to "Gold", b.toInt() to "Basalt", fd.toInt() to "Nahrung", es.toInt() to "Essenz", rel to "Relikt(e)",
+                g.toInt() to "Gold", b.toInt() to "Basalt", fd.toInt() to tr("Nahrung", "food"), es.toInt() to tr("Essenz", "essence"), rel to tr("Relikt(e)", "relic(s)"),
             ).filter { it.first > 0 }.joinToString("\n") { "+${it.first} ${it.second}" }
             cards.addLast(
                 Card(
-                    "Zelle zurück: ${ex.target.label}",
-                    (if (success) "Erfolg!" else "Fehlschlag. Nur ein Drittel der Beute.") +
-                        (if (refill < 1f) " (Beute erst zu ${(refill * 100).toInt()} % nachgewachsen)" else "") +
-                        "\n\n$lootText" + (if (hurtMinutes > 0) "\n\nDie Zelle ist $hurtMinutes min verletzt." else ""),
+                    tr("Zelle zurück: ${ex.target.label}", "Cell returned: ${ex.target.label}"),
+                    (if (success) tr("Erfolg!", "Success!") else tr("Fehlschlag. Nur ein Drittel der Beute.", "Failure. Only a third of the loot.")) +
+                        (if (refill < 1f) tr(" (Beute erst zu ${(refill * 100).toInt()} % nachgewachsen)", " (loot only ${(refill * 100).toInt()} % replenished)") else "") +
+                        "\n\n$lootText" + (if (hurtMinutes > 0) tr("\n\nDie Zelle ist $hurtMinutes min verletzt.", "\n\nThe cell is injured for $hurtMinutes min.") else ""),
                     if (success) CardKind.GOOD else CardKind.BAD, "🗺",
                 ),
             )
@@ -930,10 +932,10 @@ class Game(seed: Long = System.nanoTime()) {
                     } else if (was == Tile.CRYSTAL) {
                         essence += Balance.VEIN_ESSENCE; veinEvents++
                         addDream(10f)
-                        effects += Effect(EffectKind.TEXT, t % W + 0.5f, t / W + 0.5f, 0f, 0f, 0xFFE070FF.toInt(), 1.4f, 0f, "Seelenkristall!")
+                        effects += Effect(EffectKind.TEXT, t % W + 0.5f, t / W + 0.5f, 0f, 0f, 0xFFE070FF.toInt(), 1.4f, 0f, tr("Seelenkristall!", "Soul crystal!"))
                     } else if (rng.nextFloat() < 0.06f) {
                         essence += 5f
-                        effects += Effect(EffectKind.TEXT, t % W + 0.5f, t / W + 0.5f, 0f, 0f, 0xFFE070FF.toInt(), 1.2f, 0f, "+5 Essenz")
+                        effects += Effect(EffectKind.TEXT, t % W + 0.5f, t / W + 0.5f, 0f, 0f, 0xFFE070FF.toInt(), 1.2f, 0f, tr("+5 Essenz", "+5 essence"))
                     }
                     clampResources()
                     imp.task = -1; imp.work = 0f
@@ -1042,13 +1044,13 @@ class Game(seed: Long = System.nanoTime()) {
         c.pendingAspects = emptyList()
         c.state = CreatureState.AKTIV
         c.hp = c.maxHp
-        var text = "Neue Kreatur: ${c.name}."
+        var text = tr("Neue Kreatur: ${c.name}.", "New creature: ${c.name}.")
         if (chaos > 0f && rng.nextFloat() < chaos) {
             val t = Trait.entries[rng.nextInt(Trait.entries.size)]
             c.trait = t
-            text += "\n\nChaos! Die Bindung hat nicht gehalten. Die Kreatur mutiert: ${t.label}."
+            text += tr("\n\nChaos! Die Bindung hat nicht gehalten. Die Kreatur mutiert: ${t.label}.", "\n\nChaos! The binding didn't hold. The creature mutates: ${t.label}.")
         }
-        cards.addLast(Card("Fusion abgeschlossen", text, if (c.trait?.good == false) CardKind.BAD else CardKind.GOOD, "🧬"))
+        cards.addLast(Card(tr("Fusion abgeschlossen", "Fusion Complete"), text, if (c.trait?.good == false) CardKind.BAD else CardKind.GOOD, "🧬"))
     }
 
     private fun updateActiveCreature(c: Creature, dt: Float) {
@@ -1156,7 +1158,7 @@ class Game(seed: Long = System.nanoTime()) {
                 gold += bonus
                 bestStreak = max(bestStreak, streak)
                 streakEvents++
-                effects += Effect(EffectKind.TEXT, h.x, h.y - 1.4f, 0f, 0f, 0xFFFF5040.toInt(), 1.6f, 0f, "Gemetzel ×$streak  +${bonus.toInt()}")
+                effects += Effect(EffectKind.TEXT, h.x, h.y - 1.4f, 0f, 0f, 0xFFFF5040.toInt(), 1.6f, 0f, tr("Gemetzel ×$streak  +${bonus.toInt()}", "Carnage ×$streak  +${bonus.toInt()}"))
             }
             addDream((if (h.boss) 40f else 6f) * moon)
         }
@@ -1178,7 +1180,7 @@ class Game(seed: Long = System.nanoTime()) {
             c.state = CreatureState.VERWUNDET
             c.timer = Balance.WOUNDED_SECONDS
             c.path = emptyList()
-            log("${c.body.label} ist verwundet.")
+            log(tr("${c.body.label} ist verwundet.", "${c.body.label} is wounded."))
         }
     }
 
@@ -1289,7 +1291,7 @@ class Game(seed: Long = System.nanoTime()) {
                     effects += Effect(EffectKind.HIT, h.x, h.y, HEART_X + 0.5f, HEART_Y + 0.5f, 0xFFFF4040.toInt(), 0.2f)
                     if (heartHp <= 0f) {
                         gameOver = true
-                        cards.addLast(Card("Der Herzstein ist gefallen", "Die Lichtwacht hat den Herzstein zerschlagen. Der Schläfer dreht sich weg – diesmal.", CardKind.MAJOR))
+                        cards.addLast(Card(tr("Der Herzstein ist gefallen", "The Heartstone Has Fallen"), tr("Die Lichtwacht hat den Herzstein zerschlagen. Der Schläfer dreht sich weg – diesmal.", "The Lightwatch has shattered the Heartstone. The Sleeper turns away – this time."), CardKind.MAJOR))
                     }
                 }
                 continue
@@ -1351,8 +1353,8 @@ class Game(seed: Long = System.nanoTime()) {
         if (!h.enraged && h.hp < h.maxHp * 0.5f) {
             h.enraged = true
             effects += Effect(EffectKind.SPELL, h.x, h.y, 0f, 0f, 0xFFFFE080.toInt(), 0.9f, 2.5f)
-            effects += Effect(EffectKind.TEXT, h.x, h.y - 1.2f, 0f, 0f, 0xFFFFE080.toInt(), 1.8f, 0f, "Für die sieben Siegel!")
-            cards.addLast(Card("Aldric schwört beim Licht", "„Für die sieben Siegel!“ Bruder Aldric schlägt nun schneller und härter zu – und läuft auf den Herzstein zu.", CardKind.BAD, "👑"))
+            effects += Effect(EffectKind.TEXT, h.x, h.y - 1.2f, 0f, 0f, 0xFFFFE080.toInt(), 1.8f, 0f, tr("Für die sieben Siegel!", "For the seven seals!"))
+            cards.addLast(Card(tr("Aldric schwört beim Licht", "Aldric Swears by the Light"), tr("„Für die sieben Siegel!“ Bruder Aldric schlägt nun schneller und härter zu – und läuft auf den Herzstein zu.", "“For the seven seals!” Brother Aldric now strikes faster and harder – and charges the Heartstone."), CardKind.BAD, "👑"))
         }
         h.pulseTimer -= dt
         if (h.pulseTimer > 0f) return
@@ -1373,9 +1375,9 @@ class Game(seed: Long = System.nanoTime()) {
             c.hp += c.maxHp - oldMax
             levelEvents++
             effects += Effect(EffectKind.TEXT, c.x, c.y - 1.2f, 0f, 0f, 0xFFFFD040.toInt(), 1.6f, 0f, "${c.rankName}!")
-            cards.addLast(Card("${c.body.label} steigt auf: ${c.rankName}",
-                "Kampferfahrung macht stark: jetzt Stufe ${c.level + 1} von ${Veterancy.names.size}, +${12 * c.level} % Leben und Schaden." +
-                    (if (c.level >= 2) "\nAuf Expeditionen zählt die Kreatur mehr." else ""), CardKind.GOOD, "🎖"))
+            cards.addLast(Card(tr("${c.body.label} steigt auf: ${c.rankName}", "${c.body.label} ranks up: ${c.rankName}"),
+                tr("Kampferfahrung macht stark: jetzt Stufe ${c.level + 1} von ${Veterancy.names.size}, +${12 * c.level} % Leben und Schaden.", "Battle makes strong: now level ${c.level + 1} of ${Veterancy.names.size}, +${12 * c.level} % health and damage.") +
+                    (if (c.level >= 2) tr("\nAuf Expeditionen zählt die Kreatur mehr.", "\nIt now counts for more on expeditions.") else ""), CardKind.GOOD, "🎖"))
         }
     }
 
@@ -1397,18 +1399,18 @@ class Game(seed: Long = System.nanoTime()) {
         if (dream < Balance.DREAM_MAX || dreamChoices.isNotEmpty()) return
         val open = Boon.entries.filter { it !in boons }
         dream = 0f
-        if (open.isEmpty()) { essence += 30f; log("Der Schläfer träumt von nichts Neuem. +30 Essenz."); return }
+        if (open.isEmpty()) { essence += 30f; log(tr("Der Schläfer träumt von nichts Neuem. +30 Essenz.", "The Sleeper dreams of nothing new. +30 essence.")); return }
         dreamChoices = open.shuffled(rng).take(2)
-        cards.addLast(Card("Der Schläfer träumt", "Im Schlaf murmelt Ysh’gorath. Zwei Träume ringen um Wirklichkeit – wähle einen.", CardKind.GOOD, "💤"))
+        cards.addLast(Card(tr("Der Schläfer träumt", "The Sleeper Dreams"), tr("Im Schlaf murmelt Ysh’gorath. Zwei Träume ringen um Wirklichkeit – wähle einen.", "Ysh’gorath murmurs in his sleep. Two dreams wrestle to become real – choose one."), CardKind.GOOD, "💤"))
     }
 
     fun chooseDream(b: Boon): String? {
-        if (b !in dreamChoices) return "Dieser Traum ist verflogen."
+        if (b !in dreamChoices) return tr("Dieser Traum ist verflogen.", "That dream has faded.")
         boons += b
         dreamChoices = emptyList()
         if (b == Boon.STEINHERZ) heartHp += 150f
         applyBoonStats()
-        log("Traum erfüllt: ${b.label}")
+        log(tr("Traum erfüllt: ${b.label}", "Dream fulfilled: ${b.label}"))
         return null
     }
 

@@ -49,13 +49,13 @@ object Music {
 
     /** Welches Stück zu welcher Geschichtsseite gehört. */
     fun forStory(pageTitle: String?): Track = when (pageTitle) {
-        "Der Riss" -> Track.RIFT
-        "Der Bund", "Grubba Rotzahn" -> Track.GOBLINS
-        "Der erste Angriff" -> Track.ALDRIC
-        "Ein Brief" -> Track.LETTER
-        "Die Eisenzunft" -> Track.DWARVES
+        "Der Riss", "The Rift" -> Track.RIFT
+        "Der Bund", "The Covenant", "Grubba Rotzahn" -> Track.GOBLINS
+        "Der erste Angriff", "The First Attack" -> Track.ALDRIC
+        "Ein Brief", "A Letter" -> Track.LETTER
+        "Die Eisenzunft", "The Iron Guild" -> Track.DWARVES
         "Vessa" -> Track.VESSA
-        "Das Ende der Welle" -> Track.SLEEPER
+        "Das Ende der Welle", "The End of the Wave" -> Track.SLEEPER
         else -> Track.STORY
     }
 

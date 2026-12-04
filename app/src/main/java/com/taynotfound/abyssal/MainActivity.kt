@@ -1,5 +1,6 @@
 package com.taynotfound.abyssal
 
+import com.taynotfound.abyssal.core.tr
 import android.app.Activity
 import android.graphics.Color
 import android.os.Build
@@ -216,7 +217,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         when (id) {
             "continue" -> enterGame()
             "new" -> if (prefs.contains("save") && titleView.scene is TitleView.Scene.Title) {
-                screens.confirm("Neues Spiel beginnen?", "Dein bisheriger Bund geht dabei verloren.", "Neu beginnen") { startNewGame() }
+                screens.confirm(tr("Neues Spiel beginnen?", "Start a new game?"), tr("Dein bisheriger Bund geht dabei verloren.", "Your current Covenant will be lost."), tr("Neu beginnen", "Start over")) { startNewGame() }
             } else startNewGame()
             "handbook" -> screens.handbook()
             "settings" -> screens.settings()
@@ -330,7 +331,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
                 Tutorial.tips.firstOrNull { it.id !in tipsSeen && it.check(g) }?.let { tip ->
                     tipsSeen += tip.id
                     prefs.edit().putStringSet("tips", tipsSeen.toSet()).apply()
-                    advisorQueue.addFirst(AdvisorMsg("tip_${tip.id}", tip.text, tip.hint, if (tip.hint != Hint.NONE) "Zeig's mir" else null))
+                    advisorQueue.addFirst(AdvisorMsg("tip_${tip.id}", tip.text, tip.hint, if (tip.hint != Hint.NONE) tr("Zeig's mir", "Show me") else null))
                 }
             }
             if (g.waveActive && g.heroes.isNotEmpty() && !overlay.spellBarOpen && mode == Mode.Hand && !spellBarAutoOpened) {
@@ -374,10 +375,24 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
             g.waveActive && g.heroes.any { it.boss } -> Music.Track.ALDRIC
             g.waveActive -> if (waveClock > 70f || g.heartHp < g.heartMax * 0.4f ||
                 g.waveIndex >= com.taynotfound.abyssal.core.Waves.list.size - 1) Music.Track.SIEGE else Music.Track.WAVE
-            g.phaseName == "Nacht" || g.phaseName == "Abend" -> Music.Track.NIGHT
+            g.isNight -> Music.Track.NIGHT
             else -> Music.Track.DAY
         }
         Music.play(t)
+    }
+
+    /** Nach dem Sprachwechsel: Texte, die schon im Speicher liegen, neu aufbauen. */
+    fun languageChanged() {
+        val pending = advisorQueue.map { it.id }.toSet()
+        advisorQueue.removeAll { it.id.startsWith("obj") || it.id == "mood" }
+        advisorQueue.removeAll { m -> m.id.startsWith("tip_") }
+        Tutorial.tips.filter { "tip_" + it.id in pending }.forEach { tip ->
+            advisorQueue.addLast(AdvisorMsg("tip_${tip.id}", tip.text, tip.hint, if (tip.hint != Hint.NONE) tr("Zeig's mir", "Show me") else null))
+        }
+        lastObjective = -1
+        if (titleView.scene is TitleView.Scene.Title) titleView.scene = TitleView.Scene.Title(prefs.contains("save"))
+        titleView.invalidate()
+        overlay.invalidate()
     }
 
     fun resetTips() {
@@ -389,13 +404,13 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     private fun objectiveMessage(): AdvisorMsg? {
         val o = game.objective ?: return null
         val text = Tutorial.objectiveTalk.getOrNull(game.objectiveIndex) ?: o.text
-        return AdvisorMsg("obj${game.objectiveIndex}", text, o.hint, if (o.hint != Hint.NONE) "Zeig's mir" else null)
+        return AdvisorMsg("obj${game.objectiveIndex}", text, o.hint, if (o.hint != Hint.NONE) tr("Zeig's mir", "Show me") else null)
     }
 
     private fun showStory(card: Card) {
         storyOpen = true
         titleView.visibility = View.VISIBLE
-        titleView.scene = TitleView.Scene.Story(listOf(card.title to card.text), "Weiter")
+        titleView.scene = TitleView.Scene.Story(listOf(card.title to card.text), tr("Weiter", "Continue"))
         Sfx.play(Sfx.S.WHOOSH)
         refreshPause()
     }
@@ -406,7 +421,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         sheet?.close()
         inGame = false
         titleView.visibility = View.VISIBLE
-        val stats = "\n\nTag ${game.day} · ${game.waveIndex} von 5 Wellen · Rang ${game.rank.label}"
+        val stats = tr("\n\nTag ${game.day} · ${game.waveIndex} von 5 Wellen · Rang ${game.rank.label}", "\n\nDay ${game.day} · ${game.waveIndex} of 5 waves · Rank ${game.rank.label}")
         titleView.scene = TitleView.Scene.End(game.victory, card.title, card.text + stats)
         Music.jingle(if (game.victory) Music.Jingle.VICTORY else Music.Jingle.DEFEAT)
         prefs.edit().remove("save").apply()
@@ -443,7 +458,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
 
     override fun onDock(d: Dock) {
         when (d) {
-            Dock.HAND -> { setMode(Mode.Hand); overlay.spellBarOpen = false; toast("Hand: Antippen treibt an, Halten und Ziehen trägt.") }
+            Dock.HAND -> { setMode(Mode.Hand); overlay.spellBarOpen = false; toast(tr("Hand: Antippen treibt an, Halten und Ziehen trägt.", "Hand: tap to spur on, hold and drag to carry.")) }
             Dock.BUILD -> screens.build()
             Dock.SPELLS -> { overlay.spellBarOpen = !overlay.spellBarOpen; if (!overlay.spellBarOpen && mode is Mode.Cast) setMode(Mode.Hand) }
             Dock.CREATURES -> screens.creatures()
@@ -458,14 +473,14 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         else if (speedIndex == speeds.size - 1) userPaused = true
         else speedIndex++
         gameView.speed = speed
-        toast(if (userPaused) "Pausiert" else "Tempo ${speed.toInt()}×")
+        toast(if (userPaused) tr("Pausiert", "Paused") else tr("Tempo ${speed.toInt()}×", "Speed ${speed.toInt()}×"))
         refreshPause()
     }
 
     override fun onMenu() = screens.menu()
 
     override fun onSpell(s: Spell) {
-        s.requires?.let { if (!game.has(it)) { toast("${s.label} braucht die Forschung „${it.label}“."); return } }
+        s.requires?.let { if (!game.has(it)) { toast(tr("${s.label} braucht die Forschung „${it.label}“.", "${s.label} needs the research “${it.label}”.")); return } }
         setMode(if ((mode as? Mode.Cast)?.spell == s) Mode.Hand else Mode.Cast(s))
     }
 
@@ -481,7 +496,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
             Hint.DIG -> {
                 setMode(Mode.Dig)
                 Tutorial.highlightTiles(game, startTemplate).firstOrNull()?.let { gameView.focus(it % Game.W + 0.5f, it / Game.W + 0.5f) }
-                toast("Wische über die leuchtenden Felsfelder.")
+                toast(tr("Wische über die leuchtenden Felsfelder.", "Swipe over the glowing rock tiles."))
             }
             Hint.ROOMS -> screens.build(1)
             Hint.BUILDINGS -> screens.build(2)
@@ -493,7 +508,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
             Hint.HAND -> {
                 setMode(Mode.Hand)
                 game.imps.firstOrNull()?.let { gameView.focus(it.x, it.y) }
-                toast("Tippe einen Wichtel an – oder halte und ziehe ihn.")
+                toast(tr("Tippe einen Wichtel an – oder halte und ziehe ihn.", "Tap an imp – or hold and drag it."))
             }
             Hint.NONE -> {}
         }
@@ -511,17 +526,17 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     override fun onMood() {
         val g = game
         val state = when {
-            g.mood < 30f -> "Unruhe! Anhänger stehlen und gehen. Hebe die Hingabe."
-            g.mood > 70f -> "Fanatisch: mehr Gold, stärkere Kreaturen – aber Wahnsinn droht."
-            else -> "Ruhig. Alles läuft normal."
+            g.mood < 30f -> tr("Unruhe! Anhänger stehlen und gehen. Hebe die Hingabe.", "Unrest! Followers steal and leave. Raise devotion.")
+            g.mood > 70f -> tr("Fanatisch: mehr Gold, stärkere Kreaturen – aber Wahnsinn droht.", "Fanatical: more gold, stronger creatures – but madness looms.")
+            else -> tr("Ruhig. Alles läuft normal.", "Calm. Everything runs normally.")
         }
         advisorQueue.removeAll { it.id == "mood" }
         advisorQueue.addFirst(
             AdvisorMsg(
                 "mood",
-                "Hingabe ${g.devotion.toInt()} und Furcht ${g.fear.toInt()} ergeben die Stimmung ${g.mood.toInt()}. $state " +
-                    "Die Stimmung wirkt auf Zehnt und Arbeit (×${String.format("%.2f", g.workMultiplier)}).",
-                Hint.CULT, "Zum Kult",
+                tr("Hingabe ${g.devotion.toInt()} und Furcht ${g.fear.toInt()} ergeben die Stimmung ${g.mood.toInt()}. $state ", "Devotion ${g.devotion.toInt()} and fear ${g.fear.toInt()} make a mood of ${g.mood.toInt()}. $state ") +
+                    tr("Die Stimmung wirkt auf Zehnt und Arbeit (×${String.format("%.2f", g.workMultiplier)}).", "Mood affects tithe and work (×${String.format("%.2f", g.workMultiplier)})."),
+                Hint.CULT, tr("Zum Kult", "To the Cult"),
             ),
         )
     }
@@ -529,15 +544,15 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     override fun modeInfo(): String {
         val g = game
         return when (val m = mode) {
-            Mode.Dig -> "${g.digMark.count { it }} Felder markiert · ${g.imps.size} Wichtel graben"
+            Mode.Dig -> tr("${g.digMark.count { it }} Felder markiert · ${g.imps.size} Wichtel graben", "${g.digMark.count { it }} tiles marked · ${g.imps.size} imps digging")
             is Mode.Room -> m.type?.let { t ->
                 val n = g.roomTiles(t)
-                "${t.basaltPerTile} Basalt" + (if (t.goldPerTile > 0) " + ${t.goldPerTile} Gold" else "") + " je Feld · $n/$MIN_ROOM_TILES Felder" + if (n >= MIN_ROOM_TILES) " ✓" else ""
-            } ?: "Entfernt Raumfelder, ohne Erstattung"
+                "${t.basaltPerTile} Basalt" + (if (t.goldPerTile > 0) " + ${t.goldPerTile} Gold" else "") + tr(" je Feld · $n/$MIN_ROOM_TILES Felder", " per tile · $n/$MIN_ROOM_TILES tiles") + if (n >= MIN_ROOM_TILES) " ✓" else ""
+            } ?: tr("Entfernt Raumfelder, ohne Erstattung", "Removes room tiles, no refund")
             is Mode.Build -> "${m.type.basalt} Basalt" + (if (m.type.gold > 0) " · ${m.type.gold} Gold" else "") + " · ${m.type.info}"
-            is Mode.Trap -> "${m.type.basalt} Basalt · ${m.type.uses} Ladungen · ${m.type.info}"
-            is Mode.Cast -> "${m.spell.essence} Essenz · ${m.spell.info}"
-            Mode.Demolish -> "Entfernt Bauten und Fallen"
+            is Mode.Trap -> "${m.type.basalt} Basalt · ${m.type.uses} " + tr("Ladungen", "charges") + " · ${m.type.info}"
+            is Mode.Cast -> tr("${m.spell.essence} Essenz · ${m.spell.info}", "${m.spell.essence} essence · ${m.spell.info}")
+            Mode.Demolish -> tr("Entfernt Bauten und Fallen", "Removes buildings and traps")
             Mode.Hand -> ""
         }
     }

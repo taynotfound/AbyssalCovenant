@@ -20,6 +20,12 @@ Neue APKs installieren sich also einfach über die alte, der Spielstand bleibt. 
 älteren Alpha, muss die alte App deinstalliert werden. (Für eine Store-Veröffentlichung später einen geheimen
 Schlüssel verwenden.)
 
+## Deutsch · English
+
+Das ganze Spiel gibt es auf Deutsch und Englisch: Geschichte, Grubba, Handbuch, Menüs und Ereignisse. Beim ersten Start richtet sich die Sprache nach dem Gerät, umstellen lässt sie sich jederzeit unter Optionen → Sprache · Language.
+
+The whole game is available in German and English. On first launch it follows the device language; switch any time under Options → Sprache · Language.
+
 ## Neu: Mechaniken, Figuren, Wendungen
 
 - **Adern im Fels:** Goldadern (+30 Gold) und Seelenkristalle (+20 Essenz, nähren den Traum) liegen verstreut im Berg.

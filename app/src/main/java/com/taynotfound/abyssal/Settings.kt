@@ -18,6 +18,8 @@ object Settings {
     var voices = true; private set
     /** 0 langsam, 1 normal, 2 schnell, 3 sofort. */
     var textSpeed = 1; private set
+    /** Sprache: Englisch oder Deutsch. Ohne Wahl folgt sie der Gerätesprache. */
+    var english = false; private set
 
     val musicVolume get() = musicLevel / 4f
     val sfxVolume get() = sfxLevel / 4f
@@ -36,6 +38,7 @@ object Settings {
         tips = p.getBoolean("tipsOn", true)
         voices = p.getBoolean("voices", true)
         textSpeed = p.getInt("textSpeed", 1)
+        english = p.getBoolean("english", java.util.Locale.getDefault().language != "de")
         apply()
     }
 
@@ -44,13 +47,14 @@ object Settings {
         Music.enabled = musicLevel > 0
         Sfx.volume = sfxVolume
         Sfx.enabled = sfxLevel > 0
+        com.taynotfound.abyssal.core.Lang.english = english
     }
 
     private fun save() {
         prefs?.edit()
             ?.putInt("musicLevel", musicLevel)?.putInt("sfxLevel", sfxLevel)
             ?.putBoolean("uiSounds", uiSounds)?.putBoolean("haptics", haptics)?.putBoolean("shake", shake)
-            ?.putBoolean("particles", particles)?.putBoolean("tipsOn", tips)?.putBoolean("voices", voices)?.putInt("textSpeed", textSpeed)
+            ?.putBoolean("particles", particles)?.putBoolean("tipsOn", tips)?.putBoolean("voices", voices)?.putInt("textSpeed", textSpeed)?.putBoolean("english", english)
             ?.apply()
         apply()
     }
@@ -63,6 +67,7 @@ object Settings {
     fun setParticles(v: Boolean) { particles = v; save() }
     fun setTips(v: Boolean) { tips = v; save() }
     fun setVoices(v: Boolean) { voices = v; save() }
+    fun setEnglish(v: Boolean) { english = v; save() }
     fun setTextSpeed(v: Int) { textSpeed = v.coerceIn(0, 3); save() }
 }
 
