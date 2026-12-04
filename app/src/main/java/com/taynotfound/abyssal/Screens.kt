@@ -2,10 +2,8 @@ package com.taynotfound.abyssal
 
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
-import android.graphics.Shader
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -115,35 +113,56 @@ class Screens(private val a: MainActivity) {
     // ---------- Vorschaubilder ----------
 
     private fun iconPreview(icon: Icon, tint: Int? = null, glow: Int = Icons.color(icon)) = PreviewView(a) { c, w, h, _ ->
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        p.shader = android.graphics.RadialGradient(w / 2, h / 2, w * 0.55f, Renderer.withAlpha(glow, 70), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-        c.drawCircle(w / 2, h / 2, w * 0.55f, p)
+        Px.halo(c, w / 2, h / 2, w * 0.5f, Renderer.withAlpha(glow, 60))
         Icons.draw(c, icon, w / 2, h / 2, w * 0.66f, tint ?: Icons.color(icon))
     }
 
     private fun roomPreview(t: RoomType?) = PreviewView(a) { c, w, h, _ ->
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
         val col = t?.color ?: Pal.DANGER
-        p.shader = LinearGradient(0f, 0f, 0f, h, Renderer.withAlpha(col, 120), Renderer.withAlpha(col, 40), Shader.TileMode.CLAMP)
-        val r = RectF(w * 0.1f, h * 0.1f, w * 0.9f, h * 0.9f)
-        c.drawRect(r, p); p.shader = null
-        p.style = Paint.Style.STROKE; p.strokeWidth = w * 0.02f; p.color = Renderer.withAlpha(col, 200)
-        for (i in 1..2) { c.drawLine(r.left + r.width() * i / 3, r.top, r.left + r.width() * i / 3, r.bottom, p); c.drawLine(r.left, r.top + r.height() * i / 3, r.right, r.top + r.height() * i / 3, p) }
-        c.drawRect(r, p)
+        val u = Px.u
+        val r = RectF(kotlin.math.floor(w * 0.1f / u) * u, kotlin.math.floor(h * 0.1f / u) * u, kotlin.math.floor(w * 0.9f / u) * u, kotlin.math.floor(h * 0.9f / u) * u)
+        Px.frame(c, r, Px.darken(col, 0.62f), Px.darken(col, 0.2f))
+        // Fliesenfugen als Pixelreihen
+        val p = Paint(0).apply { color = Px.darken(col, 0.78f) }
+        for (i in 1..2) {
+            val x = kotlin.math.floor((r.left + r.width() * i / 3) / u) * u; val y = kotlin.math.floor((r.top + r.height() * i / 3) / u) * u
+            c.drawRect(x, r.top + 2 * u, x + u, r.bottom - 2 * u, p); c.drawRect(r.left + 2 * u, y, r.right - 2 * u, y + u, p)
+        }
         Icons.draw(c, if (t == null) Icon.TRASH else a.overlay.roomIcon(t), w / 2, h / 2, w * 0.5f)
     }
 
-    private fun worldPreview(draw: (Canvas, Float) -> Unit) = PreviewView(a, animate = true) { c, w, h, t ->
-        c.save(); c.scale(w, h); draw(c, t); c.restore()
-    }.also { it.setLayerType(View.LAYER_TYPE_SOFTWARE, null) }
+    /**
+     * Spielwelt-Vorschau: wird in Kunstpixeln (16 je Feld) in ein kleines Bild gezeichnet
+     * und dann ganzzahlig vergrößert – genau so scharf wie auf dem Spielfeld.
+     */
+    private fun worldPreview(across: Float = 18f, draw: (Canvas, Float) -> Unit): PreviewView {
+        var buf: android.graphics.Bitmap? = null
+        val blit = Paint(0).apply { isFilterBitmap = false }
+        val dst = RectF()
+        return PreviewView(a, animate = true) { c, w, h, t ->
+            val k = kotlin.math.max(1, kotlin.math.round(w / across).toInt())
+            val aw = kotlin.math.ceil(w / k).toInt(); val ah = kotlin.math.ceil(h / k).toInt()
+            if (aw <= 0 || ah <= 0) return@PreviewView
+            val b = buf?.takeIf { it.width == aw && it.height == ah } ?: android.graphics.Bitmap.createBitmap(aw, ah, android.graphics.Bitmap.Config.ARGB_8888).also { buf = it }
+            b.eraseColor(Color.TRANSPARENT)
+            val bc = Canvas(b)
+            // Ein Feld = 16 Kunstpixel, Feldmitte in die Bildmitte
+            bc.translate(((aw - 16) / 2).toFloat(), ((ah - 16) / 2).toFloat())
+            bc.scale(16f, 16f)
+            draw(bc, t)
+            val l = kotlin.math.floor((w - aw * k) / 2); val tp = kotlin.math.floor((h - ah * k) / 2)
+            dst.set(l, tp, l + aw * k, tp + ah * k)
+            c.drawBitmap(b, null, dst, blit)
+        }
+    }
 
-    private fun buildingPreview(b: BuildingType) = worldPreview { c, _ -> c.translate(0f, 0.05f); pr.drawBuilding(c, 0.5f, 0.5f, b) }
+    private fun buildingPreview(b: BuildingType) = worldPreview(19f) { c, t -> pr.drawBuilding(c, 0.5f, 0.5f, b, t) }
 
-    private fun creaturePreview(cr: Creature) = worldPreview { c, t -> pr.drawCreature(c, cr, 0.5f, 0.62f, 1.3f, t) }
+    private fun creaturePreview(cr: Creature) = worldPreview(17f) { c, t -> pr.drawCreature(c, cr, 0.5f, 0.5f, 1f, t) }
 
     private fun bodyPreview(b: Body) = creaturePreview(Creature(0, b))
 
-    private fun impPreview() = worldPreview { c, t -> val imp = Imp(0.5f, 0.55f); pr.drawImp(c, imp, t, 1.6f) }
+    private fun impPreview() = worldPreview(12f) { c, t -> val imp = Imp(0.5f, 0.5f); pr.drawImp(c, imp, t, 1f) }
 
     // =====================================================================
     // Bauen

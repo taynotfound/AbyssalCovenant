@@ -56,8 +56,8 @@ class GameView(context: Context, private val host: Host) : View(context) {
     private var lastFrame = 0L
     private var fitted = false
     private val start = System.nanoTime()
-    private val hl = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val hlFill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val hl = Paint(0).apply { isFilterBitmap = false }
+    private val hlFill = Paint(0).apply { isFilterBitmap = false }
     private val rect = RectF()
 
     // ---------------------------------------------------------------- Kamera
@@ -129,17 +129,29 @@ class GameView(context: Context, private val host: Host) : View(context) {
         // Hinweisfelder des Beraters
         val tiles = host.highlightTiles()
         if (tiles.isNotEmpty()) {
-            canvas.save(); canvas.translate(-camX, -camY); canvas.scale(tile, tile)
-            val p = 0.5f + 0.5f * sin(time * 4f)
-            hlFill.color = Color.argb((40 + 50 * p).toInt(), 255, 210, 90)
-            hl.color = Color.argb((150 + 100 * p).toInt(), 255, 220, 120); hl.strokeWidth = 0.06f
+            // Pixel-Eckklammern, die im Takt nach innen springen, dazu gerasterte Füllung
+            val inset = if ((time * 4f).toInt() % 2 == 0) 0 else 1
+            val gold = Color.rgb(255, 220, 120)
             for (i in tiles) {
-                val x = (i % Game.W).toFloat(); val y = (i / Game.W).toFloat()
-                rect.set(x + 0.06f, y + 0.06f, x + 0.94f, y + 0.94f)
-                canvas.drawRect(rect, hlFill)
-                canvas.drawRect(rect, hl)
+                val l = kotlin.math.floor((i % Game.W) * tile - camX + shx); val t = kotlin.math.floor((i / Game.W) * tile - camY + shy)
+                hlFill.color = Color.argb(70, 255, 210, 90)
+                for (yy in 1 until 15) for (xx in 1 until 15) if ((xx + yy) % 2 == 0)
+                    canvas.drawRect(l + xx * px, t + yy * px, l + (xx + 1) * px, t + (yy + 1) * px, hlFill)
+                for ((cx, cy) in arrayOf(0 to 0, 1 to 0, 0 to 1, 1 to 1)) {
+                    val x0 = l + (if (cx == 0) inset else 15 - inset) * px
+                    val y0 = t + (if (cy == 0) inset else 15 - inset) * px
+                    val dx = if (cx == 0) 1 else -1; val dy = if (cy == 0) 1 else -1
+                    for (pass in 0..1) {
+                        hl.color = if (pass == 0) Pal.OUTLINE else gold
+                        val g0 = if (pass == 0) px else 0f
+                        // waagrechter und senkrechter Schenkel, je 4 Kunstpixel
+                        val hx0 = kotlin.math.min(x0, x0 + dx * 4 * px); val hx1 = kotlin.math.max(x0 + px, x0 + px + dx * 3 * px)
+                        canvas.drawRect(hx0 - g0, y0 - g0, hx1 + g0, y0 + px + g0, hl)
+                        val vy0 = kotlin.math.min(y0, y0 + dy * 4 * px); val vy1 = kotlin.math.max(y0 + px, y0 + px + dy * 3 * px)
+                        canvas.drawRect(x0 - g0, vy0 - g0, x0 + px + g0, vy1 + g0, hl)
+                    }
+                }
             }
-            canvas.restore()
         }
         postInvalidateOnAnimation()
     }

@@ -10,6 +10,7 @@ import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import kotlin.math.floor
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -72,6 +73,74 @@ object Px {
         rect(c, l + width, b - width, rr - width, b, color)
         rect(c, l, t + width, l + width, b - width, color)
         rect(c, rr - width, t + width, rr, b - width, color)
+    }
+
+    /** Verlauf ohne Verlauf: feste Stufen aus Pixelbändern, von [opaqueTop] deckend zum anderen Ende durchsichtig. */
+    fun scrim(c: Canvas, l: Float, t: Float, rr: Float, b: Float, color: Int, opaqueTop: Boolean, steps: Int = 4) {
+        val band = 2 * u
+        val fade = min(steps * band, b - t)
+        val solidT = if (opaqueTop) t else t + fade
+        val solidB = if (opaqueTop) b - fade else b
+        rect(c, l, floor(solidT), rr, floor(solidB), color)
+        for (i in 0 until steps) {
+            val a = Color.alpha(color) * (steps - i) / (steps + 1)
+            val col = Renderer.withAlpha(color, a)
+            if (opaqueTop) rect(c, l, floor(solidB + i * band), rr, floor(solidB + (i + 1) * band), col)
+            else rect(c, l, floor(solidT - (i + 1) * band), rr, floor(solidT - i * band), col)
+        }
+    }
+
+    /** Ring aus Pixelpunkten (z. B. Tageszeit), [frac] der Punkte leuchtet. */
+    fun pipRing(c: Canvas, cx: Float, cy: Float, radius: Float, frac: Float, on: Int, off: Int, n: Int = 12) {
+        val lit = (frac * n).toInt()
+        for (i in 0 until n) {
+            val a = -Math.PI / 2 + i * 2 * Math.PI / n
+            val x = floor((cx + kotlin.math.cos(a).toFloat() * radius) / u) * u
+            val y = floor((cy + kotlin.math.sin(a).toFloat() * radius) / u) * u
+            rect(c, x - u, y - u, x + u, y + u, Pal.OUTLINE)
+            rect(c, x - u + 1, y - u + 1, x + u - 1, y + u - 1, if (i < lit) on else off)
+        }
+    }
+
+    /** Pfeil nach unten aus gestapelten Pixelreihen, Spitze bei [tipY]. */
+    fun arrowDown(c: Canvas, cx: Float, tipY: Float, color: Int, rows: Int = 5) {
+        val x0 = floor(cx / u) * u
+        for (i in 0 until rows) {
+            val half = (rows - i) * u
+            val y = floor(tipY - (i + 1) * u)
+            rect(c, x0 - half - u, y - u, x0 + half + u, y + u, Pal.OUTLINE)
+        }
+        for (i in 0 until rows) {
+            val half = (rows - 1 - i) * u
+            val y = floor(tipY - (i + 1) * u)
+            rect(c, x0 - half, y, x0 + half + u, y + u, if (i == rows - 1) lighten(color, 0.3f) else color)
+        }
+    }
+
+    private val bp = Paint(0).apply { isFilterBitmap = false }
+    private val dst = RectF()
+
+    /** Sprite ganzzahlig vergrößert zentriert zeichnen; Größe höchstens [maxSize]. */
+    fun sprite(c: Canvas, bmp: android.graphics.Bitmap, cx: Float, cy: Float, maxSize: Float, alpha: Int = 255) {
+        val k = max(1f, floor(maxSize / max(bmp.width, bmp.height)))
+        val l = floor(cx - bmp.width * k / 2); val t = floor(cy - bmp.height * k / 2)
+        dst.set(l, t, l + bmp.width * k, t + bmp.height * k)
+        bp.alpha = alpha
+        c.drawBitmap(bmp, null, dst, bp)
+    }
+
+    /** Weicher Schein als gerasterte Pixelscheibe in drei Stufen (kein Verlauf). */
+    fun halo(c: Canvas, cx: Float, cy: Float, radius: Float, color: Int) {
+        val cell = u
+        val n = (radius / cell).toInt()
+        val x0 = floor(cx / cell); val y0 = floor(cy / cell)
+        for (j in -n..n) for (i in -n..n) {
+            val d = kotlin.math.sqrt((i * i + j * j).toFloat()) / n
+            if (d > 1f) continue
+            val step = when { d < 0.45f -> 3; d < 0.75f -> 2; else -> 1 }
+            if (step == 1 && (i + j) and 1 == 1) continue
+            rect(c, (x0 + i) * cell, (y0 + j) * cell, (x0 + i + 1) * cell, (y0 + j + 1) * cell, Renderer.withAlpha(color, Color.alpha(color) * step / 3))
+        }
     }
 
     /** Pixel-Balken mit Rille, Füllung und Glanzlinie. */

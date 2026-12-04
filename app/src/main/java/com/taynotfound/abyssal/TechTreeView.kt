@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
@@ -22,8 +21,7 @@ class TechTreeView(context: Context, private val game: Game, var selected: Tech?
     private fun dp(v: Float) = v * d
     private val branches = listOf("Grabung", "Kult", "Fusion", "Krieg")
     private val eras = listOf("Erwachen", "Ausbau", "Erhebung")
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val fill = Paint(0).apply { isFilterBitmap = false }
     private val tp = TextPaint(Paint.ANTI_ALIAS_FLAG)
     private val rects = HashMap<Tech, RectF>()
     private val branchIcons = listOf(Icon.PICK, Icon.EYE, Icon.FUSION, Icon.SWORD)
@@ -57,9 +55,18 @@ class TechTreeView(context: Context, private val game: Game, var selected: Tech?
         for (t in Tech.entries) {
             val req = t.requires ?: continue
             val a = rects[req]!!; val b = rects[t]!!
-            stroke.color = if (game.has(t)) Pal.GOLD else if (game.has(req)) Pal.BORDER_HI else Pal.BORDER
-            stroke.strokeWidth = dp(3f)
-            c.drawLine(a.centerX(), a.bottom, b.centerX(), b.top, stroke)
+            val col = if (game.has(t)) Pal.GOLD else if (game.has(req)) Pal.BORDER_HI else Pal.BORDER
+            // Pixel-Leitung mit Knick: runter, quer, runter – schwarzer Rand, farbiger Kern
+            val u = Px.u
+            fun q(v: Float) = kotlin.math.floor(v / u) * u
+            val x1 = q(a.centerX()); val x2 = q(b.centerX()); val y1 = q(a.bottom); val y2 = q(b.top); val ym = q((y1 + y2) / 2)
+            for (pass in 0..1) {
+                val o = if (pass == 0) u else 0f
+                fill.color = if (pass == 0) Pal.OUTLINE else col
+                c.drawRect(x1 - o, y1, x1 + u + o, ym + u + o, fill)
+                c.drawRect(kotlin.math.min(x1, x2) - o, ym - o, kotlin.math.max(x1, x2) + u + o, ym + u + o, fill)
+                c.drawRect(x2 - o, ym - o, x2 + u + o, y2, fill)
+            }
         }
         for (t in Tech.entries) {
             val rr = rects[t]!!

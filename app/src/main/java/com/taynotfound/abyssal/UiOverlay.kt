@@ -4,12 +4,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RadialGradient
 import android.graphics.RectF
-import android.graphics.Shader
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -75,11 +71,9 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
     private val d = context.resources.displayMetrics.density
     private fun dp(v: Float) = v * d
 
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val fill = Paint(0).apply { isFilterBitmap = false }
     private val tp = TextPaint(Paint.ANTI_ALIAS_FLAG)
     private val r = RectF()
-    private val path = Path()
 
     // Layout-Ergebnisse
     var hudBottom = 0f; private set
@@ -153,8 +147,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         val row1 = dp(36f); val row2 = dp(32f)
         val h = insetTop + dp(6f) + row1 + gap + row2 + dp(8f)
         hudRect.set(0f, 0f, w, h)
-        fill.alpha = 255; fill.shader = LinearGradient(0f, 0f, 0f, h + dp(16f), intArrayOf(Color.argb(245, 13, 10, 8), Color.argb(225, 18, 14, 11), Color.argb(0, 14, 10, 8)), floatArrayOf(0f, 0.8f, 1f), Shader.TileMode.CLAMP)
-        c.drawRect(0f, 0f, w, h + dp(16f), fill); fill.shader = null
+        Px.scrim(c, 0f, 0f, w, h + dp(16f), Color.argb(238, 14, 10, 8), opaqueTop = true)
 
         // Zeile 1: alle Vorräte in einer Leiste
         var y = insetTop + dp(6f)
@@ -195,10 +188,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         val night = g.phaseName == "Nacht" || g.phaseName == "Abend"
         val prog = (g.dayTime / com.taynotfound.abyssal.core.Balance.DAY_SECONDS).coerceIn(0f, 1f)
         val icx = pad + dp(16f); val icy = y + row2 / 2
-        stroke.color = Renderer.withAlpha(Pal.BORDER_HI, 160); stroke.strokeWidth = dp(2f)
-        c.drawCircle(icx, icy, dp(10f), stroke)
-        stroke.color = Pal.GOLD; r.set(icx - dp(10f), icy - dp(10f), icx + dp(10f), icy + dp(10f))
-        c.drawArc(r, -90f, 360f * prog, false, stroke)
+        Px.pipRing(c, icx, icy, dp(11f), prog, Pal.GOLD, Px.darken(Pal.BORDER_HI, 0.35f))
         Icons.draw(c, if (night) Icon.MOON else Icon.SUN, icx, icy, dp(13f))
         text(c, "Tag ${g.day}", pad + dp(31f), y + dp(21f), 12.5f, Pal.TEXT, bold = true)
 
@@ -226,11 +216,11 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         val moodColor = when { g.mood < 30f -> Pal.DANGER; g.mood > 70f -> Pal.EMBER; else -> Pal.GOOD }
         pill(c, moodRect, border = Renderer.withAlpha(moodColor, 150))
         val fx = moodRect.left + dp(15f); val fy = moodRect.centerY()
-        fill.color = moodColor; c.drawCircle(fx, fy, dp(9f), fill)
-        fill.color = Pal.OUTLINE; c.drawCircle(fx - dp(3f), fy - dp(2f), dp(1.4f), fill); c.drawCircle(fx + dp(3f), fy - dp(2f), dp(1.4f), fill)
-        stroke.color = Pal.OUTLINE; stroke.strokeWidth = dp(1.4f)
-        val bend = when { g.mood < 30f -> -dp(2.5f); g.mood > 70f -> dp(3f); else -> dp(0.8f) }
-        path.reset(); path.moveTo(fx - dp(4f), fy + dp(3f)); path.quadTo(fx, fy + dp(3f) + bend, fx + dp(4f), fy + dp(3f)); c.drawPath(path, stroke)
+        val face = when { g.mood < 30f -> "mood_bad"; g.mood > 70f -> "mood_good"; else -> "mood_ok" }
+        // Gelegentliches Blinzeln, Unmut zittert
+        val blink = (time % 4.3f) < 0.12f
+        val shiver = if (g.mood < 30f && (time * 8f).toInt() % 2 == 0) Px.u * 0.5f else 0f
+        Px.sprite(c, Sprites.get(if (blink) "$face#blink" else face), fx + shiver, fy, dp(20f))
         text(c, g.mood.toInt().toString(), moodRect.left + dp(29f), y + dp(21f), 12.5f, Pal.TEXT, bold = true)
 
         pill(c, speedRect)
@@ -253,10 +243,9 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         val h = dp(58f) + insetBottom
         dockTop = height - h
         dockRect.set(0f, dockTop, w, height.toFloat())
-        fill.alpha = 255; fill.shader = LinearGradient(0f, dockTop - dp(14f), 0f, height.toFloat(), intArrayOf(Color.argb(0, 14, 10, 8), Color.argb(245, 20, 15, 12), Color.argb(255, 12, 9, 8)), floatArrayOf(0f, 0.2f, 1f), Shader.TileMode.CLAMP)
-        c.drawRect(0f, dockTop - dp(14f), w, height.toFloat(), fill); fill.shader = null
-        stroke.color = Renderer.withAlpha(Pal.BORDER_HI, 120); stroke.strokeWidth = dp(1f)
-        c.drawLine(0f, dockTop, w, dockTop, stroke)
+        Px.scrim(c, 0f, dockTop - dp(14f), w, height.toFloat(), Color.argb(248, 16, 12, 10), opaqueTop = false)
+        fill.color = Pal.OUTLINE; c.drawRect(0f, kotlin.math.floor(dockTop - Px.u), w, kotlin.math.floor(dockTop), fill)
+        fill.color = Renderer.withAlpha(Pal.BORDER_HI, 140); c.drawRect(0f, kotlin.math.floor(dockTop), w, kotlin.math.floor(dockTop + Px.u), fill)
         val n = Dock.entries.size
         val bw = (w - dp(8f)) / n
         val hintDock = host.advisor?.hint?.dock()
@@ -272,9 +261,8 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
                 val p = 0.5f + 0.5f * sin(time * 5f)
                 Px.outline(c, rect, Renderer.withAlpha(Pal.GOLD, (120 + 135 * p).toInt()))
                 // Pfeil nach unten über dem Knopf
-                val ax = rect.centerX(); val ay = rect.top - dp(6f) - dp(6f) * p
-                path.reset(); path.moveTo(ax - dp(7f), ay - dp(8f)); path.lineTo(ax + dp(7f), ay - dp(8f)); path.lineTo(ax, ay); path.close()
-                fill.color = Pal.GOLD; c.drawPath(path, fill)
+                val bob = if ((time * 4f).toInt() % 2 == 0) 0f else Px.u * 2
+                Px.arrowDown(c, rect.centerX(), rect.top - dp(4f) - bob, Pal.GOLD)
             }
             Icons.draw(c, dk.icon, rect.centerX(), rect.top + dp(18f), dp(22f), if (active) Icons.color(dk.icon) else Renderer.lerpColor(Icons.color(dk.icon), Pal.DIM, 0.25f))
             text(c, dk.label, rect.centerX(), rect.top + dp(41f), 9.5f, if (active) Pal.GOLD else Pal.DIM, bold = active, align = Paint.Align.CENTER)
@@ -400,8 +388,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         objRect.set(dp(10f), bottom - h, w - dp(10f), bottom)
         pill(c, objRect, Color.parseColor("#2C1C10"), Color.parseColor("#1E130A"), Renderer.withAlpha(Pal.GOLD, 150), dp(12f))
         val cx = objRect.left + dp(18f); val cy = objRect.centerY()
-        stroke.color = Pal.GOLD; stroke.strokeWidth = dp(1.6f); c.drawCircle(cx, cy, dp(7f), stroke)
-        fill.color = Pal.GOLD; c.drawCircle(cx, cy, dp(2.5f), fill)
+        Icons.draw(c, Icon.STAR, cx, cy + if ((time * 2f).toInt() % 2 == 0) 0f else -Px.u, dp(16f), Pal.GOLD)
         text(c, "${g.objectiveIndex + 1}/${Objectives.list.size}", objRect.left + dp(32f), cy + dp(4.5f), 12f, Pal.GOLD, bold = true)
         tp.textSize = 13f * d; tp.typeface = Pal.SANS_BOLD
         val title = TextUtils.ellipsize(o.title, tp, objRect.width() - dp(110f), TextUtils.TruncateAt.END).toString()
@@ -415,7 +402,12 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         r.set(x - s * 1.25f, y - s * 1.25f, x + s * 1.25f, y + s * 1.25f)
         Px.frame(c, r, Color.parseColor("#3A3028"), Pal.GOLD)
         // Handgesetztes Pixelporträt, ganzzahlig vergrößert
-        val bmp = Sprites.get("grubba")
+        val frame = when {
+            typing && (time * 7f).toInt() % 2 == 0 -> "grubba_talk"
+            (time % 3.7f) < 0.14f -> "grubba_blink"
+            else -> "grubba"
+        }
+        val bmp = Sprites.get(frame)
         val k = kotlin.math.max(1f, kotlin.math.floor(s * 2.3f / bmp.width))
         val half = bmp.width * k / 2f
         val l = kotlin.math.floor(x - half); val t = kotlin.math.floor(y - half)

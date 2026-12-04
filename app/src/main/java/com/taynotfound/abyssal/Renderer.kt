@@ -185,30 +185,6 @@ class Renderer {
         dais(g)
         b.setPixels(pix, 0, mw, 0, 0, mw, mh)
 
-        // Ausstattung als Sprites darüber
-        val c = Canvas(b)
-        c.scale(TP.toFloat(), TP.toFloat())
-        for (y in 0 until Game.H) for (x in 0 until Game.W) {
-            val i = g.idx(x, y)
-            if (g.room[i] < 0 || !open(g, x, y)) continue
-            val ox = x + ((hash(i, 61) and 3) - 1.5f) * P
-            val name = when (RoomType.entries[g.room[i]]) {
-                RoomType.FARM -> if (hash(i, 60) % 3 != 0) "mushroom" else null
-                RoomType.BRUT -> if (hash(i, 75) % 2 == 0) "egg" else null
-                RoomType.SCHATZ -> if (hash(i, 80) % 2 == 0) "gold" else null
-                RoomType.WERKSTATT -> if (hash(i, 90) % 3 == 0) "anvil" else null
-                RoomType.TEMPEL -> if (hash(i, 95) % 2 == 0) "candles" else null
-                RoomType.ALTAR -> if (hash(i, 97) % 3 == 0) "sigil" else null
-                else -> null
-            }
-            if (name != null) blit(c, Sprites.get(name), ox, y.toFloat())
-        }
-        blit(c, Sprites.get("gate"), Game.GATE_X.toFloat(), 0f)
-        for (y in 0 until Game.H) for (x in 0 until Game.W) {
-            val i = g.idx(x, y)
-            if (g.trap[i] >= 0) drawTrap(c, x, y, TrapType.entries[g.trap[i]], g.trapUses[i] <= 0)
-            if (g.building[i] >= 0) drawBuilding(c, x + 0.5f, y + 0.55f, BuildingType.entries[g.building[i]])
-        }
         cacheVersion = g.mapVersion
     }
 
@@ -358,23 +334,143 @@ class Renderer {
         }
     }
 
-    private fun drawTrap(c: Canvas, x: Int, y: Int, t: TrapType, broken: Boolean) {
-        val name = when (t) { TrapType.SPIESS -> "spiess"; TrapType.FUNKEN -> "funken"; TrapType.NEBEL -> "nebel" }
+    // =====================================================================
+    // Ausstattung: Fallen, Gebäude, Raumschmuck, Tor – alles animiert
+    // =====================================================================
+
+    private fun drawTrap(c: Canvas, x: Int, y: Int, t: TrapType, broken: Boolean, time: Float) {
+        val i = y * Game.W + x
+        val name = when (t) {
+            // Spieße fahren alle drei Sekunden aus und wieder ein
+            TrapType.SPIESS -> if (!broken && ((time + rnd(i) * 3f) % 3f) < 1.1f) "spiess" else "spiess2"
+            TrapType.FUNKEN -> if (!broken && sin(time * 9f + i) > 0f) "funken" else "funken#cool"
+            TrapType.NEBEL -> if (!broken && sin(time * 1.5f + i) > 0.6f) "nebel#hot" else "nebel"
+        }
         blit(c, Sprites.get(name), x.toFloat(), y.toFloat(), paint = if (broken) dimPaint else bmpPaint)
         if (broken) {
-            val red = Pal.DANGER
-            for (k in 3..12) { dot(c, x.toFloat(), y.toFloat(), k, k, red); dot(c, x.toFloat(), y.toFloat(), 15 - k, k, red) }
+            val red = Pal.DANGER; val k = Sprites.PALETTE['k']!!
+            for (n in 4..11) { dot(c, x.toFloat(), y.toFloat(), n, n + 1, k); dot(c, x.toFloat(), y.toFloat(), 15 - n, n + 1, k) }
+            for (n in 4..11) { dot(c, x.toFloat(), y.toFloat(), n, n, red); dot(c, x.toFloat(), y.toFloat(), 15 - n, n, red) }
         }
     }
 
     /** Ein Gebäude, unten mittig bei (cx, cy + 0.45). Auch für Vorschauen im Baumenü. */
-    fun drawBuilding(c: Canvas, cx: Float, cy: Float, b: BuildingType) {
+    fun drawBuilding(c: Canvas, cx: Float, cy: Float, b: BuildingType, time: Float = 0f) {
         val name = when (b) {
-            BuildingType.SCHENKE -> "schenke"; BuildingType.GESANG -> "gesang"
-            BuildingType.MAHNMAL -> "mahnmal"; BuildingType.WACHTURM -> "turm"
+            BuildingType.SCHENKE -> "schenke"
+            BuildingType.GESANG -> if (sin(time * 2.4f) > 0f) "gesang" else "gesang2"
+            BuildingType.MAHNMAL -> if ((time % 4f) < 0.18f) "mahnmal2" else "mahnmal"
+            BuildingType.WACHTURM -> if (sin(time * 3f) > 0.3f) "turm#hot" else "turm"
         }
         shadow(c, cx, cy + 0.36f, 0.38f)
-        unit(c, name, cx, cy + 0.42f, false)
+        val bob = if (b == BuildingType.WACHTURM && sin(time * 1.5f) > 0f) P else 0f
+        val (ox, oy) = unit(c, name, cx, cy + 0.42f, false)
+        if (b == BuildingType.WACHTURM && bob > 0f) dot(c, ox, oy, 7, 0, Sprites.PALETTE['W']!!)
+        if (b == BuildingType.SCHENKE) {
+            // Dampf über dem Krug
+            for (n in 0 until 3) {
+                val k = ((time * 0.8f + n / 3f) % 1f)
+                val sx = 13 + (if (sin(time * 3f + n * 2f) > 0f) 1 else 0); val sy = 5 - (k * 6).toInt()
+                if (k < 0.85f) dot(c, ox, oy, sx, sy, if (k < 0.4f) Sprites.PALETTE['w']!! else Sprites.PALETTE['A']!!)
+            }
+        }
+    }
+
+    /** Raumschmuck je Feld, mit kleinen Bewegungen. */
+    private fun drawProps(c: Canvas, g: Game, time: Float, x0: Int, y0: Int, x1: Int, y1: Int) {
+        for (y in y0..y1) for (x in x0..x1) {
+            val i = g.idx(x, y)
+            if (g.room[i] < 0 || !open(g, x, y) || g.building[i] >= 0) continue
+            val ox = x + ((hash(i, 61) and 3) - 1.5f) * P; val t = y.toFloat()
+            val ph = rnd(i, 3) * 6f
+            when (RoomType.entries[g.room[i]]) {
+                RoomType.FARM -> if (hash(i, 60) % 3 != 0) {
+                    blit(c, Sprites.get(if (((time + ph) % 3f) < 0.35f) "mushroom#hot" else "mushroom"), ox, t)
+                }
+                RoomType.BRUT -> if (hash(i, 75) % 2 == 0) {
+                    val cyc = (time + ph) % 5f
+                    val wob = if (cyc < 0.6f) (if (sin(cyc * 30f) > 0f) P else -P) else 0f
+                    blit(c, Sprites.get(if (cyc in 0.2f..0.45f) "egg_crack" else "egg"), ox + wob, t)
+                }
+                RoomType.SCHATZ -> if (hash(i, 80) % 2 == 0) {
+                    blit(c, Sprites.get("gold"), ox, t)
+                    val cyc = (time * 0.7f + ph) % 2.5f
+                    if (cyc < 0.3f) {
+                        val gx = ox + (5 + (hash(i, 81 + (time / 2.5f).toInt()) and 5)) * P; val gy = t + 10 * P
+                        val w = Sprites.PALETTE['W']!!
+                        pixel(c, gx, gy, w)
+                        if (cyc in 0.08f..0.22f) { pixel(c, gx - P, gy, Sprites.PALETTE['v']!!); pixel(c, gx + P, gy, Sprites.PALETTE['v']!!); pixel(c, gx, gy - P, Sprites.PALETTE['v']!!); pixel(c, gx, gy + P, Sprites.PALETTE['v']!!) }
+                    }
+                }
+                RoomType.WERKSTATT -> if (hash(i, 90) % 3 == 0) blit(c, Sprites.get("anvil"), ox, t)
+                RoomType.TEMPEL -> if (hash(i, 95) % 2 == 0) blit(c, Sprites.get("candles"), ox, t)
+                RoomType.ALTAR -> if (hash(i, 97) % 3 == 0) {
+                    val p = sin(time * 2f + ph)
+                    blit(c, Sprites.get(if (p > 0.5f) "sigil#hot" else if (p < -0.5f) "sigil#cool" else "sigil"), ox, t)
+                }
+                else -> {}
+            }
+        }
+    }
+
+    private fun drawGate(c: Canvas, g: Game) {
+        blit(c, Sprites.get(if (g.waveActive) "gate_open" else "gate"), Game.GATE_X.toFloat(), 0f)
+    }
+
+    /** Leuchtendes nach dem Licht: Fackeln am Tor, Kerzenflammen, Kristallfunkeln. */
+    private fun drawEmissive(c: Canvas, g: Game, time: Float, x0: Int, y0: Int, x1: Int, y1: Int) {
+        val gx = Game.GATE_X.toFloat()
+        for ((n, fx) in listOf(-4, 15).withIndex()) {
+            val l = gx + fx * P; val t = 3 * P
+            val k = Sprites.PALETTE['k']!!; val wood = Sprites.PALETTE['T']!!
+            fill.color = k; c.drawRect(l + P, t + 5 * P, l + 4 * P, t + 9 * P, fill)
+            fill.color = wood; c.drawRect(l + 2 * P, t + 5 * P, l + 3 * P, t + 8 * P, fill)
+            val f = ((time * 10f).toInt() + n) % 3
+            blit(c, Sprites.get("flame${f + 1}"), l, t)
+        }
+        val y1c = Sprites.PALETTE['y']!!; val w1 = Sprites.PALETTE['W']!!; val o1 = Sprites.PALETTE['O']!!
+        for (y in y0..y1) for (x in x0..x1) {
+            val i = g.idx(x, y)
+            if (g.room[i] == RoomType.TEMPEL.ordinal && hash(i, 95) % 2 == 0 && open(g, x, y) && g.building[i] < 0) {
+                val l = snap(x + ((hash(i, 61) and 3) - 1.5f) * P); val t = y.toFloat()
+                for ((k, fx) in listOf(4, 10, 13).withIndex()) {
+                    val fy = if (k == 2) 7 else 3
+                    val f = sin(time * 11f + i + k * 2.3f)
+                    dot(c, l, t, fx, fy, y1c); dot(c, l, t, fx, fy + 1, y1c)
+                    dot(c, l, t, fx, fy - 1, if (f > 0.3f) y1c else o1)
+                    if (f > 0.6f) dot(c, l, t, fx, fy - 2, w1)
+                }
+            }
+            if (isCrystal(g, x, y, i)) {
+                val tw = sin(time * 2.2f + i)
+                if (tw > 0.75f) {
+                    val px = x + (4 + (hash(i, 40) and 7) + 1) * P; val py = y + 3 * P
+                    pixel(c, px, py, w1)
+                    if (tw > 0.9f) { val cc = Sprites.PALETTE['c']!!; pixel(c, px - P, py, cc); pixel(c, px + P, py, cc); pixel(c, px, py - P, cc); pixel(c, px, py + P, cc) }
+                }
+            }
+        }
+    }
+
+    /** Risse im Fels, während ein Wicht daran hackt. */
+    private fun drawDigCracks(c: Canvas, g: Game) {
+        val need = g.digSeconds()
+        val k = Sprites.PALETTE['k']!!; val lite = Sprites.PALETTE['L']!!
+        for (imp in g.imps) {
+            if (imp.task < 0 || imp.taskIsRepair || imp.path.isNotEmpty()) continue
+            val prog = (imp.work / need).coerceIn(0f, 1f)
+            val n = (prog * 26).toInt()
+            val tx = imp.task % Game.W; val ty = imp.task / Game.W
+            var px = 8; var py = 6
+            for (s in 0 until n) {
+                dot(c, tx.toFloat(), ty.toFloat(), px, py, k)
+                if (s % 3 == 0) dot(c, tx.toFloat(), ty.toFloat(), px + 1, py, lite)
+                val r = hash(imp.task, s) and 7
+                px = (px + if (r < 3) -1 else if (r < 6) 1 else 0).coerceIn(1, 14)
+                py = (py + if (r % 2 == 0) 1 else if (r == 7) -1 else 0).coerceIn(1, 14)
+                if (s == 12) { px = 8; py = 6 }
+            }
+        }
     }
 
     // =====================================================================
@@ -387,9 +483,10 @@ class Renderer {
         c: Canvas, g: Game, tile: Float, camX: Float, camY: Float, w: Int, h: Int, time: Float, dt: Float,
         heldX: Float, heldY: Float, cursor: Cursor?, showDanger: Boolean,
     ) {
-        if (cacheVersion != g.mapVersion || cache == null) rebuild(g)
+        if (cacheVersion != g.mapVersion || cache == null) { worldChanged(g); rebuild(g) }
         if (lastHeart >= 0f && g.heartHp < lastHeart - 0.5f) shake = max(shake, 0.3f)
         lastHeart = g.heartHp
+        track(g, dt)
         c.drawColor(Pal.BG0)
         c.save()
         c.translate(-camX, -camY)
@@ -402,40 +499,408 @@ class Renderer {
             dst.set(vx0.toInt().toFloat(), vy0.toInt().toFloat(), vx1.toInt().toFloat(), vy1.toInt().toFloat())
             c.drawBitmap(cache!!, src, dst, bmpPaint)
         }
+        val tx0 = vx0.toInt().coerceIn(0, Game.W - 1); val ty0 = vy0.toInt().coerceIn(0, Game.H - 1)
+        val tx1 = (vx1.toInt()).coerceIn(0, Game.W - 1); val ty1 = (vy1.toInt()).coerceIn(0, Game.H - 1)
 
+        // Beleuchtete Ebene: Raumschmuck, Fallen, Tor, Gebäude
+        drawProps(c, g, time, tx0, ty0, tx1, ty1)
+        drawDigCracks(c, g)
+        drawGate(c, g)
+        for (y in ty0..ty1) for (x in tx0..tx1) {
+            val i = g.idx(x, y)
+            if (g.trap[i] >= 0) drawTrap(c, x, y, TrapType.entries[g.trap[i]], g.trapUses[i] <= 0, time)
+        }
+        for (y in ty0..ty1) for (x in tx0..tx1) {
+            val i = g.idx(x, y)
+            if (g.building[i] >= 0) drawBuilding(c, x + 0.5f, y + 0.55f, BuildingType.entries[g.building[i]], time + i)
+        }
+        c.restore()
+
+        drawLighting(c, g, tile, camX, camY, w, h, time)
+
+        // Unbeleuchtet: Lichtquellen, Markierungen, Figuren, Effekte – immer gut lesbar
+        c.save()
+        c.translate(-camX, -camY)
+        c.scale(tile, tile)
+        drawEmissive(c, g, time, tx0, ty0, tx1, ty1)
+        drawHeart(c, g, time)
         drawDigMarks(c, g, time)
         if (showDanger) drawDanger(c, g)
-        drawAnimatedProps(c, g, time)
-        drawHeart(c, g, time)
         cursor?.let { drawCursor(c, it, time) }
 
+        bmpPaint.colorFilter = unitFilterCur
         val drawables = ArrayList<Pair<Float, () -> Unit>>()
         for (imp in g.imps) if (!imp.held) drawables += imp.y to { drawImp(c, imp, time, 1f) }
         for (cr in g.creatures) if (!cr.held && cr.state != CreatureState.EXPEDITION && !(cr.state == CreatureState.VERWUNDET && cr.injuredUntilMs > 0))
             drawables += cr.y to { drawCreature(c, cr, cr.x, cr.y, 1f, time) }
         for (hero in g.heroes) drawables += hero.y to { drawHero(c, hero, time) }
+        for (cp in corpses) drawables += cp.y to { drawCorpse(c, cp) }
         drawables.sortBy { it.first }
         drawables.forEach { it.second() }
+        bmpPaint.colorFilter = null
 
+        drawPoofs(c)
         drawEffects(c, g, time)
-        updateParticles(g, dt, time)
+        updateParticles(g, dt, time, tx0, ty0, tx1, ty1)
         drawParticles(c)
 
         g.heldCreature?.let { cr ->
             shadow(c, heldX, heldY + 0.4f, 0.35f, 90)
-            drawCreature(c, cr, heldX, heldY - 0.3f + (if (sin(time * 6f) > 0) P else 0f), 1f, time)
+            drawCreature(c, cr, heldX, heldY - 0.3f + (if (sin(time * 6f) > 0) P else 0f), 1f, time, held = true)
         }
         g.heldImp?.let { imp ->
             shadow(c, heldX, heldY + 0.4f, 0.28f, 90)
             val ox = imp.x; val oy = imp.y
             imp.x = heldX; imp.y = heldY - 0.3f + (if (sin(time * 6f) > 0) P else 0f)
-            drawImp(c, imp, time, 1f)
+            drawImp(c, imp, time, 1f, held = true)
             imp.x = ox; imp.y = oy
         }
         c.restore()
-
-        drawLighting(c, g, tile, camX, camY, w, h, time)
     }
+
+    // =====================================================================
+    // Beobachtung der Welt: Treffer, Tode, Ankünfte, Bauarbeiten
+    // =====================================================================
+
+    private class Corpse(val name: String, val x: Float, val y: Float, val flip: Boolean, var t: Float = 0f, var souled: Boolean = false)
+    private class Poof(val x: Float, val y: Float, var t: Float = 0f, val big: Boolean = false)
+    private class Seen(var x: Float, var y: Float, var hp: Float, var moving: Boolean = false, var flash: Float = 0f, val name: String, var facing: Float)
+
+    private val corpses = ArrayList<Corpse>()
+    private val poofs = ArrayList<Poof>()
+    private val seenHeroes = IdentityHashMap<Hero, Seen>()
+    private val seenCreatures = IdentityHashMap<Creature, Seen>()
+    private val seenImps = IdentityHashMap<Imp, Seen>()
+    private var tracking = false
+    private var lastTiles: Array<Tile>? = null
+    private var lastBuildings: IntArray? = null
+    private var lastTraps: IntArray? = null
+    private var unitTint = 1f
+
+    private fun heroSprite(t: HeroType) = when (t) {
+        HeroType.KNAPPE -> "knappe"; HeroType.BOGEN -> "bogen"; HeroType.SCHILDRITTER -> "schild"
+        HeroType.PRIESTERIN -> "priest"; HeroType.PALADIN -> "paladin"
+    }
+    private fun bodySprite(b: Body) = when (b) { Body.ROTZAHN -> "rotzahn"; Body.MOOSSPAEHER -> "moos"; Body.SCHLACKENHAND -> "schlacke" }
+
+    private fun track(g: Game, dt: Float) {
+        // Helden: Ankunft, Bewegung, Treffer, Tod
+        val alive = IdentityHashMap<Any, Boolean>()
+        for (h in g.heroes) {
+            alive[h] = true
+            val s = seenHeroes[h]
+            if (s == null) {
+                seenHeroes[h] = Seen(h.x, h.y, h.hp, name = heroSprite(h.type), facing = h.facing)
+                if (tracking) poofs += Poof(h.x, h.y + 0.1f)
+            } else {
+                s.moving = abs(h.x - s.x) + abs(h.y - s.y) > 0.0005f
+                if (h.hp < s.hp - 0.01f) s.flash = 0.12f
+                s.x = h.x; s.y = h.y; s.hp = h.hp; s.facing = h.facing
+                s.flash = max(0f, s.flash - dt)
+            }
+        }
+        val gone = seenHeroes.keys.filter { it !in alive }
+        for (h in gone) {
+            val s = seenHeroes.remove(h)!!
+            val died = g.effects.any { it.kind == EffectKind.DEATH && abs(it.x - s.x) < 0.7f && abs(it.y - s.y) < 0.7f }
+            if (died) corpses += Corpse(s.name, s.x, s.y, s.facing < 0)
+        }
+        for (cr in g.creatures) {
+            val s = seenCreatures[cr]
+            if (s == null) {
+                seenCreatures[cr] = Seen(cr.x, cr.y, cr.hp, name = bodySprite(cr.body), facing = cr.facing)
+                if (tracking) poofs += Poof(cr.x, cr.y + 0.1f)
+            } else {
+                if (cr.hp < s.hp - 0.01f) s.flash = 0.12f
+                s.x = cr.x; s.y = cr.y; s.hp = cr.hp
+                s.flash = max(0f, s.flash - dt)
+            }
+        }
+        seenCreatures.keys.retainAll(g.creatures.toSet())
+        for (imp in g.imps) {
+            if (seenImps[imp] == null) {
+                seenImps[imp] = Seen(imp.x, imp.y, 0f, name = "imp", facing = imp.facing)
+                if (tracking) poofs += Poof(imp.x, imp.y + 0.1f)
+            }
+        }
+        seenImps.keys.retainAll(g.imps.toSet())
+        tracking = true
+
+        val itC = corpses.iterator()
+        while (itC.hasNext()) {
+            val cp = itC.next(); cp.t += dt
+            if (cp.t > 0.9f && !cp.souled) {
+                cp.souled = true
+                repeat(6) { particles += Particle(cp.x + (Math.random().toFloat() - 0.5f) * 0.5f, cp.y, 0f, -0.6f - Math.random().toFloat() * 0.5f, 1.2f, 1.2f, 0.04f, col(0xFFE8F0FF), 0f, true) }
+            }
+            if (cp.t > 1.6f) itC.remove()
+        }
+        val itP = poofs.iterator()
+        while (itP.hasNext()) { val p = itP.next(); p.t += dt; if (p.t > 0.45f) itP.remove() }
+        // Nachts wirken die Figuren etwas dunkler, bleiben aber scharf und lesbar
+        val p = g.dayTime / Balance.DAY_SECONDS
+        val target = if (p > 0.85f || p < 0.05f) 0.82f else if (p > 0.6f) 0.9f else 1f
+        unitTint += (target - unitTint) * min(1f, dt * 2f)
+        val v = (255 * unitTint).toInt().coerceIn(0, 255)
+        if (v != unitTintApplied) { unitTintApplied = v; unitFilterCur = if (v >= 255) null else android.graphics.LightingColorFilter(Color.rgb(v, v, v), 0) }
+    }
+
+    private var unitTintApplied = 255
+    private var unitFilterCur: android.graphics.ColorFilter? = null
+
+    /** Beim Umbau der Karte: Staubwolken, wo gegraben, gebaut oder eine Falle gestellt wurde. */
+    private fun worldChanged(g: Game) {
+        val lt = lastTiles; val lb = lastBuildings; val ltr = lastTraps
+        if (lt != null && lb != null && ltr != null && lt.size == g.tiles.size) {
+            val dug = ArrayList<Int>(); val built = ArrayList<Int>(); val trapped = ArrayList<Int>()
+            for (i in g.tiles.indices) {
+                if ((lt[i] == Tile.ROCK || lt[i] == Tile.HARD) && g.tiles[i] == Tile.FLOOR) dug += i
+                if (lb[i] < 0 && g.building[i] >= 0) built += i
+                if (ltr[i] < 0 && g.trap[i] >= 0) trapped += i
+            }
+            // Ein neues oder geladenes Spiel ändert alles auf einmal: dann keine Wolken
+            if (dug.size + built.size + trapped.size <= 8) {
+                for (i in dug) {
+                    val x = i % Game.W + 0.5f; val y = i / Game.W + 0.5f
+                    poofs += Poof(x, y + 0.2f, big = true)
+                    burst(x, y, col(0xFF8E7660), 8, 1.4f, gravity = 3.5f)
+                    burst(x, y, col(0xFF4C3D33), 6, 1.0f, gravity = 3.5f)
+                }
+                for (i in built) {
+                    val x = i % Game.W + 0.5f; val y = i / Game.W + 0.5f
+                    poofs += Poof(x, y + 0.2f, big = true); burst(x, y, Pal.GOLD, 10, 1.6f, glow = true)
+                }
+                for (i in trapped) poofs += Poof(i % Game.W + 0.5f, i / Game.W + 0.6f)
+            }
+        }
+        lastTiles = g.tiles.copyOf(); lastBuildings = g.building.copyOf(); lastTraps = g.trap.copyOf()
+    }
+
+    // ---------- Figuren ----------
+
+    /** Schrittfolge: Schritt, Stand (1 Pixel hoch), Beine beisammen, Stand. Im Stehen atmen sie. */
+    private fun cycle(base: String, moving: Boolean, time: Float, phase: Float, fps: Float = 8f): Pair<String, Float> {
+        if (!moving) return (if (((time * 0.8f + phase) % 2f) < 1f) base else "$base#breath") to 0f
+        return when (((time * fps + phase).toInt()) and 3) {
+            0 -> (if (Sprites.has("${base}_w1")) "${base}_w1" else base) to 0f
+            1 -> base to P
+            2 -> (if (Sprites.has("${base}_w2")) "${base}_w2" else base) to 0f
+            else -> base to P
+        }
+    }
+
+    private fun flash(c: Canvas, name: String, flip: Boolean, ox: Float, oy: Float, scale: Float = 1f) {
+        blit(c, if (flip) Sprites.getFlipped(name) else Sprites.get(name), ox, oy, scale, flashPaint, 220)
+    }
+
+    fun drawImp(c: Canvas, imp: Imp, time: Float, scale: Float, held: Boolean = false) {
+        val working = imp.task >= 0 && imp.path.isEmpty() && !imp.held && !held
+        val walking = imp.path.isNotEmpty() || held
+        val phase = imp.x * 3f + imp.y * 5f
+        val flip = imp.facing < 0
+        val (name, lift) = if (held) cycle("imp", true, time, phase, 14f) else cycle("imp", walking, time, phase)
+        if (!held) shadow(c, imp.x, imp.y + 0.36f * scale, 0.22f * scale)
+        val (ox, oy) = unit(c, name, imp.x, imp.y + 0.4f * scale - lift * scale, flip, scale)
+        // Spitzhacke: ausholen, durchziehen, zuschlagen
+        val pick = if (working) {
+            val p = (time * 2.2f + phase) % 1f
+            if (p < 0.45f) "pick_up" else if (p < 0.6f) "pick_mid" else {
+                if (p < 0.7f) {
+                    val tipX = if (flip) 2 else 13
+                    dot(c, ox, oy, tipX, 15, Sprites.PALETTE['L']!!, flip = false, scale = scale)
+                    dot(c, ox, oy, tipX + (if (flip) -1 else 1), 14, Sprites.PALETTE['l']!!, flip = false, scale = scale)
+                }
+                "pick_down"
+            }
+        } else "pick_mid"
+        blit(c, if (flip) Sprites.getFlipped(pick) else Sprites.get(pick), ox, oy, scale)
+        if (imp.boost > 0f) {
+            val k = ((time * 6f).toInt()) % 4
+            val gold = Pal.GOLD
+            val pts = listOf(1 to 2, 14 to 4, 2 to 12, 13 to 11)
+            val (sx, sy) = pts[k]
+            dot(c, ox, oy, sx, sy, Sprites.PALETTE['W']!!, scale = scale)
+            dot(c, ox, oy, sx - 1, sy, gold, scale = scale); dot(c, ox, oy, sx + 1, sy, gold, scale = scale)
+            dot(c, ox, oy, sx, sy - 1, gold, scale = scale); dot(c, ox, oy, sx, sy + 1, gold, scale = scale)
+        }
+    }
+
+    private class Geo(val eyes: List<Pair<Int, Int>>, val mouthY: Int, val handL: Int, val handR: Int, val handY: Int, val chestY: Int)
+    private val geo = mapOf(
+        Body.ROTZAHN to Geo(listOf(5 to 6, 10 to 6), 8, 1, 14, 11, 10),
+        Body.MOOSSPAEHER to Geo(listOf(7 to 6, 10 to 6), 7, 3, 12, 11, 9),
+        Body.SCHLACKENHAND to Geo(listOf(5 to 5, 10 to 5), 7, 2, 13, 11, 9),
+    )
+
+    fun drawCreature(c: Canvas, cr: Creature, x: Float, y: Float, scale: Float, time: Float, held: Boolean = false) {
+        val base = bodySprite(cr.body)
+        val flip = cr.facing < 0
+        val seen = seenCreatures[cr]
+        if (cr.state == CreatureState.VERWUNDET) {
+            // Niedergestreckt: liegt auf der Seite, dunkel, schnarcht
+            shadow(c, x, y + 0.3f * scale, 0.36f * scale)
+            unit(c, "$base#rotR", x, y + 0.45f * scale, flip, scale, dimPaint)
+            val z = Sprites.get("zz")
+            val k = ((time * 1.2f + cr.id) % 1f)
+            blit(c, z, x + 0.1f + (if (k > 0.5f) P else 0f), y - 0.35f - k * 0.3f, scale, alpha = if (k < 0.8f) 255 else 120)
+            return
+        }
+        val gm = geo[cr.body]!!
+        val moving = cr.path.isNotEmpty() || held
+        val attacking = cr.attackAnim > 0.06f
+        val (frame, lift) = when {
+            attacking -> (if (cr.body == Body.SCHLACKENHAND) "schlacke#hot" else "${base}_a") to 0f
+            held -> cycle(base, true, time, cr.id.toFloat(), 14f)
+            else -> cycle(base, moving, time, cr.id * 1.7f)
+        }
+        val lunge = if (attacking) (cr.facing * 2 * P) else 0f
+        if (!held) shadow(c, x, y + 0.36f * scale, 0.3f * scale)
+        val feet = y + 0.4f * scale - lift * scale
+        if (cr.frenzy > 0f || Aspect.GLUTPANZER in cr.aspects) {
+            val on = sin(time * 8f + cr.id) > 0f
+            fill.color = if (cr.frenzy > 0f) Color.argb(if (on) 130 else 80, 255, 60, 30) else Color.argb(if (on) 100 else 60, 255, 122, 47)
+            rect.set(snap(x) - 7 * P * scale, snap(y + 0.36f * scale) - 3 * P, snap(x) + 7 * P * scale, snap(y + 0.36f * scale) + 3 * P); c.drawOval(rect, fill)
+        }
+        val ox = snap(x + lunge - 8 * P * scale); val oy = snap(feet - 15 * P * scale)
+        val k = Sprites.PALETTE['k']!!
+        if (Aspect.ASCHENSCHWINGEN in cr.aspects) {
+            // Flügel schlagen: drei Stellungen
+            val st = ((time * 9f + cr.id).toInt()) % 3
+            val wing = col(0xFF5A2A2A); val wingL = col(0xFF8A3A30)
+            for (side in 0..1) {
+                val f = side == 1
+                val top = 3 + st
+                dot(c, ox, oy, 0, top, k, 3, 6 - st, f, scale); dot(c, ox, oy, 1, top + 1, wing, 2, 4 - st, f, scale)
+                dot(c, ox, oy, 1, top + 1, wingL, 1, 1, f, scale)
+                if (st == 0) { dot(c, ox, oy, 0, 1, k, 2, 2, f, scale); dot(c, ox, oy, 1, 2, wing, 1, 1, f, scale) }
+            }
+        }
+        val bmp = if (flip) Sprites.getFlipped(frame) else Sprites.get(frame)
+        blit(c, bmp, ox, oy, scale)
+        cr.trait?.let { tr ->
+            val eye = if (!tr.good) Sprites.PALETTE['j']!! else Sprites.PALETTE['W']!!
+            for ((ex, ey) in gm.eyes) dot(c, ox, oy, ex, ey, eye, flip = flip, scale = scale)
+        }
+        for (a in cr.aspects) when (a) {
+            Aspect.HORNSCHAEDEL -> {
+                val bone = Sprites.PALETTE['w']!!; val boneD = Sprites.PALETTE['l']!!
+                dot(c, ox, oy, 4, 0, k, 3, 3, flip, scale); dot(c, ox, oy, 9, 0, k, 3, 3, flip, scale)
+                dot(c, ox, oy, 5, 0, bone, 1, 2, flip, scale); dot(c, ox, oy, 10, 0, bone, 1, 2, flip, scale)
+                dot(c, ox, oy, 5, 2, boneD, 1, 1, flip, scale); dot(c, ox, oy, 10, 2, boneD, 1, 1, flip, scale)
+            }
+            Aspect.FLAMMENMAUL -> {
+                val f = ((time * 12f + cr.id).toInt()) % 3
+                val cols = listOf(Sprites.PALETTE['o']!!, Sprites.PALETTE['O']!!, Sprites.PALETTE['y']!!)
+                for (n in 0 until 4) dot(c, ox, oy, 6 + n, gm.mouthY, cols[(n + f) % 3], 1, 1, flip, scale)
+                if (f == 0) dot(c, ox, oy, 11, gm.mouthY - 1, Sprites.PALETTE['O']!!, 1, 1, flip, scale)
+                if (attacking) { dot(c, ox, oy, 12, gm.mouthY, Sprites.PALETTE['y']!!, 2, 1, flip, scale); dot(c, ox, oy, 14, gm.mouthY, Sprites.PALETTE['O']!!, 2, 1, flip, scale) }
+            }
+            Aspect.KLAUEN -> {
+                val w = Sprites.PALETTE['W']!!
+                for (hx in listOf(gm.handL, gm.handR)) {
+                    dot(c, ox, oy, hx - 1, gm.handY + 1, k, 3, 2, flip, scale)
+                    dot(c, ox, oy, hx - 1, gm.handY + 1, w, 1, 1, flip, scale); dot(c, ox, oy, hx + 1, gm.handY + 1, w, 1, 1, flip, scale)
+                }
+            }
+            Aspect.KETTENFAEUSTE -> {
+                val sw = if (sin(time * 4f + cr.id) > 0) 1 else -1
+                val m = Sprites.PALETTE['M']!!; val md = Sprites.PALETTE['m']!!
+                val bx = (gm.handR + sw).coerceIn(1, 14)
+                dot(c, ox, oy, gm.handR, gm.handY + 1, md, 1, 1, flip, scale)
+                dot(c, ox, oy, bx - 1, gm.handY + 2, k, 3, 3, flip, scale); dot(c, ox, oy, bx, gm.handY + 3, m, 1, 1, flip, scale)
+            }
+            Aspect.GLUTPANZER -> {
+                val e = if (sin(time * 5f + cr.id) > 0) Sprites.PALETTE['O']!! else Sprites.PALETTE['o']!!
+                dot(c, ox, oy, 6, gm.chestY, e, 1, 1, flip, scale); dot(c, ox, oy, 7, gm.chestY + 1, e, 1, 1, flip, scale)
+                dot(c, ox, oy, 9, gm.chestY - 1, e, 1, 1, flip, scale); dot(c, ox, oy, 10, gm.chestY, e, 1, 1, flip, scale)
+            }
+            Aspect.ASCHENSCHWINGEN -> {}
+        }
+        if ((seen?.flash ?: 0f) > 0f) flash(c, frame, flip, ox, oy, scale)
+        if (cr.state == CreatureState.FUSION) {
+            for (n in 0 until 6) {
+                val a = time * 2.5f + n * PI.toFloat() / 3
+                pixel(c, x + cos(a) * 0.5f * scale, y + sin(a) * 0.3f * scale, if (n % 2 == 0) Pal.EMBER else Pal.GOLD)
+            }
+        }
+        if (cr.hp < cr.maxHp && scale <= 1f && !held) bar(c, x, oy - 3 * P, 0.6f, cr.hp / cr.maxHp, Pal.GOOD)
+    }
+
+    fun drawHero(c: Canvas, h: Hero, time: Float) {
+        val big = h.type == HeroType.PALADIN
+        val base = heroSprite(h.type)
+        val seen = seenHeroes[h]
+        val moving = (seen?.moving ?: false) && h.blind <= 0f && h.stun <= 0f
+        val attacking = h.attackAnim > 0.06f
+        val (frame, lift) = when {
+            attacking -> (if (Sprites.has("${base}_a")) "${base}_a" else "$base#hot") to 0f
+            else -> cycle(base, moving, time, h.x * 2f + h.y)
+        }
+        val lunge = if (attacking) h.facing * 2 * P else 0f
+        val flip = h.facing < 0
+        shadow(c, h.x, h.y + 0.36f, if (big) 0.36f else 0.3f)
+        if (big) {
+            // Heiliger Schein: pulsierender Pixelring
+            val r = if (sin(time * 3f) > 0f) 9 else 10
+            fill.color = Color.argb(60, 255, 230, 150)
+            rect.set(snap(h.x) - r * P, snap(h.y) - (r + 2) * P, snap(h.x) + r * P, snap(h.y) + (r - 2) * P); c.drawOval(rect, fill)
+        }
+        val (ox, oy) = unit(c, frame, h.x + lunge, h.y + 0.4f - lift, flip)
+        if ((seen?.flash ?: 0f) > 0f) flash(c, frame, flip, ox, oy)
+        when {
+            h.stun > 0f -> for (k in 0 until 3) {
+                val a = time * 6f + k * 2.1f
+                val sx = h.x + cos(a) * 0.3f; val sy = oy - 2 * P + sin(a) * 0.06f
+                pixel(c, sx, sy, Sprites.PALETTE['y']!!)
+                pixel(c, sx - P, sy, Pal.GOLD); pixel(c, sx + P, sy, Pal.GOLD); pixel(c, sx, sy - P, Pal.GOLD); pixel(c, sx, sy + P, Pal.GOLD)
+            }
+            h.blind > 0f -> {
+                val dark = Color.argb(230, 34, 24, 18); val k = Sprites.PALETTE['k']!!
+                for (n in 0 until 3) {
+                    val l = snap(h.x - 6 * P + n * 4 * P); val t = snap(oy + 2 * P + (if (sin(time * 3f + n) > 0) P else 0f))
+                    fill.color = k; c.drawRect(l - P, t - P, l + 5 * P, t + 4 * P, fill)
+                    fill.color = dark; c.drawRect(l, t, l + 4 * P, t + 3 * P, fill)
+                }
+            }
+            h.confused > 0f -> {
+                val a = time * 5f
+                for (n in 0 until 2) {
+                    val aa = a + n * PI.toFloat()
+                    pixel(c, h.x + cos(aa) * 0.2f, oy - P + sin(aa) * 0.08f, Sprites.PALETTE['c']!!, 2)
+                }
+            }
+        }
+        if (h.hp < h.type.stats.hp) bar(c, h.x, oy - 3 * P, if (big) 0.8f else 0.6f, h.hp / h.type.stats.hp, Pal.DANGER)
+    }
+
+    /** Gefallener Held: Aufblitzen, umkippen, liegen, zu Staub zerfallen. */
+    private fun drawCorpse(c: Canvas, cp: Corpse) {
+        val rot = if (cp.flip) "#rotR" else "#rotL"
+        when {
+            cp.t < 0.12f -> {
+                val (ox, oy) = unit(c, cp.name, cp.x, cp.y + 0.4f, cp.flip)
+                flash(c, cp.name, cp.flip, ox, oy)
+            }
+            cp.t < 0.22f -> unit(c, cp.name + "#hot", cp.x + (if (cp.flip) P else -P), cp.y + 0.4f, cp.flip)
+            cp.t < 0.9f -> unit(c, cp.name + rot, cp.x, cp.y + 0.45f, cp.flip)
+            else -> {
+                val lvl = (((cp.t - 0.9f) / 0.6f) * 8).toInt().coerceIn(1, 7)
+                unit(c, cp.name + rot + "#d$lvl", cp.x, cp.y + 0.45f, cp.flip)
+            }
+        }
+    }
+
+    private fun drawPoofs(c: Canvas) {
+        for (p in poofs) {
+            val f = (p.t / 0.45f * 4).toInt().coerceIn(0, 3)
+            val b = Sprites.get("puff${f + 1}")
+            if (p.big) {
+                for ((dx, dy) in listOf(-0.25f to 0f, 0.25f to 0.05f, 0f to -0.2f)) blit(c, b, p.x + dx - 6 * P, p.y + dy - 9 * P)
+            } else blit(c, b, p.x - 6 * P, p.y - 9 * P)
+        }
+    }
+
+    // ---------- Markierungen ----------
 
     private fun drawDigMarks(c: Canvas, g: Game, time: Float) {
         val on = sin(time * 5f) > -0.3f
@@ -443,17 +908,15 @@ class Renderer {
         for (i in g.digMark.indices) {
             if (!g.digMark[i]) continue
             val l = (i % Game.W).toFloat(); val t = (i / Game.W).toFloat()
-            fill.color = withAlpha(gold, if (on) 70 else 40)
-            c.drawRect(l + 2 * P, t + 2 * P, l + 14 * P, t + 14 * P, fill)
-            val col = if (on) gold else scale(gold, 0.7f)
-            // Eckklammern mit dunklem Schlagschatten
-            val br = listOf(intArrayOf(1, 1, 1, 1), intArrayOf(11, 1, 14, 1), intArrayOf(1, 14, 1, 11), intArrayOf(11, 14, 14, 11))
+            // Laufende Ameisen: Klammern wandern einen Pixel nach innen und zurück
+            val inset = if (on) 1 else 2
+            val col = if (on) gold else scale(gold, 0.75f)
+            val e = 15 - inset; val len = 4
+            val br = listOf(intArrayOf(inset, inset, inset, inset), intArrayOf(e - len + 1, inset, e, inset), intArrayOf(inset, e, inset, e - len + 1), intArrayOf(e - len + 1, e, e, e - len + 1))
             for (sh in 1 downTo 0) for (q in br) {
                 val cc = if (sh == 1) k else col
-                dot(c, l, t, q[0], q[1] + sh, cc, 4, 1); dot(c, l, t, q[2], q[3] + sh, cc, 1, 4)
+                dot(c, l, t, q[0], q[1] + sh, cc, len, 1); dot(c, l, t, q[2], q[3] + sh, cc, 1, len)
             }
-            val ps = Sprites.get("imp_pick")
-            blit(c, ps, l - 4 * P, t - 3 * P + (if (on) 0f else P), alpha = 230)
         }
     }
 
@@ -464,64 +927,41 @@ class Renderer {
             if (d < 0.2f || !g.walkable(i)) continue
             val l = (i % Game.W).toFloat(); val t = (i / Game.W).toFloat()
             val lvl = ((d / maxD) * 3).toInt().coerceIn(0, 2)
-            fill.color = Color.argb(60 + lvl * 45, 230, 50, 40)
+            fill.color = Color.argb(50 + lvl * 40, 230, 50, 40)
             c.drawRect(l, t, l + 1f, t + 1f, fill)
-            fill.color = Color.argb(140 + lvl * 40, 255, 80, 60)
-            for (k in 0 until 4) c.drawRect(l + (2 + k * 4) * P, t + (2 + k * 4) * P, l + (3 + k * 4) * P, t + (3 + k * 4) * P, fill)
-        }
-    }
-
-    private fun drawAnimatedProps(c: Canvas, g: Game, time: Float) {
-        val y1 = Sprites.PALETTE['y']!!; val w1 = Sprites.PALETTE['W']!!; val o1 = Sprites.PALETTE['O']!!
-        for (i in g.room.indices) {
-            if (g.room[i] != RoomType.TEMPEL.ordinal || hash(i, 95) % 2 != 0) continue
-            val x = i % Game.W; val y = i / Game.W
-            if (!open(g, x, y)) continue
-            val l = x + ((hash(i, 61) and 3) - 1.5f) * P; val t = y.toFloat()
-            // Flammen flackern: Spitze springt um ein Pixel
-            for ((k, fx) in listOf(4, 10, 13).withIndex()) {
-                val fy = if (k == 2) 7 else 3
-                val f = sin(time * 11f + i + k * 2.3f)
-                dot(c, snap(l), t, fx, fy - 1, if (f > 0.3f) y1 else o1)
-                if (f > 0.6f) dot(c, snap(l), t, fx, fy - 2, w1)
-            }
-        }
-        // Funkelnde Kristalle
-        for (i in g.tiles.indices) {
-            val x = i % Game.W; val y = i / Game.W
-            if (!isCrystal(g, x, y, i)) continue
-            val tw = sin(time * 2.2f + i)
-            if (tw > 0.75f) {
-                val px = x + (4 + (hash(i, 40) and 7) + 1) * P; val py = y + 3 * P
-                pixel(c, px, py, w1)
-                if (tw > 0.9f) { pixel(c, px - P, py, Sprites.PALETTE['c']!!); pixel(c, px + P, py, Sprites.PALETTE['c']!!); pixel(c, px, py - P, Sprites.PALETTE['c']!!); pixel(c, px, py + P, Sprites.PALETTE['c']!!) }
-            }
+            fill.color = Color.argb(150 + lvl * 35, 255, 80, 60)
+            // Schraffur aus Pixeln, dichter je gefährlicher
+            for (py in 0 until 16) for (px in 0 until 16) if ((px + py) % (6 - lvl * 2) == 0 && (px + py * 3) % 2 == 0) c.drawRect(l + px * P, t + py * P, l + (px + 1) * P, t + (py + 1) * P, fill)
         }
     }
 
     private fun drawHeart(c: Canvas, g: Game, time: Float) {
         val frac = (g.heartHp / Balance.HEART_HP).coerceIn(0f, 1f)
         val cx = Game.HEART_X + 0.5f
-        // Runen kreisen
-        val ember = Pal.EMBER
+        val beat = (time % 1.3f)
         for (k in 0 until 8) {
             val a = time * 0.5f + k * PI.toFloat() / 4
-            pixel(c, cx + cos(a) * 1.05f, Game.HEART_Y + 0.5f + sin(a) * 1.05f, if (k % 2 == 0) ember else Pal.GOLD)
+            pixel(c, cx + cos(a) * 1.05f, Game.HEART_Y + 0.5f + sin(a) * 1.05f, if (k % 2 == 0) Pal.EMBER else Pal.GOLD)
         }
         shadow(c, cx, Game.HEART_Y + 1.0f, 0.55f, 120)
         val bob = (if (sin(time * 1.6f) > 0.3f) -1 else if (sin(time * 1.6f) < -0.3f) 1 else 0) * P
-        val heart = Sprites.get("heart")
+        val name = when { beat < 0.1f -> "heart#hot#hot"; beat < 0.22f -> "heart#hot"; frac < 0.25f && sin(time * 8f) > 0 -> "heart#cool"; else -> "heart" }
+        val heart = Sprites.get(name)
         val l = snap(cx - 1f); val t = snap(Game.HEART_Y + 0.3f - 14 * P) + bob
         blit(c, heart, l, t)
-        // Glanzpunkt wandert
+        // Herzschlag: ein Pixelring läuft nach außen
+        if (beat < 0.5f) {
+            val r = 0.7f + beat * 1.4f
+            stroke.color = withAlpha(Pal.EMBER, (200 * (1f - beat * 2f)).toInt()); stroke.strokeWidth = P
+            rect.set(snap(cx - r), snap(Game.HEART_Y + 0.5f - r * 0.5f), snap(cx + r), snap(Game.HEART_Y + 0.5f + r * 0.5f)); c.drawOval(rect, stroke)
+        }
         val gl = ((time * 0.7f) % 3f)
         if (gl < 1f) dot(c, l, t, 12 + (gl * 4).toInt(), 6 + (gl * 4).toInt(), Sprites.PALETTE['W']!!, spriteW = 32)
         if (frac < 1f) {
             val k = Sprites.PALETTE['k']!!
             if (frac < 0.7f) for (d in 0 until 6) dot(c, l, t, 18 + d / 2, 6 + d, k, spriteW = 32)
             if (frac < 0.4f) for (d in 0 until 7) dot(c, l, t, 11 + d / 3, 13 + d, k, spriteW = 32)
-            if (frac < 0.2f && sin(time * 8f) > 0) blit(c, heart, l, t, paint = flashPaint, alpha = 60)
-            bar(c, cx, Game.HEART_Y - 1.0f, 1.6f, frac, ember)
+            bar(c, cx, Game.HEART_Y - 1.0f, 1.6f, frac, Pal.EMBER)
         }
     }
 
@@ -564,152 +1004,48 @@ class Renderer {
         c.drawRect(l, t, l + fw * P, t + P, fill)
     }
 
-    // ---------- Figuren ----------
-
-    fun drawImp(c: Canvas, imp: Imp, time: Float, scale: Float) {
-        val working = imp.task >= 0 && imp.path.isEmpty() && !imp.held
-        val walking = imp.path.isNotEmpty()
-        val bob = if (walking && sin(time * 14f + imp.x * 3f) > 0) P else 0f
-        val flip = imp.facing < 0
-        shadow(c, imp.x, imp.y + 0.36f * scale, 0.22f * scale)
-        val (ox, oy) = unit(c, "imp", imp.x, imp.y + 0.4f * scale - bob, flip, scale)
-        // Spitzhacke: beim Arbeiten im Takt hoch und runter
-        val swing = if (working && sin(time * 16f) > 0) -2 else 0
-        val pick = if (flip) Sprites.getFlipped("imp_pick") else Sprites.get("imp_pick")
-        blit(c, pick, ox, oy + swing * P * scale, scale)
-        if (imp.boost > 0f && sin(time * 10f) > 0) {
-            dot(c, ox, oy, 1, 1, Pal.GOLD, scale = scale); dot(c, ox, oy, 14, 3, Pal.GOLD, scale = scale); dot(c, ox, oy, 2, 12, Pal.GOLD, scale = scale)
-        }
-    }
-
-    fun drawCreature(c: Canvas, cr: Creature, x: Float, y: Float, scale: Float, time: Float) {
-        val name = when (cr.body) { Body.ROTZAHN -> "rotzahn"; Body.MOOSSPAEHER -> "moos"; Body.SCHLACKENHAND -> "schlacke" }
-        val flip = cr.facing < 0
-        if (cr.state == CreatureState.VERWUNDET) {
-            shadow(c, x, y + 0.3f * scale, 0.3f * scale)
-            unit(c, name, x, y + 0.4f * scale, flip, scale, dimPaint)
-            val z = Sprites.get("zz")
-            val k = ((time * 1.2f) % 1f)
-            blit(c, z, x + 0.15f, y - 0.55f - k * 0.25f, scale * 0.9f, alpha = (255 * (1f - k)).toInt())
-            return
-        }
-        val lunge = if (cr.attackAnim > 0f) (cr.facing * 2 * P) else 0f
-        val moving = cr.path.isNotEmpty()
-        val bob = if (moving) (if (sin(time * 10f + cr.id) > 0) P else 0f) else (if (sin(time * 2f + cr.id) > 0.6f) P else 0f)
-        shadow(c, x, y + 0.36f * scale, 0.3f * scale)
-        val feet = y + 0.4f * scale - bob
-        // Glut unter rasenden oder brennenden Kreaturen
-        if (cr.frenzy > 0f || Aspect.GLUTPANZER in cr.aspects) {
-            val col = if (cr.frenzy > 0f) Color.argb(110, 255, 60, 30) else Color.argb(90, 255, 122, 47)
-            fill.color = col
-            rect.set(snap(x) - 7 * P * scale, snap(y + 0.36f * scale) - 3 * P, snap(x) + 7 * P * scale, snap(y + 0.36f * scale) + 3 * P); c.drawOval(rect, fill)
-        }
-        val ox0 = snap(x + lunge - 8 * P * scale); val oy0 = snap(feet - 15 * P * scale)
-        val k = Sprites.PALETTE['k']!!
-        // Flügel hinter dem Körper
-        if (Aspect.ASCHENSCHWINGEN in cr.aspects) {
-            val up = if (sin(time * 9f + cr.id) > 0) 1 else 0
-            val wing = col(0xFF5A2A2A); val wingL = col(0xFF8A3A30)
-            for (side in 0..1) {
-                val f = side == 1
-                dot(c, ox0, oy0, 0, 4 - up, k, 3, 6, f, scale); dot(c, ox0, oy0, 1, 5 - up, wing, 2, 4, f, scale)
-                dot(c, ox0, oy0, 1, 5 - up, wingL, 1, 1, f, scale)
-            }
-        }
-        blit(c, if (flip) Sprites.getFlipped(name) else Sprites.get(name), ox0, oy0, scale)
-        val ox = ox0; val oy = oy0
-        // Augenfarbe nach Wesenszug
-        cr.trait?.let { tr ->
-            val eye = if (!tr.good) Sprites.PALETTE['B']!! else Sprites.PALETTE['w']!!
-            val eyes = when (cr.body) { Body.ROTZAHN -> listOf(5 to 5, 9 to 5); Body.MOOSSPAEHER -> listOf(7 to 6, 9 to 6); Body.SCHLACKENHAND -> listOf(6 to 5, 9 to 5) }
-            for ((ex, ey) in eyes) dot(c, ox, oy, ex, ey, eye, flip = flip, scale = scale)
-        }
-        for (a in cr.aspects) when (a) {
-            Aspect.HORNSCHAEDEL -> {
-                val bone = Sprites.PALETTE['w']!!; val boneD = Sprites.PALETTE['l']!!
-                dot(c, ox, oy, 3, 0, k, 2, 3, flip, scale); dot(c, ox, oy, 11, 0, k, 2, 3, flip, scale)
-                dot(c, ox, oy, 3, 1, bone, 1, 2, flip, scale); dot(c, ox, oy, 12, 1, bone, 1, 2, flip, scale)
-                dot(c, ox, oy, 4, 2, boneD, 1, 1, flip, scale); dot(c, ox, oy, 11, 2, boneD, 1, 1, flip, scale)
-            }
-            Aspect.FLAMMENMAUL -> {
-                val f = sin(time * 12f + cr.id) > 0
-                dot(c, ox, oy, 6, 8, Sprites.PALETTE['o']!!, 4, 1, flip, scale)
-                dot(c, ox, oy, 7, 8, if (f) Sprites.PALETTE['y']!! else Sprites.PALETTE['O']!!, 2, 1, flip, scale)
-                if (f) dot(c, ox, oy, 11, 7, Sprites.PALETTE['O']!!, 1, 1, flip, scale)
-            }
-            Aspect.KLAUEN -> {
-                val w = Sprites.PALETTE['W']!!
-                dot(c, ox, oy, 15, 10, w, 1, 1, flip, scale); dot(c, ox, oy, 15, 12, w, 1, 1, flip, scale); dot(c, ox, oy, 14, 13, w, 1, 1, flip, scale)
-                dot(c, ox, oy, 0, 10, w, 1, 1, flip, scale); dot(c, ox, oy, 0, 12, w, 1, 1, flip, scale)
-            }
-            Aspect.KETTENFAEUSTE -> {
-                val sw = if (sin(time * 4f + cr.id) > 0) 1 else 0
-                val m = Sprites.PALETTE['M']!!; val md = Sprites.PALETTE['m']!!
-                dot(c, ox, oy, 14, 12 + sw, md, 1, 1, flip, scale)
-                dot(c, ox, oy, 13, 13 + sw, k, 3, 3, flip, scale); dot(c, ox, oy, 14, 14 + sw, m, 1, 1, flip, scale)
-            }
-            Aspect.GLUTPANZER -> {
-                val e = if (sin(time * 5f + cr.id) > 0) Sprites.PALETTE['O']!! else Sprites.PALETTE['o']!!
-                dot(c, ox, oy, 5, 10, e, 1, 1, flip, scale); dot(c, ox, oy, 6, 11, e, 1, 1, flip, scale)
-                dot(c, ox, oy, 10, 9, e, 1, 1, flip, scale); dot(c, ox, oy, 9, 10, e, 1, 1, flip, scale)
-            }
-            Aspect.ASCHENSCHWINGEN -> {}
-        }
-        if (cr.state == CreatureState.FUSION) {
-            for (n in 0 until 6) {
-                val a = time * 2.5f + n * PI.toFloat() / 3
-                pixel(c, x + cos(a) * 0.5f * scale, y + sin(a) * 0.3f * scale, if (n % 2 == 0) Pal.EMBER else Pal.GOLD)
-            }
-        }
-        if (cr.hp < cr.maxHp && scale <= 1f) bar(c, x, oy - 3 * P, 0.6f, cr.hp / cr.maxHp, Pal.GOOD)
-    }
-
-    fun drawHero(c: Canvas, h: Hero, time: Float) {
-        val big = h.type == HeroType.PALADIN
-        val name = when (h.type) {
-            HeroType.KNAPPE -> "knappe"; HeroType.BOGEN -> "bogen"; HeroType.SCHILDRITTER -> "schild"
-            HeroType.PRIESTERIN -> "priest"; HeroType.PALADIN -> "paladin"
-        }
-        val moving = h.blind <= 0f && h.stun <= 0f
-        val bob = if (moving && sin(time * 9f + h.x * 2f) > 0) P else 0f
-        val lunge = if (h.attackAnim > 0f) h.facing * 2 * P else 0f
-        val flip = h.facing < 0
-        shadow(c, h.x, h.y + 0.36f, if (big) 0.36f else 0.3f)
-        if (big) {
-            fill.color = Color.argb(50, 255, 230, 150)
-            rect.set(snap(h.x) - 10 * P, snap(h.y) - 12 * P, snap(h.x) + 10 * P, snap(h.y) + 8 * P); c.drawOval(rect, fill)
-        }
-        val (ox, oy) = unit(c, name, h.x + lunge, h.y + 0.4f - bob, flip)
-        if (h.attackAnim > 0f && h.attackAnim > 0.18f) blit(c, if (flip) Sprites.getFlipped(name) else Sprites.get(name), ox, oy, paint = flashPaint, alpha = 120)
-        when {
-            h.stun > 0f -> for (k in 0 until 3) {
-                val a = time * 6f + k * 2.1f
-                pixel(c, h.x + cos(a) * 0.3f, oy - 2 * P + sin(a) * 0.06f, Pal.GOLD)
-            }
-            h.blind > 0f -> {
-                fill.color = Color.argb(220, 40, 28, 20)
-                for (k in 0 until 3) {
-                    val l = snap(h.x - 5 * P + k * 3 * P); val t = snap(oy + 2 * P + (if (sin(time * 3f + k) > 0) P else 0f))
-                    c.drawRect(l, t, l + 3 * P, t + 3 * P, fill)
-                }
-            }
-            h.confused > 0f -> {
-                val a = time * 5f
-                pixel(c, h.x + cos(a) * 0.18f, oy - P + sin(a) * 0.08f, Sprites.PALETTE['c']!!)
-                pixel(c, h.x + cos(a + PI.toFloat()) * 0.18f, oy - P + sin(a + PI.toFloat()) * 0.08f, Sprites.PALETTE['c']!!)
-            }
-        }
-        if (h.hp < h.type.stats.hp) bar(c, h.x, oy - 3 * P, if (big) 0.8f else 0.6f, h.hp / h.type.stats.hp, Pal.DANGER)
-    }
-
     // ---------- Effekte und Partikel ----------
+
+    private val burstCache = HashMap<Long, Bitmap>()
+    private val BAYER = intArrayOf(0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)
+
+    /** Zauberexplosion als Pixelbild: Scheibe, die zum Ring wird und gerastert zerfällt. */
+    private fun burstBmp(color: Int, rPx: Int, f: Int, ring: Boolean): Bitmap {
+        val key = (color.toLong() and 0xffffffffL) or (rPx.toLong() shl 32) or (f.toLong() shl 44) or ((if (ring) 1L else 0L) shl 50)
+        return burstCache.getOrPut(key) {
+            val size = rPx * 2 + 1
+            val px = IntArray(size * size)
+            val k = (f + 1) / 6f
+            val outer = rPx * (0.35f + 0.65f * k)
+            val inner = if (ring) max(0f, outer - 2.5f) else outer * k * k * 0.85f
+            val gone = (((k - 0.45f) / 0.55f).coerceIn(0f, 1f) * 16).toInt()
+            val c0 = lerpColor(color, Color.WHITE, 0.75f); val c1 = lerpColor(color, Color.WHITE, 0.3f); val c3 = scale(color, 0.55f)
+            for (y in 0 until size) for (x in 0 until size) {
+                val d = hypot(x - rPx.toFloat(), y - rPx.toFloat())
+                if (d > outer || d < inner) continue
+                if (BAYER[(y and 3) * 4 + (x and 3)] < gone) continue
+                val t = if (outer - inner < 0.5f) 1f else (d - inner) / (outer - inner)
+                px[y * size + x] = when { t > 0.8f -> c0; t > 0.5f -> c1; t > 0.2f -> color; else -> c3 }
+            }
+            Bitmap.createBitmap(px, size, size, Bitmap.Config.ARGB_8888)
+        }
+    }
+
+    /** Pfeil als Pixellinie in beliebiger Richtung: Spitze, Schaft, Federn. */
+    private fun arrow(c: Canvas, x: Float, y: Float, dx: Float, dy: Float) {
+        val n = 7
+        for (s in 0 until n) {
+            val px = x - dx * s * P; val py = y - dy * s * P
+            val col = when { s < 2 -> Sprites.PALETTE['M']!!; s < 5 -> Sprites.PALETTE['l']!!; else -> Sprites.PALETTE['w']!! }
+            pixel(c, px, py, col)
+        }
+    }
 
     private fun drawEffects(c: Canvas, g: Game, time: Float) {
         val alive = IdentityHashMap<Effect, Boolean>()
         for (e in g.effects) {
             alive[e] = true
             val k = 1f - e.ttl / e.maxTtl
-            val a = (255 * (e.ttl / e.maxTtl)).toInt().coerceIn(0, 255)
             val first = seenEffects.put(e, true) == null
             if (first) {
                 onEffect?.invoke(e.kind)
@@ -723,48 +1059,46 @@ class Renderer {
                 EffectKind.HIT -> {
                     val d = hypot(e.x2 - e.x, e.y2 - e.y)
                     if (d > 1.6f) {
-                        // Geschoss: 2×2 Pixel mit Spur
-                        val px = e.x + (e.x2 - e.x) * k; val py = e.y + (e.y2 - e.y) * k
-                        for (s in 1..3) pixel(c, px - (e.x2 - e.x) / d * s * 2 * P, py - (e.y2 - e.y) / d * s * 2 * P, withAlpha(e.color, 200 - s * 50))
-                        pixel(c, px - P / 2, py - P / 2, e.color, 2)
-                    } else {
-                        // Hieb: drei helle Pixelstriche
-                        val ang = atan2(e.y2 - e.y, e.x2 - e.x)
-                        for (s in 0 until 4) {
-                            val aa = ang - 0.8f + (s + k * 3) * 0.35f
-                            pixel(c, e.x2 + cos(aa) * 0.28f, e.y2 + sin(aa) * 0.28f, withAlpha(if (s % 2 == 0) Color.WHITE else e.color, a))
+                        val px = e.x + (e.x2 - e.x) * k; val py = e.y - 0.3f + (e.y2 - e.y) * k
+                        val ux = (e.x2 - e.x) / d; val uy = (e.y2 - e.y) / d
+                        val r = Color.red(e.color); val gg = Color.green(e.color); val b = Color.blue(e.color)
+                        when {
+                            r > 200 && gg > 200 && b > 200 -> arrow(c, px, py, ux, uy)
+                            r > 200 && b < 120 -> blit(c, Sprites.get(if (((time * 16f).toInt() and 1) == 0) "fire1" else "fire2"), px - 3 * P, py - 3 * P)
+                            else -> blit(c, Sprites.get((if (((time * 16f).toInt() and 1) == 0) "fire1" else "fire2") + "#purple"), px - 3 * P, py - 3 * P)
                         }
+                        if (k > 0.8f) blit(c, Sprites.get("spark1"), e.x2 - 4 * P, e.y2 - 0.3f - 4 * P)
+                    } else {
+                        // Hieb: Bogen in drei Bildern, dann Funke am Ziel
+                        val f = (k * 3).toInt().coerceIn(0, 2)
+                        val left = e.x2 < e.x
+                        val b = if (left) Sprites.getFlipped("slash${f + 1}") else Sprites.get("slash${f + 1}")
+                        blit(c, b, e.x2 - 6 * P, e.y2 - 0.3f - 6 * P)
+                        if (f >= 1) blit(c, Sprites.get(if (f == 1) "spark1" else "spark2"), e.x2 - 4 * P, e.y2 - 0.3f - 4 * P)
                     }
                 }
                 EffectKind.SPELL -> {
-                    if (first) burst(e.x, e.y, e.color, if (e.radius > 1f) 26 else 8, e.radius * 1.6f, glow = true)
-                    val rr = e.radius * (0.3f + 0.7f * k)
-                    stroke.color = withAlpha(e.color, a); stroke.strokeWidth = 2 * P
-                    c.drawCircle(snap(e.x), snap(e.y), snap(rr), stroke)
-                    stroke.color = withAlpha(e.color, a / 3); stroke.strokeWidth = P
-                    c.drawCircle(snap(e.x), snap(e.y), snap(rr * 0.7f), stroke)
+                    if (first) burst(e.x, e.y, e.color, if (e.radius > 1f) 22 else 8, e.radius * 1.4f, glow = true)
+                    val f = (k * 6).toInt().coerceIn(0, 5)
+                    val rPx = (e.radius * TP).toInt().coerceIn(4, 56)
+                    blit(c, burstBmp(e.color, rPx, f, false), e.x - rPx * P, e.y - rPx * P)
                 }
                 EffectKind.DIG -> if (first) burst(e.x, e.y, col(0xFF8E7660), 10, 1.2f, gravity = 3f)
-                EffectKind.DEATH -> {
-                    if (first) burst(e.x, e.y, e.color, 14, 1.4f)
-                    val gy = e.y - k * 0.6f
-                    fill.color = withAlpha(e.color, a / 2)
-                    c.drawRect(snap(e.x) - 3 * P, snap(gy) - 3 * P, snap(e.x) + 3 * P, snap(gy) + 3 * P, fill)
-                }
+                EffectKind.DEATH -> if (first) burst(e.x, e.y, e.color, 14, 1.4f)
                 EffectKind.SLAP -> {
-                    if (first) burst(e.x, e.y, Pal.GOLD, 8, 1.5f, glow = true)
-                    for (m in 0 until 8) {
-                        val ang = m * PI.toFloat() / 4
-                        val r = 0.25f + k * 0.4f
-                        pixel(c, e.x + cos(ang) * r, e.y + sin(ang) * r, withAlpha(Pal.GOLD, a))
-                        pixel(c, e.x + cos(ang) * (r + 0.1f), e.y + sin(ang) * (r + 0.1f), withAlpha(Pal.GOLD, a / 2))
+                    if (first) burst(e.x, e.y, Pal.GOLD, 10, 1.6f, glow = true)
+                    if (k < 0.35f) {
+                        blit(c, Sprites.get("hand"), e.x - 2 * P, e.y - 0.95f + k * 1.2f)
+                    } else {
+                        blit(c, Sprites.get("hand_slap"), e.x - 6 * P, e.y - 0.55f)
+                        if (k < 0.7f) blit(c, Sprites.get(if (k < 0.5f) "spark1" else "spark2"), e.x - 4 * P, e.y - 0.25f)
                     }
-                    blit(c, Sprites.get("hand"), e.x - 2 * P, e.y - 0.9f - k * 0.3f, alpha = a)
                 }
                 EffectKind.IMPACT -> {
                     if (first) burst(e.x, e.y, col(0xFFC0A0FF), 12, 2f)
-                    stroke.color = withAlpha(e.color, a); stroke.strokeWidth = (if (k < 0.5f) 2 else 1) * P
-                    rect.set(snap(e.x - e.radius * k), snap(e.y - e.radius * k * 0.5f), snap(e.x + e.radius * k), snap(e.y + e.radius * k * 0.5f)); c.drawOval(rect, stroke)
+                    val f = (k * 6).toInt().coerceIn(0, 5)
+                    val rPx = (e.radius * TP).toInt().coerceIn(4, 40)
+                    blit(c, burstBmp(e.color, rPx, f, true), e.x - rPx * P, e.y - rPx * P)
                 }
                 EffectKind.TEXT -> {} // immer scharf über [drawTexts]
             }
@@ -774,13 +1108,15 @@ class Renderer {
 
     /** Schwebende Zahlen in voller Auflösung (Bildschirmkoordinaten). */
     fun drawTexts(c: Canvas, g: Game, tile: Float, camX: Float, camY: Float, ox: Float, oy: Float) {
+        val px = tile / TP
         for (e in g.effects) {
             if (e.kind != EffectKind.TEXT) continue
             val k = 1f - e.ttl / e.maxTtl
             val a = (255 * (e.ttl / e.maxTtl)).toInt().coerceIn(0, 255)
-            val sx = e.x * tile - camX + ox; val sy = (e.y - k * 0.6f) * tile - camY + oy
+            // Auf das Kunstpixelraster gerundet, damit die Zahlen mit der Welt „einrasten“
+            val sx = floor((e.x * tile - camX) / px) * px + ox; val sy = floor(((e.y - k * 0.6f) * tile - camY) / px) * px + oy
             sharpText.textSize = tile * (if (e.text.startsWith("+")) 0.42f else 0.38f)
-            sharpText.style = Paint.Style.STROKE; sharpText.strokeWidth = tile * 0.08f; sharpText.color = withAlpha(Pal.OUTLINE, a)
+            sharpText.style = Paint.Style.STROKE; sharpText.strokeWidth = px * 1.6f; sharpText.color = withAlpha(Pal.OUTLINE, a)
             c.drawText(e.text, sx, sy, sharpText)
             sharpText.style = Paint.Style.FILL; sharpText.color = withAlpha(e.color, a)
             c.drawText(e.text, sx, sy, sharpText)
@@ -795,7 +1131,9 @@ class Renderer {
         }
     }
 
-    private fun updateParticles(g: Game, dt: Float, time: Float) {
+    private var ambTimer = 0f
+
+    private fun updateParticles(g: Game, dt: Float, time: Float, x0: Int, y0: Int, x1: Int, y1: Int) {
         emberTimer -= dt
         if (emberTimer <= 0f) {
             emberTimer = 0.15f
@@ -805,6 +1143,26 @@ class Renderer {
             )
             g.creatures.firstOrNull { it.state == CreatureState.FUSION }?.let { cr ->
                 particles += Particle(cr.x + (Math.random().toFloat() - 0.5f) * 0.6f, cr.y + 0.2f, 0f, -0.8f, 0.8f, 0.8f, 0.03f, col(0xFFFFB060), 0f, true)
+            }
+        }
+        // Umgebung: Staub im Licht, Sporen über Pilzen, Funken am Amboss, Nebel aus Fallen
+        ambTimer -= dt
+        if (ambTimer <= 0f && dt > 0f) {
+            ambTimer = 0.08f
+            val x = x0 + (Math.random() * (x1 - x0 + 1)).toInt(); val y = y0 + (Math.random() * (y1 - y0 + 1)).toInt()
+            if (g.inside(x, y)) {
+                val i = g.idx(x, y)
+                val fx = x + Math.random().toFloat(); val fy = y + Math.random().toFloat()
+                when {
+                    g.room[i] == RoomType.FARM.ordinal && hash(i, 60) % 3 != 0 ->
+                        particles += Particle(fx, y + 0.5f, (Math.random().toFloat() - 0.5f) * 0.1f, -0.15f, 2.5f, 2.5f, 0.03f, Sprites.PALETTE['q']!!, 0f, false)
+                    g.room[i] == RoomType.WERKSTATT.ordinal && hash(i, 90) % 3 == 0 && Math.random() < 0.4 ->
+                        burst(x + 0.5f, y + 0.45f, Sprites.PALETTE['O']!!, 3, 0.9f, gravity = 3f, glow = true)
+                    g.trap[i] == TrapType.NEBEL.ordinal && g.trapUses[i] > 0 ->
+                        particles += Particle(x + 0.5f, y + 0.5f, (Math.random().toFloat() - 0.5f) * 0.3f, -0.1f, 1.8f, 1.8f, 0.07f, Sprites.PALETTE['A']!!, 0f, false)
+                    open(g, x, y) ->
+                        particles += Particle(fx, fy, 0.05f + (Math.random().toFloat() - 0.5f) * 0.05f, (Math.random().toFloat() - 0.5f) * 0.05f, 3f, 3f, 0.03f, col(0xFF8E7660), 0f, false)
+                }
             }
         }
         val it = particles.iterator()
@@ -822,7 +1180,6 @@ class Renderer {
     private fun drawParticles(c: Canvas) {
         for (p in particles) {
             val life = p.life / p.maxLife
-            // Kein Ausblenden: Pixel werden dunkler und kleiner, wie früher
             val color = if (life > 0.5f) p.color else lerpColor(p.color, Color.BLACK, (0.5f - life) * 1.2f)
             pixel(c, p.x, p.y, color, if (p.size > 0.065f && life > 0.4f) 2 else 1)
         }

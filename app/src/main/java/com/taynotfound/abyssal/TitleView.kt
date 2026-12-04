@@ -2,14 +2,11 @@ package com.taynotfound.abyssal
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RadialGradient
 import android.graphics.RectF
-import android.graphics.Shader
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -45,10 +42,8 @@ class TitleView(context: Context, private val listener: Listener) : View(context
 
     private val d = context.resources.displayMetrics.density
     private fun dp(v: Float) = v * d
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val fill = Paint(0).apply { isFilterBitmap = false }
     private val tp = TextPaint(Paint.ANTI_ALIAS_FLAG)
-    private val path = Path()
     private val r = RectF()
     private val start = System.nanoTime()
     private val time get() = (System.nanoTime() - start) / 1e9f
@@ -76,68 +71,151 @@ class TitleView(context: Context, private val listener: Listener) : View(context
         postInvalidateOnAnimation()
     }
 
-    private fun drawBackdrop(c: Canvas, w: Float, h: Float, t: Float, dt: Float) {
-        fill.alpha = 255; fill.shader = LinearGradient(0f, 0f, 0f, h, intArrayOf(Color.parseColor("#231C16"), Color.parseColor("#130F0C"), Color.parseColor("#060504")), null, Shader.TileMode.CLAMP)
-        c.drawRect(0f, 0f, w, h, fill); fill.shader = null
-        // Sterne
-        for (i in 0 until 60) {
-            val sx = Renderer.rnd(i, 1) * w; val sy = Renderer.rnd(i, 2) * h * 0.4f
-            val tw = 0.5f + 0.5f * sin(t * (0.6f + Renderer.rnd(i, 3)) + i)
-            fill.color = Color.argb((60 + 140 * tw).toInt(), 220, 210, 255)
-            c.drawCircle(sx, sy, dp(0.6f + Renderer.rnd(i, 4) * 1.1f), fill)
+    // ---------------------------------------------------------------- Pixel-Hintergrund
+
+    private val blit = Paint(0).apply { isFilterBitmap = false }
+    private var bg: Bitmap? = null
+    private var bgKey = ""
+    private var k = 3f          // Bildschirmpixel je Kunstpixel
+    private var bw = 0; private var bh = 0
+    private var heartX = 0; private var heartY = 0
+
+    private fun col(hex: String) = Color.parseColor(hex)
+    private val BAYER = intArrayOf(0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)
+    private fun dith(x: Int, y: Int, f: Float) = BAYER[(y and 3) * 4 + (x and 3)] < (f * 16f).toInt()
+
+    /** Ruhender Teil des Bildes (Himmel, Berg, Riss, Licht) in Kunstpixeln, einmal je Bildschirmgröße. */
+    private fun buildBackdrop(w: Float, h: Float) {
+        k = kotlin.math.max(2f, kotlin.math.round(w / 150f))
+        bw = kotlin.math.ceil(w / k).toInt(); bh = kotlin.math.ceil(h / k).toInt()
+        heartX = bw / 2
+        heartY = (min(h * 0.6f, h - insetBottom - dp(310f)) / k).toInt()
+        val px = IntArray(bw * bh)
+        // Himmel: harte Farbstufen mit Bayer-Übergang statt Verlauf
+        val sky = intArrayOf(col("#2A2019"), col("#231B15"), col("#1C1611"), col("#15110D"), col("#0E0B09"), col("#080605"))
+        for (y in 0 until bh) {
+            val f = y.toFloat() / bh * (sky.size - 1)
+            val i = f.toInt().coerceAtMost(sky.size - 2)
+            for (x in 0 until bw) px[y * bw + x] = if (dith(x, y, f - i)) sky[i + 1] else sky[i]
         }
-        // Berg mit eingestürztem Gipfel, drei Ebenen
-        fun ridge(baseY: Float, amp: Float, color: Int, seed: Int, collapsed: Boolean) {
-            path.reset(); path.moveTo(0f, h)
+        // Feste Sterne (blinkende kommen später dazu)
+        for (i in 0 until 50) {
+            val sx = (Renderer.rnd(i, 1) * bw).toInt(); val sy = (Renderer.rnd(i, 2) * bh * 0.38f).toInt()
+            px[sy * bw + sx] = if (i % 5 == 0) col("#8C84A8") else col("#4E4860")
+        }
+        // Heller Schein um das Herz: gestufte Ringe, gerastert
+        val glowR = bw * 0.55f
+        val glow = intArrayOf(col("#5A2A14"), col("#3E1E10"), col("#2A160C"))
+        // Bergrücken: Höhen je Spalte aus Zufallsstützpunkten, glatt interpoliert
+        fun ridge(baseY: Float, amp: Float, fillC: Int, rim: Int, seed: Int, collapsed: Boolean) {
             val n = 14
-            for (k in 0..n) {
-                val x = w * k / n
-                val center = 1f - kotlin.math.abs(k - n / 2f) / (n / 2f)
-                var y = baseY - amp * center * center - Renderer.rnd(k, seed) * amp * 0.25f
-                if (collapsed && k in (n / 2 - 1)..(n / 2 + 1)) y += amp * 0.35f
-                path.lineTo(x, y)
+            val pts = FloatArray(n + 1) { kk ->
+                val center = 1f - kotlin.math.abs(kk - n / 2f) / (n / 2f)
+                var y = baseY - amp * center * center - Renderer.rnd(kk, seed) * amp * 0.25f
+                if (collapsed && kk in (n / 2 - 1)..(n / 2 + 1)) y += amp * 0.35f
+                y
             }
-            path.lineTo(w, h); path.close()
-            fill.color = color; c.drawPath(path, fill)
+            for (x in 0 until bw) {
+                val f = x.toFloat() / (bw - 1) * n
+                val i = f.toInt().coerceAtMost(n - 1); val tt = f - i
+                // Zackiger Grat: lineare Stücke plus Pixelrauschen
+                val top = ((pts[i] * (1 - tt) + pts[i + 1] * tt) / k + (Renderer.rnd(x, seed + 3) * 2f).toInt()).toInt().coerceIn(0, bh)
+                for (y in top until bh) {
+                    val dx = x - heartX; val dy = (y - heartY) * 1.4f
+                    val dist = kotlin.math.sqrt(dx * dx + dy * dy) / glowR
+                    var c = if (y == top) rim else fillC
+                    // Felsrisse im Gestein
+                    if (y > top + 2 && Renderer.rnd(x * 7 + y, seed) < 0.025f) c = Px.darken(fillC, 0.35f)
+                    if (dist < 1f) {
+                        val lvl = (1f - dist) * 3f
+                        val li = lvl.toInt().coerceAtMost(2)
+                        if (dith(x, y, lvl - li) || li > 0) c = Renderer.lerpColor(c, glow[2 - li], 0.55f)
+                    }
+                    px[y * bw + x] = c
+                }
+            }
         }
-        ridge(h * 0.46f, h * 0.2f, Color.parseColor("#30261E"), 7, true)
-        ridge(h * 0.56f, h * 0.14f, Color.parseColor("#1F1913"), 9, false)
-        ridge(h * 0.66f, h * 0.08f, Color.parseColor("#120E0B"), 11, false)
-        // Riss: glühende Spalte im Berg
-        val gx = w * 0.5f; val gy = h * 0.42f
-        stroke.color = Renderer.withAlpha(Pal.EMBER, 200); stroke.strokeWidth = dp(2.5f)
-        path.reset(); path.moveTo(gx, gy); path.lineTo(gx - dp(8f), gy + dp(30f)); path.lineTo(gx + dp(6f), gy + dp(60f)); path.lineTo(gx - dp(4f), gy + dp(95f))
-        c.drawPath(path, stroke)
-        // Herzstein tief unten
-        val hx = w / 2; val hy = min(h * 0.6f, h - insetBottom - dp(310f))
-        val pulse = 0.85f + 0.15f * sin(t * 1.8f)
-        fill.alpha = 255; fill.shader = RadialGradient(hx, hy, w * 0.6f * pulse, intArrayOf(Color.argb(150, 255, 122, 47), Color.argb(40, 255, 80, 20), Color.TRANSPARENT), floatArrayOf(0f, 0.4f, 1f), Shader.TileMode.CLAMP)
-        c.drawCircle(hx, hy, w * 0.6f * pulse, fill); fill.shader = null
-        val s = dp(34f); val by = hy + sin(t * 1.4f) * dp(5f)
-        path.reset(); path.moveTo(hx, by - s * 1.5f); path.lineTo(hx + s, by); path.lineTo(hx, by + s * 1.3f); path.lineTo(hx - s, by); path.close()
-        fill.alpha = 255; fill.shader = LinearGradient(hx - s, by - s, hx + s, by + s, Color.parseColor("#FFE08A"), Pal.EMBER, Shader.TileMode.CLAMP)
-        c.drawPath(path, fill); fill.shader = null
-        stroke.color = Pal.OUTLINE; stroke.strokeWidth = dp(3f); c.drawPath(path, stroke)
-        fill.color = Color.argb(170, 255, 250, 220)
-        path.reset(); path.moveTo(hx - dp(4f), by - s * 1.2f); path.lineTo(hx - s * 0.65f, by - dp(2f)); path.lineTo(hx - dp(10f), by - dp(2f)); path.close(); c.drawPath(path, fill)
-        // Runen um den Stein
-        for (k in 0 until 10) {
-            val a = t * 0.4f + k * 2 * PI.toFloat() / 10
-            fill.color = Renderer.withAlpha(Pal.EMBER, 180)
-            c.drawCircle(hx + cos(a) * s * 2.3f, by + sin(a) * s * 0.8f, dp(2.4f), fill)
+        ridge(h * 0.46f, h * 0.2f, col("#30261E"), col("#4A3B2E"), 7, true)
+        ridge(h * 0.56f, h * 0.14f, col("#1F1913"), col("#34291F"), 9, false)
+        ridge(h * 0.66f, h * 0.08f, col("#120E0B"), col("#221A14"), 11, false)
+        // Glühender Riss im Berg: Zickzack aus Pixeln, heller Kern
+        val gx = bw / 2; val gy = (h * 0.42f / k).toInt()
+        val zig = intArrayOf(0, -3, 2, -1, 3, -2, 1)
+        var cx = gx
+        val len = (dp(95f) / k).toInt()
+        for (j in 0 until len) {
+            val seg = j * zig.size / len
+            val target = gx + zig[seg] * 2
+            if (j % 3 == 0) cx += Integer.signum(target - cx)
+            val y = gy + j
+            if (y !in 0 until bh) continue
+            px[y * bw + cx] = col("#FFD27A")
+            if (cx + 1 < bw) px[y * bw + cx + 1] = col("#E0701E")
+            if (cx - 1 >= 0 && j % 2 == 0) px[y * bw + cx - 1] = col("#8E2A22")
         }
-        // Glut
-        if (embers.size < 70 && Math.random() < 0.5) embers += Ember(hx + (Math.random().toFloat() - 0.5f) * w * 0.5f, hy + dp(20f), (Math.random().toFloat() - 0.5f) * dp(14f), -dp(20f + Math.random().toFloat() * 40f), 4f, dp(1f + Math.random().toFloat() * 2f))
+        // Unten dunkler für Text: gerasterte Stufen
+        val dark = col("#050208")
+        for (y in (bh * 0.55f).toInt() until bh) {
+            val f = ((y - bh * 0.55f) / (bh * 0.45f)).coerceIn(0f, 1f) * 0.85f
+            for (x in 0 until bw) if (dith(x, y, f)) px[y * bw + x] = dark
+        }
+        bg = Bitmap.createBitmap(px, bw, bh, Bitmap.Config.ARGB_8888)
+    }
+
+    private fun dot(c: Canvas, x: Int, y: Int, color: Int, size: Int = 1) {
+        fill.color = color
+        c.drawRect(x * k, y * k, (x + size) * k, (y + size) * k, fill)
+    }
+
+    private fun drawBackdrop(c: Canvas, w: Float, h: Float, t: Float, dt: Float) {
+        val key = "${width}x${height}x$insetBottom"
+        if (bg == null || key != bgKey) { bgKey = key; buildBackdrop(w, h) }
+        r.set(0f, 0f, bw * k, bh * k)
+        c.drawBitmap(bg!!, null, r, blit)
+        // Blinkende Sterne als kleine Kreuze
+        for (i in 0 until 9) {
+            val on = sin(t * (0.7f + Renderer.rnd(i, 13)) + i * 2f) > 0.55f
+            if (!on) continue
+            val sx = (Renderer.rnd(i, 11) * bw).toInt(); val sy = (Renderer.rnd(i, 12) * bh * 0.32f).toInt() + 2
+            dot(c, sx, sy, col("#FFF6D8"))
+            for ((ox, oy) in arrayOf(-1 to 0, 1 to 0, 0 to -1, 0 to 1)) dot(c, sx + ox, sy + oy, col("#8C84A8"))
+        }
+        // Herzstein: handgesetztes Sprite, schlägt (Bildwechsel) und schwebt in ganzen Pixeln
+        val beat = (t * 1.8f) % (2 * PI.toFloat())
+        val frame = when { beat < 0.35f -> "heart#hot#hot"; beat < 0.8f -> "heart#hot"; else -> "heart" }
+        val bob = kotlin.math.round(sin(t * 1.4f) * 2f).toInt()
+        val hs = Sprites.get(frame)
+        val scale = kotlin.math.max(2, (dp(100f) / (hs.width * k)).toInt())
+        val hl = heartX - hs.width * scale / 2; val ht = heartY + bob - hs.height * scale / 2
+        r.set(hl * k, ht * k, (hl + hs.width * scale) * k, (ht + hs.height * scale) * k)
+        c.drawBitmap(hs, null, r, blit)
+        // Runen kreisen als Pixelpunkte, vorne heller als hinten
+        val rx = hs.width * scale * 1.15f; val ry = hs.height * scale * 0.38f
+        for (j in 0 until 10) {
+            val a = t * 0.4f + j * 2 * PI.toFloat() / 10
+            val front = sin(a) > 0
+            val x = (heartX + cos(a) * rx).toInt(); val y = (heartY + bob + sin(a) * ry).toInt()
+            dot(c, x - 1, y - 1, Pal.OUTLINE, 3)
+            dot(c, x, y, if (front) col("#FFB347") else col("#8E2A22"))
+        }
+        // Glut steigt auf, in ganzen Kunstpixeln, kühlt über Gelb → Orange → Rot ab
+        if (embers.size < 60 && Math.random() < 0.45) embers += Ember(heartX + (Math.random().toFloat() - 0.5f) * bw * 0.5f, heartY + 6f,
+            (Math.random().toFloat() - 0.5f) * 5f, -(7f + Math.random().toFloat() * 14f), 4f, if (Math.random() < 0.2) 2f else 1f)
         val it = embers.iterator()
         while (it.hasNext()) {
-            val e = it.next(); e.life -= dt; e.x += e.vx * dt + sin(t * 2f + e.y) * dp(0.3f); e.y += e.vy * dt
+            val e = it.next(); e.life -= dt; e.x += e.vx * dt + sin(t * 2f + e.y * 0.3f) * 0.08f; e.y += e.vy * dt
             if (e.life <= 0f) { it.remove(); continue }
-            fill.color = Color.argb((255 * min(1f, e.life / 2f)).toInt(), 255, 160, 70)
-            c.drawCircle(e.x, e.y, e.size, fill)
+            val c0 = when { e.life > 3f -> col("#FFE45A"); e.life > 1.8f -> col("#FFB347"); e.life > 0.8f -> col("#E0701E"); else -> col("#8E2A22") }
+            dot(c, e.x.toInt(), e.y.toInt(), c0, e.size.toInt())
         }
-        // Abdunkeln unten für Text
-        fill.alpha = 255; fill.shader = LinearGradient(0f, h * 0.55f, 0f, h, Color.TRANSPARENT, Color.argb(220, 5, 2, 8), Shader.TileMode.CLAMP)
-        c.drawRect(0f, h * 0.55f, w, h, fill); fill.shader = null
+    }
+
+    /** Text mit hartem Pixelrand und farbigem Schlagschatten statt weichem Glühen. */
+    private fun glowText(c: Canvas, s: String, x: Float, y: Float, sp: Float, color: Int, glow: Int, serif: Boolean, spacing: Float = 0f, alpha: Int = 255) {
+        val o = Px.u
+        centered(c, s, x, y + 2 * o, sp, Renderer.withAlpha(glow, alpha * 3 / 4), serif = serif, spacing = spacing)
+        for ((dx, dy) in arrayOf(-1 to 0, 1 to 0, 0 to -1, 0 to 1, 1 to 1)) centered(c, s, x + dx * o, y + dy * o, sp, Renderer.withAlpha(Pal.OUTLINE, alpha), serif = serif, spacing = spacing)
+        centered(c, s, x, y, sp, Renderer.withAlpha(color, alpha), serif = serif, spacing = spacing)
     }
 
     private fun centered(c: Canvas, s: String, x: Float, y: Float, sp: Float, color: Int, serif: Boolean = false, bold: Boolean = false, spacing: Float = 0f) {
@@ -162,10 +240,8 @@ class TitleView(context: Context, private val listener: Listener) : View(context
     private fun drawTitle(c: Canvas, w: Float, h: Float, t: Float, s: Scene.Title) {
         val ty = insetTop + h * 0.16f
         // Titel mit Glühen
-        tp.setShadowLayer(dp(16f), 0f, 0f, Renderer.withAlpha(Pal.EMBER, 200))
-        centered(c, "ABYSSAL", w / 2, ty, 44f, Color.parseColor("#FFE6B0"), serif = true, spacing = 0.12f)
-        centered(c, "COVENANT", w / 2, ty + dp(48f), 44f, Color.parseColor("#FFE6B0"), serif = true, spacing = 0.12f)
-        tp.clearShadowLayer()
+        glowText(c, "ABYSSAL", w / 2, ty, 44f, Color.parseColor("#FFE6B0"), Pal.EMBER, true, 0.12f)
+        glowText(c, "COVENANT", w / 2, ty + dp(48f), 44f, Color.parseColor("#FFE6B0"), Pal.EMBER, true, 0.12f)
         centered(c, "Der Bund der Tiefe", w / 2, ty + dp(82f), 15f, Pal.DIM, serif = true, spacing = 0.2f)
         // Knöpfe
         var y = h - insetBottom - dp(52f) * 3 - dp(12f) * 2 - dp(54f)
@@ -182,11 +258,14 @@ class TitleView(context: Context, private val listener: Listener) : View(context
         val alpha = (255 * a).toInt()
         val pad = dp(28f)
         val top = insetTop + h * 0.12f
-        tp.setShadowLayer(dp(12f), 0f, 0f, Renderer.withAlpha(Pal.EMBER, (160 * a).toInt()))
-        centered(c, title, w / 2, top, 30f, Renderer.withAlpha(Color.parseColor("#FFE6B0"), alpha), serif = true)
-        tp.clearShadowLayer()
-        stroke.color = Renderer.withAlpha(Pal.GOLD, (180 * a).toInt()); stroke.strokeWidth = dp(1.2f)
-        c.drawLine(w / 2 - dp(60f), top + dp(16f), w / 2 + dp(60f), top + dp(16f), stroke)
+        glowText(c, title, w / 2, top, 30f, Color.parseColor("#FFE6B0"), Pal.EMBER, true, alpha = alpha)
+        // Zierleiste: Pixelstrich mit Raute in der Mitte
+        val u = Px.u; val ly = kotlin.math.floor(top + dp(16f))
+        fill.color = Renderer.withAlpha(Pal.OUTLINE, alpha); c.drawRect(w / 2 - dp(60f), ly - u, w / 2 + dp(60f), ly + 2 * u, fill)
+        fill.color = Renderer.withAlpha(Pal.GOLD, alpha); c.drawRect(w / 2 - dp(60f) + u, ly, w / 2 + dp(60f) - u, ly + u, fill)
+        val mx = kotlin.math.floor(w / 2 / u) * u
+        fill.color = Renderer.withAlpha(Pal.OUTLINE, alpha); c.drawRect(mx - 3 * u, ly - 2 * u, mx + 4 * u, ly + 3 * u, fill)
+        fill.color = Renderer.withAlpha(Pal.GOLD, alpha); c.drawRect(mx - 2 * u, ly - u, mx + 3 * u, ly + 2 * u, fill); c.drawRect(mx - u, ly - 2 * u, mx + 2 * u, ly + 3 * u, fill)
         tp.textSize = 17f * d; tp.typeface = Pal.SERIF; tp.color = Renderer.withAlpha(Pal.TEXT, alpha)
         tp.typeface = Pal.SANS
         val layout = StaticLayout.Builder.obtain(body, 0, body.length, tp, (w - 2 * pad).toInt()).setLineSpacing(0f, 1.3f).setAlignment(Layout.Alignment.ALIGN_CENTER).build()
@@ -197,8 +276,12 @@ class TitleView(context: Context, private val listener: Listener) : View(context
         // Seitenpunkte
         val dy = h - insetBottom - dp(100f)
         for (i in s.pages.indices) {
-            fill.color = if (i == page) Pal.GOLD else Pal.MUTED
-            c.drawCircle(w / 2 + (i - (s.pages.size - 1) / 2f) * dp(16f), dy, dp(if (i == page) 4.5f else 3f), fill)
+            val u = Px.u
+            val px0 = kotlin.math.floor((w / 2 + (i - (s.pages.size - 1) / 2f) * dp(16f)) / u) * u
+            val py0 = kotlin.math.floor(dy / u) * u
+            val rad = if (i == page) 2 * u else u
+            fill.color = Pal.OUTLINE; c.drawRect(px0 - rad - u, py0 - rad - u, px0 + rad + u, py0 + rad + u, fill)
+            fill.color = if (i == page) Pal.GOLD else Pal.MUTED; c.drawRect(px0 - rad, py0 - rad, px0 + rad, py0 + rad, fill)
         }
         val last = page == s.pages.size - 1
         val bw = min(w - dp(64f), dp(300f))
@@ -214,9 +297,7 @@ class TitleView(context: Context, private val listener: Listener) : View(context
 
     private fun drawEnd(c: Canvas, w: Float, h: Float, t: Float, s: Scene.End) {
         val top = insetTop + h * 0.18f
-        tp.setShadowLayer(dp(16f), 0f, 0f, Renderer.withAlpha(if (s.victory) Pal.GOLD else Pal.DANGER, 220))
-        centered(c, if (s.victory) "SIEG" else "NIEDERLAGE", w / 2, top, 42f, if (s.victory) Color.parseColor("#FFE6B0") else Color.parseColor("#FFB0B0"), serif = true, spacing = 0.15f)
-        tp.clearShadowLayer()
+        glowText(c, if (s.victory) "SIEG" else "NIEDERLAGE", w / 2, top, 42f, if (s.victory) Color.parseColor("#FFE6B0") else Color.parseColor("#FFB0B0"), if (s.victory) Pal.GOLD else Pal.DANGER, true, 0.15f)
         centered(c, s.title, w / 2, top + dp(40f), 18f, Pal.TEXT, serif = true)
         val pad = dp(32f)
         tp.textSize = 15f * d; tp.color = Pal.DIM; tp.typeface = Pal.SANS
