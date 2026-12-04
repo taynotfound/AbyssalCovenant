@@ -1,8 +1,5 @@
 package com.taynotfound.abyssal
 
-import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioTrack
 import kotlin.math.exp
 
 /**
@@ -26,44 +23,31 @@ object Sfx {
         val s = if (goblin) S.entries[S.GOB0.ordinal + voiceI % 6] else S.entries[S.NAR0.ordinal + voiceI % 4]
         play(s, 0)
     }
-    private const val RATE = 22050
-    private val tracks = HashMap<S, AudioTrack>()
-    private val lastPlayed = HashMap<S, Long>()
+    private const val RATE = Chip.RATE
+    /**
+     * Alle Geräusche liegen fertig berechnet im Speicher und werden im einen Audio-Thread von [Music]
+     * gemischt. (Früher hatte jedes Geräusch eine eigene AudioTrack – Android erlaubt aber nur etwa 32 pro App,
+     * danach blieb die Musik stumm.)
+     */
+    private val clips = arrayOfNulls<FloatArray>(S.entries.size)
+    private val lastPlayed = LongArray(S.entries.size)
     private var ready = false
 
     fun init() {
         if (ready) return
         ready = true
-        try {
-            for (s in S.entries) tracks[s] = makeTrack(synth(s))
-        } catch (e: Throwable) {
-            tracks.clear() // ohne Ton weiterspielen
+        for (s in S.entries) {
+            try { clips[s.ordinal] = synth(s) } catch (e: Throwable) { android.util.Log.w("AbyssalAudio", "Geräusch $s", e) }
         }
     }
 
     fun play(s: S, minGapMs: Long = 60) {
         if (!enabled) return
         val now = System.currentTimeMillis()
-        if (now - (lastPlayed[s] ?: 0L) < minGapMs) return
-        lastPlayed[s] = now
-        val t = tracks[s] ?: return
-        try {
-            if (t.playState == AudioTrack.PLAYSTATE_PLAYING) t.stop()
-            t.reloadStaticData()
-            t.setVolume(volume)
-            t.play()
-        } catch (_: Throwable) {}
-    }
-
-    private fun makeTrack(data: ShortArray): AudioTrack {
-        val t = AudioTrack.Builder()
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
-            .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-            .setTransferMode(AudioTrack.MODE_STATIC)
-            .setBufferSizeInBytes(data.size * 2)
-            .build()
-        t.write(data, 0, data.size)
-        return t
+        if (now - lastPlayed[s.ordinal] < minGapMs) return
+        lastPlayed[s.ordinal] = now
+        val c = clips[s.ordinal] ?: return
+        Music.sfx(c, volume)
     }
 
     // ---------------------------------------------------------------- Klangerzeugung
@@ -118,7 +102,7 @@ object Sfx {
         }
     }
 
-    private fun synth(s: S): ShortArray {
+    private fun synth(s: S): FloatArray {
         val b: FloatArray = when (s) {
             // Bedienung: kurze, klare Rechteck-Töne
             // Finger landet auf einem Knopf: ganz kurzer, tiefer Klick
@@ -185,6 +169,7 @@ object Sfx {
                 tone(it, 0.5f, 0.6f, 98f, 98f, 0.3f, 0, 2.5f); tone(it, 0.5f, 0.6f, 147f, 147f, 0.18f, 0, 2.5f)
             }
         }
-        return ShortArray(b.size) { (b[it].coerceIn(-1f, 1f) * 30000).toInt().toShort() }
+        for (i in b.indices) b[i] = b[i].coerceIn(-1f, 1f) * 0.92f
+        return b
     }
 }

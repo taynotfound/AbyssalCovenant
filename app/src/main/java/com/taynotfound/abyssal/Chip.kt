@@ -47,7 +47,19 @@ object Chip {
         var lfsr = 1
         var nph = 0.0
         var tone = 0.0
-        fun start(e: Ev, sps: Double) { ev = e; t = 0; lenS = (e.len * sps).toInt() }
+        var freq = 0.0
+        var clock = 0.0; var short = false; var dec = 0.1f
+        fun start(e: Ev, sps: Double) {
+            ev = e; t = 0; lenS = (e.len * sps).toInt()
+            freq = hz(e.note)
+            // Rauschparameter einmal je Anschlag statt je Sample
+            when (e.note) {
+                SNARE -> { clock = 9000.0; short = false; dec = 0.075f }
+                HAT -> { clock = 22050.0; short = true; dec = 0.022f }
+                OPEN -> { clock = 22050.0; short = true; dec = 0.13f }
+                else -> { clock = 15000.0; short = false; dec = 0.55f }
+            }
+        }
     }
 
     /** Spielt ein Lied ab und mischt es in einen Puffer. */
@@ -110,7 +122,7 @@ object Chip {
             v.t++
             return when (c) {
                 LEAD, HARM -> {
-                    var f = hz(e.note)
+                    var f = v.freq
                     if (c == LEAD && sec > 0.16f) f *= 1.0 + 0.0055 * sin(2 * PI * 5.6 * sec) // Vibrato bei langen Tönen
                     v.phase = (v.phase + f / RATE) % 1.0
                     val sq = if (v.phase < e.duty) 1f else -1f
@@ -119,7 +131,7 @@ object Chip {
                     sq * env * e.vol
                 }
                 BASS -> {
-                    v.phase = (v.phase + hz(e.note) / RATE) % 1.0
+                    v.phase = (v.phase + v.freq / RATE) % 1.0
                     val tri = (4.0 * abs(v.phase - 0.5) - 1.0).toFloat()
                     val q = floor((tri + 1f) * 7.5f) / 7.5f - 1f   // 16 Stufen wie beim Konsolen-Dreieck
                     val env = gate(v, sec, attack = 0.002f, decay = 0.2f, sustain = 0.85f, release = 0.025f)
@@ -127,16 +139,11 @@ object Chip {
                     q * env * e.vol
                 }
                 NOISE -> {
-                    val (clock, short, dec) = when (e.note) {
-                        SNARE -> Triple(9000.0, false, 0.075f)
-                        HAT -> Triple(22050.0, true, 0.022f)
-                        OPEN -> Triple(22050.0, true, 0.13f)
-                        else -> Triple(15000.0, false, 0.55f)
-                    }
-                    v.nph += clock / RATE
+                    val dec = v.dec
+                    v.nph += v.clock / RATE
                     while (v.nph >= 1.0) {
                         v.nph -= 1.0
-                        val fb = (v.lfsr xor (v.lfsr shr (if (short) 6 else 1))) and 1
+                        val fb = (v.lfsr xor (v.lfsr shr (if (v.short) 6 else 1))) and 1
                         v.lfsr = (v.lfsr shr 1) or (fb shl 14)
                     }
                     var s = (if (v.lfsr and 1 == 1) 1f else -1f) * exp(-sec / dec)
