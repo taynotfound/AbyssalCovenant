@@ -82,7 +82,7 @@ The whole game is available in German and English. On first launch it follows th
   Fokusfeuer). Das Gedächtnis wird mitgespeichert. Im Menü zeigt der „Späherbericht“ die gelernte Karte.
 - **Echte Pixelgrafik**: handgesetzte 16×16-Sprites (Wichte, Goblins mit Aspekten, Helden, Bauten, Fallen,
   Herzstein), Fels, Mauern und Bodenplatten Pixel für Pixel aus einer festen Palette, ganzzahlige Vergrößerung
-  (Zoom in ganzen Stufen), Licht in harten Bändern. Pixelschriften Jersey 10 und Jersey 20, dazu Atkinson Hyperlegible als leicht lesbare Schrift (Optionen; alle OFL, siehe `licenses/`).
+  (Zoom in ganzen Stufen), Licht in harten Bändern. Pixelschriften Jersey 10 und Jersey 20, Jacquard 12 nur für den Schriftzug auf dem Titelbild, dazu Atkinson Hyperlegible als leicht lesbare Schrift (Optionen; alle OFL, siehe `licenses/`).
 - **Kleine Dinge**: selbst erzeugte Klänge im Stil alter Konsolen (abschaltbar im Menü), Bildschirmwackeln,
   Grubba tippt seine Ratschläge, Ressourcen zeigen beim Antippen Details.
 - **Oberfläche**: Titelbildschirm, Erzählseiten statt Popups, Banner statt Dialogen, Menüs als Blätter mit

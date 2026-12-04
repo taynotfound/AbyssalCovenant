@@ -33,6 +33,8 @@ object Pal {
 
     /** Überschriften und Titel (Jersey 20): pixelig, aber gut lesbar. */
     var SERIF: Typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD); private set
+    /** Nur der Schriftzug auf dem Titelbild (Jacquard 12); mit leicht lesbarer Schrift wird er zu [SERIF]. */
+    var LOGO: Typeface = SERIF; private set
     var SANS: Typeface = Typeface.create("sans-serif", Typeface.NORMAL); private set
     var SANS_BOLD: Typeface = Typeface.create("sans-serif", Typeface.BOLD); private set
     var SANS_MED: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL); private set
@@ -40,11 +42,12 @@ object Pal {
     var textScale = 1f; private set
 
     private var pixel: Typeface = SANS
+    private var logo: Typeface = SERIF
     private var readable: Typeface = SANS
     private var readableBold: Typeface = SANS_BOLD
 
     /**
-     * Lädt die Spielschriften (Jersey 10, Jersey 20, Atkinson Hyperlegible; alle SIL Open Font License).
+     * Lädt die Spielschriften (Jersey 10, Jersey 20, Jacquard 12, Atkinson Hyperlegible; alle SIL Open Font License).
      * Die Pixelschrift ist Standard, [useReadableFont] schaltet den Fließtext auf Atkinson Hyperlegible um.
      */
     fun init(ctx: android.content.Context) {
@@ -59,6 +62,7 @@ object Pal {
         try {
             pixel = load("pixel.ttf")
             SERIF = load("title.ttf")
+            logo = load("logo.ttf")
             readable = load("readable.ttf")
             readableBold = load("readable_bold.ttf")
         } catch (_: Exception) {}
@@ -70,6 +74,7 @@ object Pal {
         SANS_MED = SANS
         SANS_BOLD = if (on) readableBold else pixel
         textScale = if (on) 0.82f else 1f
+        LOGO = if (on) SERIF else logo
     }
 }
 

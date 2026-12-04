@@ -219,24 +219,24 @@ class TitleView(context: Context, private val listener: Listener) : View(context
     }
 
     /** Text mit hartem Pixelrand und farbigem Schlagschatten statt weichem Glühen. */
-    private fun glowText(c: Canvas, s: String, x: Float, y: Float, size: Float, color: Int, glow: Int, serif: Boolean, spacing: Float = 0f, alpha: Int = 255) {
+    private fun glowText(c: Canvas, s: String, x: Float, y: Float, size: Float, color: Int, glow: Int, serif: Boolean, spacing: Float = 0f, alpha: Int = 255, logo: Boolean = false) {
         val o = Px.u
-        val sp = fitSp(s, size, serif, spacing, width - dp(40f))
-        centered(c, s, x, y + 2 * o, sp, Renderer.withAlpha(glow, alpha * 3 / 4), serif = serif, spacing = spacing)
-        for ((dx, dy) in arrayOf(-1 to 0, 1 to 0, 0 to -1, 0 to 1, 1 to 1)) centered(c, s, x + dx * o, y + dy * o, sp, Renderer.withAlpha(Pal.OUTLINE, alpha), serif = serif, spacing = spacing)
-        centered(c, s, x, y, sp, Renderer.withAlpha(color, alpha), serif = serif, spacing = spacing)
+        val sp = fitSp(s, size, serif, spacing, width - dp(40f), logo)
+        centered(c, s, x, y + 2 * o, sp, Renderer.withAlpha(glow, alpha * 3 / 4), serif = serif, spacing = spacing, logo = logo)
+        for ((dx, dy) in arrayOf(-1 to 0, 1 to 0, 0 to -1, 0 to 1, 1 to 1)) centered(c, s, x + dx * o, y + dy * o, sp, Renderer.withAlpha(Pal.OUTLINE, alpha), serif = serif, spacing = spacing, logo = logo)
+        centered(c, s, x, y, sp, Renderer.withAlpha(color, alpha), serif = serif, spacing = spacing, logo = logo)
     }
 
     /** Verkleinert lange Überschriften (z. B. Kartentitel), bis sie in [maxW] passen. */
-    private fun fitSp(s: String, sp: Float, serif: Boolean, spacing: Float, maxW: Float): Float {
-        tp.textSize = sp * d * (if (serif) 1f else Pal.textScale); tp.typeface = if (serif) Pal.SERIF else Pal.SANS; tp.letterSpacing = spacing
+    private fun fitSp(s: String, sp: Float, serif: Boolean, spacing: Float, maxW: Float, logo: Boolean = false): Float {
+        tp.textSize = sp * d * (if (serif) 1f else Pal.textScale); tp.typeface = if (logo) Pal.LOGO else if (serif) Pal.SERIF else Pal.SANS; tp.letterSpacing = spacing
         val m = tp.measureText(s)
         tp.letterSpacing = 0f
         return if (maxW > 0f && m > maxW) sp * maxW / m else sp
     }
 
-    private fun centered(c: Canvas, s: String, x: Float, y: Float, sp: Float, color: Int, serif: Boolean = false, bold: Boolean = false, spacing: Float = 0f) {
-        tp.textSize = sp * d * (if (serif) 1f else Pal.textScale); tp.color = color; tp.typeface = if (serif) Pal.SERIF else if (bold) Pal.SANS_BOLD else Pal.SANS
+    private fun centered(c: Canvas, s: String, x: Float, y: Float, sp: Float, color: Int, serif: Boolean = false, bold: Boolean = false, spacing: Float = 0f, logo: Boolean = false) {
+        tp.textSize = sp * d * (if (serif) 1f else Pal.textScale); tp.color = color; tp.typeface = if (logo) Pal.LOGO else if (serif) Pal.SERIF else if (bold) Pal.SANS_BOLD else Pal.SANS
         tp.letterSpacing = spacing; tp.textAlign = Paint.Align.CENTER
         c.drawText(s, x, y, tp)
         tp.letterSpacing = 0f; tp.textAlign = Paint.Align.LEFT
@@ -279,8 +279,8 @@ class TitleView(context: Context, private val listener: Listener) : View(context
         // Titel mit Glühen
         val k1 = ((t - sceneStart) / 0.5f).coerceIn(0f, 1f); val k2 = ((t - sceneStart - 0.15f) / 0.5f).coerceIn(0f, 1f)
         val drop = { k: Float -> kotlin.math.floor((1f - k) * (1f - k) * -dp(30f) / Px.u) * Px.u }
-        glowText(c, "ABYSSAL", w / 2, ty + drop(k1), 54f, Color.parseColor("#FFE6B0"), Pal.EMBER, true, 0.08f, alpha = (255 * k1).toInt())
-        glowText(c, "COVENANT", w / 2, ty + dp(50f) + drop(k2), 54f, Color.parseColor("#FFE6B0"), Pal.EMBER, true, 0.08f, alpha = (255 * k2).toInt())
+        glowText(c, "ABYSSAL", w / 2, ty + drop(k1), 44f, Color.parseColor("#FFE6B0"), Pal.EMBER, true, 0.12f, alpha = (255 * k1).toInt(), logo = true)
+        glowText(c, "COVENANT", w / 2, ty + dp(48f) + drop(k2), 44f, Color.parseColor("#FFE6B0"), Pal.EMBER, true, 0.12f, alpha = (255 * k2).toInt(), logo = true)
         centered(c, tr("Der Bund der Tiefe", "The Covenant of the Deep"), w / 2, ty + dp(84f), 19f, Pal.DIM, serif = true, spacing = 0.04f)
         // Knöpfe
         var y = h - insetBottom - dp(52f) * 3 - dp(12f) * 2 - dp(54f)
