@@ -36,6 +36,10 @@ jobs:
           name: abyssal-covenant-apk
           path: abyssal-covenant-poc.apk
 
+      - name: Versionsnummer für die Update-Prüfung berechnen
+        id: vc
+        run: echo "code=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_OUTPUT"
+
       - name: Als „latest“-Vorabversion veröffentlichen
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
@@ -47,6 +51,6 @@ jobs:
           files: abyssal-covenant-poc.apk
           body: |
             Automatischer Build von ${{ github.sha }}.
-            versionCode: ${{ 100 + github.run_number }}
+            versionCode: ${{ steps.vc.outputs.code }}
             APK auf dem Handy herunterladen und installieren (Installation aus unbekannten Quellen erlauben).
             Die App erkennt die Zeile „versionCode“ und bietet den neuen Build selbst zum Herunterladen an.
