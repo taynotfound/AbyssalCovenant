@@ -85,7 +85,7 @@ class MechanicsTest {
     @Test
     fun finalWaveBringsAldric() {
         val g = Game(7)
-        g.waveIndex = 4
+        g.waveIndex = Waves.list.size - 1
         g.startWave()
         assertEquals(HeroType.ALDRIC, g.waveQueue.last())
     }

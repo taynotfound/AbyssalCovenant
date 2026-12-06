@@ -123,6 +123,8 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         }
         setContentView(root)
         refreshPause()
+        // Nach dem Start einmal still nach einem neueren Build fragen.
+        root.postDelayed({ checkForUpdates(silent = true) }, 1500L)
     }
 
     private fun setupWindow() {
@@ -183,12 +185,85 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     }
 
     fun refreshPause() {
-        gameView.paused = userPaused || appPaused || sheet != null || !inGame || storyOpen
+        gameView.paused = userPaused || appPaused || sheet != null || !inGame || storyOpen || updatePopup != null || villageWar != null
+    }
+
+    // =====================================================================
+    // Krieg der Dörfer: lokaler Mehrspielermodus für 2–12 Spieler
+    // =====================================================================
+
+    private var villageWar: VillageWarPopup? = null
+
+    fun showVillageWar() {
+        if (villageWar != null) return
+        val popup = VillageWarPopup(this) { dismissVillageWar() }
+        villageWar = popup
+        root.addView(popup, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        refreshPause()
+    }
+
+    fun dismissVillageWar() {
+        villageWar?.let { root.removeView(it) }
+        villageWar = null
+        refreshPause()
+    }
+
+    // =====================================================================
+    // Updates: GitHub fragen, Pop-up zeigen, im Browser herunterladen
+    // =====================================================================
+
+    private var updatePopup: View? = null
+
+    /** Sucht nach einem neueren Build. [silent] unterdrückt Fehlermeldungen und prüft höchstens alle 6 Stunden. */
+    fun checkForUpdates(silent: Boolean) {
+        val now = System.currentTimeMillis()
+        if (silent && now - prefs.getLong("lastUpdateCheck", 0L) < 6L * 60L * 60L * 1000L) return
+        prefs.edit().putLong("lastUpdateCheck", now).apply()
+        if (!silent) toast(tr("Suche nach Updates …", "Looking for updates …"))
+        Updater.check { release, error ->
+            when {
+                release != null -> showUpdate(release)
+                !silent -> toast(
+                    if (error != null) tr("Update-Prüfung fehlgeschlagen.", "Update check failed.")
+                    else tr("Du hast schon den neuesten Build.", "You already have the newest build."),
+                )
+            }
+        }
+    }
+
+    /** Zeigt das Update-Pop-up (nichts, wenn schon eines offen ist). */
+    fun showUpdate(release: Updater.Release) {
+        if (updatePopup != null || isFinishing) return
+        val popup = UpdatePopup(
+            this, release, Updater.installed,
+            onDownload = { dismissUpdate(); openUrl(release.apkUrl) },
+            onLater = { dismissUpdate() },
+        )
+        updatePopup = popup
+        root.addView(popup, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        refreshPause()
+    }
+
+    fun dismissUpdate() {
+        updatePopup?.let { root.removeView(it) }
+        updatePopup = null
+        refreshPause()
+    }
+
+    private fun openUrl(url: String) {
+        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+        try {
+            startActivity(intent)
+        } catch (e: Exception) {
+            toast(tr("Kein Browser gefunden.", "No browser found."))
+        }
     }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         when {
+            villageWar != null -> dismissVillageWar()
+            updatePopup != null -> dismissUpdate()
             sheet != null -> sheet?.close()
             storyOpen -> onStoryDone()
             !inGame && titleView.scene !is TitleView.Scene.Title -> showTitle()
@@ -221,6 +296,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
             } else startNewGame()
             "handbook" -> screens.handbook()
             "settings" -> screens.settings()
+            "villagewar" -> showVillageWar()
             "look" -> { titleView.visibility = View.GONE; inGame = true; refreshPause() }
         }
     }
@@ -248,10 +324,12 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
 
     override fun onStoryDone() {
         storyOpen = false
+        // Nach der Geschichte wird zuerst die Fraktion gewählt – sie gilt für den ganzen Spielstand.
+        if (!inGame && !game.factionChosen) { refreshPause(); screens.factionChoice(); return }
         if (!inGame) enterGame() else { titleView.visibility = View.GONE; refreshPause() }
     }
 
-    private fun enterGame() {
+    fun enterGame() {
         Sfx.play(Sfx.S.PORTAL)
         inGame = true
         storyOpen = false
@@ -311,6 +389,23 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         if (g.levelEvents != lastLevelEv) { lastLevelEv = g.levelEvents; Sfx.play(Sfx.S.LEVEL, 200) }
         if (g.veinEvents != lastVeinEv) { lastVeinEv = g.veinEvents; Sfx.play(Sfx.S.COIN, 120) }
         if (g.pulseEvents != lastPulseEv) { lastPulseEv = g.pulseEvents; Sfx.play(Sfx.S.BOSS, 300) }
+        // Alles, was die Simulation tut, bekommt seinen eigenen Klang.
+        if (g.buildEvents != lastBuildEv) { lastBuildEv = g.buildEvents; Sfx.play(Sfx.S.BUILT, 120) }
+        if (g.roomEvents != lastRoomEv) { lastRoomEv = g.roomEvents; Sfx.play(Sfx.S.ROOM, 70) }
+        if (g.trapEvents != lastTrapEv) { lastTrapEv = g.trapEvents; Sfx.play(Sfx.S.TRAPPED, 120) }
+        if (g.hatchEvents != lastHatchEv) { lastHatchEv = g.hatchEvents; Sfx.play(Sfx.S.HATCH, 150) }
+        if (g.fuseEvents != lastFuseEv) { lastFuseEv = g.fuseEvents; Sfx.play(Sfx.S.FUSE, 250) }
+        if (g.heraldEvents != lastHeraldEv) { lastHeraldEv = g.heraldEvents; Sfx.play(Sfx.S.HERALD, 300) }
+        if (g.baseHitEvents != lastBaseHitEv) { lastBaseHitEv = g.baseHitEvents; Sfx.play(Sfx.S.BASE_HIT, 130) }
+        if (g.baseDownEvents != lastBaseDownEv) { lastBaseDownEv = g.baseDownEvents; Sfx.play(Sfx.S.BASE_DOWN, 900) }
+        if (g.repairEvents != lastRepairEv) { lastRepairEv = g.repairEvents; Sfx.play(Sfx.S.REPAIR, 140) }
+        if (g.dayEvents != lastDayEv) { lastDayEv = g.dayEvents; Sfx.play(Sfx.S.DAWN, 800) }
+        if (g.waveCallEvents != lastWaveCallEv) { lastWaveCallEv = g.waveCallEvents; Sfx.play(Sfx.S.WAVE_CALL, 400) }
+        if (g.legendEvents != lastLegendEv) { lastLegendEv = g.legendEvents; Sfx.play(Sfx.S.FANFARE, 500); Sfx.play(Sfx.S.HERALD, 500) }
+        if (g.convertEvents != lastConvertEv) { lastConvertEv = g.convertEvents; Sfx.play(Sfx.S.SOUL, 250) }
+        if (g.spyEvents != lastSpyEv) { lastSpyEv = g.spyEvents; Sfx.play(Sfx.S.PICK, 300); Sfx.play(Sfx.S.COIN, 300) }
+        if (g.spyCaughtEvents != lastSpyCaughtEv) { lastSpyCaughtEv = g.spyCaughtEvents; Sfx.play(Sfx.S.DENY, 400) }
+        Ambience.tick(dt, g.waveActive, sheet != null)
         // Träume und Ereignisse mit Wahl
         val ch = g.currentChoice()
         if (ch != null && sheet == null && !storyOpen && System.currentTimeMillis() >= choiceSnoozeUntil) {
@@ -354,6 +449,10 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     /** Eine offene Wahl (Traum, Ereignis) öffnet sich erst wieder nach dieser Zeit, wenn man sie weggeklickt hat. */
     var choiceSnoozeUntil = 0L
     private var lastStreakEv = 0; private var lastLevelEv = 0; private var lastVeinEv = 0; private var lastPulseEv = 0
+    private var lastBuildEv = 0; private var lastRoomEv = 0; private var lastTrapEv = 0; private var lastHatchEv = 0
+    private var lastFuseEv = 0; private var lastHeraldEv = 0; private var lastBaseHitEv = 0; private var lastBaseDownEv = 0
+    private var lastRepairEv = 0; private var lastDayEv = 0; private var lastWaveCallEv = 0; private var lastLegendEv = 0
+    private var lastConvertEv = 0; private var lastSpyEv = 0; private var lastSpyCaughtEv = 0
     private var lastHeartHp = Float.MAX_VALUE
     private var lastTickSec = -1
     private var waveClock = 0f

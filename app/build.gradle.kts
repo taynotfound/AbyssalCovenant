@@ -38,6 +38,11 @@ android {
         }
     }
 
+    // BuildConfig.VERSION_CODE braucht die Update-Prüfung zum Vergleichen.
+    buildFeatures {
+        buildConfig = true
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -45,8 +50,17 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    // Robolectric braucht die Assets (Schriften) und Ressourcen der App.
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 dependencies {
     implementation(project(":core"))
+
+    // Bildschirmfotos ohne Gerät: Robolectric rendert mit nativer Grafik in echte Bitmaps.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
 }

@@ -51,13 +51,43 @@ enum class Tech(
 enum class RoomType(
     private val labelRaw: String, val color: Int, val icon: String,
     val basaltPerTile: Int, val goldPerTile: Int, val needsHall: Boolean, private val infoRaw: String,
+    /** Nur diese Fraktion darf den Raum bauen (null = allen erlaubt). */
+    val faction: Faction? = null,
 ) {
     BRUT("Brutkammer|Brood Chamber", 0xFF6FA83A.toInt(), "🥚", 5, 0, false, "Goblins schlüpfen (10 Nahrung je Goblin)|Goblins hatch (10 food each)"),
-    FARM("Pilzfarm|Mushroom Farm", 0xFF3FBF6F.toInt(), "🍄", 3, 0, false, "Erzeugt Nahrung|Produces food"),
+    FARM("Pilzfarm|Mushroom Farm", 0xFF3FBF6F.toInt(), "🍄", 3, 0, false, "Erzeugt Nahrung|Produces food", Faction.BUND),
     SCHATZ("Schatzkammer|Treasury", 0xFFE0B030.toInt(), "💰", 4, 5, false, "Mehr Lagerplatz|More storage"),
     WERKSTATT("Werkstatt|Workshop", 0xFF9A8070.toInt(), "⚒", 6, 0, false, "Fallen bauen und reparieren|Build and repair traps"),
     TEMPEL("Tempel|Temple", 0xFFE8D040.toInt(), "🕯", 6, 10, true, "Essenz, Forschung, Hingabe|Essence, research, devotion"),
-    ALTAR("Fusionsaltar|Fusion Altar", 0xFFE0602A.toInt(), "⛧", 8, 10, true, "Kreaturen-Fusion|Creature fusion");
+    ALTAR("Fusionsaltar|Fusion Altar", 0xFFE0602A.toInt(), "⛧", 8, 10, true, "Kreaturen-Fusion|Creature fusion"),
+    /** Eigene Nahrung je Fraktion. */
+    GLUTGARTEN("Glutgarten|Ember Garden", 0xFFE0701E.toInt(), "🔥", 3, 0, false, "Erzeugt Glutkristalle (Nahrung)|Produces ember crystals (food)", Faction.ASCHE),
+    GRUFTMOOS("Gruftmoos|Crypt Moss", 0xFF6A8A6A.toInt(), "🍂", 3, 0, false, "Erzeugt Gruftmoos (Nahrung)|Produces crypt moss (food)", Faction.GRAB),
+    GRABGARTEN("Grabgarten|Grave Garden", 0xFF7A8A7A.toInt(), "🍂", 3, 0, false, "Erzeugt Grabfrüchte (Nahrung)|Produces grave fruit (food)", Faction.UNTOTE),
+    SCHWEFELBEET("Schwefelbeet|Sulfur Bed", 0xFFB04A20.toInt(), "🔥", 3, 0, false, "Erzeugt Schwefelkristalle (Nahrung)|Produces sulfur crystals (food)", Faction.DAEMONEN),
+    WURZELGRUBE("Wurzelgrube|Root Pit", 0xFF8A9A3A.toInt(), "🌿", 3, 0, false, "Erzeugt Wurzelbrei (Nahrung)|Produces root mash (food)", Faction.ORKS),
+    KORNFELD("Kornfeld|Wheat Field", 0xFFC8A060.toInt(), "🌾", 3, 0, false, "Erzeugt Getreide (Nahrung)|Produces grain (food)", Faction.MENSCHEN),
+    STERNENHAIN("Sternenhain|Star Grove", 0xFF9AD8C0.toInt(), "✨", 3, 0, false, "Erzeugt Sternenfrüchte (Nahrung)|Produces starfruit (food)", Faction.ELFEN),
+    FROSTBEET("Frostbeet|Frost Bed", 0xFF7AA0C0.toInt(), "❄", 3, 0, false, "Erzeugt Frostbeeren (Nahrung)|Produces frostberries (food)", Faction.NORDEN),
+    SOMAHAIN("Somahain|Soma Grove", 0xFFE0A040.toInt(), "🪷", 3, 0, false, "Erzeugt Soma (Nahrung)|Produces soma (food)", Faction.INDIEN),
+    REISTERRASSE("Reisterrasse|Rice Terrace", 0xFF50B080.toInt(), "🌾", 3, 0, false, "Erzeugt Wasserreis (Nahrung)|Produces water rice (food)", Faction.VIETNAM),
+    WALDBEET("Waldbeet|Forest Bed", 0xFF7A6A50.toInt(), "🍄", 3, 0, false, "Erzeugt Waldpilze (Nahrung)|Produces forest mushrooms (food)", Faction.SLAWEN),
+    REISFELD("Reisfeld|Rice Paddy", 0xFFD06A80.toInt(), "🍚", 3, 0, false, "Erzeugt Reiskuchen (Nahrung)|Produces rice cakes (food)", Faction.JAPAN),
+    PFEFFERKUCHENHAUS("Pfefferkuchenhaus|Gingerbread House", 0xFFE8A0C0.toInt(), "🍪", 3, 0, false, "Erzeugt Pfefferkuchen (Nahrung)|Produces gingerbread (food)", Faction.MAERCHEN),
+    KLEEANGER("Kleeanger|Clover Field", 0xFF60A850.toInt(), "☘", 3, 0, false, "Erzeugt Kleeblätter (Nahrung)|Produces clover (food)", Faction.IRLAND),
+    TIEFENBEET("Tiefenbeet|Abyss Bed", 0xFF6A7A90.toInt(), "🐙", 3, 0, false, "Erzeugt Tiefenpilze (Nahrung)|Produces abyssal fungus (food)", Faction.LOVECRAFT),
+    WURZELGARTEN("Wurzelgarten|Root Garden", 0xFFC0A060.toInt(), "🥕", 3, 0, false, "Erzeugt Wurzelgemüse (Nahrung)|Produces root vegetables (food)", Faction.GNOME),
+    PILZKELLER("Pilzkeller|Mushroom Cellar", 0xFFB08050.toInt(), "🍺", 3, 0, false, "Erzeugt Zwieback (Nahrung)|Produces hardtack (food)", Faction.ZWERGE),
+    GLUTNEST("Glutnest|Ember Nest", 0xFFE07030.toInt(), "🔥", 3, 0, false, "Erzeugt Drachenfrüchte (Nahrung)|Produces dragonfruit (food)", Faction.DRACHEN),
+    BEERENGEHEGE("Beerengehege|Berry Pen", 0xFFA08060.toInt(), "🫐", 3, 0, false, "Erzeugt Beeren (Nahrung)|Produces berries (food)", Faction.TIERMENSCHEN),
+    SCHROTTBEET("Schrottbeet|Scrap Bed", 0xFF90C040.toInt(), "⚙", 3, 0, false, "Erzeugt Fungus-Fritten (Nahrung)|Produces fungus fries (food)", Faction.GREMLINS),
+    STEINMOOSBANK("Steinmoosbank|Stone Moss Bank", 0xFF8A8A90.toInt(), "🪨", 3, 0, false, "Erzeugt Steinmoos (Nahrung)|Produces stone moss (food)", Faction.GARGOYLE),
+    LEHMGRUBE("Lehmgrube|Clay Pit", 0xFFA08070.toInt(), "🧱", 3, 0, false, "Erzeugt Erzfladen (Nahrung)|Produces ore cakes (food)", Faction.GOLEMS),
+    KORNSTREU("Kornstreu|Grain Scatter", 0xFFE0C060.toInt(), "🌾", 3, 0, false, "Erzeugt Körner (Nahrung)|Produces grain (food)", Faction.HUEHNER),
+    KRUEMELPLATZ("Krümelplatz|Crumb Square", 0xFF9AA0B0.toInt(), "🍞", 3, 0, false, "Erzeugt Brotkrumen (Nahrung)|Produces breadcrumbs (food)", Faction.TAUBEN),
+    NEKTARGARTEN("Nektargarten|Nectar Garden", 0xFFD06090.toInt(), "🌸", 3, 0, false, "Erzeugt Nektar (Nahrung)|Produces nectar (food)", Faction.LIEBESWESEN),
+    MAISFELD("Maisfeld|Maize Field", 0xFF2FA082.toInt(), "🌽", 3, 0, false, "Erzeugt Mais (Nahrung)|Produces maize (food)", Faction.LATEINAMERIKA),
+    BREZNSTUBE("Breznstube|Pretzel Parlour", 0xFFC8A050.toInt(), "🥨", 3, 0, false, "Erzeugt Brezn (Nahrung)|Produces pretzels (food)", Faction.BAYERN);
     val label: String get() = bi(labelRaw)
     val info: String get() = bi(infoRaw)
 }
@@ -65,25 +95,101 @@ enum class RoomType(
 /** Raum wirkt erst ab 9 Feldern (entspricht 3 × 3). */
 const val MIN_ROOM_TILES = 9
 
+/** Die Wirkung eines fraktionseigenen Verteidigungsbauwerks. */
+enum class DefenseKind { THORNS, TAR, HEAL, SHIELD, VOLLEY, DREAD }
+
 enum class BuildingType(
     private val labelRaw: String, val icon: String, val basalt: Int, val gold: Int,
     val devotion: Float, val fear: Float, val requires: Tech?, private val infoRaw: String,
+    /** Nur diese Fraktion darf das Bauwerk errichten (null = für alle). */
+    val faction: Faction? = null,
+    /** Wirkung eines Verteidigungsbauwerks. */
+    val defense: DefenseKind? = null,
 ) {
     SCHENKE("Pilzschenke|Mushroom Tavern", "🍺", 30, 40, 0.06f, 0f, null, "+Hingabe, verbraucht Nahrung|+Devotion, uses food"),
     GESANG("Gesangshalle|Chant Hall", "🎶", 50, 0, 0.08f, 0f, Tech.GESANGSKUNST, "+Hingabe|+Devotion"),
     MAHNMAL("Mahnmal des Schläfers|Sleeper's Monument", "🗿", 40, 0, 0f, 0.06f, null, "+Furcht|+Fear"),
     WACHTURM("Schwarzer Wachturm|Black Watchtower", "🗼", 40, 30, 0f, 0.04f, null, "+Furcht, beschießt Helden|+Fear, shoots heroes"),
     BRUNNEN("Blutbrunnen|Blood Well", "⛲", 40, 40, 0.02f, 0.02f, Tech.KERZENWACHS, "+Essenz, heilt Kreaturen in der Nähe|+Essence, heals nearby creatures"),
-    GLOCKE("Sturmglocke|Storm Bell", "🔔", 45, 25, 0f, 0.03f, Tech.FALLENBAU, "Läutet bei jeder Welle: Kreaturen im Blutrausch|Rings at every wave: creatures go berserk");
+    GLOCKE("Sturmglocke|Storm Bell", "🔔", 45, 25, 0f, 0.03f, Tech.FALLENBAU, "Läutet bei jeder Welle: Kreaturen im Blutrausch|Rings at every wave: creatures go berserk"),
+    /** Gebäude schalten Einheiten frei: erst die Musterhalle, dann das Belagerungswerk. */
+    MUSTERUNG("Musterhalle|Mustering Hall", "🛡", 60, 60, 0f, 0.02f, Tech.FALLENBAU, "Schaltet Einheiten der 2. Stufe frei|Unlocks tier-2 units"),
+    BELAGERUNGSWERK("Belagerungswerk|Siege Works", "🏹", 80, 80, 0f, 0.03f, Tech.WURZELBUND, "Schaltet Belagerer der 3. Stufe frei|Unlocks tier-3 besiegers"),
+    GESANDTSCHAFT("Gesandtschaft|Embassy", "🤝", 60, 90, 0.02f, 0f, Tech.GESANGSKUNST, "+Forschung, kauft Technologie fremder Fraktionen|+research, buys other factions' technology"),
+    SCHREIBSTUBE("Schreibstube|Counting House", "📜", 45, 70, 0.01f, 0f, Tech.KERZENWACHS, "+Forschung und Gold: Wirtschaft beschleunigen|+research and gold: speeds up the economy"),
+    KANZEL("Bekehrungskanzel|Conversion Pulpit", "🕯", 70, 90, 0.01f, 0.02f, Tech.GESANGSKUNST, "Wirbt Bekehrer an: Sie bekehren geschwächte Helden|Recruits converters: they turn weakened heroes",),
+
+    // ---------- Eigene Verteidigung jeder Fraktion ----------
+    SPORENHALLE("Sporenhalle|Spore Hall", "🌿", 55, 35, 0f, 0.02f, null, "Heilt Kreaturen im Umkreis|Heals creatures nearby", Faction.BUND, DefenseKind.HEAL),
+    SCHLACKENWALL("Schlackenwall|Slag Wall", "🔥", 55, 35, 0f, 0.02f, null, "Verbrennt Helden, die zu nah kommen|Burns heroes that come too close", Faction.ASCHE, DefenseKind.THORNS),
+    KNOCHENSCHREIN("Knochenschrein|Bone Shrine", "🦴", 55, 35, 0f, 0.02f, null, "Helden in der Nähe verlieren die Orientierung|Heroes nearby lose their bearings", Faction.GRAB, DefenseKind.DREAD),
+    GRABWALL("Grabwall|Grave Wall", "⚰", 55, 35, 0f, 0.02f, null, "Knochensporne verletzen Helden im Umkreis|Bone spurs hurt heroes nearby", Faction.UNTOTE, DefenseKind.THORNS),
+    PECHGRUBE("Pechgrube|Tar Pit", "🕳", 55, 35, 0f, 0.02f, null, "Zähes Pech bremst Helden aus|Thick tar slows heroes down", Faction.DAEMONEN, DefenseKind.TAR),
+    BLUTPALISADE("Blutpalisade|Blood Palisade", "🪵", 55, 35, 0f, 0.02f, null, "Angespitzte Pfähle verletzen Helden|Sharpened stakes hurt heroes", Faction.ORKS, DefenseKind.THORNS),
+    BOLLWERK("Bollwerk|Bulwark", "🛡", 55, 35, 0f, 0.02f, null, "Kreaturen im Umkreis nehmen 30 % weniger Schaden|Nearby creatures take 30 % less damage", Faction.MENSCHEN, DefenseKind.SHIELD),
+    STERNENWALL("Sternenwall|Star Wall", "✨", 55, 35, 0f, 0.02f, null, "Sternenpfeile treffen den nächsten Helden|Star arrows strike the nearest hero", Faction.ELFEN, DefenseKind.VOLLEY),
+    RUNENWALL("Runenwall|Rune Wall", "ᚱ", 55, 35, 0f, 0.02f, null, "Runen schirmen Kreaturen im Umkreis ab|Runes shield creatures nearby", Faction.NORDEN, DefenseKind.SHIELD),
+    NAGASCHREIN("Naga-Schrein|Naga Shrine", "🐍", 55, 35, 0f, 0.02f, null, "Schlangensegen heilt Kreaturen|Serpent blessing heals creatures", Faction.INDIEN, DefenseKind.HEAL),
+    BAMBUSWALL("Bambuswall|Bamboo Wall", "🎋", 55, 35, 0f, 0.02f, null, "Bambusspitzen verletzen Helden|Bamboo tips hurt heroes", Faction.VIETNAM, DefenseKind.THORNS),
+    SUMPFWALL("Sumpfwall|Swamp Wall", "🌾", 55, 35, 0f, 0.02f, null, "Sumpf bremst Helden aus|Swamp slows heroes down", Faction.SLAWEN, DefenseKind.TAR),
+    SCHREIN_DER_STILLE("Schrein der Stille|Shrine of Silence", "⛩", 55, 35, 0f, 0.02f, null, "Stille heilt Kreaturen im Umkreis|Silence heals creatures nearby", Faction.JAPAN, DefenseKind.HEAL),
+    ZAUBERSPIEGEL("Zauberspiegel|Magic Mirror", "🪞", 55, 35, 0f, 0.02f, null, "Der Spiegel verwirrt Helden|The mirror confuses heroes", Faction.MAERCHEN, DefenseKind.DREAD),
+    KLEEWALL("Kleewall|Clover Wall", "☘", 55, 35, 0f, 0.02f, null, "Kleeglück heilt Kreaturen|Clover luck heals creatures", Faction.IRLAND, DefenseKind.HEAL),
+    WAHNSINNSTURM("Wahnsinnsturm|Tower of Madness", "🐙", 55, 35, 0f, 0.02f, null, "Der Turm raubt Helden den Verstand|The tower unhinges heroes", Faction.LOVECRAFT, DefenseKind.DREAD),
+    ZAHNRADTURM("Zahnradturm|Cog Tower", "⚙", 55, 35, 0f, 0.02f, null, "Schleudert Zahnräder auf Helden|Hurls gears at heroes", Faction.GNOME, DefenseKind.VOLLEY),
+    STEINWALL("Steinwall|Stone Wall", "🪨", 55, 35, 0f, 0.02f, null, "Mauerwerk schirmt Kreaturen ab|Masonry shields creatures", Faction.ZWERGE, DefenseKind.SHIELD),
+    GLUTWALL("Glutwall|Ember Wall", "🔥", 55, 35, 0f, 0.02f, null, "Glut versengt Helden im Umkreis|Embers scorch heroes nearby", Faction.DRACHEN, DefenseKind.THORNS),
+    SCHLAMMGRUBE("Schlammgrube|Mud Pit", "🫧", 55, 35, 0f, 0.02f, null, "Schlamm bremst Helden aus|Mud slows heroes down", Faction.TIERMENSCHEN, DefenseKind.TAR),
+    BLITZABLEITER("Blitzableiter|Lightning Rod", "⚡", 55, 35, 0f, 0.02f, null, "Entlädt Funken auf den nächsten Helden|Discharges sparks at the nearest hero", Faction.GREMLINS, DefenseKind.VOLLEY),
+    STEINWAECHTER("Steinwächter|Stone Sentinel", "🗿", 55, 35, 0f, 0.02f, null, "Der Wächter schirmt Kreaturen ab|The sentinel shields creatures", Faction.GARGOYLE, DefenseKind.SHIELD),
+    LEHMWALL("Lehmwall|Clay Wall", "🧱", 55, 35, 0f, 0.02f, null, "Lehm schirmt Kreaturen ab|Clay shields creatures", Faction.GOLEMS, DefenseKind.SHIELD),
+    FEDERNGATTER("Federngatter|Feather Gate", "🐓", 55, 35, 0f, 0.02f, null, "Gekrähe verwirrt Helden|Crowing confuses heroes", Faction.HUEHNER, DefenseKind.DREAD),
+    SCHWARMTURM("Schwarmturm|Flock Tower", "🕊", 55, 35, 0f, 0.02f, null, "Flügelrauschen verwirrt Helden|Wingbeats confuse heroes", Faction.TAUBEN, DefenseKind.DREAD),
+    SEHNSUCHTSTURM("Sehnsuchtsturm|Tower of Longing", "💗", 55, 35, 0f, 0.02f, null, "Sehnsucht verwirrt Helden|Longing confuses heroes", Faction.LIEBESWESEN, DefenseKind.DREAD),
+    OBSIDIANSCHREIN("Obsidianschrein|Obsidian Shrine", "🗡", 55, 35, 0f, 0.02f, null, "Obsidiansplitter beschießen Helden|Obsidian shards shoot heroes", Faction.LATEINAMERIKA, DefenseKind.VOLLEY),
+    MAIBAUM("Maibaum|Maypole", "🎋", 55, 35, 0f, 0.02f, null, "Der Maibaum dreht Helden den Kopf|The maypole turns heroes' heads", Faction.BAYERN, DefenseKind.DREAD);
     val label: String get() = bi(labelRaw)
     val info: String get() = bi(infoRaw)
 }
 
-enum class TrapType(private val labelRaw: String, val icon: String, val basalt: Int, val uses: Int, val requires: Tech, private val infoRaw: String) {
-    SPIESS("Spießgrube|Spike Pit", "▲", 20, 3, Tech.FALLENBAU, "30 Schaden|30 damage"),
-    FUNKEN("Funkenfeld|Spark Field", "✦", 25, 5, Tech.FALLENBAU, "Verlangsamt, 8 Feuerschaden|Slows, 8 fire damage"),
-    NEBEL("Nebelkammer|Mist Chamber", "☁", 30, 3, Tech.NEBELKUNDE, "Helden irren 4 s umher|Heroes wander lost for 4 s"),
-    KETTEN("Kettenschlinge|Chain Snare", "⛓", 25, 4, Tech.NEBELKUNDE, "Fesselt Helden 2,5 s, 6 Schaden|Binds heroes for 2.5 s, 6 damage");
+/** Die Wirkung einer Falle. Alle Fraktions-Fallen nutzen eine dieser sechs Wirkungen. */
+enum class TrapEffect { SPIKES, SPARK, MIST, CHAIN, BURN, SNARE }
+
+enum class TrapType(
+    private val labelRaw: String, val icon: String, val basalt: Int, val uses: Int, val requires: Tech,
+    private val infoRaw: String, val effect: TrapEffect, val faction: Faction? = null,
+) {
+    SPIESS("Spießgrube|Spike Pit", "▲", 20, 3, Tech.FALLENBAU, "30 Schaden|30 damage", TrapEffect.SPIKES, Faction.BUND),
+    FUNKEN("Funkenfeld|Spark Field", "✦", 25, 5, Tech.FALLENBAU, "Verlangsamt, 8 Feuerschaden|Slows, 8 fire damage", TrapEffect.SPARK),
+    NEBEL("Nebelkammer|Mist Chamber", "☁", 30, 3, Tech.NEBELKUNDE, "Helden irren 4 s umher|Heroes wander lost for 4 s", TrapEffect.MIST),
+    KETTEN("Kettenschlinge|Chain Snare", "⛓", 25, 4, Tech.NEBELKUNDE, "Fesselt Helden 2,5 s, 6 Schaden|Binds heroes for 2.5 s, 6 damage", TrapEffect.CHAIN),
+    BRANDFELD("Brandfeld|Fire Field", "🔥", 30, 4, Tech.FALLENBAU, "Setzt Helden in Brand: 10 Feuerschaden über 3 s|Sets heroes alight: 10 fire damage over 3 s", TrapEffect.BURN, Faction.ASCHE),
+    SEELENNETZ("Seelennetz|Soul Snare", "🕸", 28, 4, Tech.NEBELKUNDE, "Lähmt Helden 2 s und stoppt ihre Heilung|Stuns heroes for 2 s and stops their healing", TrapEffect.SNARE, Faction.GRAB),
+    GRABESHAND("Grabeshand|Grave Hand", "🖐", 28, 4, Tech.NEBELKUNDE, "Zieht Helden in die Tiefe: 2 s Stun, 4 Schaden|Drags heroes down: 2 s stun, 4 damage", TrapEffect.SNARE, Faction.UNTOTE),
+    SCHWEFELGRUBE("Schwefelgrube|Sulfur Pit", "🔥", 30, 4, Tech.FALLENBAU, "Brennender Schwefel: 10 Feuerschaden über 3 s|Burning sulfur: 10 fire damage over 3 s", TrapEffect.BURN, Faction.DAEMONEN),
+    KNOCHENSPIESS("Knochenspieß|Bone Spikes", "▲", 22, 3, Tech.FALLENBAU, "34 Schaden|34 damage", TrapEffect.SPIKES, Faction.ORKS),
+    ARMBRUSTFALLE("Armbrustfalle|Crossbow Trap", "✦", 26, 5, Tech.FALLENBAU, "Verlangsamt, 9 Schaden|Slows, 9 damage", TrapEffect.SPARK, Faction.MENSCHEN),
+    RANKENNETZ("Rankennetz|Vine Snare", "☁", 30, 3, Tech.NEBELKUNDE, "Helden irren 4 s umher|Heroes wander lost for 4 s", TrapEffect.MIST, Faction.ELFEN),
+    EISGRUBE("Eisgrube|Ice Pit", "❄", 26, 5, Tech.FALLENBAU, "Eisiger Boden: verlangsamt, 8 Schaden|Icy ground: slows, 8 damage", TrapEffect.SPARK, Faction.NORDEN),
+    SCHLANGENGRUBE("Schlangengrube|Snake Pit", "🐍", 24, 3, Tech.FALLENBAU, "Giftzähne: 30 Schaden|Venom fangs: 30 damage", TrapEffect.SPIKES, Faction.INDIEN),
+    BAMBUSSPIESSE("Bambusspieße|Bamboo Spikes", "▲", 21, 3, Tech.FALLENBAU, "Angespitzter Bambus: 28 Schaden|Sharpened bamboo: 28 damage", TrapEffect.SPIKES, Faction.VIETNAM),
+    SUMPFNETZ("Sumpfnetz|Swamp Snare", "🕸", 27, 4, Tech.NEBELKUNDE, "Zieht Helden in den Sumpf: 2 s Stun|Drags heroes into the swamp: 2 s stun", TrapEffect.SNARE, Faction.SLAWEN),
+    KETTENKLINGE("Kettenklinge|Chain Blade", "⛓", 27, 4, Tech.NEBELKUNDE, "Fesselt Helden 2,5 s, 6 Schaden|Binds heroes 2.5 s, 6 damage", TrapEffect.CHAIN, Faction.JAPAN),
+    LEBKUCHENFALLE("Lebkuchenfalle|Gingerbread Trap", "🍪", 29, 3, Tech.NEBELKUNDE, "Süßer Duft: Helden irren 4 s|Sweet scent: heroes wander 4 s", TrapEffect.MIST, Faction.MAERCHEN),
+    KLEEKNOTEN("Kleeknoten|Clover Knot", "☘", 27, 4, Tech.NEBELKUNDE, "Fesselt Helden 2 s|Binds heroes 2 s", TrapEffect.SNARE, Faction.IRLAND),
+    WAHNSINNSNETZ("Wahnsinnsnetz|Madness Web", "🐙", 30, 3, Tech.NEBELKUNDE, "Helden verlieren 4 s die Sicht|Heroes are blinded 4 s", TrapEffect.MIST, Faction.LOVECRAFT),
+    ZAHNRADFALLE("Zahnradfalle|Gear Trap", "⚙", 25, 5, Tech.FALLENBAU, "Zahnräder beißen: verlangsamt, 9 Schaden|Gears bite: slows, 9 damage", TrapEffect.SPARK, Faction.GNOME),
+    STEINLAWINE("Steinlawine|Rockfall", "🪨", 25, 3, Tech.FALLENBAU, "Steinschlag: 32 Schaden|Rockfall: 32 damage", TrapEffect.SPIKES, Faction.ZWERGE),
+    FLAMMENFALL("Flammenfall|Flame Fall", "🔥", 32, 4, Tech.FALLENBAU, "Drachenodem: 12 Feuerschaden über 3 s|Dragon breath: 12 fire damage over 3 s", TrapEffect.BURN, Faction.DRACHEN),
+    WOLFSGRUBE("Wolfsgrube|Wolf Pit", "▲", 22, 3, Tech.FALLENBAU, "Zahnreihen: 30 Schaden|Rows of teeth: 30 damage", TrapEffect.SPIKES, Faction.TIERMENSCHEN),
+    KURZSCHLUSSFELD("Kurzschlussfeld|Short Circuit", "⚡", 26, 5, Tech.FALLENBAU, "Stromschlag: verlangsamt, 10 Schaden|Shock: slows, 10 damage", TrapEffect.SPARK, Faction.GREMLINS),
+    STEINWURF("Steinwurf|Stone Throw", "🪨", 26, 3, Tech.FALLENBAU, "Herabfallende Steine: 30 Schaden|Falling stones: 30 damage", TrapEffect.SPIKES, Faction.GARGOYLE),
+    LEHMGRIFF("Lehmgriff|Clay Grip", "🧱", 28, 4, Tech.NEBELKUNDE, "Lehm packt Helden: 2 s Stun|Clay grabs heroes: 2 s stun", TrapEffect.SNARE, Faction.GOLEMS),
+    EIERFALLE("Eierfalle|Egg Trap", "🥚", 24, 4, Tech.NEBELKUNDE, "Rutschige Eier: Helden irren 4 s|Slippery eggs: heroes wander 4 s", TrapEffect.MIST, Faction.HUEHNER),
+    KOTFELD("Kotfeld|Guano Field", "☁", 25, 3, Tech.NEBELKUNDE, "Helden verlieren 4 s die Sicht|Heroes are blinded 4 s", TrapEffect.MIST, Faction.TAUBEN),
+    SEHNSUCHTSNETZ("Sehnsuchtsnetz|Longing Snare", "💗", 28, 4, Tech.NEBELKUNDE, "Fesselt und raubt Heilung: 2 s Stun|Binds and steals healing: 2 s stun", TrapEffect.SNARE, Faction.LIEBESWESEN),
+    JAGUARFALLE("Jaguarfalle|Jaguar Trap", "🐆", 28, 4, Tech.NEBELKUNDE, "Der Jaguargeist hält Helden fest und raubt Heilung|The jaguar spirit holds heroes and steals healing", TrapEffect.SNARE, Faction.LATEINAMERIKA),
+    BIERFALLE("Bierfalle|Beer Trap", "🍺", 29, 3, Tech.NEBELKUNDE, "Bierdunst: Helden irren 4 s|Beer fumes: heroes wander 4 s", TrapEffect.MIST, Faction.BAYERN);
     val label: String get() = bi(labelRaw)
     val info: String get() = bi(infoRaw)
 }
@@ -107,18 +213,285 @@ data class UnitStats(
     val range: Float, val armor: ArmorClass, val role: Role, val cooldown: Float = 1.2f,
 )
 
-enum class Body(private val labelRaw: String, val stats: UnitStats, val color: Int, private val infoRaw: String) {
+enum class Body(
+    private val labelRaw: String, val stats: UnitStats, val color: Int, private val infoRaw: String,
+    /** Zu welcher Fraktion die Einheit gehört. */
+    val faction: Faction = Faction.BUND,
+    /** 1 = von Anfang an, 2 = Musterhalle, 3 = Belagerungswerk. */
+    val tier: Int = 1,
+    val requires: Tech? = null,
+    val needsBuilding: BuildingType? = null,
+    /** Gehört zur Sieben-Einheiten-Schar einer Fraktion (der Überläufer nicht). */
+    val roster: Boolean = true,
+) {
     ROTZAHN("Rotzahn|Redtooth", UnitStats(70f, 1.0f, 8f, DamageType.HIEB, 1.1f, ArmorClass.LEICHT, Role.FRONT), 0xFF7BC043.toInt(), "Hält die Linie, provoziert|Holds the line, taunts"),
     MOOSSPAEHER("Moosspäher|Moss Scout", UnitStats(40f, 1.6f, 6f, DamageType.HIEB, 3.5f, ArmorClass.LEICHT, Role.FERN), 0xFF4FB08A.toInt(), "Fernkämpfer, schnell|Ranged, fast"),
     SCHLACKENHAND("Schlackenhand|Slaghand", UnitStats(55f, 0.8f, 4f, DamageType.HIEB, 1.1f, ArmorClass.LEICHT, Role.STUETZE), 0xFF8A9A50.toInt(), "Heilt Verbündete, isst weniger|Heals allies, eats less"),
+    GRUBENHUND("Grubenhund|Pit Hound", UnitStats(60f, 1.3f, 7f, DamageType.HIEB, 1.1f, ArmorClass.LEICHT, Role.FRONT), 0xFFA8B050.toInt(), "Schneller Hetzer, hält Helden auf|Fast harrier, pins heroes down", Faction.BUND, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    NEBELWERFER("Nebelwerfer|Mist Thrower", UnitStats(45f, 1.0f, 8f, DamageType.DUNKEL, 3.2f, ArmorClass.LEICHT, Role.FERN), 0xFF6A8AA0.toInt(), "Wirft Dunkelnebel auf Distanz|Hurls dark mist at range", Faction.BUND, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    KETTENBRECHER("Kettenbrecher|Chainbreaker", UnitStats(110f, 0.75f, 12f, DamageType.HIEB, 1.1f, ArmorClass.SCHWER, Role.FRONT), 0xFF9A7A50.toInt(), "Schwere Rüstung, bricht Schildreihen|Heavy armour, breaks shield lines", Faction.BUND, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+    SCHLEUDER("Steinschleuder|Stone Sling", UnitStats(70f, 0.6f, 14f, DamageType.HIEB, 4.5f, ArmorClass.SCHWER, Role.BELAGERER, 2.2f), 0xFF8A8A70.toInt(), "Belagerer: Flächenschaden auf Distanz|Besieger: area damage at range", Faction.BUND, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+
+    GLUTLING("Glutling|Emberling", UnitStats(55f, 1.1f, 9f, DamageType.FEUER, 1.1f, ArmorClass.LEICHT, Role.FRONT), 0xFFE0701E.toInt(), "Brennende Klinge, schnell|Burning blade, fast", Faction.ASCHE),
+    ASCHEWERFER("Aschewerfer|Ash Thrower", UnitStats(40f, 1.0f, 8f, DamageType.FEUER, 3.5f, ArmorClass.LEICHT, Role.FERN), 0xFFC05A20.toInt(), "Wirft glühende Asche|Throws glowing ash", Faction.ASCHE),
+    FUNKENPRIESTER("Funkenpriester|Spark Priest", UnitStats(45f, 0.9f, 5f, DamageType.FEUER, 2.5f, ArmorClass.GEIST, Role.STUETZE), 0xFFFFC040.toInt(), "Heilt die Brut mit Glut|Heals the brood with embers", Faction.ASCHE),
+    SCHLACKENKOLOSS("Schlackenkoloss|Slag Colossus", UnitStats(140f, 0.6f, 13f, DamageType.FEUER, 1.2f, ArmorClass.SCHWER, Role.FRONT), 0xFFB04A10.toInt(), "Wandelnder Schmelzofen|A walking furnace", Faction.ASCHE, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    RAUCHWIND("Rauchwind|Smokewind", UnitStats(50f, 1.5f, 9f, DamageType.FEUER, 3.0f, ArmorClass.LEICHT, Role.FERN), 0xFFD08A40.toInt(), "Schneller Schütze im Rauch|Fast shooter in the smoke", Faction.ASCHE, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    BRANDSTIFTER("Brandstifter|Firestarter", UnitStats(70f, 1.0f, 10f, DamageType.FEUER, 2.0f, ArmorClass.LEICHT, Role.FERN), 0xFFFF8A30.toInt(), "Zündet alles an, was stehen bleibt|Sets alight whatever stands still", Faction.ASCHE, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+    GLUTMOERSER("Glutmörser|Ember Mortar", UnitStats(65f, 0.5f, 18f, DamageType.FEUER, 5.0f, ArmorClass.SCHWER, Role.BELAGERER, 2.6f), 0xFFA03A10.toInt(), "Belagerer: wirft Glutbomben|Besieger: lobs ember bombs", Faction.ASCHE, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+
+    GRUFTWaechter("Gruftwächter|Crypt Warden", UnitStats(90f, 0.8f, 9f, DamageType.HIEB, 1.1f, ArmorClass.SCHWER, Role.FRONT), 0xFF7A8AA0.toInt(), "Steht wie eine Grabplatte|Stands like a tomb slab", Faction.GRAB),
+    KNOCHENBOGEN("Knochenbogen|Bone Archer", UnitStats(35f, 1.0f, 7f, DamageType.DUNKEL, 4.0f, ArmorClass.LEICHT, Role.FERN), 0xFFA0A8B8.toInt(), "Schießt durch die Dunkelheit|Shoots through the dark", Faction.GRAB),
+    SEELENHUETER("Seelenhüter|Soul Keeper", UnitStats(50f, 0.9f, 4f, DamageType.DUNKEL, 2.5f, ArmorClass.GEIST, Role.STUETZE), 0xFFC0C8E0.toInt(), "Hält die Seelen der Brut zusammen|Holds the brood's souls together", Faction.GRAB),
+    GRABSPINNE("Grabspinne|Grave Spider", UnitStats(55f, 1.5f, 10f, DamageType.DUNKEL, 1.2f, ArmorClass.LEICHT, Role.FRONT), 0xFF6A5A7A.toInt(), "Schnell, giftig, schwer zu treffen|Fast, venomous, hard to hit", Faction.GRAB, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    SCHATTENRUFER("Schattenrufer|Shadow Caller", UnitStats(45f, 1.1f, 11f, DamageType.DUNKEL, 3.5f, ArmorClass.LEICHT, Role.FERN), 0xFF5A5A80.toInt(), "Ruft Pfeile aus dem Dunkel|Calls arrows out of the dark", Faction.GRAB, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    LEICHENHUENE("Leichenhüne|Corpse Hulk", UnitStats(160f, 0.55f, 14f, DamageType.HIEB, 1.2f, ArmorClass.SCHWER, Role.FRONT), 0xFF8A9A6A.toInt(), "Ein Hügel aus Grabung und Gram|A mound of grave soil and grief", Faction.GRAB, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+    KATAKOMBENSCHLEUDER("Katakombenschleuder|Catacomb Sling", UnitStats(75f, 0.55f, 16f, DamageType.DUNKEL, 4.8f, ArmorClass.SCHWER, Role.BELAGERER, 2.4f), 0xFF9A9AB0.toInt(), "Belagerer: schleudert Knochensplitter|Besieger: flings bone shards", Faction.GRAB, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+
+    // ---------- Die Untoten ----------
+    UNTOT_SKELETT("Skelettkrieger|Skeleton Warrior", factionStats(Role.FRONT, 1, DamageType.HIEB), Faction.UNTOTE.color, unitInfo(Role.FRONT), Faction.UNTOTE, 1),
+    UNTOT_KNOCHENSCHUETZE("Knochenschütze|Bone Archer", factionStats(Role.FERN, 1, DamageType.DUNKEL), Faction.UNTOTE.color, unitInfo(Role.FERN), Faction.UNTOTE, 1),
+    UNTOT_SEELENWAECHTER("Seelenwächter|Soul Warden", factionStats(Role.STUETZE, 1, DamageType.DUNKEL), Faction.UNTOTE.color, unitInfo(Role.STUETZE), Faction.UNTOTE, 1),
+    UNTOT_GRUFTKOLOSS("Gruftkoloss|Crypt Colossus", factionStats(Role.FRONT, 2, DamageType.HIEB, 1.05f), Faction.UNTOTE.color, unitInfo(Role.FRONT), Faction.UNTOTE, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    UNTOT_SCHATTENSCHUETZE("Schattenschütze|Shadow Archer", factionStats(Role.FERN, 2, DamageType.DUNKEL), Faction.UNTOTE.color, unitInfo(Role.FERN), Faction.UNTOTE, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    UNTOT_LEICHENKOENIG("Leichenkönig|Corpse King", factionStats(Role.FRONT, 3, DamageType.HIEB, 1.15f), Faction.UNTOTE.color, unitInfo(Role.FRONT), Faction.UNTOTE, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+    UNTOT_KNOCHENKATAPULT("Knochenkatapult|Bone Catapult", factionStats(Role.BELAGERER, 3, DamageType.DUNKEL), Faction.UNTOTE.color, unitInfo(Role.BELAGERER), Faction.UNTOTE, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+
+    // ---------- Dämonen ----------
+    DAEMON_HETZER("Höllenläufer|Hell Runner", factionStats(Role.FRONT, 1, DamageType.FEUER), Faction.DAEMONEN.color, unitInfo(Role.FRONT), Faction.DAEMONEN, 1),
+    DAEMON_SCHWEFELWERFER("Schwefelwerfer|Sulfur Thrower", factionStats(Role.FERN, 1, DamageType.FEUER), Faction.DAEMONEN.color, unitInfo(Role.FERN), Faction.DAEMONEN, 1),
+    DAEMON_QUALPRIESTER("Qualpriester|Torment Priest", factionStats(Role.STUETZE, 1, DamageType.FEUER), Faction.DAEMONEN.color, unitInfo(Role.STUETZE), Faction.DAEMONEN, 1),
+    DAEMON_KETTENTEUFEL("Kettenteufel|Chain Devil", factionStats(Role.FRONT, 2, DamageType.FEUER, 1.05f), Faction.DAEMONEN.color, unitInfo(Role.FRONT), Faction.DAEMONEN, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    DAEMON_FEUERFLUEGEL("Feuerflügel|Firewing", factionStats(Role.FERN, 2, DamageType.FEUER), Faction.DAEMONEN.color, unitInfo(Role.FERN), Faction.DAEMONEN, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    DAEMON_BLUTBARON("Blutbaron|Blood Baron", factionStats(Role.FRONT, 3, DamageType.FEUER, 1.15f), Faction.DAEMONEN.color, unitInfo(Role.FRONT), Faction.DAEMONEN, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+    DAEMON_HOELLENMOERSER("Höllenmörser|Hell Mortar", factionStats(Role.BELAGERER, 3, DamageType.FEUER), Faction.DAEMONEN.color, unitInfo(Role.BELAGERER), Faction.DAEMONEN, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+
+    // ---------- Orks ----------
+    ORK_KRIEGER("Orkkrieger|Orc Warrior", factionStats(Role.FRONT, 1, DamageType.HIEB), Faction.ORKS.color, unitInfo(Role.FRONT), Faction.ORKS, 1),
+    ORK_PLAENKLER("Ork-Plänkler|Orc Skirmisher", factionStats(Role.FERN, 1, DamageType.HIEB), Faction.ORKS.color, unitInfo(Role.FERN), Faction.ORKS, 1),
+    ORK_BLUTSCHAMANE("Blutschamane|Blood Shaman", factionStats(Role.STUETZE, 1, DamageType.FEUER), Faction.ORKS.color, unitInfo(Role.STUETZE), Faction.ORKS, 1),
+    ORK_WILDORK("Wildork|Wild Orc", factionStats(Role.FRONT, 2, DamageType.HIEB, 1.05f), Faction.ORKS.color, unitInfo(Role.FRONT), Faction.ORKS, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    ORK_SPEERORK("Speerork|Spear Orc", factionStats(Role.FERN, 2, DamageType.HIEB), Faction.ORKS.color, unitInfo(Role.FERN), Faction.ORKS, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    ORK_KRIEGSHAEUPTLING("Kriegshäuptling|Warchief", factionStats(Role.FRONT, 3, DamageType.HIEB, 1.15f), Faction.ORKS.color, unitInfo(Role.FRONT), Faction.ORKS, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+    ORK_KATAPULT("Ork-Katapult|Orc Catapult", factionStats(Role.BELAGERER, 3, DamageType.HIEB), Faction.ORKS.color, unitInfo(Role.BELAGERER), Faction.ORKS, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+
+    // ---------- Menschen ----------
+    MENSCH_LANDSKNECHT("Landsknecht|Landsknecht", factionStats(Role.FRONT, 1, DamageType.HIEB), Faction.MENSCHEN.color, unitInfo(Role.FRONT), Faction.MENSCHEN, 1),
+    MENSCH_ARMBRUST("Armbrustschütze|Crossbowman", factionStats(Role.FERN, 1, DamageType.HIEB), Faction.MENSCHEN.color, unitInfo(Role.FERN), Faction.MENSCHEN, 1),
+    MENSCH_FELDPRIESTER("Feldpriester|Field Priest", factionStats(Role.STUETZE, 1, DamageType.FEUER), Faction.MENSCHEN.color, unitInfo(Role.STUETZE), Faction.MENSCHEN, 1),
+    MENSCH_RITTER("Ritter|Knight", factionStats(Role.FRONT, 2, DamageType.HIEB, 1.05f), Faction.MENSCHEN.color, unitInfo(Role.FRONT), Faction.MENSCHEN, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    MENSCH_LANGBOGEN("Langbogenschütze|Longbowman", factionStats(Role.FERN, 2, DamageType.HIEB), Faction.MENSCHEN.color, unitInfo(Role.FERN), Faction.MENSCHEN, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    MENSCH_PALADIN("Paladinveteran|Veteran Paladin", factionStats(Role.FRONT, 3, DamageType.HIEB, 1.15f), Faction.MENSCHEN.color, unitInfo(Role.FRONT), Faction.MENSCHEN, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+    MENSCH_BOMBARDE("Bombarde|Bombard", factionStats(Role.BELAGERER, 3, DamageType.FEUER), Faction.MENSCHEN.color, unitInfo(Role.BELAGERER), Faction.MENSCHEN, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+
+    // ---------- Elfen ----------
+    ELF_KLINGENTAENZER("Klingentänzer|Blade Dancer", factionStats(Role.FRONT, 1, DamageType.HIEB), Faction.ELFEN.color, unitInfo(Role.FRONT), Faction.ELFEN, 1),
+    ELF_WALDLAEUFER("Waldläufer|Ranger", factionStats(Role.FERN, 1, DamageType.HIEB), Faction.ELFEN.color, unitInfo(Role.FERN), Faction.ELFEN, 1),
+    ELF_STERNENSAENGER("Sternensänger|Star Singer", factionStats(Role.STUETZE, 1, DamageType.FEUER), Faction.ELFEN.color, unitInfo(Role.STUETZE), Faction.ELFEN, 1),
+    ELF_SILBERWAECHTER("Silberwächter|Silver Guardian", factionStats(Role.FRONT, 2, DamageType.HIEB, 1.05f), Faction.ELFEN.color, unitInfo(Role.FRONT), Faction.ELFEN, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    ELF_MONDBOGEN("Mondbogenschütze|Moon Archer", factionStats(Role.FERN, 2, DamageType.DUNKEL), Faction.ELFEN.color, unitInfo(Role.FERN), Faction.ELFEN, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    ELF_RUNENMEISTER("Runenmeister|Runemaster", factionStats(Role.FRONT, 3, DamageType.DUNKEL, 1.15f), Faction.ELFEN.color, unitInfo(Role.FRONT), Faction.ELFEN, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+    ELF_STERNENSCHLEUDER("Sternenschleuder|Star Sling", factionStats(Role.BELAGERER, 3, DamageType.FEUER), Faction.ELFEN.color, unitInfo(Role.BELAGERER), Faction.ELFEN, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+
+    // ---------- Nordische Fabelwesen ----------
+    NORD_BERSERKER("Berserker|Berserker", factionStats(Role.FRONT, 1, DamageType.HIEB), Faction.NORDEN.color, unitInfo(Role.FRONT), Faction.NORDEN, 1),
+    NORD_ULMENBOGEN("Ulmenbogenschütze|Yew Archer", factionStats(Role.FERN, 1, DamageType.HIEB), Faction.NORDEN.color, unitInfo(Role.FERN), Faction.NORDEN, 1),
+    NORD_RUNENSKALDE("Runenskalde|Rune Skald", factionStats(Role.STUETZE, 1, DamageType.FEUER), Faction.NORDEN.color, unitInfo(Role.STUETZE), Faction.NORDEN, 1),
+    NORD_EISRIESE("Eisriese|Frost Giant", factionStats(Role.FRONT, 2, DamageType.HIEB, 1.05f), Faction.NORDEN.color, unitInfo(Role.FRONT), Faction.NORDEN, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    NORD_WALKYRIE("Walküre|Valkyrie", factionStats(Role.FERN, 2, DamageType.HIEB), Faction.NORDEN.color, unitInfo(Role.FERN), Faction.NORDEN, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    NORD_FENRISWOLF("Fenriswolf|Fenrir Wolf", factionStats(Role.FRONT, 3, DamageType.HIEB, 1.15f), Faction.NORDEN.color, unitInfo(Role.FRONT), Faction.NORDEN, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+    NORD_RAMMBOCK("Rammbock|Battering Ram", factionStats(Role.BELAGERER, 3, DamageType.HIEB), Faction.NORDEN.color, unitInfo(Role.BELAGERER), Faction.NORDEN, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+
+    // ---------- Indische Fabelwesen ----------
+    INDIEN_GARUDA("Garuda-Krieger|Garuda Warrior", factionStats(Role.FRONT, 1, DamageType.HIEB), Faction.INDIEN.color, unitInfo(Role.FRONT), Faction.INDIEN, 1),
+    INDIEN_NAGA("Naga-Bogenschütze|Naga Archer", factionStats(Role.FERN, 1, DamageType.DUNKEL), Faction.INDIEN.color, unitInfo(Role.FERN), Faction.INDIEN, 1),
+    INDIEN_RISHI("Rishi|Rishi", factionStats(Role.STUETZE, 1, DamageType.FEUER), Faction.INDIEN.color, unitInfo(Role.STUETZE), Faction.INDIEN, 1),
+    INDIEN_RAKSHASA("Rakshasa|Rakshasa", factionStats(Role.FRONT, 2, DamageType.HIEB, 1.05f), Faction.INDIEN.color, unitInfo(Role.FRONT), Faction.INDIEN, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    INDIEN_VIDYADHARA("Vidyadhara|Vidyadhara", factionStats(Role.FERN, 2, DamageType.FEUER), Faction.INDIEN.color, unitInfo(Role.FERN), Faction.INDIEN, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    INDIEN_MAKARA("Makara|Makara", factionStats(Role.FRONT, 3, DamageType.HIEB, 1.15f), Faction.INDIEN.color, unitInfo(Role.FRONT), Faction.INDIEN, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+    INDIEN_ELEFANT("Belagerungselefant|Siege Elephant", factionStats(Role.BELAGERER, 3, DamageType.HIEB), Faction.INDIEN.color, unitInfo(Role.BELAGERER), Faction.INDIEN, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+
+    // ---------- Vietnamesische Fabelwesen ----------
+    VIET_RONG("Rồng-Wächter|Rong Warden", factionStats(Role.FRONT, 1, DamageType.FEUER), Faction.VIETNAM.color, unitInfo(Role.FRONT), Faction.VIETNAM, 1),
+    VIET_LAC_SCHUETZE("Lạc-Schütze|Lac Archer", factionStats(Role.FERN, 1, DamageType.HIEB), Faction.VIETNAM.color, unitInfo(Role.FERN), Faction.VIETNAM, 1),
+    VIET_THAN_GEIST("Thần-Geist|Than Spirit", factionStats(Role.STUETZE, 1, DamageType.DUNKEL), Faction.VIETNAM.color, unitInfo(Role.STUETZE), Faction.VIETNAM, 1),
+    VIET_NGHE("Nghê-Löwe|Nghe Lion", factionStats(Role.FRONT, 2, DamageType.HIEB, 1.05f), Faction.VIETNAM.color, unitInfo(Role.FRONT), Faction.VIETNAM, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    VIET_PHUONG("Phượng-Wächter|Phoenix Warden", factionStats(Role.FERN, 2, DamageType.FEUER), Faction.VIETNAM.color, unitInfo(Role.FERN), Faction.VIETNAM, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    VIET_SON_TINH("Sơn-Tinh|Son Tinh", factionStats(Role.FRONT, 3, DamageType.HIEB, 1.15f), Faction.VIETNAM.color, unitInfo(Role.FRONT), Faction.VIETNAM, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+    VIET_BALLISTE("Balliste der Lạc|Ballista of the Lac", factionStats(Role.BELAGERER, 3, DamageType.DUNKEL), Faction.VIETNAM.color, unitInfo(Role.BELAGERER), Faction.VIETNAM, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+
+    // ---------- Slavische Fabelwesen ----------
+    SLAW_BOGATYR("Bogatyr|Bogatyr", factionStats(Role.FRONT, 1, DamageType.HIEB), Faction.SLAWEN.color, unitInfo(Role.FRONT), Faction.SLAWEN, 1),
+    SLAW_RUSALKA("Rusalka|Rusalka", factionStats(Role.FERN, 1, DamageType.DUNKEL), Faction.SLAWEN.color, unitInfo(Role.FERN), Faction.SLAWEN, 1),
+    SLAW_DOMOWOI("Domowoi|Domovoi", factionStats(Role.STUETZE, 1, DamageType.FEUER), Faction.SLAWEN.color, unitInfo(Role.STUETZE), Faction.SLAWEN, 1),
+    SLAW_TSCHORT("Tschort|Chort", factionStats(Role.FRONT, 2, DamageType.HIEB, 1.05f), Faction.SLAWEN.color, unitInfo(Role.FRONT), Faction.SLAWEN, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    SLAW_ALKONOST("Alkonost|Alkonost", factionStats(Role.FERN, 2, DamageType.FEUER), Faction.SLAWEN.color, unitInfo(Role.FERN), Faction.SLAWEN, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    SLAW_ZMEY("Zmey Gorynytsch|Zmey Gorynych", factionStats(Role.FRONT, 3, DamageType.FEUER, 1.15f), Faction.SLAWEN.color, unitInfo(Role.FRONT), Faction.SLAWEN, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+    SLAW_GESTELL("Belagerungsgestell|Siege Frame", factionStats(Role.BELAGERER, 3, DamageType.HIEB), Faction.SLAWEN.color, unitInfo(Role.BELAGERER), Faction.SLAWEN, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+
+    // ---------- Japanische Fabelwesen ----------
+    JAPAN_SAMURAI_ONI("Samurai-Oni|Samurai Oni", factionStats(Role.FRONT, 1, DamageType.HIEB), Faction.JAPAN.color, unitInfo(Role.FRONT), Faction.JAPAN, 1),
+    JAPAN_YUMI("Yumi-Schütze|Yumi Archer", factionStats(Role.FERN, 1, DamageType.HIEB), Faction.JAPAN.color, unitInfo(Role.FERN), Faction.JAPAN, 1),
+    JAPAN_KITSUNE("Kitsune-Priesterin|Kitsune Priestess", factionStats(Role.STUETZE, 1, DamageType.FEUER), Faction.JAPAN.color, unitInfo(Role.STUETZE), Faction.JAPAN, 1),
+    JAPAN_TENGU("Tengu|Tengu", factionStats(Role.FRONT, 2, DamageType.HIEB, 1.05f), Faction.JAPAN.color, unitInfo(Role.FRONT), Faction.JAPAN, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    JAPAN_ONMYOJI("Onmyoji|Onmyoji", factionStats(Role.FERN, 2, DamageType.DUNKEL), Faction.JAPAN.color, unitInfo(Role.FERN), Faction.JAPAN, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    JAPAN_SHUTEN("Shuten-Dōji|Shuten-doji", factionStats(Role.FRONT, 3, DamageType.HIEB, 1.15f), Faction.JAPAN.color, unitInfo(Role.FRONT), Faction.JAPAN, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+    JAPAN_KANONE("Ōkuchi-Kanone|Great Cannon", factionStats(Role.BELAGERER, 3, DamageType.FEUER), Faction.JAPAN.color, unitInfo(Role.BELAGERER), Faction.JAPAN, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+
+    // ---------- Märchen ----------
+    MAER_KATER("Gestiefelter Kater|Puss in Boots", factionStats(Role.FRONT, 1, DamageType.HIEB), Faction.MAERCHEN.color, unitInfo(Role.FRONT), Faction.MAERCHEN, 1),
+    MAER_HEXENSCHUETZIN("Hexenschützin|Witch Archer", factionStats(Role.FERN, 1, DamageType.DUNKEL), Faction.MAERCHEN.color, unitInfo(Role.FERN), Faction.MAERCHEN, 1),
+    MAER_RUMPELSTILZCHEN("Rumpelstilzchen|Rumpelstiltskin", factionStats(Role.STUETZE, 1, DamageType.FEUER), Faction.MAERCHEN.color, unitInfo(Role.STUETZE), Faction.MAERCHEN, 1),
+    MAER_RIESE("Riese|Giant", factionStats(Role.FRONT, 2, DamageType.HIEB, 1.05f), Faction.MAERCHEN.color, unitInfo(Role.FRONT), Faction.MAERCHEN, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    MAER_PFEFFERKUCHEN("Pfefferkuchen-Schleuderer|Gingerbread Slinger", factionStats(Role.FERN, 2, DamageType.HIEB), Faction.MAERCHEN.color, unitInfo(Role.FERN), Faction.MAERCHEN, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    MAER_DRACHE("Märchendrache|Fairy Tale Dragon", factionStats(Role.FRONT, 3, DamageType.FEUER, 1.15f), Faction.MAERCHEN.color, unitInfo(Role.FRONT), Faction.MAERCHEN, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+    MAER_OFENKATAPULT("Ofenkatapult|Stove Catapult", factionStats(Role.BELAGERER, 3, DamageType.FEUER), Faction.MAERCHEN.color, unitInfo(Role.BELAGERER), Faction.MAERCHEN, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+
+    // ---------- Irische Fabelwesen ----------
+    IRL_LEPRECHAUN("Leprechaun-Krieger|Leprechaun Warrior", factionStats(Role.FRONT, 1, DamageType.HIEB), Faction.IRLAND.color, unitInfo(Role.FRONT), Faction.IRLAND, 1),
+    IRL_BANSHEE("Banshee|Banshee", factionStats(Role.FERN, 1, DamageType.DUNKEL), Faction.IRLAND.color, unitInfo(Role.FERN), Faction.IRLAND, 1),
+    IRL_DRUIDE("Druide|Druid", factionStats(Role.STUETZE, 1, DamageType.FEUER), Faction.IRLAND.color, unitInfo(Role.STUETZE), Faction.IRLAND, 1),
+    IRL_FOMORI("Fomori|Fomori", factionStats(Role.FRONT, 2, DamageType.HIEB, 1.05f), Faction.IRLAND.color, unitInfo(Role.FRONT), Faction.IRLAND, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    IRL_SIDHE("Sidhe-Bogenschütze|Sidhe Archer", factionStats(Role.FERN, 2, DamageType.DUNKEL), Faction.IRLAND.color, unitInfo(Role.FERN), Faction.IRLAND, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    IRL_BALOR("Balor|Balor", factionStats(Role.FRONT, 3, DamageType.FEUER, 1.15f), Faction.IRLAND.color, unitInfo(Role.FRONT), Faction.IRLAND, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+    IRL_FIRBOLG_SCHLEUDER("Steinschleuder der Firbolg|Firbolg Sling", factionStats(Role.BELAGERER, 3, DamageType.HIEB), Faction.IRLAND.color, unitInfo(Role.BELAGERER), Faction.IRLAND, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+
+    // ---------- Lovecraft ----------
+    LOVE_TIEFENWESEN("Tiefenwesen|Deep One", factionStats(Role.FRONT, 1, DamageType.HIEB), Faction.LOVECRAFT.color, unitInfo(Role.FRONT), Faction.LOVECRAFT, 1),
+    LOVE_STERNENSCHRECK("Sternenschreck|Star Spawn", factionStats(Role.FERN, 1, DamageType.DUNKEL), Faction.LOVECRAFT.color, unitInfo(Role.FERN), Faction.LOVECRAFT, 1),
+    LOVE_KULTIST("Kultist|Cultist", factionStats(Role.STUETZE, 1, DamageType.DUNKEL), Faction.LOVECRAFT.color, unitInfo(Role.STUETZE), Faction.LOVECRAFT, 1),
+    LOVE_SHOGGOTH("Shoggoth|Shoggoth", factionStats(Role.FRONT, 2, DamageType.HIEB, 1.05f), Faction.LOVECRAFT.color, unitInfo(Role.FRONT), Faction.LOVECRAFT, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    LOVE_MIGO("Mi-Go-Schütze|Mi-Go Shooter", factionStats(Role.FERN, 2, DamageType.DUNKEL), Faction.LOVECRAFT.color, unitInfo(Role.FERN), Faction.LOVECRAFT, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    LOVE_BYAKHEE("Byakhee|Byakhee", factionStats(Role.FRONT, 3, DamageType.DUNKEL, 1.15f), Faction.LOVECRAFT.color, unitInfo(Role.FRONT), Faction.LOVECRAFT, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+    LOVE_KATAPULT("Katapult der Älteren|Catapult of the Elder", factionStats(Role.BELAGERER, 3, DamageType.DUNKEL), Faction.LOVECRAFT.color, unitInfo(Role.BELAGERER), Faction.LOVECRAFT, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+
+    // ---------- Gnome ----------
+    GNOM_INGENIEUR("Gnom-Ingenieur|Gnome Engineer", factionStats(Role.FRONT, 1, DamageType.HIEB), Faction.GNOME.color, unitInfo(Role.FRONT), Faction.GNOME, 1),
+    GNOM_ZAHRADSCHUETZE("Zahnradschütze|Cog Shooter", factionStats(Role.FERN, 1, DamageType.HIEB), Faction.GNOME.color, unitInfo(Role.FERN), Faction.GNOME, 1),
+    GNOM_ALCHEMIST("Alchemist|Alchemist", factionStats(Role.STUETZE, 1, DamageType.FEUER), Faction.GNOME.color, unitInfo(Role.STUETZE), Faction.GNOME, 1),
+    GNOM_KAMPFGNOM("Kampfgnom|Battle Gnome", factionStats(Role.FRONT, 2, DamageType.HIEB, 1.05f), Faction.GNOME.color, unitInfo(Role.FRONT), Faction.GNOME, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    GNOM_BLASROHR("Blasrohrschütze|Blowpipe Gnome", factionStats(Role.FERN, 2, DamageType.DUNKEL), Faction.GNOME.color, unitInfo(Role.FERN), Faction.GNOME, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    GNOM_AUTOMATON("Automaton-Gnom|Automaton Gnome", factionStats(Role.FRONT, 3, DamageType.HIEB, 1.15f), Faction.GNOME.color, unitInfo(Role.FRONT), Faction.GNOME, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+    GNOM_MOERSER("Gnom-Mörser|Gnome Mortar", factionStats(Role.BELAGERER, 3, DamageType.FEUER), Faction.GNOME.color, unitInfo(Role.BELAGERER), Faction.GNOME, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+
+    // ---------- Zwerge ----------
+    ZWERG_KRIEGER("Zwergenkrieger|Dwarf Warrior", factionStats(Role.FRONT, 1, DamageType.HIEB), Faction.ZWERGE.color, unitInfo(Role.FRONT), Faction.ZWERGE, 1),
+    ZWERG_ARMBRUST("Armbrustzwerg|Dwarf Crossbow", factionStats(Role.FERN, 1, DamageType.HIEB), Faction.ZWERGE.color, unitInfo(Role.FERN), Faction.ZWERGE, 1),
+    ZWERG_RUNENSCHMIED("Runenschmied|Rune Smith", factionStats(Role.STUETZE, 1, DamageType.FEUER), Faction.ZWERGE.color, unitInfo(Role.STUETZE), Faction.ZWERGE, 1),
+    ZWERG_EISEN("Eisenzwerg|Iron Dwarf", factionStats(Role.FRONT, 2, DamageType.HIEB, 1.05f), Faction.ZWERGE.color, unitInfo(Role.FRONT), Faction.ZWERGE, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    ZWERG_FELSSCHUETZE("Felsschütze|Stone Shot", factionStats(Role.FERN, 2, DamageType.HIEB), Faction.ZWERGE.color, unitInfo(Role.FERN), Faction.ZWERGE, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    ZWERG_ZWEIKLINGE("Zweiklingen-Zwerg|Twinblade Dwarf", factionStats(Role.FRONT, 3, DamageType.HIEB, 1.15f), Faction.ZWERGE.color, unitInfo(Role.FRONT), Faction.ZWERGE, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+    ZWERG_BALLISTE("Zwergenballiste|Dwarf Ballista", factionStats(Role.BELAGERER, 3, DamageType.HIEB), Faction.ZWERGE.color, unitInfo(Role.BELAGERER), Faction.ZWERGE, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+
+    // ---------- Drachen ----------
+    DRACH_BRUT("Drachenbrut|Dragon Spawn", factionStats(Role.FRONT, 1, DamageType.FEUER), Faction.DRACHEN.color, unitInfo(Role.FRONT), Faction.DRACHEN, 1),
+    DRACH_FLAMMENFLUEGEL("Flammenflügel|Flamewing", factionStats(Role.FERN, 1, DamageType.FEUER), Faction.DRACHEN.color, unitInfo(Role.FERN), Faction.DRACHEN, 1),
+    DRACH_SCHUPPENHUETER("Schuppenhüter|Scale Warden", factionStats(Role.STUETZE, 1, DamageType.FEUER), Faction.DRACHEN.color, unitInfo(Role.STUETZE), Faction.DRACHEN, 1),
+    DRACH_LINDWURM("Lindwurm|Lindworm", factionStats(Role.FRONT, 2, DamageType.FEUER, 1.05f), Faction.DRACHEN.color, unitInfo(Role.FRONT), Faction.DRACHEN, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    DRACH_WYVERN("Wyvern|Wyvern", factionStats(Role.FERN, 2, DamageType.FEUER), Faction.DRACHEN.color, unitInfo(Role.FERN), Faction.DRACHEN, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    DRACH_URDRACHE("Urdrache|Elder Dragon", factionStats(Role.FRONT, 3, DamageType.FEUER, 1.15f), Faction.DRACHEN.color, unitInfo(Role.FRONT), Faction.DRACHEN, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+    DRACH_MOERSER("Drachenmörser|Dragon Mortar", factionStats(Role.BELAGERER, 3, DamageType.FEUER), Faction.DRACHEN.color, unitInfo(Role.BELAGERER), Faction.DRACHEN, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+
+    // ---------- Tiermenschen ----------
+    TIER_WOLFSMENSCH("Wolfsmensch|Werewolf", factionStats(Role.FRONT, 1, DamageType.HIEB), Faction.TIERMENSCHEN.color, unitInfo(Role.FRONT), Faction.TIERMENSCHEN, 1),
+    TIER_FALKENMENSCH("Falkenmensch|Falconer", factionStats(Role.FERN, 1, DamageType.HIEB), Faction.TIERMENSCHEN.color, unitInfo(Role.FERN), Faction.TIERMENSCHEN, 1),
+    TIER_BAERENSCHAMANE("Bärenschamane|Bear Shaman", factionStats(Role.STUETZE, 1, DamageType.FEUER), Faction.TIERMENSCHEN.color, unitInfo(Role.STUETZE), Faction.TIERMENSCHEN, 1),
+    TIER_STIERMENSCH("Stiermensch|Minotaur", factionStats(Role.FRONT, 2, DamageType.HIEB, 1.05f), Faction.TIERMENSCHEN.color, unitInfo(Role.FRONT), Faction.TIERMENSCHEN, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    TIER_SCHLANGENMENSCH("Schlangenmensch|Serpentfolk", factionStats(Role.FERN, 2, DamageType.DUNKEL), Faction.TIERMENSCHEN.color, unitInfo(Role.FERN), Faction.TIERMENSCHEN, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    TIER_LOEWENMENSCH("Löwenmensch|Lionfolk", factionStats(Role.FRONT, 3, DamageType.HIEB, 1.15f), Faction.TIERMENSCHEN.color, unitInfo(Role.FRONT), Faction.TIERMENSCHEN, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+    TIER_ELEFANTENWERFER("Elefantenwerfer|Elephant Sling", factionStats(Role.BELAGERER, 3, DamageType.HIEB), Faction.TIERMENSCHEN.color, unitInfo(Role.BELAGERER), Faction.TIERMENSCHEN, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+
+    // ---------- Gremlins ----------
+    GREM_SCHRAUBER("Gremlin-Schrauber|Gremlin Tinkerer", factionStats(Role.FRONT, 1, DamageType.HIEB), Faction.GREMLINS.color, unitInfo(Role.FRONT), Faction.GREMLINS, 1),
+    GREM_SCHRAUBENSCHUETZE("Schraubenschütze|Bolt Slinger", factionStats(Role.FERN, 1, DamageType.HIEB), Faction.GREMLINS.color, unitInfo(Role.FERN), Faction.GREMLINS, 1),
+    GREM_FUNKENSCHLOSSER("Funkenschlosser|Spark Tinker", factionStats(Role.STUETZE, 1, DamageType.FEUER), Faction.GREMLINS.color, unitInfo(Role.STUETZE), Faction.GREMLINS, 1),
+    GREM_KETTENGREMLIN("Kettengremlin|Chain Gremlin", factionStats(Role.FRONT, 2, DamageType.HIEB, 1.05f), Faction.GREMLINS.color, unitInfo(Role.FRONT), Faction.GREMLINS, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    GREM_RAKETENWERFER("Raketenwerfer|Rocket Slinger", factionStats(Role.FERN, 2, DamageType.FEUER), Faction.GREMLINS.color, unitInfo(Role.FERN), Faction.GREMLINS, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    GREM_MASCHINENGREMLIN("Maschinengremlin|Machine Gremlin", factionStats(Role.FRONT, 3, DamageType.HIEB, 1.15f), Faction.GREMLINS.color, unitInfo(Role.FRONT), Faction.GREMLINS, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+    GREM_SCHROTTKATAPULT("Schrottkatapult|Scrap Catapult", factionStats(Role.BELAGERER, 3, DamageType.HIEB), Faction.GREMLINS.color, unitInfo(Role.BELAGERER), Faction.GREMLINS, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+
+    // ---------- Gargoyle ----------
+    GARG_WAECHTER("Gargoyle-Wächter|Gargoyle Warden", factionStats(Role.FRONT, 1, DamageType.HIEB), Faction.GARGOYLE.color, unitInfo(Role.FRONT), Faction.GARGOYLE, 1),
+    GARG_STEINWERFER("Steinwerfer|Stone Thrower", factionStats(Role.FERN, 1, DamageType.HIEB), Faction.GARGOYLE.color, unitInfo(Role.FERN), Faction.GARGOYLE, 1),
+    GARG_WASSERSPEIER("Wasserspeier|Gargoyle", factionStats(Role.STUETZE, 1, DamageType.DUNKEL), Faction.GARGOYLE.color, unitInfo(Role.STUETZE), Faction.GARGOYLE, 1),
+    GARG_KIRCHENSCHRECK("Kirchenschreck|Cathedral Horror", factionStats(Role.FRONT, 2, DamageType.HIEB, 1.05f), Faction.GARGOYLE.color, unitInfo(Role.FRONT), Faction.GARGOYLE, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    GARG_FLEDERMAUS("Fledermausschütze|Bat Archer", factionStats(Role.FERN, 2, DamageType.DUNKEL), Faction.GARGOYLE.color, unitInfo(Role.FERN), Faction.GARGOYLE, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    GARG_STEINRIESE("Steinriese|Stone Titan", factionStats(Role.FRONT, 3, DamageType.HIEB, 1.15f), Faction.GARGOYLE.color, unitInfo(Role.FRONT), Faction.GARGOYLE, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+    GARG_SCHLEUDER("Steinschleuder|Sling", factionStats(Role.BELAGERER, 3, DamageType.HIEB), Faction.GARGOYLE.color, unitInfo(Role.BELAGERER), Faction.GARGOYLE, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+
+    // ---------- Golems ----------
+    GOLEM_LEHM("Lehmgolem|Clay Golem", factionStats(Role.FRONT, 1, DamageType.HIEB), Faction.GOLEMS.color, unitInfo(Role.FRONT), Faction.GOLEMS, 1),
+    GOLEM_KRISTALL("Kristallgolem|Crystal Golem", factionStats(Role.FERN, 1, DamageType.DUNKEL), Faction.GOLEMS.color, unitInfo(Role.FERN), Faction.GOLEMS, 1),
+    GOLEM_RUNEN("Runengolem|Rune Golem", factionStats(Role.STUETZE, 1, DamageType.FEUER), Faction.GOLEMS.color, unitInfo(Role.STUETZE), Faction.GOLEMS, 1),
+    GOLEM_EISEN("Eisengolem|Iron Golem", factionStats(Role.FRONT, 2, DamageType.HIEB, 1.05f), Faction.GOLEMS.color, unitInfo(Role.FRONT), Faction.GOLEMS, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    GOLEM_OBSIDIAN("Obsidiangolem|Obsidian Golem", factionStats(Role.FERN, 2, DamageType.DUNKEL), Faction.GOLEMS.color, unitInfo(Role.FERN), Faction.GOLEMS, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    GOLEM_TITAN("Titanengolem|Titan Golem", factionStats(Role.FRONT, 3, DamageType.HIEB, 1.15f), Faction.GOLEMS.color, unitInfo(Role.FRONT), Faction.GOLEMS, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+    GOLEM_BELAGERUNG("Belagerungsgolem|Siege Golem", factionStats(Role.BELAGERER, 3, DamageType.HIEB), Faction.GOLEMS.color, unitInfo(Role.BELAGERER), Faction.GOLEMS, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+
+    // ---------- Hühner ----------
+    HUHN_KAMPF("Kampfhuhn|Battle Chicken", factionStats(Role.FRONT, 1, DamageType.HIEB), Faction.HUEHNER.color, unitInfo(Role.FRONT), Faction.HUEHNER, 1),
+    HUHN_EIWERFER("Eiwerfer|Egg Thrower", factionStats(Role.FERN, 1, DamageType.HIEB), Faction.HUEHNER.color, unitInfo(Role.FERN), Faction.HUEHNER, 1),
+    HUHN_GLUCKE("Glucke|Broody Hen", factionStats(Role.STUETZE, 1, DamageType.FEUER), Faction.HUEHNER.color, unitInfo(Role.STUETZE), Faction.HUEHNER, 1),
+    HUHN_HAHN("Hahn des Zorns|Rooster of Wrath", factionStats(Role.FRONT, 2, DamageType.HIEB, 1.05f), Faction.HUEHNER.color, unitInfo(Role.FRONT), Faction.HUEHNER, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    HUHN_FEDERFLITZER("Federflitzer|Feather Dasher", factionStats(Role.FERN, 2, DamageType.HIEB), Faction.HUEHNER.color, unitInfo(Role.FERN), Faction.HUEHNER, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    HUHN_RIESENKAPAUN("Riesenkapaun|Giant Capon", factionStats(Role.FRONT, 3, DamageType.HIEB, 1.15f), Faction.HUEHNER.color, unitInfo(Role.FRONT), Faction.HUEHNER, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+    HUHN_EIERKATAPULT("Eierkatapult|Egg Catapult", factionStats(Role.BELAGERER, 3, DamageType.HIEB), Faction.HUEHNER.color, unitInfo(Role.BELAGERER), Faction.HUEHNER, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+
+    // ---------- Tauben ----------
+    TAUBE_STRASSE("Straßentaube|Street Pigeon", factionStats(Role.FRONT, 1, DamageType.HIEB), Faction.TAUBEN.color, unitInfo(Role.FRONT), Faction.TAUBEN, 1),
+    TAUBE_BRIEF("Brieftaube|Carrier Pigeon", factionStats(Role.FERN, 1, DamageType.DUNKEL), Faction.TAUBEN.color, unitInfo(Role.FERN), Faction.TAUBEN, 1),
+    TAUBE_PRIESTER("Taubenpriester|Pigeon Priest", factionStats(Role.STUETZE, 1, DamageType.FEUER), Faction.TAUBEN.color, unitInfo(Role.STUETZE), Faction.TAUBEN, 1),
+    TAUBE_KAMPF("Kampftaube|Battle Pigeon", factionStats(Role.FRONT, 2, DamageType.HIEB, 1.05f), Faction.TAUBEN.color, unitInfo(Role.FRONT), Faction.TAUBEN, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    TAUBE_STURM("Sturmlaube|Storm Dove", factionStats(Role.FERN, 2, DamageType.FEUER), Faction.TAUBEN.color, unitInfo(Role.FERN), Faction.TAUBEN, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    TAUBE_RIESE("Riesentaube|Giant Pigeon", factionStats(Role.FRONT, 3, DamageType.HIEB, 1.15f), Faction.TAUBEN.color, unitInfo(Role.FRONT), Faction.TAUBEN, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+    TAUBE_KATAPULT("Taubenkatapult|Pigeon Catapult", factionStats(Role.BELAGERER, 3, DamageType.HIEB), Faction.TAUBEN.color, unitInfo(Role.BELAGERER), Faction.TAUBEN, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+
+    // ---------- Liebeswesen ----------
+    LIEBE_BACHANTIN("Bachantin|Bacchante", factionStats(Role.FRONT, 1, DamageType.HIEB), Faction.LIEBESWESEN.color, unitInfo(Role.FRONT), Faction.LIEBESWESEN, 1),
+    LIEBE_SIRENE("Sirene|Siren", factionStats(Role.FERN, 1, DamageType.DUNKEL), Faction.LIEBESWESEN.color, unitInfo(Role.FERN), Faction.LIEBESWESEN, 1),
+    LIEBE_SUCCUBUS("Succubus|Succubus", factionStats(Role.STUETZE, 1, DamageType.DUNKEL), Faction.LIEBESWESEN.color, unitInfo(Role.STUETZE), Faction.LIEBESWESEN, 1),
+    LIEBE_LAMIA("Lamia|Lamia", factionStats(Role.FRONT, 2, DamageType.HIEB, 1.05f), Faction.LIEBESWESEN.color, unitInfo(Role.FRONT), Faction.LIEBESWESEN, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    LIEBE_NYMPHE("Nymphe|Nymph", factionStats(Role.FERN, 2, DamageType.FEUER), Faction.LIEBESWESEN.color, unitInfo(Role.FERN), Faction.LIEBESWESEN, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    LIEBE_ERINYE("Erinye|Erinys", factionStats(Role.FRONT, 3, DamageType.DUNKEL, 1.15f), Faction.LIEBESWESEN.color, unitInfo(Role.FRONT), Faction.LIEBESWESEN, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+    LIEBE_KATAPULT("Sehnsuchtskatapult|Longing Catapult", factionStats(Role.BELAGERER, 3, DamageType.DUNKEL), Faction.LIEBESWESEN.color, unitInfo(Role.BELAGERER), Faction.LIEBESWESEN, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+
+    // Lateinamerikanische Fabelwesen: Jade, Jaguare und der Blutzehnt
+    LAT_NAHUAL("Nahual|Nahual", factionStats(Role.FRONT, 1, DamageType.HIEB), Faction.LATEINAMERIKA.color, unitInfo(Role.FRONT), Faction.LATEINAMERIKA, 1),
+    LAT_CHUPACABRA("Chupacabra|Chupacabra", factionStats(Role.FERN, 1, DamageType.DUNKEL), Faction.LATEINAMERIKA.color, unitInfo(Role.FERN), Faction.LATEINAMERIKA, 1),
+    LAT_CURANDERA("Curandera|Curandera", factionStats(Role.STUETZE, 1, DamageType.FEUER), Faction.LATEINAMERIKA.color, unitInfo(Role.STUETZE), Faction.LATEINAMERIKA, 1),
+    LAT_SIHUANABA("Sihuanaba|Sihuanaba", factionStats(Role.FERN, 2, DamageType.DUNKEL), Faction.LATEINAMERIKA.color, unitInfo(Role.FERN), Faction.LATEINAMERIKA, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    LAT_ALEBRIJE("Alebrije|Alebrije", factionStats(Role.FRONT, 2, DamageType.HIEB, 1.05f), Faction.LATEINAMERIKA.color, unitInfo(Role.FRONT), Faction.LATEINAMERIKA, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    LAT_CIPACTLI("Cipactli|Cipactli", factionStats(Role.FRONT, 3, DamageType.FEUER, 1.15f), Faction.LATEINAMERIKA.color, unitInfo(Role.FRONT), Faction.LATEINAMERIKA, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+    LAT_CAMAZOTZ("Camazotz|Camazotz", factionStats(Role.BELAGERER, 3, DamageType.DUNKEL), Faction.LATEINAMERIKA.color, unitInfo(Role.BELAGERER), Faction.LATEINAMERIKA, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+
+    // Bayerische Fabelwesen: Brezn, Grant und Wolpertinger
+    BAY_WOLPERTINGER("Wolpertinger|Wolpertinger", factionStats(Role.FRONT, 1, DamageType.HIEB), Faction.BAYERN.color, unitInfo(Role.FRONT), Faction.BAYERN, 1),
+    BAY_ALP("Alp|Alp", factionStats(Role.FERN, 1, DamageType.DUNKEL), Faction.BAYERN.color, unitInfo(Role.FERN), Faction.BAYERN, 1),
+    BAY_MOOSMANDL("Moosmandl|Moss Man", factionStats(Role.STUETZE, 1, DamageType.FEUER), Faction.BAYERN.color, unitInfo(Role.STUETZE), Faction.BAYERN, 1),
+    BAY_TATZELWURM("Tatzelwurm|Tatzelwurm", factionStats(Role.FRONT, 2, DamageType.HIEB, 1.05f), Faction.BAYERN.color, unitInfo(Role.FRONT), Faction.BAYERN, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    BAY_HABERGEISS("Habergeiß|Habergeiss", factionStats(Role.FERN, 2, DamageType.DUNKEL), Faction.BAYERN.color, unitInfo(Role.FERN), Faction.BAYERN, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    BAY_PERCHT("Percht|Percht", factionStats(Role.FRONT, 3, DamageType.FEUER, 1.15f), Faction.BAYERN.color, unitInfo(Role.FRONT), Faction.BAYERN, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+    BAY_WASSERMANN("Wassermann|Water Man", factionStats(Role.BELAGERER, 3, DamageType.DUNKEL), Faction.BAYERN.color, unitInfo(Role.BELAGERER), Faction.BAYERN, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+
     /** Kein Brutkörper: ein Knappe, der die Seiten gewechselt hat (siehe Ereignis „Der Überläufer“). */
-    UEBERLAEUFER("Überläufer|Deserter", UnitStats(85f, 0.9f, 9f, DamageType.HIEB, 1.1f, ArmorClass.SCHWER, Role.FRONT), 0xFF8A6AC0.toInt(), "Ehemaliger Knappe, schwere Rüstung|Former squire, heavy armour");
+    /** Der Vorbote: kein Brutkörper, sondern der Held des Bundes (siehe [Herald]). */
+    VORBOTE("Vorbote|Herald", UnitStats(260f, 1.15f, 20f, DamageType.HIEB, 1.4f, ArmorClass.SCHWER, Role.FRONT, 1.0f), 0xFFFFD040.toInt(), "Kämpft mit, steigt auf, sammelt Gefolge|Fights, levels up, gathers a retinue", roster = false),
+    UEBERLAEUFER("Überläufer|Deserter", UnitStats(85f, 0.9f, 9f, DamageType.HIEB, 1.1f, ArmorClass.SCHWER, Role.FRONT), 0xFF8A6AC0.toInt(), "Ehemaliger Knappe, schwere Rüstung|Former squire, heavy armour", roster = false),
+
+    // ---------- Sagenhafte Wesen: nur über das Ritual am Fusionsaltar, nie in der Brutkammer ----------
+    LEG_EINHORN("Einhorn|Unicorn", UnitStats(400f, 1.2f, 30f, DamageType.FEUER, 1.3f, ArmorClass.GEIST, Role.FRONT, 1.0f), 0xFFFFF0B0.toInt(), "Heilt die Brut um sich herum|Heals the brood around it", Faction.ELFEN, 4, roster = false),
+    LEG_DSCHINN("Dschinn|Genie", UnitStats(320f, 1.35f, 40f, DamageType.FEUER, 4.6f, ArmorClass.GEIST, Role.FERN, 1.4f), 0xFF6AD0FF.toInt(), "Erfüllt Wünsche und schenkt laufend Essenz|Grants wishes and keeps giving essence", Faction.INDIEN, 4, roster = false),
+    LEG_PHOENIX("Phönix|Phoenix", UnitStats(360f, 1.25f, 36f, DamageType.FEUER, 3.8f, ArmorClass.GEIST, Role.FERN, 1.2f), 0xFFFF7A30.toInt(), "Steht einmal aus der eigenen Asche wieder auf|Rises from its own ashes once", Faction.VIETNAM, 4, roster = false),
+    LEG_LEVIATHAN("Leviathan|Leviathan", UnitStats(700f, 0.7f, 34f, DamageType.HIEB, 1.6f, ArmorClass.SCHWER, Role.BELAGERER, 2.6f), 0xFF3A8AA8.toInt(), "Walzt ganze Reihen platt, Flächenschaden|Flattens whole ranks, area damage", Faction.LOVECRAFT, 4, roster = false),
+
+    /** Kein Brutkörper: wird an der Bekehrungskanzel angeworben (siehe [Conversion]). */
+    BEKEHRER("Bekehrer|Converter", UnitStats(140f, 1.05f, 9f, DamageType.DUNKEL, 2.6f, ArmorClass.GEIST, Role.STUETZE, 1.6f), 0xFFE8D060.toInt(), "Bekehrt geschwächte Helden, sie laufen über|Converts weakened heroes into defectors", Faction.BUND, 3, Tech.GESANGSKUNST, roster = false);
     val label: String get() = bi(labelRaw)
     val info: String get() = bi(infoRaw)
 }
 
 /** Körper, die in der Brutkammer schlüpfen können. */
-val Body.hatchable: Boolean get() = this != Body.UEBERLAEUFER
+val Body.hatchable: Boolean get() = roster
 
 enum class Slot(private val labelRaw: String) { KOPF("Kopf|Head"), ARME("Arme|Arms"), RUECKEN("Rücken|Back");
     val label: String get() = bi(labelRaw)
@@ -160,13 +533,28 @@ object Waves {
         List(4) { HeroType.KNAPPE } + HeroType.BOGEN,
         List(2) { HeroType.SCHILDRITTER } + List(3) { HeroType.KNAPPE },
         listOf(HeroType.PRIESTERIN) + List(3) { HeroType.SCHILDRITTER } + List(2) { HeroType.BOGEN },
-        listOf(HeroType.PALADIN, HeroType.PRIESTERIN, HeroType.SCHILDRITTER, HeroType.SCHILDRITTER, HeroType.KNAPPE, HeroType.KNAPPE, HeroType.BOGEN, HeroType.ALDRIC),
+        listOf(HeroType.PALADIN, HeroType.PRIESTERIN, HeroType.SCHILDRITTER, HeroType.SCHILDRITTER, HeroType.KNAPPE, HeroType.KNAPPE, HeroType.BOGEN),
+        List(2) { HeroType.PALADIN } + List(2) { HeroType.PRIESTERIN } + List(3) { HeroType.SCHILDRITTER } + List(2) { HeroType.BOGEN } + HeroType.KNAPPE,
+        List(3) { HeroType.PALADIN } + List(3) { HeroType.PRIESTERIN } + List(4) { HeroType.SCHILDRITTER } + List(2) { HeroType.BOGEN },
+        List(2) { HeroType.PALADIN } + List(3) { HeroType.PRIESTERIN } + List(4) { HeroType.SCHILDRITTER } + List(3) { HeroType.BOGEN } + HeroType.ALDRIC,
     )
     val lessons: List<String> get() = listOf(
         tr("Grundlagen, Fallen", "Basics, traps"), tr("Fernkämpfer erkennen", "Spot the ranged fighters"),
         tr("Schwere Rüstung braucht Feuer oder Dunkel", "Heavy armour needs fire or dark"),
-        tr("Heiler zuerst ausschalten", "Take out healers first"), tr("Bruder Aldric selbst führt den Paladin", "Brother Aldric himself leads the paladin"),
+        tr("Heiler zuerst ausschalten", "Take out healers first"), tr("Zwei Paladine halten viel aus – Feuer bricht sie", "Two paladins endure much – fire breaks them"),
+        tr("Priesterinnen heilen alles – Dunkel trifft sie", "Priestesses heal everything – dark strikes them"),
+        tr("Aldrics Leibwache hält die Mitte", "Aldric's bodyguard holds the middle"),
+        tr("Der letzte Sturm: Aldric und die ganze Lichtwacht", "The final storm: Aldric and the whole Lightwatch"),
     )
+}
+
+/** Die drei Wege, das Spiel zu gewinnen. */
+enum class WinKind(private val labelRaw: String, private val infoRaw: String) {
+    SURVIVE("Überleben|Survival", "Wehre alle Wellen der Lichtwacht ab.|Repel every wave of the Lightwatch."),
+    TECHNOLOGY("Technologie|Technology", "Erforsche alle Technologien.|Research every technology."),
+    ECONOMY("Wirtschaft|Economy", "Nimm insgesamt Gold ein, bis der Berg reicher ist als die Oberwelt.|Take in gold until the mountain is richer than the surface.");
+    val label: String get() = bi(labelRaw)
+    val info: String get() = bi(infoRaw)
 }
 
 enum class Ration(private val labelRaw: String, val foodPerFollower: Float, val devotion: Float) {
@@ -264,8 +652,14 @@ object Lore {
             "Dwarves from Ironmouth come knocking. They want basalt and offer gold. Or some time before the Lightwatch returns. (Trade unlocked in the Cult menu.)"),
         "Vessa" to tr("Vessa, die Gebundene, betrachtet die Siegelsteine länger als nötig. „Sie halten ihn nicht fest“, sagt sie. „Sie trinken von ihm.“ Dann schweigt sie wieder.",
             "Vessa the Bound studies the sealstones longer than she needs to. “They don't hold him,” she says. “They drink from him.” Then she falls silent again."),
-        tr("Das Ende der Welle", "The End of the Wave") to tr("Bruder Aldric fällt. Die Lichtwacht zieht sich zurück. Unter euch dreht sich der Schläfer im Schlaf – und schläft tiefer.\n\nDer Proof of Concept ist gewonnen.",
-            "Brother Aldric falls. The Lightwatch retreats. Beneath you the Sleeper turns in his sleep – and sleeps deeper.\n\nThe proof of concept is won."),
+        tr("Ein Paladin allein", "A Paladin Alone") to tr("Der Paladin kniet vor dem Herzstein und betet. Dann steht er auf. Die Lichtwacht hat begriffen, dass sie mit Zahlen allein nicht durchkommt.",
+            "The paladin kneels before the Heartstone and prays. Then he stands up. The Lightwatch has understood that numbers alone will not get it through."),
+        tr("Die Siegel brechen", "The Seals Break") to tr("Vessa legt die Hand auf einen Siegelstein. Er ist warm. „Er träumt jetzt von euch“, sagt sie. In der Tiefe bewegt sich etwas zum ersten Mal seit Jahrhunderten.",
+            "Vessa lays her hand on a sealstone. It is warm. “He dreams of you now,” she says. Deep below, something moves for the first time in centuries."),
+        tr("Die ganze Lichtwacht", "The Whole Lightwatch") to tr("Kein Vorposten mehr, kein Trupp: Die halbe Oberwelt steht am Tor. Grubba zählt die Fackeln und hört mittendrin auf.",
+            "No outpost, no squad: half the surface stands at the gate. Grubba counts the torches and stops halfway."),
+        tr("Das Ende der Welle", "The End of the Wave") to tr("Bruder Aldric fällt. Die Lichtwacht zieht sich zurück. Unter euch dreht sich der Schläfer im Schlaf – und schläft tiefer.\n\nAcht Wellen, ein Bund: Der Berg gehört euch.",
+            "Brother Aldric falls. The Lightwatch retreats. Beneath you the Sleeper turns in his sleep – and sleeps deeper.\n\nEight waves, one Covenant: the mountain is yours."),
     )
 }
 
@@ -292,6 +686,43 @@ object Balance {
     const val OFFLINE_RATE = 0.5f
     const val OFFLINE_MAX_MS = 8L * 3600 * 1000
     const val REFILL_MS = 8L * 3600 * 1000
+
+    // Angreifbare Basis: Bauten und Räume haben Leben, die Basis hält drei Belagerungen aus.
+    const val STRUCTURE_HP_BUILDING = 120f
+    const val STRUCTURE_HP_ROOM = 60f
+    const val BASE_INTEGRITY = 100f
+    const val BASE_LIVES = 3
+    const val BASE_DAMAGE_BUILDING = 14f
+    const val BASE_DAMAGE_ROOM = 3f
+    /** Aufbau pro Tag: Die Basis heilt langsam von selbst. */
+    const val BASE_REPAIR_PER_DAY = 8f
+    /** Basalt, den ein Wichtel für die Reparatur einer Falle oder eines Bauwerks verbraucht. */
+    const val REPAIR_COST = 10f
+    /** Wirtschaftssieg: So viel Gold muss der Bund insgesamt eingenommen haben. */
+    const val ECONOMY_GOAL = 2000f
+    /** Belagerung: Anteil eines Bauwerks, den ein Heldentreffer zerschlägt; steigt mit jeder Welle. */
+    const val SIEGE_HIT_PERCENT = 0.18f
+    const val SIEGE_HIT_PER_WAVE = 0.03f
+    const val SIEGE_HIT_MAX = 0.45f
+
+    // Bekehrung: Ein Bekehrer überredet einen fast besiegten Helden, die Seiten zu wechseln.
+    /** Ein Held unter diesem Anteil seines Lebens ist bereit, sich bekehren zu lassen. */
+    const val CONVERT_PERCENT = 0.28f
+    /** Reichweite des Bekehrers in Feldern. */
+    const val CONVERT_RANGE = 3.2f
+    /** Pause zwischen zwei Bekehrungsversuchen. */
+    const val CONVERT_COOLDOWN = 4f
+    const val CONVERTER_ESSENCE = 60f
+    const val CONVERTER_GOLD = 80f
+    const val MAX_CONVERTERS = 3
+
+    // Spionage: Ein Spion stiehlt fremde Technologie – oder wird gefasst.
+    const val SPY_GOLD = 90
+    const val SPY_ESSENCE = 30
+    /** Grundchance; jede Bekehrungskanzel als Tarnung hilft. */
+    const val SPY_CHANCE = 0.6f
+    /** Pause, bis der nächste Spion aufbrechen kann (Spielsekunden). */
+    const val SPY_COOLDOWN = 45f
 }
 
 // =====================================================================
@@ -306,11 +737,14 @@ data class Mods(
     val creatureDamage: Float = 0f, val binding: Int = 0, val fusionCost: Float = 0f,
     val expedition: Float = 0f, val followerCap: Int = 0, val noTheft: Boolean = false,
     val freeHand: Boolean = false,
+    /** Aus der Diplomatie: mehr Forschungspunkte, Helden heilen weniger. */
+    val research: Float = 0f, val heroHeal: Float = 0f,
 ) {
     operator fun plus(o: Mods) = Mods(
         devotion + o.devotion, fear + o.fear, work + o.work, dig + o.dig, gold + o.gold, food + o.food,
         essence + o.essence, creatureDamage + o.creatureDamage, binding + o.binding, fusionCost + o.fusionCost,
         expedition + o.expedition, followerCap + o.followerCap, noTheft || o.noTheft, freeHand || o.freeHand,
+        research + o.research, heroHeal + o.heroHeal,
     )
 }
 
@@ -357,8 +791,8 @@ object Objectives {
     val list = listOf(
         Objective("Tiefer!|Deeper!", "Tippe ⛏ Bauen → Graben und wische über 6 Felsfelder. Deine Wichtel schlagen sie frei.|Tap ⛏ Build → Dig and swipe over 6 rock tiles. Your imps will break them free.", Hint.DIG, "+30 Basalt|+30 basalt",
             { it.tilesDug >= 6 }, { it.basalt += 30f }),
-        Objective("Nahrung für den Bund|Food for the Covenant", "Lege eine Pilzfarm mit mindestens 9 Feldern auf freiem Boden an.|Lay out a mushroom farm of at least 9 tiles on open floor.", Hint.ROOMS, "+40 Gold|+40 gold",
-            { it.roomWorks(RoomType.FARM) }, { it.gold += 40f }),
+        Objective("Nahrung für den Bund|Food for the Covenant", "Lege die Nahrungsfläche deiner Fraktion (Pilzfarm, Glutgarten oder Gruftmoos) mit mindestens 9 Feldern auf freiem Boden an.|Lay out your faction's food room (mushroom farm, ember garden or crypt moss) with at least 9 tiles on open floor.", Hint.ROOMS, "+40 Gold|+40 gold",
+            { it.roomWorks(foodRoomOf(it.faction)) }, { it.gold += 40f }),
         Objective("Die Hand des Bundes|The Hand of the Covenant", "Tippe einen Wichtel an, um ihn anzutreiben – oder ziehe eine Kreatur an einen anderen Ort.|Tap an imp to prod it – or drag a creature somewhere else.", Hint.HAND, "+20 Gold|+20 gold",
             { it.handUses >= 1 }, { it.gold += 20f }),
         Objective("Wissen ist Macht|Knowledge is Power", "Erforsche eine Technologie. Forschungspunkte sammeln sich von selbst.|Research a technology. Research points pile up on their own.", Hint.RESEARCH, "+20 Essenz|+20 essence",
@@ -379,7 +813,7 @@ object Objectives {
             { it.expeditionsSent >= 1 }, { it.gold += 30f }),
         Objective("Spieß und Funken|Spikes and Sparks", "Baue eine Werkstatt, erforsche Fallenbau und stelle eine Falle in den Gang.|Build a workshop, research Trapcraft and place a trap in the corridor.", Hint.TRAPS, "+30 Basalt|+30 basalt",
             { g -> g.trap.any { it >= 0 } }, { it.basalt += 30f }),
-        Objective("Der Schläfer träumt weiter|The Sleeper Dreams On", "Überstehe alle fünf Wellen der Lichtwacht.|Survive all five waves of the Lightwatch.", Hint.NONE, "Sieg|Victory",
+        Objective("Der Schläfer träumt weiter|The Sleeper Dreams On", "Überstehe alle ${Waves.list.size} Wellen der Lichtwacht.|Survive all ${Waves.list.size} waves of the Lightwatch.", Hint.NONE, "Sieg|Victory",
             { it.waveIndex >= Waves.list.size }, { }),
     )
 }

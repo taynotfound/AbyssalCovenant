@@ -71,6 +71,19 @@ class Game(seed: Long = System.nanoTime()) {
     val lastRaidMs = LongArray(ExpeditionTarget.entries.size)
     var nextCreatureId = 1
     var broodBody = Body.ROTZAHN
+
+    // ---------- Vorbote ----------
+    /** Stufen, Erfahrung und Gefolge des Vorboten. */
+    val herald = Herald()
+    var championId = -1
+
+    // ---------- Fraktion, Einheiten-Verbesserungen, Diplomatie ----------
+    var faction = Faction.BUND
+    var factionChosen = false
+    /** Glut (Asche) oder Stille (Grab): 0…100. */
+    var factionMeter = 0f
+    val unitUpgrades = mutableSetOf<String>()
+    val pacts = mutableSetOf<String>()
     var hatchTimer = 0f
     var encourageTimer = 0f
     var encourageCooldown = 0f
@@ -86,8 +99,24 @@ class Game(seed: Long = System.nanoTime()) {
     var waveDelay = 0f
     var tradeUsedToday = false
     var heartHp = Balance.HEART_HP
+
+    // ---------- Angreifbare Basis ----------
+    /** Leben je Bauwerk oder Raumfeld (0 = unbeschädigt). */
+    val structureHp = FloatArray(W * H)
+    /** Feld, dessen Bau oder Raum zerstört wurde: nur hier bringt Wiederaufbau Integrität zurück. */
+    val structureLost = BooleanArray(W * H)
+    /** Wie viel die Basis noch aushält; fällt sie auf 0, geht ein Aufbau verloren. */
+    var baseIntegrity = Balance.BASE_INTEGRITY
+    /** Verbleibende Aufbauten. Bei 0 ist der Berg verloren. */
+    var baseLives = Balance.BASE_LIVES
+
     var gameOver = false
     var victory = false
+    /** Auf welchem Weg gewonnen wurde (null, solange das Spiel läuft). */
+    var winKind: WinKind? = null
+    /** Insgesamt eingenommenes Gold – Grundlage des Wirtschaftssiegs. */
+    var goldEarned = 0f
+    private var goldMark = -1f
     var testExpeditions = false
     var totalTime = 0f
     var lastNowMs = 0L
@@ -106,6 +135,25 @@ class Game(seed: Long = System.nanoTime()) {
     var levelEvents = 0
     var veinEvents = 0
     var pulseEvents = 0
+    // Weitere Ereigniszähler, damit die App jedes Geräusch einmal auslösen kann.
+    var buildEvents = 0
+    var roomEvents = 0
+    var trapEvents = 0
+    var hatchEvents = 0
+    var fuseEvents = 0
+    var heraldEvents = 0
+    var baseHitEvents = 0
+    var baseDownEvents = 0
+    var repairEvents = 0
+    var dayEvents = 0
+    var waveCallEvents = 0
+    var legendEvents = 0
+    var convertEvents = 0
+    var spyEvents = 0
+    var spyCaughtEvents = 0
+    var spiesSent = 0
+    /** Spielsekunden, bis der nächste Spion aufbrechen kann. */
+    var spyCooldown = 0f
 
     // Ereignisse mit Wahl (siehe Events)
     val eventsSeen = mutableSetOf<String>()
@@ -158,6 +206,7 @@ class Game(seed: Long = System.nanoTime()) {
         placeVeins(Random(veinSeed))
         repeat(4) { imps += Imp(HEART_X + 0.5f + (it - 1.5f), HEART_Y - 1.5f) }
         repeat(2) { spawnCreature(Body.ROTZAHN) }
+        spawnChampion()
     }
 
     /** Gold- und Seelenkristall-Adern im Fels, nicht direkt am Startgang. */
@@ -185,7 +234,73 @@ class Game(seed: Long = System.nanoTime()) {
         c.x = HEART_X + 0.5f + rng.nextFloat() * 4f - 2f
         c.y = HEART_Y - 1.5f
         creatures += c
+        applyUnitUpgrades()
+        c.hp = c.maxHp
+        hatchEvents++
         return c
+    }
+
+    // ---------- Der Vorbote ----------
+
+    val champion: Creature? get() = creatures.firstOrNull { it.id == championId && it.isHerald }
+
+    /** Wie viele Einheiten gerade seinem Gefolge folgen. */
+    fun warbandSize(): Int = creatures.count { it.herald }
+
+    /** Setzt den Vorboten in die Halle (einmal je Spielstand). */
+    fun spawnChampion(): Creature {
+        val c = Creature(nextCreatureId++, Body.VORBOTE)
+        championId = c.id
+        c.x = HEART_X + 2.5f; c.y = HEART_Y - 2.5f
+        creatures += c
+        applyChampionStats()
+        c.hp = c.maxHp
+        return c
+    }
+
+    /** Stufe und Fähigkeiten auf den Vorboten legen (nach Verbesserungen und Segen). */
+    fun applyChampionStats() {
+        val c = champion ?: return
+        val frac = if (c.maxHp > 0f) (c.hp / c.maxHp).coerceIn(0f, 1f) else 1f
+        c.upHp = herald.hpMult
+        c.upDamage = herald.damageMult
+        c.hp = frac * c.maxHp
+    }
+
+    /**
+     * Der Vorbote: heilt sich, verlangsamt Helden und wirbt alle [Herald.SPAWN_SECONDS] Sekunden
+     * eine Einheit der eigenen Fraktion an, bis das Gefolge voll ist.
+     */
+    private fun updateHerald(dt: Float) {
+        val c = champion ?: return
+        if (c.state != CreatureState.AKTIV) return
+        if (herald.has(HeraldAbility.REGEN) && c.hp < c.maxHp) c.hp = min(c.maxHp, c.hp + 3f * dt)
+        if (herald.has(HeraldAbility.SCHRECKEN)) {
+            for (h in heroes) if (dist(h.x, h.y, c.x, c.y) < 5f) h.slow = max(h.slow, 0.6f)
+        }
+        herald.spawnTimer += dt
+        if (herald.spawnTimer < Herald.SPAWN_SECONDS) return
+        herald.spawnTimer = 0f
+        if (warbandSize() >= herald.warbandCap) return
+        val pool = roster().filter { it.tier == 1 }
+        if (pool.isEmpty()) return
+        val body = pool[rng.nextInt(pool.size)]
+        val w = Creature(nextCreatureId++, body)
+        w.herald = true
+        // Er tritt auf dem Feld an, auf dem der Vorbote steht – dort ist der Boden begehbar.
+        w.x = c.x; w.y = c.y + 0.4f
+        creatures += w
+        applyUnitUpgrades()
+        w.hp = w.maxHp
+        log(tr("${body.label} schließt sich dem Vorboten an.", "${body.label} joins the herald."))
+    }
+
+    /** Rudelruf: Kreaturen nahe dem Vorboten schlagen härter. */
+    private fun packBonus(c: Creature): Float {
+        if (c.isHerald || !herald.has(HeraldAbility.RUDELRUF)) return 1f
+        val champ = champion ?: return 1f
+        if (champ.state != CreatureState.AKTIV) return 1f
+        return if (dist(c.x, c.y, champ.x, champ.y) < 6f) 1.1f else 1f
     }
 
     // =====================================================================
@@ -199,6 +314,242 @@ class Game(seed: Long = System.nanoTime()) {
     fun roomWorks(type: RoomType) = roomTiles(type) >= MIN_ROOM_TILES
     fun buildingCount(type: BuildingType) = building.count { it == type.ordinal }
     fun has(t: Tech) = t in techs
+
+    // ---------- Fraktion ----------
+
+    /** Die sieben Einheiten der eigenen Fraktion. */
+    fun roster(): List<Body> = rosterOf(faction)
+
+    /** Einheit freigeschaltet? Forschung und Gebäude müssen beide stimmen. */
+    fun unitUnlocked(b: Body): Boolean = b.roster && b.faction == faction &&
+        (b.requires == null || has(b.requires)) && (b.needsBuilding == null || buildingCount(b.needsBuilding) > 0)
+
+    fun tierName(tier: Int): String = when (tier) {
+        1 -> tr("Stufe 1 · von Anfang an", "Tier 1 · from the start")
+        2 -> tr("Stufe 2 · Musterhalle", "Tier 2 · mustering hall")
+        else -> tr("Stufe 3 · Belagerungswerk", "Tier 3 · siege works")
+    }
+
+    /**
+     * Wählt die Fraktion für diesen Spielstand. Die Startkreaturen werden durch zwei Einheiten
+     * der neuen Fraktion ersetzt; alles andere bleibt, wie es ist.
+     */
+    fun chooseFaction(f: Faction): String? {
+        if (factionChosen) return tr("Die Fraktion steht bereits fest.", "The faction is already set.")
+        faction = f
+        factionChosen = true
+        factionMeter = 0f
+        val first = rosterOf(f).firstOrNull { it.tier == 1 } ?: rosterOf(f).first()
+        broodBody = first
+        creatures.clear()
+        repeat(2) { spawnCreature(first) }
+        // Der Vorbote überlebt die Fraktionswahl und steht danach wieder an der Halle.
+        spawnChampion()
+        applyBoonStats()
+        log(tr("Die Fraktion steht: ${f.label}.", "The faction is chosen: ${f.label}."))
+        cards.addLast(
+            Card(
+                tr("Fraktion gewählt: ${f.label}", "Faction chosen: ${f.label}"),
+                f.motto + "\n\n" + f.systemInfo + "\n\n" +
+                    tr("Nahrung: ${f.food} · Falle: ${factionTrapOf(f).label} · ${f.hand}", "Food: ${f.food} · trap: ${factionTrapOf(f).label} · ${f.hand}"),
+                CardKind.GOOD, "⚑",
+            ),
+        )
+        return null
+    }
+
+    /** Höchste gekaufte Verbesserungsstufe einer Einheit (0…3). */
+    fun upgradeLevel(b: Body): Int = UnitUpgrades.level(unitUpgrades, b)
+
+    fun upgradeUnlocked(u: UnitUpgrade): Boolean = when (u.stage) {
+        1 -> unitUnlocked(u.body)
+        2 -> unitUnlocked(u.body) && (u.body.requires?.let { has(it) } ?: has(Tech.FALLENBAU))
+        else -> unitUnlocked(u.body) && has(Tech.WURZELBUND)
+    }
+
+    fun canBuyUpgrade(u: UnitUpgrade): Boolean =
+        u.id !in unitUpgrades && upgradeUnlocked(u) && basalt >= u.basalt && gold >= u.gold && essence >= u.essence
+
+    fun buyUpgrade(u: UnitUpgrade): String? {
+        if (u.id in unitUpgrades) return tr("Diese Verbesserung gilt bereits.", "This upgrade is already in place.")
+        if (!upgradeUnlocked(u)) return tr("Erst die Einheit freischalten (Forschung und Gebäude).", "Unlock the unit first (research and building).")
+        if (basalt < u.basalt || gold < u.gold || essence < u.essence) return tr("Nicht genug Rohstoffe.", "Not enough resources.")
+        basalt -= u.basalt; gold -= u.gold; essence -= u.essence
+        unitUpgrades += u.id
+        applyUnitUpgrades()
+        log(tr("Verbessert: ${u.body.label} – ${u.label}", "Upgraded: ${u.body.label} – ${u.label}"))
+        return null
+    }
+
+    /** Legt alle gekauften Verbesserungen auf die Kreaturen (auch nach Laden oder Schlüpfen). */
+    fun applyUnitUpgrades() {
+        val owned = unitUpgrades.mapNotNull { UnitUpgrades.byId(it) }.groupBy { it.body }
+        for (c in creatures) {
+            c.upHp = 1f; c.upDamage = 1f; c.upSpeed = 1f; c.upRange = 0f
+            for (u in owned[c.body].orEmpty()) {
+                c.upHp *= 1f + u.hp
+                c.upDamage *= 1f + u.damage
+                c.upSpeed *= 1f + u.speed
+                c.upRange += u.rangeAdd
+            }
+            if (c.hp > c.maxHp) c.hp = c.maxHp
+        }
+        applyChampionStats()
+    }
+
+    /** Gesandtschaft steht: fremde Technologie ist kaufbar. */
+    fun embassyBuilt() = buildingCount(BuildingType.GESANDTSCHAFT) > 0
+
+    fun buyPact(p: ForeignPact): String? {
+        if (!embassyBuilt()) return tr("Braucht eine Gesandtschaft.", "Needs an embassy.")
+        if (p.faction == faction) return tr("Das ist deine eigene Technologie.", "That is your own technology.")
+        if (p.key in pacts) return tr("Bereits gekauft.", "Already bought.")
+        if (gold < p.gold) return tr("Braucht ${p.gold} Gold.", "Needs ${p.gold} gold.")
+        if (essence < p.essence) return tr("Braucht ${p.essence} Essenz.", "Needs ${p.essence} essence.")
+        gold -= p.gold; essence -= p.essence
+        pacts += p.key
+        log(tr("Gesandtschaft kauft: ${p.label}", "Embassy buys: ${p.label}"))
+        return null
+    }
+
+    // ---------- Bekehrung ----------
+
+    fun converterPulpit() = buildingCount(BuildingType.KANZEL) > 0
+    fun converters() = creatures.count { it.body == Body.BEKEHRER }
+
+    /** Wirbt an der Bekehrungskanzel einen Bekehrer an. */
+    fun recruitConverter(): String? {
+        if (!converterPulpit()) return tr("Braucht eine Bekehrungskanzel.", "Needs a conversion pulpit.")
+        if (converters() >= Balance.MAX_CONVERTERS) return tr("Mehr als ${Balance.MAX_CONVERTERS} Bekehrer fasst die Kanzel nicht.", "The pulpit holds no more than ${Balance.MAX_CONVERTERS} converters.")
+        if (essence < Balance.CONVERTER_ESSENCE) return tr("Braucht ${Balance.CONVERTER_ESSENCE.toInt()} Essenz.", "Needs ${Balance.CONVERTER_ESSENCE.toInt()} essence.")
+        if (gold < Balance.CONVERTER_GOLD) return tr("Braucht ${Balance.CONVERTER_GOLD.toInt()} Gold.", "Needs ${Balance.CONVERTER_GOLD.toInt()} gold.")
+        essence -= Balance.CONVERTER_ESSENCE
+        gold -= Balance.CONVERTER_GOLD
+        val c = spawnCreature(Body.BEKEHRER)
+        c.x = HEART_X + 1.5f; c.y = HEART_Y - 2.5f
+        log(tr("Ein Bekehrer tritt an die Kanzel.", "A converter steps up to the pulpit."))
+        cards.addLast(Card(
+            tr("Bekehrer angeworben", "Converter Recruited"),
+            tr("Er überredet Helden unter ${(Balance.CONVERT_PERCENT * 100).toInt()} % Leben: Sie wechseln die Seiten und kämpfen ab dann für die Höhle.",
+                "He persuades heroes below ${(Balance.CONVERT_PERCENT * 100).toInt()} % health: they switch sides and fight for the cave from then on."),
+            CardKind.GOOD, "🕯",
+        ))
+        return null
+    }
+
+    /** Bekehrer überreden geschwächte Helden, statt sie zu erschlagen. */
+    internal fun updateConverters(dt: Float) {
+        // Erst sammeln, dann bekehren: Das Bekehrungsergebnis ändert die Listen selbst.
+        val jobs = mutableListOf<Pair<Creature, Hero>>()
+        for (c in creatures.toList()) {
+            if (c.body != Body.BEKEHRER || c.state != CreatureState.AKTIV) continue
+            if (c.convertTimer > 0f) { c.convertTimer -= dt; continue }
+            val target = heroes.filter {
+                it.hp <= it.maxHp * Balance.CONVERT_PERCENT && dist(it.x, it.y, c.x, c.y) <= Balance.CONVERT_RANGE
+            }.minByOrNull { it.hp } ?: continue
+            c.convertTimer = Balance.CONVERT_COOLDOWN
+            jobs += c to target
+        }
+        for ((by, hero) in jobs) if (heroinHeroes(hero)) convertHero(hero, by)
+    }
+
+    private fun heroinHeroes(h: Hero) = heroes.any { it === h }
+
+    private fun convertHero(h: Hero, by: Creature) {
+        heroes.removeAll { it === h }
+        val body = roster().firstOrNull { it.stats.role == Role.FRONT } ?: Body.ROTZAHN
+        val c = spawnCreature(body)
+        c.x = h.x; c.y = h.y; c.hp = c.maxHp * 0.5f
+        c.defected = true
+        convertEvents++
+        addDream(5f)
+        gainXp(by, 30f)
+        effects += Effect(EffectKind.SPELL, h.x, h.y, 0f, 0f, 0xFFFFF0A0.toInt(), 1.1f, 1.8f)
+        effects += Effect(EffectKind.TEXT, h.x, h.y - 1f, 0f, 0f, 0xFFFFF0A0.toInt(), 2f, 0f, tr("Bekehrter ${h.type.label}!", "Converted ${h.type.label}!"))
+        log(tr("Ein Bekehrer überredet ${h.type.label} – er dient jetzt der Höhle.", "A converter persuades ${h.type.label} – now serving the cave."))
+        cards.addLast(Card(
+            tr("Übergetreten: ${h.type.label}", "Defected: ${h.type.label}"),
+            tr("Er schließt sich als ${body.label} an, mit halbem Leben. Die Lichtwacht hat keinen Toten zu beklagen – nur einen Verräter mehr.",
+                "He joins as ${body.label} at half health. The Lightwatch has no corpse to mourn – only one traitor more."),
+            CardKind.GOOD, "🕯",
+        ))
+    }
+
+    // ---------- Spionage ----------
+
+    /** Chance, dass ein Spion unentdeckt zurückkommt; jede Kanzel dient als Tarnung. */
+    fun spyChance(): Float = (Balance.SPY_CHANCE + buildingCount(BuildingType.KANZEL) * 0.08f).coerceAtMost(0.9f)
+
+    /** Was fehlt noch, damit ein Spion aufbrechen kann? null = bereit. */
+    fun spyReady(): String? {
+        if (!embassyBuilt()) return tr("Braucht eine Gesandtschaft.", "Needs an embassy.")
+        if (spyCooldown > 0f) return tr("Der nächste Spion ist in ${spyCooldown.toInt()} s bereit.", "The next spy is ready in ${spyCooldown.toInt()} s.")
+        if (gold < Balance.SPY_GOLD) return tr("Braucht ${Balance.SPY_GOLD} Gold.", "Needs ${Balance.SPY_GOLD} gold.")
+        if (essence < Balance.SPY_ESSENCE) return tr("Braucht ${Balance.SPY_ESSENCE} Essenz.", "Needs ${Balance.SPY_ESSENCE} essence.")
+        if (Tech.entries.all { it in techs }) return tr("Es gibt nichts mehr zu stehlen – du weißt bereits alles.", "There is nothing left to steal – you already know it all.")
+        return null
+    }
+
+    /** Schickt einen Spion in eine fremde Fraktion; ohne Ziel sucht er sich eine aus. */
+    fun sendSpy(target: Faction? = null): String? {
+        spyReady()?.let { return it }
+        val others = Faction.entries.filter { it != faction }
+        val f = target?.takeIf { it != faction } ?: others[rng.nextInt(others.size)]
+        gold -= Balance.SPY_GOLD
+        essence -= Balance.SPY_ESSENCE
+        spyCooldown = Balance.SPY_COOLDOWN
+        spiesSent++
+        if (rng.nextFloat() < spyChance()) { spySteals(f); return null }
+        spyCaught()
+        return null
+    }
+
+    /** Der Diebstahl selbst: eine noch unbekannte Technologie wandert in die eigene Werkstatt. */
+    internal fun spySteals(f: Faction): Tech? {
+        val open = Tech.entries.filter { it !in techs }
+        if (open.isEmpty()) return null
+        val t = open[rng.nextInt(open.size)]
+        techs += t
+        spyEvents++
+        addRenown(1)
+        log(tr("Spion aus ${f.label}: ${t.label} gestohlen.", "Spy from ${f.label}: ${t.label} stolen."))
+        cards.addLast(Card(
+            tr("Gestohlene Technologie: ${t.label}", "Stolen Technology: ${t.label}"),
+            tr("Der Spion hat bei ${f.label} abgeschrieben: ${t.effect}. Es kostete keine Forschungspunkte.",
+                "The spy copied from ${f.label}: ${t.effect}. It cost no research points."),
+            CardKind.GOOD, "🗝",
+        ))
+        if (t == Tech.STOLLENBAU) cards.addLast(Card(tr("Siedlungsstufe Halle", "Settlement tier: Hall"), tr("Tempel und Fusionsaltar können jetzt gebaut werden.", "Temples and fusion altars can now be built."), CardKind.GOOD, "🏛"))
+        if (t == Tech.WURZELBUND) cards.addLast(Card(tr("Siedlungsstufe Zitadelle", "Settlement tier: Citadel"), tr("Der Bund ist eine Zitadelle unter dem Berg.", "The Covenant is a citadel beneath the mountain."), CardKind.GOOD, "🏰"))
+        checkVictory()
+        return t
+    }
+
+    /** Der Spion wird gefasst: Gold und Essenz sind fort, die Höhle wird unruhiger. */
+    internal fun spyCaught() {
+        spyCaughtEvents++
+        fear = (fear + 4f).coerceIn(0f, 100f)
+        log(tr("Der Spion wurde gefasst. Die Gesandtschaft schweigt.", "The spy was caught. The embassy stays silent."))
+        cards.addLast(Card(
+            tr("Spion gefasst", "Spy Caught"),
+            tr("Er kam nicht zurück. Das Gold ist fort, die Essenz auch – und die Höhle ist um vier Furcht unruhiger.",
+                "He did not come back. The gold is gone, so is the essence – and the cave is four fear more restless."),
+            CardKind.BAD, "🗝",
+        ))
+    }
+
+    /** Unter Dach: Kreaturen auf Raumfeldern sind für Helden nicht erreichbar („Katze“). */
+    fun sheltered(c: Creature): Boolean {
+        if (c.state != CreatureState.AKTIV) return false
+        return room[idx(c.x.toInt().coerceIn(0, W - 1), c.y.toInt().coerceIn(0, H - 1))] >= 0
+    }
+
+    /** Anzeigewert des Fraktionssystems: Stimmung (Bund), Glut (Asche) oder Stille (Grab). */
+    val factionPower: Float get() = if (faction.systemKind == FactionSystem.MOOD) mood else factionMeter
+
+    /** Wie viel Heilung Helden noch bekommen (Stille und gekaufte Grabschriften). */
+    val heroHealFactor: Float get() =
+        ((1f + mods.heroHeal) * (if (faction.systemKind == FactionSystem.SILENCE) 1f - factionMeter * 0.004f else 1f)).coerceAtLeast(0f)
 
     val settlementLevel: Int get() = when {
         has(Tech.WURZELBUND) -> 3
@@ -214,7 +565,8 @@ class Game(seed: Long = System.nanoTime()) {
     val binding: Int get() = 2 + (if (has(Tech.ZWEITE_BINDUNG)) 2 else 0) + (if (has(Tech.DRITTE_BINDUNG)) 2 else 0) +
         roomTiles(RoomType.TEMPEL) / 18 + relicBinding + mods.binding
 
-    val mods: Mods get() = commandments.fold(Mods()) { acc, c -> acc + c.mods }
+    val mods: Mods get() = commandments.fold(Mods()) { acc, c -> acc + c.mods } +
+        pacts.mapNotNull { Diplomacy.byKey(it) }.fold(Mods()) { acc, p -> acc + p.mods }
     fun hasBoon(b: Boon) = b in boons
     val heartMax: Float get() = Balance.HEART_HP + (if (hasBoon(Boon.STEINHERZ)) 150f else 0f)
 
@@ -253,13 +605,15 @@ class Game(seed: Long = System.nanoTime()) {
         else max(0f, waveTime - dayTime)
 
     // Produktionsraten pro Sekunde (auch für die Offline-Berechnung)
-    fun foodRate() = roomTiles(RoomType.FARM) * 0.05f * workMultiplier * (1f + mods.food) * (if (hasBoon(Boon.PILZTRAUM)) 1.25f else 1f)
+    fun foodRate() = roomTiles(foodRoomOf(faction)) * 0.05f * workMultiplier * (1f + mods.food) * (if (hasBoon(Boon.PILZTRAUM)) 1.25f else 1f)
     fun essenceRate() = roomTiles(RoomType.TEMPEL) * 0.012f * (if (has(Tech.KERZENWACHS)) 1.5f else 1f) * workMultiplier * (1f + mods.essence)
     fun goldRate() = followers * tithe.goldPerFollower * workMultiplier *
-        (if (has(Tech.GESANGSKUNST)) 1.1f else 1f) * (if (fanatic) 1.2f else 1f) * (1f + mods.gold) * (if (hasBoon(Boon.GOLDREGEN)) 1.2f else 1f)
+        (if (has(Tech.GESANGSKUNST)) 1.1f else 1f) * (if (fanatic) 1.2f else 1f) * (1f + mods.gold) *
+        (if (hasBoon(Boon.GOLDREGEN)) 1.2f else 1f) * (1f + 0.08f * buildingCount(BuildingType.SCHREIBSTUBE))
     fun digSeconds() = Balance.DIG_SECONDS * (if (has(Tech.SPITZHACKE)) 0.75f else 1f) / max(0.2f, 1f + mods.dig) / (if (hasBoon(Boon.WUEHLER)) 1.3f else 1f)
     fun fusionEssence(aspects: Int) = Balance.ESSENCE_PER_ASPECT * aspects * (1f + mods.fusionCost)
-    fun researchRate() = 0.1f + imps.size * 0.05f + roomTiles(RoomType.TEMPEL) * 0.02f
+    fun researchRate() = (0.1f + imps.size * 0.05f + roomTiles(RoomType.TEMPEL) * 0.02f +
+        buildingCount(BuildingType.GESANDTSCHAFT) * 0.02f + buildingCount(BuildingType.SCHREIBSTUBE) * 0.03f) * (1f + mods.research)
     fun foodUse() = followers * ration.foodPerFollower +
         creatures.filter { it.state != CreatureState.EXPEDITION }.sumOf { it.upkeepFood.toDouble() }.toFloat() +
         buildingCount(BuildingType.SCHENKE) * 0.05f
@@ -290,24 +644,38 @@ class Game(seed: Long = System.nanoTime()) {
         }
         if (room[i] == type.ordinal) return null
         if (type.needsHall && settlementLevel < 2) return tr("${type.label} braucht Siedlungsstufe Halle (Stollenbau).", "${type.label} needs settlement tier Hall (Tunnelling).")
+        if (type.faction != null && type.faction != faction) return tr("${type.label} gehört zum ${type.faction.label}.", "${type.label} belongs to the ${type.faction.label}.")
         if (building[i] >= 0 || trap[i] >= 0) return tr("Hier steht schon etwas.", "Something is already here.")
         if (basalt < type.basaltPerTile || gold < type.goldPerTile) return tr("Nicht genug Basalt oder Gold.", "Not enough basalt or gold.")
         basalt -= type.basaltPerTile
         gold -= type.goldPerTile
         room[i] = type.ordinal
+        structureHp[i] = Balance.STRUCTURE_HP_ROOM
+        roomEvents++
+        // Wiederaufbau auf zerstörtem Grund bessert die Basis aus.
+        if (structureLost[i]) { structureLost[i] = false; repairBase(Balance.BASE_DAMAGE_ROOM) }
         mapVersion++
         return null
     }
 
     fun placeBuilding(x: Int, y: Int, type: BuildingType): String? {
         if (!inside(x, y)) return null
+        type.faction?.let { if (it != faction) return tr("${type.label} gehört zum ${it.label}.", "${type.label} belongs to the ${it.label}.") }
         val i = idx(x, y)
         if (tiles[i] != Tile.FLOOR || room[i] >= 0 || building[i] >= 0 || trap[i] >= 0) return tr("Braucht ein freies Gangfeld.", "Needs a free corridor tile.")
         type.requires?.let { if (!has(it)) return tr("Braucht Forschung: ${it.label}.", "Needs research: ${it.label}.") }
         if (basalt < type.basalt || gold < type.gold) return tr("Nicht genug Basalt oder Gold.", "Not enough basalt or gold.")
         basalt -= type.basalt; gold -= type.gold
         building[i] = type.ordinal
+        structureHp[i] = Balance.STRUCTURE_HP_BUILDING
+        // Wiederaufbau auf zerstörtem Grund bessert die Basis aus.
+        if (structureLost[i]) {
+            structureLost[i] = false
+            repairBase(Balance.BASE_DAMAGE_BUILDING)
+            log(tr("${type.label} wieder aufgebaut: Basis +${Balance.BASE_DAMAGE_BUILDING.toInt()} Integrität.", "${type.label} rebuilt: base +${Balance.BASE_DAMAGE_BUILDING.toInt()} integrity."))
+        }
         mapVersion++
+        buildEvents++
         log(tr("${type.label} errichtet.", "${type.label} built."))
         return null
     }
@@ -315,6 +683,7 @@ class Game(seed: Long = System.nanoTime()) {
     fun placeTrap(x: Int, y: Int, type: TrapType): String? {
         if (!inside(x, y)) return null
         val i = idx(x, y)
+        type.faction?.let { if (it != faction) return tr("${type.label} gehört zum ${it.label}.", "${type.label} belongs to the ${it.label}.") }
         if (!has(type.requires)) return tr("Braucht Forschung: ${type.requires.label}.", "Needs research: ${type.requires.label}.")
         if (!roomWorks(RoomType.WERKSTATT)) return tr("Braucht eine Werkstatt (mind. $MIN_ROOM_TILES Felder).", "Needs a workshop (at least $MIN_ROOM_TILES tiles).")
         if (tiles[i] != Tile.FLOOR || room[i] >= 0 || building[i] >= 0 || trap[i] >= 0) return tr("Braucht ein freies Gangfeld.", "Needs a free corridor tile.")
@@ -323,6 +692,7 @@ class Game(seed: Long = System.nanoTime()) {
         trap[i] = type.ordinal
         trapUses[i] = type.uses
         mapVersion++
+        trapEvents++
         return null
     }
 
@@ -382,6 +752,7 @@ class Game(seed: Long = System.nanoTime()) {
         techs += t
         addRenown(1)
         log(tr("Erforscht: ${t.label}", "Researched: ${t.label}"))
+        checkVictory()
         if (t == Tech.STOLLENBAU) cards.addLast(Card(tr("Siedlungsstufe Halle", "Settlement tier: Hall"), tr("Tempel und Fusionsaltar können jetzt gebaut werden.", "Temples and fusion altars can now be built."), CardKind.GOOD, "🏛"))
         if (t == Tech.WURZELBUND) cards.addLast(Card(tr("Siedlungsstufe Zitadelle", "Settlement tier: Citadel"), tr("Der Bund ist eine Zitadelle unter dem Berg.", "The Covenant is a citadel beneath the mountain."), CardKind.GOOD, "🏰"))
         return null
@@ -413,6 +784,95 @@ class Game(seed: Long = System.nanoTime()) {
         c.pendingAspects = add
         log(tr("Fusion begonnen: ${c.body.label}", "Fusion started: ${c.body.label}"))
         return null
+    }
+
+    /**
+     * Verschmilzt zwei Einheiten zu einer: Der zweite Körper verschwindet, sein Name, sein Leben
+     * und sein Schaden gehen an die erste Kreatur über (z. B. Rotzahn + Grabwächter).
+     */
+    fun combineUnits(a: Creature, b: Creature): String? {
+        if (a === b) return tr("Eine Einheit kann sich nicht mit sich selbst verschmelzen.", "A unit cannot fuse with itself.")
+        if (!roomWorks(RoomType.ALTAR)) return tr("Braucht einen Fusionsaltar (mind. $MIN_ROOM_TILES Felder).", "Needs a fusion altar (at least $MIN_ROOM_TILES tiles).")
+        if (!a.available || !b.available) return tr("Beide Einheiten müssen bereit sein.", "Both units must be ready.")
+        if (waveActive) return tr("Nicht während eines Angriffs.", "Not during an attack.")
+        if (a.isHerald || b.isHerald) return tr("Der Vorbote verschmilzt nicht.", "The herald does not fuse.")
+        if (a.hybrid != null || b.hybrid != null) return tr("Eine Verschmelzung lässt sich nicht erneut verschmelzen.", "A fusion cannot be fused again.")
+        val cost = 25f
+        if (essence < cost) return tr("Braucht ${cost.toInt()} Essenz.", "Needs ${cost.toInt()} essence.")
+        essence -= cost
+        val hp = (a.maxHp + b.maxHp) * 0.6f
+        val dmg = max(a.attack, b.attack) * 1.25f
+        a.hybridHp = hp / a.maxHp
+        a.hybridDamage = dmg / a.attack
+        a.hybrid = b.body
+        a.hp = a.maxHp
+        creatures.remove(b)
+        fuseEvents++
+        log(tr("Verschmolzen: ${a.name}", "Combined: ${a.name}"))
+        cards.addLast(Card(
+            tr("Verschmelzung gelungen", "Fusion Complete"),
+            tr("${b.body.label} und ${a.body.label} sind jetzt ${a.name}: Leben ${a.maxHp.toInt()}, Angriff ${a.attack.toInt()}.",
+                "${b.body.label} and ${a.body.label} are now ${a.name}: health ${a.maxHp.toInt()}, attack ${a.attack.toInt()}."),
+            CardKind.GOOD, "🧬",
+        ))
+        return null
+    }
+
+    // ---------- Sagenhafte Wesen ----------
+
+    /** Was fehlt noch für das Ritual? null = alles bereit. */
+    fun legendReady(l: Legend): String? {
+        if (!roomWorks(RoomType.ALTAR)) return tr("Braucht einen Fusionsaltar (mind. $MIN_ROOM_TILES Felder).", "Needs a fusion altar (at least $MIN_ROOM_TILES tiles).")
+        if (herald.level < l.heraldLevel) return tr("Der Vorbote muss Stufe ${l.heraldLevel} erreicht haben.", "The herald must reach level ${l.heraldLevel}.")
+        if (creatures.any { it.body == l.body && it.state != CreatureState.VERWUNDET }) return tr("${l.label} weilt bereits in der Halle.", "${l.label} already dwells in the hall.")
+        if (essence < l.essence) return tr("Braucht ${l.essence.toInt()} Essenz.", "Needs ${l.essence.toInt()} essence.")
+        if (gold < l.gold) return tr("Braucht ${l.gold.toInt()} Gold.", "Needs ${l.gold.toInt()} gold.")
+        return null
+    }
+
+    /**
+     * Opfert eine verschmolzene Einheit am Fusionsaltar und weckt dafür ein sagenhaftes Wesen.
+     * Es erscheint dort, wo das Opfer stand, und kämpft von da an für die Höhle.
+     */
+    fun bindLegend(l: Legend, sacrifice: Creature): String? {
+        legendReady(l)?.let { return it }
+        if (sacrifice.hybrid == null) return tr("Nur eine verschmolzene Einheit kann geopfert werden.", "Only a fused unit can be offered.")
+        if (!sacrifice.available || sacrifice.isHerald) return tr("Diese Einheit ist nicht bereit.", "This unit is not ready.")
+        essence -= l.essence
+        gold -= l.gold
+        val offered = sacrifice.displayLabel
+        val sx = sacrifice.x; val sy = sacrifice.y
+        creatures.remove(sacrifice)
+        val c = spawnCreature(l.body)
+        c.x = sx; c.y = sy; c.hp = c.maxHp
+        legendEvents++
+        effects += Effect(EffectKind.SPELL, c.x, c.y, 0f, 0f, 0xFFFFD040.toInt(), 1.4f, 2.2f)
+        effects += Effect(EffectKind.TEXT, c.x, c.y - 1.4f, 0f, 0f, 0xFFFFD040.toInt(), 2.4f, 0f, tr("${l.label} erwacht!", "${l.label} awakens!"))
+        log(tr("Ein sagenhaftes Wesen erwacht: ${l.label}.", "A legendary being awakens: ${l.label}."))
+        cards.addLast(Card(
+            tr("${l.label} erwacht", "${l.label} Awakens"),
+            tr("$offered wurde am Altar zu Asche, und ${l.label} steht dafür in der Halle. ${l.info}",
+                "$offered turned to ash at the altar, and ${l.label} stands in the hall instead. ${l.info}"),
+            CardKind.GOOD, l.icon,
+        ))
+        return null
+    }
+
+    /** Sagenhafte Wesen wirken, solange sie auf den Beinen sind. */
+    internal fun legendaryPassives(dt: Float) {
+        if (dt <= 0f) return
+        for (c in creatures) {
+            if (c.state != CreatureState.AKTIV) continue
+            when (c.body) {
+                Body.LEG_EINHORN -> for (o in creatures) {
+                    if (o === c || o.state != CreatureState.AKTIV || o.hp >= o.maxHp) continue
+                    if (dist(o.x, o.y, c.x, c.y) > 3.5f) continue
+                    o.hp = min(o.maxHp, o.hp + 9f * dt)
+                }
+                Body.LEG_DSCHINN -> essence = min(essenceCap, essence + 0.35f * dt)
+                else -> {}
+            }
+        }
     }
 
     fun startExpedition(target: ExpeditionTarget, stance: Stance, team: List<Creature>, nowMs: Long): String? {
@@ -513,6 +973,18 @@ class Game(seed: Long = System.nanoTime()) {
             target as Imp; target.boost = 15f; target.prodCooldown = 4f; target.x to target.y
         }
         effects += Effect(EffectKind.SLAP, ex, ey, 0f, 0f, 0xFFFFD040.toInt(), 0.45f, 0.6f)
+        // Eigene Hand je Fraktion: Brandhand entzündet, Grabriff lässt erstarren.
+        when (faction.handStyle) {
+            HandStyle.BRAND -> heroes.filter { dist(it.x, it.y, ex, ey) < 1.9f }.forEach {
+                it.burn = max(it.burn, 2.5f); it.burnTick = min(it.burnTick, 0.2f)
+                effects += Effect(EffectKind.SPELL, it.x, it.y, 0f, 0f, 0xFFFF7A20.toInt(), 0.4f, 0.6f)
+            }
+            HandStyle.GRIP -> heroes.filter { dist(it.x, it.y, ex, ey) < 1.9f }.forEach {
+                it.stun = max(it.stun, 0.9f)
+                effects += Effect(EffectKind.SPELL, it.x, it.y, 0f, 0f, 0xFFB0C0E0.toInt(), 0.4f, 0.6f)
+            }
+            HandStyle.CARRY -> {}
+        }
         handUses++
         return null
     }
@@ -550,6 +1022,8 @@ class Game(seed: Long = System.nanoTime()) {
     fun update(dt: Float, nowMs: Long) {
         lastNowMs = nowMs
         if (gameOver || victory) return
+        trackGold()
+        if (victory) return
         accumulator += min(dt, 1f)
         while (accumulator >= STEP) {
             accumulator -= STEP
@@ -569,14 +1043,189 @@ class Game(seed: Long = System.nanoTime()) {
         }
         if (encourageTimer > 0) encourageTimer -= dt
         if (encourageCooldown > 0) encourageCooldown -= dt
+        if (spyCooldown > 0f) spyCooldown = (spyCooldown - dt).coerceAtLeast(0f)
         if (streakTimer > 0f) { streakTimer -= dt; if (streakTimer <= 0f) streak = 0 }
         applyBoonStats()
         updateDay(dt)
         imps.forEach { updateImp(it, dt) }
         updateCreatures(dt)
+        legendaryPassives(dt)
+        updateConverters(dt)
+        updateHerald(dt)
+        updateDefenses(dt)
         updateHeroes(dt)
         updateTowers(dt)
         updateWells(dt)
+    }
+
+    /** Nächstes Bauwerk oder Raumfeld in Reichweite (das eigene Feld zählt nicht). */
+    internal fun structureTarget(tile: Int, range: Float): Int {
+        val hx = tile % W + 0.5f; val hy = tile / W + 0.5f
+        var best = -1
+        var bestD = range + 0.7f
+        val r = (range + 1f).toInt().coerceIn(1, 6)
+        for (dy in -r..r) for (dx in -r..r) {
+            val x = tile % W + dx; val y = tile / W + dy
+            if (!inside(x, y)) continue
+            val i = idx(x, y)
+            if (i == tile) continue
+            if (building[i] < 0 && room[i] < 0) continue
+            val d = dist(hx, hy, x + 0.5f, y + 0.5f)
+            if (d < bestD) { bestD = d; best = i }
+        }
+        return best
+    }
+
+    /** Anteil eines Bauwerks, den ein Heldentreffer in dieser Welle zerschlägt. */
+    internal fun siegeHitFraction(): Float =
+        (Balance.SIEGE_HIT_PERCENT + Balance.SIEGE_HIT_PER_WAVE * waveIndex).coerceAtMost(Balance.SIEGE_HIT_MAX)
+
+    /** Belagerungsschaden: prozentualer Anteil, wellenabhängig und nach Stärke des Helden skaliert. */
+    internal fun siegeDamage(i: Int, h: Hero): Float {
+        val max = if (i in building.indices && building[i] >= 0) Balance.STRUCTURE_HP_BUILDING else Balance.STRUCTURE_HP_ROOM
+        val scale = (h.type.stats.attack / 10f).coerceIn(0.6f, 1.8f)
+        return max * (siegeHitFraction() * scale).coerceAtMost(0.6f)
+    }
+
+    /** Ein Held zerschlägt ein Bauwerk oder ein Raumfeld; die Basis nimmt Schaden. */
+    internal fun damageStructure(i: Int, amount: Float, h: Hero?) {
+        if (i !in structureHp.indices) return
+        if (building[i] < 0 && room[i] < 0) return
+        if (structureHp[i] <= 0f) structureHp[i] = if (building[i] >= 0) Balance.STRUCTURE_HP_BUILDING else Balance.STRUCTURE_HP_ROOM
+        structureHp[i] -= amount
+        effects += Effect(EffectKind.HIT, i % W + 0.5f, i / W + 0.5f, 0f, 0f, 0xFFFFC040.toInt(), 0.25f)
+        if (structureHp[i] > 0f) return
+        structureHp[i] = 0f
+        val x = i % W + 0.5f; val y = i / W + 0.5f
+        if (building[i] >= 0) {
+            val b = BuildingType.entries[building[i]]
+            building[i] = -1
+            baseIntegrity = (baseIntegrity - Balance.BASE_DAMAGE_BUILDING).coerceAtLeast(0f)
+            log(tr("${b.label} zerstört!", "${b.label} destroyed!"))
+        } else {
+            room[i] = -1
+            baseIntegrity = (baseIntegrity - Balance.BASE_DAMAGE_ROOM).coerceAtLeast(0f)
+        }
+        trap[i] = -1; trapUses[i] = 0
+        structureLost[i] = true
+        baseHitEvents++
+        effects += Effect(EffectKind.DEATH, x, y, 0f, 0f, 0xFFFF8030.toInt(), 0.6f, 0.6f)
+        mapVersion++
+        if (baseIntegrity <= 0f) baseFalls()
+    }
+
+    /** Etwas, das ein Wichtel in der Werkstatt reparieren kann: kaputte Falle oder beschädigtes Bauwerk/Raumfeld. */
+    internal fun repairable(i: Int): Boolean {
+        if (i !in structureHp.indices) return false
+        if (trap[i] >= 0 && trapUses[i] <= 0) return true
+        val max = when {
+            building[i] >= 0 -> Balance.STRUCTURE_HP_BUILDING
+            room[i] >= 0 -> Balance.STRUCTURE_HP_ROOM
+            else -> 0f
+        }
+        return max > 0f && structureHp[i] < max
+    }
+
+    /** Wichtel bessern eine kaputte Falle oder ein beschädigtes Bauwerk aus. Kostet Basalt, braucht die Werkstatt. */
+    internal fun repairAt(i: Int): Boolean {
+        if (!repairable(i)) return false
+        if (basalt < Balance.REPAIR_COST) return false
+        if (!roomWorks(RoomType.WERKSTATT)) return false
+        basalt -= Balance.REPAIR_COST
+        if (trap[i] >= 0 && trapUses[i] <= 0) trapUses[i] = TrapType.entries[trap[i]].uses
+        if (building[i] >= 0) {
+            structureHp[i] = Balance.STRUCTURE_HP_BUILDING
+            log(tr("${BuildingType.entries[building[i]].label} ausgebessert.", "${BuildingType.entries[building[i]].label} repaired."))
+        }
+        if (room[i] >= 0) structureHp[i] = Balance.STRUCTURE_HP_ROOM
+        mapVersion++
+        repairEvents++
+        return true
+    }
+
+    /** Baut die Basis-Integrität wieder auf (höchstens bis zum vollen Wert). */
+    private fun repairBase(amount: Float) {
+        if (baseIntegrity >= Balance.BASE_INTEGRITY) return
+        baseIntegrity = min(Balance.BASE_INTEGRITY, baseIntegrity + amount)
+        mapVersion++
+    }
+
+    /** Die Basis ist gefallen: eine Belagerung geht verloren, die Helden ziehen ab, du baust neu auf. */
+    private fun baseFalls() {
+        baseLives--
+        baseDownEvents++
+        baseIntegrity = Balance.BASE_INTEGRITY
+        heroes.clear()
+        waveQueue.clear()
+        waveActive = false
+        waveDoneToday = true
+        fields.clear()
+        gold *= 0.7f; food *= 0.7f; basalt *= 0.7f; essence *= 0.6f
+        followers = max(5, followers - 4)
+        for (i in trap.indices) { trap[i] = -1; trapUses[i] = 0 }
+        heartHp = max(heartHp, heartMax * 0.5f)
+        mapVersion++
+        log(tr("Die Basis ist gefallen!", "The base has fallen!"))
+        cards.addLast(Card(
+            tr("Die Basis ist gefallen", "The Base Has Fallen"),
+            tr("Die Lichtwacht brennt den Berg leer und zieht ab. Du baust wieder auf – ${max(0, baseLives)} von ${Balance.BASE_LIVES} Aufbauten bleiben. Fallen sind zerbrochen, Vorräte geplündert.",
+                "The Lightwatch burns the mountain and withdraws. You rebuild – ${max(0, baseLives)} of ${Balance.BASE_LIVES} rebuilds left. Traps are broken, stores plundered."),
+            CardKind.MAJOR, "🏚",
+        ))
+        if (baseLives <= 0) {
+            gameOver = true
+            cards.addLast(Card(
+                tr("Kein Aufbau mehr", "No Rebuild Left"),
+                tr("Zum dritten Mal ist die Basis gefallen. Was übrig war, gehört jetzt der Lichtwacht.", "For the third time the base has fallen. What was left now belongs to the Lightwatch."),
+                CardKind.MAJOR, "💀",
+            ))
+        }
+    }
+
+    /** Fraktionseigene Verteidigung: Dornen, Pech, Segen, Geschosse und Schrecken. */
+    private var defenseTimer = 0f
+
+    private fun updateDefenses(dt: Float) {
+        defenseTimer += dt
+        if (defenseTimer < 0.5f) return
+        val span = defenseTimer
+        defenseTimer = 0f
+        for (i in building.indices) {
+            if (building[i] < 0) continue
+            val kind = BuildingType.entries[building[i]].defense ?: continue
+            val x = i % W + 0.5f; val y = i / W + 0.5f
+            when (kind) {
+                DefenseKind.THORNS -> heroes.filter { dist(it.x, it.y, x, y) < 1.6f }.forEach {
+                    effects += Effect(EffectKind.HIT, x, y, it.x, it.y, 0xFFFF8040.toInt(), 0.2f)
+                    damageHero(it, 6f * span, DamageType.HIEB, null)
+                }
+                DefenseKind.TAR -> heroes.filter { dist(it.x, it.y, x, y) < 3f }.forEach { it.slow = max(it.slow, 1.2f) }
+                DefenseKind.HEAL -> creatures.filter { it.fighting && !sheltered(it) && dist(it.x, it.y, x, y) < 2.5f }
+                    .forEach { it.hp = min(it.maxHp, it.hp + 5f * span) }
+                DefenseKind.VOLLEY -> {
+                    val h = heroes.minByOrNull { dist(it.x, it.y, x, y) }
+                    if (h != null && dist(h.x, h.y, x, y) <= 4.5f) {
+                        effects += Effect(EffectKind.HIT, x, y, h.x, h.y, 0xFFB060FF.toInt(), 0.25f)
+                        damageHero(h, 4f * span, DamageType.DUNKEL, null)
+                    }
+                }
+                DefenseKind.DREAD -> heroes.filter { dist(it.x, it.y, x, y) < 3.5f }.forEach {
+                    it.confused = max(it.confused, 1.2f); it.wanderTarget = -1
+                }
+                // Schutzwall wirkt beim Schaden selbst (siehe [defenseShield]).
+                DefenseKind.SHIELD -> {}
+            }
+        }
+    }
+
+    /** Schutzwall: Kreaturen im Umkreis eines solchen Baus nehmen 30 % weniger Schaden. */
+    fun defenseShield(x: Float, y: Float): Float {
+        for (i in building.indices) {
+            if (building[i] < 0) continue
+            if (BuildingType.entries[building[i]].defense != DefenseKind.SHIELD) continue
+            if (dist(x, y, i % W + 0.5f, i / W + 0.5f) < 2.6f) return 0.7f
+        }
+        return 1f
     }
 
     private fun updateWells(dt: Float) {
@@ -616,6 +1265,13 @@ class Game(seed: Long = System.nanoTime()) {
         devotion += dDev
         fear += dFear
 
+        // Fraktionssystem: Glut verklingt, die Stille wächst in Wellen.
+        factionMeter = when (faction.systemKind) {
+            FactionSystem.EMBER -> (factionMeter - 0.6f).coerceIn(0f, 100f)
+            FactionSystem.SILENCE -> (factionMeter + (if (waveActive) 1.5f else -0.6f)).coerceIn(0f, 100f)
+            FactionSystem.MOOD -> factionMeter
+        }
+
         // Unruhe (Stimmung lange unter 30): Diebstahl und Abwanderung
         if (mood < 30f) {
             unrestTimer += 1f
@@ -637,7 +1293,7 @@ class Game(seed: Long = System.nanoTime()) {
         // Brutkammer
         val brut = roomTiles(RoomType.BRUT)
         val creatureCap = 2 + brut / 3
-        if (brut >= MIN_ROOM_TILES && creatures.size < creatureCap) {
+        if (brut >= MIN_ROOM_TILES && creatures.count { !it.isHerald } < creatureCap) {
             hatchTimer += 1f
             if (hatchTimer >= Balance.HATCH_SECONDS && food >= Balance.HATCH_FOOD) {
                 hatchTimer = 0f
@@ -739,6 +1395,7 @@ class Game(seed: Long = System.nanoTime()) {
 
     fun startWave() {
         if (waveActive || waveIndex >= Waves.list.size) return
+        waveCallEvents++
         waveActive = true
         val extra = lichtwacht.reinforcements(waveIndex, rng) + List(extraHeroes) { HeroType.KNAPPE }
         extraHeroes = 0
@@ -755,7 +1412,7 @@ class Game(seed: Long = System.nanoTime()) {
         cards.addLast(Card(tr("Welle ${waveIndex + 1}: Die Lichtwacht greift an!", "Wave ${waveIndex + 1}: the Lightwatch attacks!"), Waves.lessons[waveIndex] + (if (bloodMoon) tr("\n\nBlutmond: Die Helden sind zäher, ihre Beute doppelt.", "\n\nBlood Moon: the heroes are tougher, their loot doubled.") else ""), CardKind.BAD, "⚔"))
     }
 
-    private fun finishWave() {
+    internal fun finishWave() {
         waveActive = false
         waveDoneToday = true
         val loot = 40f + 30f * waveIndex
@@ -773,13 +1430,63 @@ class Game(seed: Long = System.nanoTime()) {
         cards.addLast(Card(title, text, if (waveIndex >= Waves.list.size) CardKind.MAJOR else CardKind.STORY))
         heartHp = min(heartMax, heartHp + 150f)
         addDream(30f)
-        if (waveIndex >= Waves.list.size) victory = true
+        if (waveIndex >= Waves.list.size) win(WinKind.SURVIVE)
         clampResources()
     }
 
-    private fun newDay() {
+    /** Zählt eingenommenes Gold und prüft dabei den Wirtschaftssieg. */
+    private fun trackGold() {
+        if (goldMark < 0f) goldMark = gold
+        if (gold > goldMark) goldEarned += gold - goldMark
+        goldMark = gold
+        checkVictory()
+    }
+
+    /** Prüft die beiden friedlichen Siegwege: alle Technologien oder Reichtum. */
+    internal fun checkVictory() {
+        if (victory || gameOver) return
+        if (techs.containsAll(Tech.entries)) win(WinKind.TECHNOLOGY)
+        else if (goldEarned >= Balance.ECONOMY_GOAL) win(WinKind.ECONOMY)
+    }
+
+    /** Der Bund hat gewonnen – egal auf welchem der drei Wege. */
+    fun win(kind: WinKind) {
+        if (victory || gameOver) return
+        victory = true
+        winKind = kind
+        val (title, text, icon) = when (kind) {
+            WinKind.SURVIVE -> Triple(
+                tr("Der Berg ist unser", "The Mountain Is Ours"),
+                tr("Alle ${Waves.list.size} Wellen sind abgewehrt. Die Lichtwacht hat aufgehört zu zählen, Grubba hat aufgehört zu rennen, und der Schläfer dreht sich zufrieden um. Karrak Ul gehört dem Bund der Tiefe.",
+                    "All ${Waves.list.size} waves are repelled. The Lightwatch stopped counting, Grubba stopped running, and the Sleeper turns over, content. Karrak Ul belongs to the Covenant of the Deep."),
+                "🛡",
+            )
+            WinKind.TECHNOLOGY -> Triple(
+                tr("Alles begriffen", "Everything Understood"),
+                tr("Die letzte Technologie ist erforscht: Grabung, Kult, Fusion und Krieg sind eins geworden. Der Bund braucht die Oberwelt nicht mehr zu fürchten – er versteht sie. Die Lichtwacht klopft an und bittet um eine Unterredung.",
+                    "The last technology is researched: digging, cult, fusion and war have become one. The Covenant no longer needs to fear the surface – it understands it. The Lightwatch knocks and asks for a parley."),
+                "🧠",
+            )
+            WinKind.ECONOMY -> Triple(
+                tr("Reicher als die Oberwelt", "Richer Than the Surface"),
+                tr("${Balance.ECONOMY_GOAL.toInt()} Gold sind durch den Berg gegangen – Zehnt, Handel, Beute, Adern. Die Lichtwacht kann den Bund nicht aushungern, also kauft sie ihn. Grubba lässt sich das schriftlich geben.",
+                    "${Balance.ECONOMY_GOAL.toInt()} gold have passed through the mountain – tithe, trade, loot, veins. The Lightwatch cannot starve the Covenant, so it buys it. Grubba gets that in writing."),
+                "💰",
+            )
+        }
+        log(title)
+        cards.addLast(Card(title, text, CardKind.MAJOR, icon))
+        clampResources()
+    }
+
+    internal fun newDay() {
         day++
+        dayEvents++
         dayTime = 0f
+        // Langsamer Aufbau: Jeden Tag reparieren die Anhänger ein Stück der Basis.
+        val before = baseIntegrity
+        repairBase(Balance.BASE_REPAIR_PER_DAY)
+        if (baseIntegrity > before) log(tr("Über Nacht ausgebessert: Basis +${(baseIntegrity - before).toInt()} Integrität.", "Repaired overnight: base +${(baseIntegrity - before).toInt()} integrity."))
         waveDoneToday = false
         tradeUsedToday = false
         waveDelay = 0f
@@ -881,7 +1588,7 @@ class Game(seed: Long = System.nanoTime()) {
         val tx = imp.x.toInt(); val ty = imp.y.toInt()
         // Aufgabe abgebrochen?
         if (imp.task >= 0) {
-            val valid = if (imp.taskIsRepair) trap[imp.task] >= 0 && trapUses[imp.task] <= 0 else digTarget(imp.task)
+            val valid = if (imp.taskIsRepair) repairable(imp.task) else digTarget(imp.task)
             if (!valid) { imp.task = -1; imp.path = emptyList(); imp.work = 0f }
         }
         if (imp.task < 0) {
@@ -907,11 +1614,7 @@ class Game(seed: Long = System.nanoTime()) {
             imp.work += dt * speedMul
             if (imp.taskIsRepair) {
                 if (imp.work >= 3f) {
-                    if (basalt >= 10f && roomWorks(RoomType.WERKSTATT)) {
-                        basalt -= 10f
-                        trapUses[imp.task] = TrapType.entries[trap[imp.task]].uses
-                        mapVersion++
-                    }
+                    repairAt(imp.task)
                     imp.task = -1; imp.work = 0f
                 }
             } else {
@@ -954,8 +1657,8 @@ class Game(seed: Long = System.nanoTime()) {
         while (queue.isNotEmpty()) {
             val cur = queue.removeFirst()
             val cx = cur % W; val cy = cur / W
-            // Falle reparieren?
-            if (trap[cur] >= 0 && trapUses[cur] <= 0 && cur !in claimed && roomWorks(RoomType.WERKSTATT) && basalt >= 10f) {
+            // Falle oder Bauwerk ausbessern?
+            if (repairable(cur) && cur !in claimed && roomWorks(RoomType.WERKSTATT) && basalt >= Balance.REPAIR_COST) {
                 // Wichtel arbeitet vom Nachbarfeld aus, also Pfad bis zum Vorgänger
                 imp.task = cur; imp.taskIsRepair = true; imp.work = 0f
                 imp.path = buildPath(prev, prev[cur].takeIf { it >= 0 } ?: cur)
@@ -1076,7 +1779,7 @@ class Game(seed: Long = System.nanoTime()) {
             return
         }
         // Unterstützer heilen
-        if (c.body == Body.SCHLACKENHAND) {
+        if (c.body.stats.role == Role.STUETZE) {
             creatures.filter { it.fighting && it !== c && dist(it.x, it.y, c.x, c.y) < 2.5f }
                 .minByOrNull { it.hp / it.maxHp }?.let {
                     val healed = min(it.maxHp, it.hp + 4f * dt) - it.hp
@@ -1109,9 +1812,17 @@ class Game(seed: Long = System.nanoTime()) {
             if (c.cooldown <= 0f) {
                 c.cooldown = c.body.stats.cooldown * (if (c.frenzy > 0) 0.75f else 1f)
                 c.attackAnim = 0.25f
-                val mult = (if (fanatic) 1.2f else 1f) * (1f + mods.creatureDamage + (if (hasBoon(Boon.BLUTDURST)) 0.15f else 0f)) * (if (c.frenzy > 0) 1.3f else 1f)
+                val ember = if (faction.systemKind == FactionSystem.EMBER) 1f + factionMeter * 0.0025f else 1f
+                val mult = (if (fanatic) 1.2f else 1f) * (1f + mods.creatureDamage + (if (hasBoon(Boon.BLUTDURST)) 0.15f else 0f)) *
+                    (if (c.frenzy > 0) 1.3f else 1f) * ember * packBonus(c)
                 val hits = if (c.trait == Trait.DOPPELSCHLAG) 2 else 1
                 repeat(hits) { damageHero(target, c.attack * mult, c.damageType, c) }
+                // Belagerer: der Treffer trifft auch alles um das Ziel herum
+                if (c.body.stats.role == Role.BELAGERER) {
+                    effects += Effect(EffectKind.SPELL, target.x, target.y, 0f, 0f, 0xFFFFA040.toInt(), 0.35f, 1.2f)
+                    heroes.toList().filter { it !== target && dist(it.x, it.y, target.x, target.y) <= 1.2f }
+                        .forEach { damageHero(it, c.attack * mult * 0.5f, c.damageType, c) }
+                }
             }
         } else {
             c.repath -= dt
@@ -1161,12 +1872,13 @@ class Game(seed: Long = System.nanoTime()) {
                 effects += Effect(EffectKind.TEXT, h.x, h.y - 1.4f, 0f, 0f, 0xFFFF5040.toInt(), 1.6f, 0f, tr("Gemetzel ×$streak  +${bonus.toInt()}", "Carnage ×$streak  +${bonus.toInt()}"))
             }
             addDream((if (h.boss) 40f else 6f) * moon)
+            if (faction.systemKind == FactionSystem.EMBER) factionMeter = (factionMeter + if (h.boss) 25f else 4f).coerceAtMost(100f)
         }
     }
 
-    private fun damageCreature(c: Creature, amount: Float, type: DamageType, source: Hero?) {
+    internal fun damageCreature(c: Creature, amount: Float, type: DamageType, source: Hero?) {
         if (rng.nextFloat() < c.dodge) return
-        val dmg = amount * DamageTable.factor(type, c.armor)
+        val dmg = amount * DamageTable.factor(type, c.armor) * defenseShield(c.x, c.y)
         c.hp -= dmg
         if (source != null) lichtwacht.recordDealt(source.type, dmg)
         if (source != null) {
@@ -1174,13 +1886,35 @@ class Game(seed: Long = System.nanoTime()) {
             if (c.reflect > 0f && dist(source.x, source.y, c.x, c.y) < 1.6f) damageHero(source, dmg * c.reflect, DamageType.FEUER, null)
         }
         effects += Effect(EffectKind.TEXT, c.x + rng.nextFloat() * 0.4f - 0.2f, c.y - 0.4f, 0f, 0f, 0xFFFF6060.toInt(), 0.7f, 0f, dmg.toInt().coerceAtLeast(1).toString())
+        if (c.hp <= 0f && c.body == Body.LEG_PHOENIX && !c.revived) {
+            // Der Phönix steht einmal aus der eigenen Asche wieder auf.
+            c.revived = true
+            c.hp = c.maxHp * 0.6f
+            c.attackAnim = 0f
+            effects += Effect(EffectKind.SPELL, c.x, c.y, 0f, 0f, 0xFFFF9A40.toInt(), 1.2f, 2f)
+            effects += Effect(EffectKind.TEXT, c.x, c.y - 1.2f, 0f, 0f, 0xFFFF9A40.toInt(), 2f, 0f, tr("Auferstehung!", "Reborn!"))
+            log(tr("Der Phönix verbrennt und erhebt sich aus seiner Asche.", "The phoenix burns and rises from its ashes."))
+            cards.addLast(Card(
+                tr("Der Phönix erhebt sich", "The Phoenix Rises"),
+                tr("Er steht einmal mit 60 % Leben wieder auf. Ein zweiter Fall bleibt endgültig, bis die Wunde verheilt.", "It rises once at 60 % health. A second fall is final until the wound heals."),
+                CardKind.GOOD, "🔥",
+            ))
+            return
+        }
         if (c.hp <= 0f) {
             c.hp = 0f
             effects += Effect(EffectKind.DEATH, c.x, c.y, 0f, 0f, 0xFF60E060.toInt(), 0.6f, 0.6f)
             c.state = CreatureState.VERWUNDET
-            c.timer = Balance.WOUNDED_SECONDS
+            c.timer = if (c.isHerald) Herald.DOWN_SECONDS else Balance.WOUNDED_SECONDS
             c.path = emptyList()
-            log(tr("${c.body.label} ist verwundet.", "${c.body.label} is wounded."))
+            if (c.isHerald) {
+                log(tr("Der Vorbote ist gefallen und sammelt sich ${Herald.DOWN_SECONDS.toInt()} s lang.", "The herald has fallen and regroups for ${Herald.DOWN_SECONDS.toInt()} s."))
+                cards.addLast(Card(
+                    tr("Der Vorbote fällt", "The Herald Falls"),
+                    tr("Er liegt ${Herald.DOWN_SECONDS.toInt()} Sekunden danieder, verliert aber keine Stufe. Danach steht er wieder an der Halle.", "He lies down for ${Herald.DOWN_SECONDS.toInt()} seconds but loses no level. Afterwards he stands at the hall again."),
+                    CardKind.BAD, "🛡",
+                ))
+            } else log(tr("${c.body.label} ist verwundet.", "${c.body.label} is wounded."))
         }
     }
 
@@ -1227,11 +1961,19 @@ class Game(seed: Long = System.nanoTime()) {
         // Zusammenhalt: Wer weit vor der Gruppe ist, wartet.
         val groupProgress = heroes.map { progressOf(it) }.average().toFloat()
         val healer = heroes.firstOrNull { it.type.healPerSec > 0f && it.type == HeroType.PRIESTERIN }
-        val fighters = creatures.filter { it.fighting }
+        // „Katze“: Kreaturen unter Dach (auf Raumfeldern) sind für Helden nicht erreichbar.
+        val fighters = creatures.filter { it.fighting && !sheltered(it) }
         for (h in heroes.toList()) {
             if (h !in heroes) continue
             h.cooldown -= dt
             if (h.slow > 0) h.slow -= dt
+            if (h.healBlock > 0) h.healBlock -= dt
+            if (h.burn > 0f) {
+                h.burn -= dt
+                h.burnTick -= dt
+                if (h.burnTick <= 0f) { h.burnTick = 0.5f; damageHero(h, 5f, DamageType.FEUER, null) }
+                if (h !in heroes) continue
+            }
             if (h.confused > 0) h.confused -= dt
             if (h.attackAnim > 0) h.attackAnim -= dt
             if (h.stun > 0) { h.stun -= dt; continue }
@@ -1240,9 +1982,9 @@ class Game(seed: Long = System.nanoTime()) {
             if (h.boss) { updateAldric(h, dt); if (h !in heroes) continue }
             val atk = stats.attack * (if (h.enraged) 1.5f else 1f)
             val cd = stats.cooldown * (if (h.enraged) 0.7f else 1f)
-            if (h.type.healPerSec > 0f) {
+            if (h.type.healPerSec > 0f && h.healBlock <= 0f) {
                 heroes.filter { dist(it.x, it.y, h.x, h.y) < 3f }.minByOrNull { it.hp / it.maxHp }
-                    ?.let { it.hp = min(it.maxHp, it.hp + h.type.healPerSec * dt) }
+                    ?.let { it.hp = min(it.maxHp, it.hp + h.type.healPerSec * dt * heroHealFactor) }
             }
             val tile = tileOf(h.x, h.y)
             if (tile != h.lastTile) { h.lastTile = tile; triggerTrap(h, tile) }
@@ -1280,6 +2022,17 @@ class Game(seed: Long = System.nanoTime()) {
                 // Priesterin: schwacher Feuerstoß, bleibt aber in Bewegung
                 h.cooldown = stats.cooldown; h.attackAnim = 0.25f
                 damageCreature(target, stats.attack, stats.damageType, h)
+            }
+            // Bauten und Räume sind angreifbar: Steht etwas in Reichweite, wird es zerschlagen.
+            val struct = structureTarget(tile, stats.range)
+            if (struct >= 0) {
+                h.facing = if (struct % W + 0.5f >= h.x) 1f else -1f
+                if (h.cooldown <= 0f) {
+                    h.cooldown = cd; h.attackAnim = 0.25f
+                    // Belagerung: Ein Treffer bricht einen spürbaren Teil heraus, nicht ein paar Prozentpunkte.
+                    damageStructure(struct, siegeDamage(struct, h), h)
+                }
+                continue
             }
             val field = fieldFor(Lichtwacht.caution(h.type))
             if (field[tile] == 0f) {
@@ -1320,11 +2073,13 @@ class Game(seed: Long = System.nanoTime()) {
         trapUses[i]--
         if (trapUses[i] <= 0) mapVersion++
         effects += Effect(EffectKind.SPELL, i % W + 0.5f, i / W + 0.5f, 0f, 0f, 0xFFFFA040.toInt(), 0.4f, 0.7f)
-        when (t) {
-            TrapType.SPIESS -> damageHero(h, 30f * trapMult, DamageType.HIEB, null)
-            TrapType.FUNKEN -> { h.slow = 3f; damageHero(h, 8f * trapMult, DamageType.FEUER, null) }
-            TrapType.NEBEL -> { h.confused = 4f; h.wanderTarget = -1 }
-            TrapType.KETTEN -> { h.stun = max(h.stun, 2.5f); damageHero(h, 6f * trapMult, DamageType.HIEB, null) }
+        when (t.effect) {
+            TrapEffect.SPIKES -> damageHero(h, 30f * trapMult, DamageType.HIEB, null)
+            TrapEffect.SPARK -> { h.slow = 3f; damageHero(h, 8f * trapMult, DamageType.FEUER, null) }
+            TrapEffect.MIST -> { h.confused = 4f; h.wanderTarget = -1 }
+            TrapEffect.CHAIN -> { h.stun = max(h.stun, 2.5f); damageHero(h, 6f * trapMult, DamageType.HIEB, null) }
+            TrapEffect.BURN -> { h.burn = max(h.burn, 3f); h.burnTick = 0f; damageHero(h, 6f * trapMult, DamageType.FEUER, null) }
+            TrapEffect.SNARE -> { h.stun = max(h.stun, 2f); h.healBlock = max(h.healBlock, 5f); damageHero(h, 4f * trapMult, DamageType.DUNKEL, null) }
         }
     }
 
@@ -1361,13 +2116,31 @@ class Game(seed: Long = System.nanoTime()) {
         h.pulseTimer = if (h.enraged) 5f else 7f
         pulseEvents++
         effects += Effect(EffectKind.SPELL, h.x, h.y, 0f, 0f, 0xFFFFF0B0.toInt(), 0.7f, 3f)
-        for (o in heroes) if (o !== h && dist(o.x, o.y, h.x, h.y) < 3f) o.hp = min(o.maxHp, o.hp + 35f)
-        for (c in creatures.toList()) if (c.fighting && dist(c.x, c.y, h.x, h.y) < 2.2f) damageCreature(c, 12f, DamageType.FEUER, h)
+        for (o in heroes) if (o !== h && o.healBlock <= 0f && dist(o.x, o.y, h.x, h.y) < 3f) o.hp = min(o.maxHp, o.hp + 35f * heroHealFactor)
+        for (c in creatures.toList()) if (c.fighting && !sheltered(c) && dist(c.x, c.y, h.x, h.y) < 2.2f) damageCreature(c, 12f, DamageType.FEUER, h)
     }
 
     // ---------- Erfahrung ----------
 
-    private fun gainXp(c: Creature, amount: Float) {
+    internal fun gainXp(c: Creature, amount: Float) {
+        if (c.isHerald) {
+            val had = herald.abilities
+            val gained = herald.addXp(amount * Herald.XP_PER_DAMAGE)
+            if (gained <= 0) return
+            applyChampionStats()
+            c.hp = min(c.maxHp, c.hp + c.maxHp * 0.25f)
+            levelEvents++
+            heraldEvents++
+            effects += Effect(EffectKind.TEXT, c.x, c.y - 1.2f, 0f, 0f, 0xFFFFD040.toInt(), 1.6f, 0f, tr("Vorbote Stufe ${herald.level}!", "Herald level ${herald.level}!"))
+            val fresh = herald.abilities - had.toSet()
+            cards.addLast(Card(
+                tr("Der Vorbote steigt auf: Stufe ${herald.level}", "The herald rises: level ${herald.level}"),
+                tr("Er heilt sich um ein Viertel seines Lebens und fasst jetzt ${herald.warbandCap} Einheiten im Gefolge.", "He heals a quarter of his health and now holds ${herald.warbandCap} units in his retinue.") +
+                    if (fresh.isEmpty()) "" else "\n\n" + tr("Neue Fähigkeit: ", "New ability: ") + fresh.joinToString(", ") { it.label },
+                CardKind.GOOD, "🚩",
+            ))
+            return
+        }
         val before = c.level
         val oldMax = c.maxHp
         c.xp += amount

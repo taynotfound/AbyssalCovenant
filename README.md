@@ -1,8 +1,33 @@
 # Abyssal Covenant – Android Alpha 0.3
 
 Dungeon-Management mit schwarzem Humor und kosmischem Grusel: Du führst einen Kult unter dem eingestürzten Berg Karrak Ul,
-gräbst Hallen, verschmilzt Goblins mit Dämonen-Aspekten und hältst fünf Wellen der Lichtwacht vom Herzstein fern.
+gräbst Hallen, verschmilzt Goblins mit Dämonen-Aspekten und hältst acht Wellen der Lichtwacht vom Herzstein fern.
 Umgesetzt nach dem Game-Konzept-Dokument, inzwischen als spielbare Alpha zum Weitergeben.
+
+## Screenshots
+
+Echte Renderings der Spielansicht, ohne Gerät erzeugt vom Robolectric-Test
+(`app/src/test/java/com/taynotfound/abyssal/ScreenshotTest.kt`):
+
+| Basis mit Herzstein | Heldenwelle im Gang | Sagenhafte Wesen | Update-Pop-up |
+|---|---|---|---|
+| <img src="docs/screenshots/base.png" width="200"> | <img src="docs/screenshots/wave.png" width="200"> | <img src="docs/screenshots/legends.png" width="200"> | <img src="docs/screenshots/update.png" width="200"> |
+
+Dazu der lokale Mehrspielermodus:
+
+| Aufbau | Einheitenwahl | Zug |
+|---|---|---|
+| <img src="docs/screenshots/villagewar.png" width="200"> | <img src="docs/screenshots/villagewar-choose.png" width="200"> | <img src="docs/screenshots/villagewar-play.png" width="200"> |
+
+Neu erzeugen (die PNGs landen in `docs/screenshots/`):
+
+```
+./gradlew :app:testDebugUnitTest --tests '*Screenshot*'
+```
+
+Der Test baut eine Szene (Räume, Bauten, Fallen, Vorbote mit Gefolge, Heldenwelle), misst `GameView` auf
+1233 × 1924 px und zeichnet sie mit nativer Grafik in ein Bitmap. Er schlägt fehl, wenn ein Bild fast einfarbig ist –
+so fällt ein kaputter Renderer sofort auf.
 
 ## APK holen
 
@@ -13,6 +38,11 @@ Jeder Push auf `main` baut per GitHub Actions eine APK:
 - oder unter **Actions → Android APK → Artifacts**.
 
 Lokal (mit Android SDK): `./gradlew :app:assembleDebug` → `app/build/outputs/apk/debug/`.
+
+**Update-Pop-up:** Die App fragt beim Start (höchstens alle 6 Stunden, still im Hintergrund) und auf Wunsch im Menü
+unter „Nach Update suchen“ die GitHub-Releases ab. Liegt ein neuerer Build vor, erscheint ein Pop-up mit Version,
+Neuerungen und einem **Herunterladen**-Knopf, der die APK im Browser öffnet. Erkannt wird der neue Build an der Zeile
+`versionCode: …`, die der Workflow in den Release-Text schreibt – Releases ohne diese Zeile werden ignoriert.
 
 **Updates ohne Neuinstallation:** Alle Builds sind mit demselben Alpha-Schlüssel signiert (`app/signing/`), und die
 Versionsnummer steigt mit jedem CI-Lauf (`versionCode = 100 + Laufnummer`, `versionName = 0.3.0-alpha.<Lauf>`).
@@ -25,6 +55,151 @@ Schlüssel verwenden.)
 Das ganze Spiel gibt es auf Deutsch und Englisch: Geschichte, Grubba, Handbuch, Menüs und Ereignisse. Beim ersten Start richtet sich die Sprache nach dem Gerät, umstellen lässt sie sich jederzeit unter Optionen → Sprache · Language.
 
 The whole game is available in German and English. On first launch it follows the device language; switch any time under Options → Sprache · Language.
+
+## Klang
+
+Alles klingt: Bauwerke, Raumfelder, Fallen, schlüpfende Eier, Verschmelzungen, jeder Vorboten-Aufstieg, splitternde
+Mauern, der Einsturz der Basis, Reparaturen, jeder neue Tag und jeder Wellenbeginn haben einen eigenen, synthetisch
+erzeugten Klang (keine Audiodateien). Dazu läuft eine **Ambiente-Ebene**: Wassertropfen, Höhlenwind, knarrende Balken,
+fernes Grollen und Fledermäuse – im Kampf dichter, im Menü leise. Abschaltbar unter Einstellungen → **Höhlenambiente**.
+
+## Siege: drei Wege zum Sieg
+
+Die Kampagne hat jetzt **acht Wellen** statt fünf – Bruder Aldric kommt erst in der letzten. Und der Lauf lässt sich auf drei
+Wegen gewinnen; der erste Weg, der sein Ziel erreicht, beendet ihn (auch mitten in einer Welle):
+
+| Weg | Ziel | Fortschritt |
+|---|---|---|
+| **Überleben** | alle 8 Wellen abwehren, die letzte mit Bruder Aldric | Welle x/8 |
+| **Technologie** | alle 12 Technologien erforschen | Technologien x/12 |
+| **Wirtschaft** | 2000 Gold insgesamt einnehmen (Zehnt, Handel, Beute, Adern) | Gold x/2000 |
+
+Menü → **Siege** zeigt alle drei Fortschritte. Der Wirtschaftssieg zählt alles je eingenommene Gold, nicht nur den
+Lagerbestand – Ausgeben ist also kein Rückschritt. Wer vor dem Ziel fällt, verliert trotzdem.
+
+## Krieg der Dörfer (2–12 Spieler, lokal)
+
+Ein Mehrspielermodus **auf einem Gerät**, ohne Netzwerk und ohne Server: Das Gerät wandert einfach weiter.
+Titelbild → **Krieg der Dörfer**.
+
+1. **2 bis 12 Spieler** wählen. Jeder bekommt eine eigene Fraktion (jede kommt nur einmal vor, die Reihenfolge wird ausgelost).
+2. Zu Beginn wählt jeder **drei Einheiten** aus den sieben seiner Fraktion – das ist die Aufstellung seines Dorfes.
+3. Reihum ist ein Dorf am Zug: **angreifen**, **mustern** (15 Gold: heilen, Palisade +15) oder einen **gefallenen Krieger zurückholen** (25 Gold, halbes Leben).
+4. Ein Dorf fällt, wenn die Palisade gebrochen **und** kein Krieger mehr steht. Es wird ausgeplündert, sein Gold geht an den Angreifer. Wer zuletzt steht, gewinnt.
+
+**Eine Razzia schwächt, sie löscht nicht.** Damit nicht die Zugreihenfolge allein siegt, gilt Gnade: In einer Razzia fällt nur,
+wer schon angeschlagen hineinging (unter 50 % Leben) – und höchstens zwei Krieger je Seite; wer überlebt, behält mindestens
+15 % Leben. Jedes Dorf flickt zu Beginn seines eigenen Zuges 4 Palisade nach. Ein volles, gesundes Dorf übersteht den ersten
+Angriff, eine Eroberung braucht rund drei Razzien (Palisade brechen → zwei Krieger → den letzten).
+
+Kampf: Palisade schluckt zuerst, dann treffen die Krieger; Schadenstypen und Rüstungsklassen kommen aus dem Hauptspiel
+(`DamageTable`), damit Dschungel-Pfeile anders wirken als Steine. Alles ist deterministisch über einen Seed und ohne
+Netzwerk – die Logik liegt in `core/.../VillageWar.kt`, die Oberfläche in `VillageWarPopup.kt`.
+
+## Bekehrung und Spionage
+
+Zwei Wege, die Lichtwacht ohne offenen Kampf zu schwächen:
+
+- **Bekehrer:** Die **Bekehrungskanzel** (70 Basalt, 90 Gold, Forschung Gesangskunst) wirbt bis zu **3 Bekehrer** an
+  (60 Essenz, 80 Gold). Ein Bekehrer überredet Helden unter **28 % Leben** in seiner Nähe: Sie verlassen die Lichtwacht
+  und kämpfen als Einheit deiner Fraktion mit halbem Leben weiter. Kein Gold, keine Beute – aber ein Verräter mehr.
+- **Spione:** Mit einer **Gesandtschaft** schickst du Spione in fremde Fraktionen (90 Gold, 30 Essenz). Sie stehlen eine
+  Technologie, die du noch nicht erforscht hast – ohne Forschungspunkte. Chance 60 %, jede Bekehrungskanzel tarnt besser
+  (bis 90 %). Wird der Spion gefasst, ist das Gold fort und die Höhle um 4 Furcht unruhiger; danach 45 s Pause.
+
+Bedienung: Bekehrer unter **Kreaturen → Bekehrung**, Spione unter **Kult → Gesandtschaft → Spione**.
+
+## Sagenhafte Wesen
+
+Am Fusionsaltar lassen sich vier uralte Geschöpfe wecken. Jedes verlangt eine **geopferte, verschmolzene Einheit**,
+Essenz und Gold und einen **Vorboten auf einer Mindeststufe**; von jedem weilt nur eines in der Halle. Sie schlüpfen
+nie in der Brutkammer und lassen sich nicht erneut verschmelzen.
+
+| Wesen | Stufe | Ritual | Wirkung |
+|---|---|---|---|
+| **Einhorn** | 2 | 120 Essenz, 250 Gold | Heilt die Brut im Umkreis von 3,5 Feldern, solange es steht |
+| **Dschinn** | 3 | 140 Essenz, 300 Gold | Schenkt laufend Essenz, schleudert Feuer auf 4,6 Felder |
+| **Phönix** | 4 | 160 Essenz, 350 Gold | Steht einmal mit 60 % Leben aus der eigenen Asche wieder auf |
+| **Leviathan** | 5 | 200 Essenz, 400 Gold | 700 Leben, schwer gepanzert, Flächenschlag auf ganze Reihen |
+
+Sie tragen einen pulsierenden Schein, kreisende Funken und einen Edelstein über dem Kopf. Zu finden bei
+**Kreaturen → Ritual der Legenden**; das Handbuch erklärt sie ebenfalls.
+
+## Neu: Fraktionen
+
+Vor dem ersten Ziel wählst du eine von 28 Fraktionen. Die Wahl gilt für den ganzen Spielstand (ältere Spielstände laufen als Bund weiter).
+
+| Fraktion | Nahrung | Falle | Hand | System |
+|---|---|---|---|---|
+| **Der Bund der Tiefe** | Pilze (Pilzfarm) | Spießgrube | tragen und antreiben | Stimmung aus Hingabe und Furcht |
+| **Aschenzirkel** | Glutkristalle (Glutgarten) | Brandfeld | Brandhand entzündet Helden in der Nähe | **Glut**: jeder gefallene Held steigert den Schaden aller Kreaturen, verklingt aber |
+| **Die Stille** | Gruftmoos (Gruftmoos) | Seelennetz | Grabriff lässt Helden erstarren | **Stille**: wächst in Wellen und dämpft jede Heldenheilung |
+
+Die weiteren 25 Fraktionen spielen dieselben drei Systeme unter eigenem Namen – Stimmung, Glut oder Stille –, haben aber eigene Einheiten, eigene Nahrung und eine eigene Falle:
+
+| Fraktion | Nahrung (Raum) | Falle | System |
+|---|---|---|---|
+| **Die Untoten** | Grabfrüchte (Grabgarten) | Grabeshand | Stille |
+| **Die Dämonen** | Schwefelkristalle (Schwefelbeet) | Schwefelgrube | Glut |
+| **Die Orks** | Wurzelbrei (Wurzelgrube) | Knochenspieß | Stimmung |
+| **Die Menschen** | Getreide (Kornfeld) | Armbrustfalle | Stimmung |
+| **Die Elfen** | Sternenfrüchte (Sternenhain) | Rankennetz | Stimmung |
+| **Nordische Fabelwesen** | Frostbeeren (Frostbeet) | Eisgrube | Stimmung |
+| **Indische Fabelwesen** | Soma (Somahain) | Schlangengrube | Stimmung |
+| **Vietnamesische Fabelwesen** | Wasserreis (Reisterrasse) | Bambusspieße | Stille |
+| **Slavische Fabelwesen** | Waldpilze (Waldbeet) | Sumpfnetz | Stille |
+| **Lateinamerikanische Fabelwesen** | Mais (Maisfeld) | Jaguarfalle | Stimmung |
+| **Bayerische Fabelwesen** | Brezn (Breznstube) | Bierfalle | Stimmung |
+| **Japanische Fabelwesen** | Reiskuchen (Reisfeld) | Kettenklinge | Stimmung |
+| **Märchen** | Pfefferkuchen (Pfefferkuchenhaus) | Lebkuchenfalle | Stimmung |
+| **Irische Fabelwesen** | Kleeblätter (Kleeanger) | Kleeknoten | Stimmung |
+| **Lovecraft** | Tiefenpilze (Tiefenbeet) | Wahnsinnsnetz | Stille |
+| **Gnome** | Wurzelgemüse (Wurzelgarten) | Zahnradfalle | Stimmung |
+| **Zwerge** | Zwieback (Pilzkeller) | Steinlawine | Stimmung |
+| **Drachen** | Drachenfrüchte (Glutnest) | Flammenfall | Glut |
+| **Tiermenschen** | Beeren (Beerengehege) | Wolfsgrube | Stimmung |
+| **Gremlins** | Fungus-Fritten (Schrottbeet) | Kurzschlussfeld | Glut |
+| **Gargoyle** | Steinmoos (Steinmoosbank) | Steinwurf | Stille |
+| **Golems** | Erzfladen (Lehmgrube) | Lehmgriff | Stille |
+| **Hühner** | Körner (Kornstreu) | Eierfalle | Stimmung |
+| **Tauben** | Brotkrumen (Krümelplatz) | Kotfeld | Stimmung |
+| **Liebeswesen** | Nektar (Nektargarten) | Sehnsuchtsnetz | Glut |
+
+- **Sieben Einheiten je Fraktion, drei Verbesserungen je Einheit.** Stufe 1 gibt es von Anfang an, Stufe 2 schaltet die Forschung (Fallenbau) plus die **Musterhalle** frei, Stufe 3 (mit den Belagerern) der **Wurzelbund** plus das **Belagerungswerk**. Verbesserungen gelten für alle Kreaturen dieser Art – auch für später geschlüpfte.
+- **Gebäude schalten Einheiten frei:** Forschung → Gebäude → Einheit. Die Musterhalle öffnet die zweite, das Belagerungswerk die dritte Stufe.
+- **Einheiten verschmelzen:** Am Fusionsaltar lassen sich zwei bereite Einheiten zu **einer** verbinden (z. B. Rotzahn + Grabwächter = „Rotzahn Grabwächter"). Sie bekommt 60 % der gemeinsamen Leben, 125 % des höheren Angriffs und beide Namen; die zweite Einheit verschwindet. Kostet 25 Essenz, nicht während eines Angriffs, nicht mit dem Vorboten und nicht mit einer bereits verschmolzenen Einheit (die Namen bleiben im Spielstand, Version 5).
+- **Angreifbare Basis:** Bauten (120 Leben) und Raumfelder (60 Leben) sind für Helden angreifbar – wer in Reichweite steht und keine Kreatur erreicht, zerschlägt erst das Bauwerk, dann den Raum. Jeder zerstörte Bau kostet 14 % Basis-Integrität, jedes Raumfeld 3 %. Fällt die Integrität auf 0, ist **eine Belagerung verloren**: die Helden ziehen ab, Fallen brechen, Vorräte werden geplündert (30 % Gold/Basalt/Nahrung, 40 % Essenz, 4 Anhänger), danach baust du neu auf. Das geht **dreimal** – beim vierten Fall ist der Berg verloren. Die drei Schilde in der oberen Leiste zeigen die übrigen Aufbauten.
+- **Basis wieder aufbauen:** Zerstörte Stellen lassen sich ausbessern – wer genau auf dem zerstörten Feld ein Bauwerk neu setzt, bekommt **+14 Integrität**, ein neu gemaltes Raumfeld **+3**. Zusätzlich reparieren die Anhänger jede Nacht **+8 Integrität** von selbst. So ist die Integrität kein Todesurteil: mit Bauen und Durchhalten geht es wieder auf 100 % (und nie darüber). Die Integrität steht im Menü-Kopf und im Herzstein-Toast.
+- **Belagerung, die man sieht:** Helden zerschlagen Bauten jetzt in wenigen Treffern statt in Prozentpunkten – ein Treffer bricht **18 %** heraus, pro Welle 3 % mehr (gedeckelt bei 45 %), stärkere Helden mehr. Beschädigte Bauten zeigen Risse, zerstörte Stellen bleiben als **Trümmer** liegen, bis neu gebaut wird. Das macht die Feuerpause nach jeder Welle zur Reparaturpause.
+- **Bauten reparieren:** Beschädigte Bauten und Räume bessern Wichtel in der Werkstatt für **10 Basalt** wieder auf volle Leben aus; kaputte Fallen reparieren sie wie bisher. Zerstörte Stellen müssen neu gebaut werden – das ist der Weg, der Integrität zurückbringt.
+- **Eigene Verteidigung je Fraktion:** Jede Fraktion baut genau ein eigenes Bauwerk (Sporenhalle, Schlackenwall, Knochenschrein, Bollwerk, Pechgrube, Zahnradturm, Lehmwall, Federngatter …), 55 Basalt und 35 Gold, ohne Forschungsschloss – aber nur die eigene Fraktion darf es errichten. Sechs Wirkungen: **Dornen** (Schaden an Helden im Umkreis), **Pech** (verlangsamt Helden), **Segen** (heilt Kreaturen), **Schutzwall** (−30 % Schaden für Kreaturen im Umkreis), **Geschosse** (beschießt den nächsten Helden), **Schrecken** (verwirrt Helden). Mehrere Bauten derselben Art stapeln sich.
+- **Diplomatie:** Die **Gesandtschaft** (Forschung Gesangskunst) forscht mit und kauft dauerhafte Zahlen fremder Fraktionen – etwa Pilzzucht (+15 % Nahrung), Glutformel (+12 % Schaden), Gesang der Stille (Helden heilen 20 % weniger) oder Grabschriften (+25 % Forschung).
+- **Wirtschaft beschleunigen:** Die **Schreibstube** (Kerzenwachs) bringt Forschung und Gold; die Gesandtschaft bringt Forschung.
+- **Belagerer:** Einheiten mit der Rolle Belagerer treffen auf große Distanz und treffen zusätzlich alles im Umkreis des Ziels.
+- **„Katze“ – unter Dach:** Kreaturen, die auf einem Raumfeld stehen, sind für Helden unerreichbar. Wer Schutz braucht, stellt sich in einen Raum.
+- **Spielerfarben:** Jede Fraktion färbt ihre Einheiten über ihre eigene Palette (natürlich, hell, dunkel, violett) und markiert sie mit einem farbigen Ring.
+- **Sechs Fallenwirkungen, 32 Fallen:** Spieße, Funken, Nebel, Ketten, Brand und Netz – jede Fraktion gibt ihrer Falle nur einen eigenen Namen.
+- **Neue Zufallsereignisse:** ein Beben (Naturkatastrophe mit Wahl) und Söldner am Tor, die für Gold in den Farben einer fremden Fraktion mitkämpfen.
+
+## Der Vorbote
+
+Ein Held des Bundes kämpft von Anfang an mit: der **Vorbote**. Er sammelt Erfahrung aus jedem Treffer und jedem gefallenen Helden, steigt bis **Stufe 10** auf und schaltet dabei sechs Fähigkeiten frei:
+
+| Stufe | Fähigkeit | Wirkung |
+|---|---|---|
+| 2 | Wucht | +25 % Schaden |
+| 3 | Gefolge | +2 Plätze im Gefolge |
+| 4 | Rudelruf | Kreaturen in seiner Nähe +10 % Schaden |
+| 5 | Hornhaut | +30 % Leben |
+| 6 | Schrecken | Helden in seiner Nähe werden langsamer |
+| 7 | Regeneration | heilt sich ständig selbst |
+
+- **Gefolge:** Alle 25 s wirbt er eine Einheit der eigenen Fraktion (Stufe 1) an, kostenlos, bis das Gefolge voll ist (1 + Stufe/2, mit *Gefolge* +2). Die Einheiten zählen wie normale Kreaturen und kosten Nahrung im Unterhalt.
+- **Fällt er,** liegt er 45 s danieder und steht dann wieder an der Halle – ohne Stufenverlust.
+- Er zählt nicht als Brutplatz-Kreatur, lässt sich nicht fusionieren und nicht auf Expedition schicken.
+- Nachlesen im Menü unter **Vorbote**; Stufe, Erfahrung und Gefolge stehen im Spielstand (Version 4, ältere Spielstände bekommen ihn beim Laden).
+
+Noch nicht umgesetzt (Ideen für später): Mehrspieler und Matchmaking (das Spiel ist offline), ein echter Gegner-Fraktionszug mit neutraler Zone auf der Karte, Echtgeld gegen Technologiestrang.
 
 ## Neu: Mechaniken, Figuren, Wendungen
 

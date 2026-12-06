@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 /** Spielstand als JSON. org.json ist auf Android eingebaut; für Tests kommt es als Abhängigkeit dazu. */
 object SaveGame {
-    const val VERSION = 2
+    const val VERSION = 7
 
     fun save(g: Game, nowMs: Long): String {
         val o = JSONObject()
@@ -24,7 +24,15 @@ object SaveGame {
         o.put("ration", g.ration.name); o.put("tithe", g.tithe.name); o.put("relicBinding", g.relicBinding)
         o.put("imps", g.imps.size)
         o.put("broodBody", g.broodBody.name)
+        o.put("faction", g.faction.name)
+        o.put("factionChosen", g.factionChosen)
+        o.put("factionMeter", g.factionMeter.toDouble())
+        o.put("unitUpgrades", JSONArray(g.unitUpgrades.toList()))
+        o.put("pacts", JSONArray(g.pacts.toList()))
         o.put("nextCreatureId", g.nextCreatureId)
+        o.put("championId", g.championId)
+        o.put("heraldLevel", g.herald.level); o.put("heraldXp", g.herald.xp.toDouble())
+        o.put("heraldSpawn", g.herald.spawnTimer.toDouble())
         o.put("creatures", JSONArray(g.creatures.map { c ->
             JSONObject().apply {
                 put("id", c.id); put("body", c.body.name)
@@ -33,7 +41,9 @@ object SaveGame {
                 put("trait", c.trait?.name ?: "")
                 put("x", c.x.toDouble()); put("y", c.y.toDouble()); put("hp", c.hp.toDouble())
                 put("state", c.state.name); put("timer", c.timer.toDouble()); put("injuredUntil", c.injuredUntilMs)
-                put("xp", c.xp.toDouble())
+                put("xp", c.xp.toDouble()); put("herald", c.herald)
+                put("hybrid", c.hybrid?.name ?: "")
+                put("hybridHp", c.hybridHp.toDouble()); put("hybridDamage", c.hybridDamage.toDouble())
             }
         }))
         o.put("expeditions", JSONArray(g.expeditions.map { e ->
@@ -46,6 +56,10 @@ object SaveGame {
         o.put("day", g.day); o.put("dayTime", g.dayTime.toDouble()); o.put("waveIndex", g.waveIndex)
         o.put("waveDoneToday", g.waveDoneToday); o.put("waveDelay", g.waveDelay.toDouble()); o.put("tradeUsedToday", g.tradeUsedToday)
         o.put("heartHp", g.heartHp.toDouble()); o.put("gameOver", g.gameOver); o.put("victory", g.victory)
+        o.put("baseIntegrity", g.baseIntegrity.toDouble()); o.put("baseLives", g.baseLives)
+        o.put("structureLost", g.structureLost.joinToString("") { if (it) "1" else "0" })
+        o.put("goldEarned", g.goldEarned.toDouble())
+        o.put("winKind", g.winKind?.name ?: "")
         o.put("testExpeditions", g.testExpeditions)
         o.put("commandments", JSONArray(g.commandments.map { it.name }))
         o.put("commandmentDay", g.commandmentDay); o.put("renown", g.renown)
@@ -74,6 +88,18 @@ object SaveGame {
         fun ints(key: String, into: IntArray) { val a = o.getJSONArray(key); for (i in into.indices) into[i] = a.getInt(i) }
         ints("room", g.room); ints("building", g.building); ints("trap", g.trap); ints("trapUses", g.trapUses)
         val dm = o.getString("digMark"); for (i in g.digMark.indices) g.digMark[i] = dm[i] == '1'
+        // Bauten und Räume starten nach dem Laden unbeschädigt.
+        for (i in g.structureHp.indices) g.structureHp[i] = when {
+            g.building[i] >= 0 -> Balance.STRUCTURE_HP_BUILDING
+            g.room[i] >= 0 -> Balance.STRUCTURE_HP_ROOM
+            else -> 0f
+        }
+        g.baseIntegrity = o.optDouble("baseIntegrity", Balance.BASE_INTEGRITY.toDouble()).toFloat()
+        g.baseLives = o.optInt("baseLives", Balance.BASE_LIVES)
+        val lost = o.optString("structureLost", "")
+        if (lost.length == g.structureLost.size) for (i in g.structureLost.indices) g.structureLost[i] = lost[i] == '1'
+        g.goldEarned = o.optDouble("goldEarned", 0.0).toFloat()
+        g.winKind = o.optString("winKind", "").takeIf { it.isNotEmpty() }?.let { runCatching { WinKind.valueOf(it) }.getOrNull() }
         g.gold = o.getDouble("gold").toFloat(); g.basalt = o.getDouble("basalt").toFloat(); g.food = o.getDouble("food").toFloat()
         g.essence = o.getDouble("essence").toFloat(); g.relics = o.getInt("relics"); g.research = o.getDouble("research").toFloat()
         g.techs.clear()
@@ -84,7 +110,19 @@ object SaveGame {
         g.imps.clear()
         repeat(o.getInt("imps")) { g.imps += Imp(Game.HEART_X + 0.5f + (it % 4 - 1.5f), Game.HEART_Y - 1.5f) }
         g.broodBody = Body.valueOf(o.getString("broodBody"))
+        g.faction = runCatching { Faction.valueOf(o.optString("faction", Faction.BUND.name)) }.getOrDefault(Faction.BUND)
+        g.factionChosen = o.optBoolean("factionChosen", false)
+        g.factionMeter = o.optDouble("factionMeter", 0.0).toFloat()
+        o.optJSONArray("unitUpgrades")?.let { a ->
+            for (i in 0 until a.length()) { val id = a.optString(i); if (UnitUpgrades.byId(id) != null) g.unitUpgrades += id }
+        }
+        o.optJSONArray("pacts")?.let { a ->
+            for (i in 0 until a.length()) { val key = a.optString(i); if (Diplomacy.byKey(key) != null) g.pacts += key }
+        }
         g.nextCreatureId = o.getInt("nextCreatureId")
+        g.herald.level = o.optInt("heraldLevel", 1).coerceIn(1, Herald.MAX_LEVEL)
+        g.herald.xp = o.optDouble("heraldXp", 0.0).toFloat()
+        g.herald.spawnTimer = o.optDouble("heraldSpawn", 0.0).toFloat()
         g.creatures.clear()
         o.getJSONArray("creatures").let { a ->
             for (i in 0 until a.length()) {
@@ -97,6 +135,10 @@ object SaveGame {
                 c.state = CreatureState.valueOf(co.getString("state")); c.timer = co.getDouble("timer").toFloat()
                 c.injuredUntilMs = co.getLong("injuredUntil")
                 c.xp = co.optDouble("xp", 0.0).toFloat()
+                c.herald = co.optBoolean("herald", false)
+                c.hybrid = co.optString("hybrid", "").takeIf { it.isNotEmpty() }?.let { n -> runCatching { Body.valueOf(n) }.getOrNull() }
+                c.hybridHp = co.optDouble("hybridHp", 1.0).toFloat()
+                c.hybridDamage = co.optDouble("hybridDamage", 1.0).toFloat()
                 if (c.state == CreatureState.AKTIV) c.hp = c.maxHp
                 g.creatures += c
             }
@@ -136,7 +178,14 @@ object SaveGame {
         g.pendingEvent = o.optString("pendingEvent", "").takeIf { it.isNotEmpty() && Events.byKey(it) != null }
         g.eventTimer = o.optDouble("eventTimer", 0.0).toFloat()
         g.extraHeroes = o.optInt("extraHeroes", 0); g.sealBroken = o.optBoolean("sealBroken", false)
+        g.championId = o.optInt("championId", -1)
+        if (g.champion == null) {
+            // Ältere Spielstände kennen keinen Vorboten: er kommt beim Laden dazu.
+            g.creatures.firstOrNull { it.isHerald }?.let { g.championId = it.id } ?: g.spawnChampion()
+        }
+        g.applyUnitUpgrades()
         g.applyBoonStats()
+        g.applyChampionStats()
         g.creatures.filter { it.state == CreatureState.AKTIV }.forEach { it.hp = it.maxHp }
         g.mapVersion++
         // Kreaturen, die mitten im Kampf verwundet wurden, warten wieder ihre 30 s ab.

@@ -124,6 +124,48 @@ object Events {
                 ),
             )
         },
+        GameEvent("erdbeben", { it.day >= 2 && "erdbeben" !in it.eventsSeen }) { _ ->
+            Choice(
+                "erdbeben", tr("Ein Beben erschüttert den Berg", "A Quake Shakes the Mountain"), tr("Der Berg", "The Mountain"), "beben",
+                tr("Steine fallen von der Decke. Ein Stollen knirscht, der Herzstein zittert. Es bleibt keine Zeit für zwei Opfergaben.",
+                    "Stones fall from the ceiling. A tunnel groans, the Heartstone shudders. There is no time for two offerings."),
+                listOf(
+                    ChoiceOption(tr("Festhalten!", "Hold on!"), tr("−40 Basalt, Herzstein −30, aber neue Adern im Fels", "−40 basalt, Heartstone −30, but new veins in the rock"),
+                        tr("Als der Staub sich legt, glitzert es in den Rissen.", "As the dust settles, something glitters in the cracks.")) { g ->
+                        g.basalt = (g.basalt - 40f).coerceAtLeast(0f)
+                        g.heartHp = maxOf(1f, g.heartHp - 30f)
+                        g.quake(offering = true)
+                        null
+                    },
+                    ChoiceOption(tr("Dem Schläfer opfern (30 Essenz)", "Sacrifice to the Sleeper (30 essence)"), tr("Neue Adern, kein Schaden am Herzstein", "New veins, no damage to the Heartstone"),
+                        tr("Der Berg atmet aus. Die Decke hält.", "The mountain breathes out. The ceiling holds.")) { g ->
+                        pay(g, essence = 30) ?: run { g.quake(offering = true); null }
+                    },
+                ),
+            )
+        },
+        GameEvent("soeldner", { it.day >= 3 && it.gold >= 120f && "soeldner" !in it.eventsSeen }) { g ->
+            val f = rivalFactions(g.faction).first()
+            Choice(
+                "soeldner", tr("Söldner am Tor", "Mercenaries at the Gate"), tr("Eine Stimme hinter dem Tor", "A voice behind the gate"), "haendler",
+                tr("Drei Gestalten warten am Oberwelttor. Sie tragen die Farben des ${f.label} und wollen nur Gold – keine Fragen.",
+                    "Three figures wait at the surface gate. They wear the colours of the ${f.label} and want only gold – no questions."),
+                listOf(
+                    ChoiceOption(tr("Anheuern (120 Gold)", "Hire them (120 gold)"), tr("Zwei Einheiten der ${f.label} kämpfen für dich", "Two units of the ${f.label} fight for you"),
+                        tr("Die Söldner zählen ihr Gold und stellen sich neben den Herzstein.", "The mercenaries count their gold and take their place beside the Heartstone.")) { g ->
+                        pay(g, gold = 120) ?: run {
+                            val body = rosterOf(f).firstOrNull { it.tier == 1 } ?: rosterOf(f).first()
+                            repeat(2) { g.spawnCreature(body) }
+                            null
+                        }
+                    },
+                    ChoiceOption(tr("Wegschicken", "Send them away"), tr("+6 Furcht", "+6 fear"),
+                        tr("Sie gehen. Einer spuckt aus, bevor das Tor zufällt.", "They leave. One spits before the gate closes.")) { g ->
+                        g.fear += 6f; null
+                    },
+                ),
+            )
+        },
         GameEvent("siegel", { it.waveIndex >= 4 }) { _ ->
             Choice(
                 "siegel", tr("Das zweite Siegel", "The Second Seal"), tr("Vessa, die Gebundene", "Vessa the Bound"), "vessa",

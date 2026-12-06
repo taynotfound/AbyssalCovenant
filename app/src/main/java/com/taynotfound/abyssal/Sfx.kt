@@ -7,7 +7,9 @@ import kotlin.math.exp
  * (keine Audiodateien). Klingt bewusst nach alter Spielkonsole.
  */
 object Sfx {
-    enum class S { PRESS, TICK, TOCK, MARK, PORTAL, WHOOSH, BUILT, TRAPPED, GOB0, GOB1, GOB2, GOB3, GOB4, GOB5, NAR0, NAR1, NAR2, NAR3, SELECT, TAB, OPEN, CLOSE, PAGE, TOGGLE_ON, TOGGLE_OFF, POP, CLICK, DIG, SLAP, THUD, SPELL, HIT, DEATH, COIN, HORN, BLIP, BUILD, FANFARE, PICK, DROP, DENY, HEART, SPAWN, SOUL, STEP_IN, LEVEL, STREAK, BELL, DREAM, BOSS }
+    enum class S { PRESS, TICK, TOCK, MARK, PORTAL, WHOOSH, BUILT, TRAPPED, GOB0, GOB1, GOB2, GOB3, GOB4, GOB5, NAR0, NAR1, NAR2, NAR3, SELECT, TAB, OPEN, CLOSE, PAGE, TOGGLE_ON, TOGGLE_OFF, POP, CLICK, DIG, SLAP, THUD, SPELL, HIT, DEATH, COIN, HORN, BLIP, BUILD, FANFARE, PICK, DROP, DENY, HEART, SPAWN, SOUL, STEP_IN, LEVEL, STREAK, BELL, DREAM, BOSS,
+        ROOM, HATCH, FUSE, HERALD, BASE_HIT, BASE_DOWN, REPAIR, DAWN, DRIP, RUMBLE, WIND, CREAK, BATS, WAVE_CALL,
+    }
 
     var enabled = true
     var volume = 0.75f
@@ -41,13 +43,16 @@ object Sfx {
         }
     }
 
-    fun play(s: S, minGapMs: Long = 60) {
+    /** Nur für Tests: der fertig berechnete Klang (null, wenn die Erzeugung scheiterte). */
+    internal fun clip(s: S): FloatArray? = clips.getOrNull(s.ordinal)
+
+    fun play(s: S, minGapMs: Long = 60, gain: Float = 1f) {
         if (!enabled) return
         val now = System.currentTimeMillis()
         if (now - lastPlayed[s.ordinal] < minGapMs) return
         lastPlayed[s.ordinal] = now
         val c = clips[s.ordinal] ?: return
-        Music.sfx(c, volume)
+        Music.sfx(c, volume * gain.coerceIn(0f, 1f))
     }
 
     // ---------------------------------------------------------------- Klangerzeugung
@@ -184,6 +189,52 @@ object Sfx {
                 tone(it, 0f, 0.5f, 110f, 110f, 0.3f, 0, 1.5f); tone(it, 0f, 0.5f, 165f, 165f, 0.18f, 0, 1.5f)
                 tone(it, 0.5f, 0.6f, 98f, 98f, 0.3f, 0, 2.5f); tone(it, 0.5f, 0.6f, 147f, 147f, 0.18f, 0, 2.5f)
             }
+            // Raumfeld gesetzt: weicher Lehmklatsch
+            S.ROOM -> buf(0.14f).also { tone(it, 0f, 0.12f, 0f, 0f, 0.2f, 2, 16f); tone(it, 0f, 0.1f, 240f, 180f, 0.16f, 1, 10f) }
+            // Ei schlüpft: Knacken und ein helles Piepsen
+            S.HATCH -> buf(0.3f).also {
+                tone(it, 0f, 0.05f, 0f, 0f, 0.3f, 2, 22f); tone(it, 0.04f, 0.04f, 0f, 0f, 0.22f, 2, 24f)
+                tone(it, 0.09f, 0.16f, 900f, 1400f, 0.14f, 0, 5f); tone(it, 0.12f, 0.12f, 1300f, 1700f, 0.1f, 0, 7f)
+            }
+            // Verschmelzung: Blubbern, das nach oben schluckt
+            S.FUSE -> buf(0.6f).also {
+                tone(it, 0f, 0.5f, 300f, 90f, 0.18f, 0, 3f); tone(it, 0f, 0.6f, 0f, 0f, 0.12f, 2, 5f)
+                for ((i, f) in listOf(523f, 784f, 1047f).withIndex()) tone(it, 0.2f + i * 0.08f, 0.14f, f, f * 1.02f, 0.09f, 1, 5f)
+            }
+            // Vorbote steigt auf: kleine Krönung
+            S.HERALD -> buf(0.7f).also {
+                for ((i, f) in listOf(659f, 784f, 988f, 1319f).withIndex()) tone(it, i * 0.08f, 0.16f, f, f, 0.13f, 0, 3f)
+                tone(it, 0.34f, 0.3f, 1568f, 1568f, 0.1f, 1, 3f); tone(it, 0f, 0.3f, 196f, 196f, 0.1f, 0, 3f)
+            }
+            // Mauer splittert
+            S.BASE_HIT -> buf(0.28f).also {
+                tone(it, 0f, 0.24f, 180f, 60f, 0.35f, 1, 8f); tone(it, 0f, 0.2f, 0f, 0f, 0.3f, 2, 9f)
+                tone(it, 0.02f, 0.1f, 900f, 400f, 0.08f, 0, 12f)
+            }
+            // Basis fällt: langer Einsturz
+            S.BASE_DOWN -> buf(1.6f).also {
+                tone(it, 0f, 1.4f, 70f, 30f, 0.5f, 1, 1.6f); tone(it, 0f, 1.5f, 0f, 0f, 0.25f, 2, 1.4f)
+                for ((i, f) in listOf(320f, 240f, 170f, 120f).withIndex()) tone(it, i * 0.18f, 0.3f, f, f * 0.7f, 0.12f, 0, 4f)
+            }
+            // Reparatur: zwei Hammerschläge und ein frischer Ton
+            S.REPAIR -> buf(0.4f).also {
+                for (i in 0 until 2) { tone(it, i * 0.12f, 0.04f, 0f, 0f, 0.2f, 2, 24f); tone(it, i * 0.12f, 0.06f, 900f, 860f, 0.14f, 0, 9f) }
+                tone(it, 0.26f, 0.12f, 1175f, 1175f, 0.1f, 0, 5f)
+            }
+            // Neuer Tag: weiches Glockenpaar
+            S.DAWN -> buf(1.1f).also { tone(it, 0f, 1.0f, 523f, 523f, 0.12f, 1, 2.5f); tone(it, 0.18f, 0.9f, 784f, 784f, 0.08f, 1, 2.5f) }
+            // Ambiente: Wassertropfen
+            S.DRIP -> buf(0.35f).also { tone(it, 0f, 0.1f, 1600f, 900f, 0.12f, 1, 7f); tone(it, 0.06f, 0.2f, 900f, 500f, 0.05f, 1, 6f) }
+            // Ambiente: fernes Grollen
+            S.RUMBLE -> buf(1.6f).also { tone(it, 0f, 1.5f, 0f, 0f, 0.16f, 2, 1.2f); tone(it, 0f, 1.4f, 55f, 42f, 0.14f, 1, 1.4f) }
+            // Ambiente: Höhlenwind
+            S.WIND -> buf(1.4f).also { tone(it, 0f, 1.3f, 0f, 0f, 0.12f, 2, 1.6f); tone(it, 0f, 1.2f, 140f, 220f, 0.03f, 1, 1.5f) }
+            // Ambiente: Balken knarren
+            S.CREAK -> buf(0.7f).also { tone(it, 0f, 0.6f, 220f, 300f, 0.08f, 0, 4f); tone(it, 0.05f, 0.4f, 310f, 240f, 0.05f, 0, 5f) }
+            // Ambiente: Fledermäuse schwirren
+            S.BATS -> buf(0.6f).also { for ((i, f) in listOf(2400f, 2900f, 2100f, 3200f).withIndex()) tone(it, i * 0.1f, 0.06f, f, f * 1.1f, 0.06f, 0, 18f) }
+            // Wellenbeginn: kurzes Signalhorn
+            S.WAVE_CALL -> buf(0.55f).also { tone(it, 0f, 0.2f, 147f, 147f, 0.28f, 0, 2f); tone(it, 0.22f, 0.3f, 196f, 196f, 0.24f, 0, 2.5f) }
         }
         for (i in b.indices) b[i] = b[i].coerceIn(-1f, 1f) * 0.92f
         return b

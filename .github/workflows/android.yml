@@ -47,4 +47,6 @@ jobs:
           files: abyssal-covenant-poc.apk
           body: |
             Automatischer Build von ${{ github.sha }}.
+            versionCode: ${{ 100 + github.run_number }}
             APK auf dem Handy herunterladen und installieren (Installation aus unbekannten Quellen erlauben).
+            Die App erkennt die Zeile „versionCode“ und bietet den neuen Build selbst zum Herunterladen an.

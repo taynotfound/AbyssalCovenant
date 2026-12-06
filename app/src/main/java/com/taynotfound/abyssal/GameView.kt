@@ -335,7 +335,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
             }
             g.building[i] >= 0 -> host.toast(BuildingType.entries[g.building[i]].let { "${it.label}: ${it.info}" })
             g.trap[i] >= 0 -> host.toast(TrapType.entries[g.trap[i]].let { tr("${it.label}: ${it.info} · Ladungen ${g.trapUses[i]}", "${it.label}: ${it.info} · Charges ${g.trapUses[i]}") })
-            g.tiles[i] == com.taynotfound.abyssal.core.Tile.HEART -> host.toast(tr("Der Herzstein: ${g.heartHp.toInt()} Leben. Fällt er, ist alles verloren.", "The Heartstone: ${g.heartHp.toInt()} health. If it falls, all is lost."))
+            g.tiles[i] == com.taynotfound.abyssal.core.Tile.HEART -> host.toast(tr("Der Herzstein: ${g.heartHp.toInt()} Leben. Fällt er, ist alles verloren. Basis: ${g.baseLives} Aufbauten übrig, Integrität ${g.baseIntegrity.toInt()} %.", "The Heartstone: ${g.heartHp.toInt()} health. If it falls, all is lost. Base: ${g.baseLives} rebuilds left, integrity ${g.baseIntegrity.toInt()} %."))
             g.tiles[i] == com.taynotfound.abyssal.core.Tile.GATE -> host.toast(tr("Das Oberwelttor. Hier kommt die Lichtwacht herein.", "The surface gate. This is where the Lightwatch comes in."))
         }
     }

@@ -24,6 +24,8 @@ import com.taynotfound.abyssal.core.HeroType
 import com.taynotfound.abyssal.core.Imp
 import com.taynotfound.abyssal.core.RoomType
 import com.taynotfound.abyssal.core.Tile
+import com.taynotfound.abyssal.core.DefenseKind
+import com.taynotfound.abyssal.core.TrapEffect
 import com.taynotfound.abyssal.core.TrapType
 import com.taynotfound.abyssal.core.diggable
 import java.util.IdentityHashMap
@@ -367,18 +369,44 @@ class Renderer {
 
     private fun drawTrap(c: Canvas, x: Int, y: Int, t: TrapType, broken: Boolean, time: Float) {
         val i = y * Game.W + x
-        val name = when (t) {
+        // Jede Fraktionsfalle nutzt eines von sechs Bildern; Fraktionen geben ihnen nur eigene Namen.
+        val name = when (t.effect) {
             // Spieße fahren alle drei Sekunden aus und wieder ein
-            TrapType.SPIESS -> if (!broken && ((time + rnd(i) * 3f) % 3f) < 1.1f) "spiess" else "spiess2"
-            TrapType.FUNKEN -> if (!broken && sin(time * 9f + i) > 0f) "funken" else "funken#cool"
-            TrapType.NEBEL -> if (!broken && sin(time * 1.5f + i) > 0.6f) "nebel#hot" else "nebel"
-            TrapType.KETTEN -> if (!broken && sin(time * 4f + i) > 0.7f) "ketten#hot" else "ketten"
+            TrapEffect.SPIKES -> if (!broken && ((time + rnd(i) * 3f) % 3f) < 1.1f) "spiess" else "spiess2"
+            TrapEffect.SPARK -> if (!broken && sin(time * 9f + i) > 0f) "funken" else "funken#cool"
+            TrapEffect.MIST -> if (!broken && sin(time * 1.5f + i) > 0.6f) "nebel#hot" else "nebel"
+            TrapEffect.CHAIN -> if (!broken && sin(time * 4f + i) > 0.7f) "ketten#hot" else "ketten"
+            // Brand glimmt; Netz flackert kalt
+            TrapEffect.BURN -> if (!broken && sin(time * 7f + i) > 0f) "funken#hot" else "funken"
+            TrapEffect.SNARE -> if (!broken && sin(time * 3f + i) > 0.5f) "ketten#cool" else "ketten"
         }
         blit(c, Sprites.get(name), x.toFloat(), y.toFloat(), paint = if (broken) dimPaint else bmpPaint)
         if (broken) {
             val red = Pal.DANGER; val k = Sprites.PALETTE['k']!!
             for (n in 4..11) { dot(c, x.toFloat(), y.toFloat(), n, n + 1, k); dot(c, x.toFloat(), y.toFloat(), 15 - n, n + 1, k) }
             for (n in 4..11) { dot(c, x.toFloat(), y.toFloat(), n, n, red); dot(c, x.toFloat(), y.toFloat(), 15 - n, n, red) }
+        }
+    }
+
+    /** Risse in einem beschädigten Bauwerk: erst zwei, ab einem Drittel Leben vier. */
+    private fun drawCracks(c: Canvas, x: Int, y: Int, severe: Boolean) {
+        val k = Sprites.PALETTE['k']!!
+        dot(c, x.toFloat(), y.toFloat(), 7, 9, Pal.BG0); dot(c, x.toFloat(), y.toFloat(), 8, 10, k)
+        dot(c, x.toFloat(), y.toFloat(), 8, 11, Pal.BG0); dot(c, x.toFloat(), y.toFloat(), 9, 12, k)
+        if (severe) {
+            dot(c, x.toFloat(), y.toFloat(), 10, 10, Pal.BG0); dot(c, x.toFloat(), y.toFloat(), 11, 11, k)
+            dot(c, x.toFloat(), y.toFloat(), 5, 12, Pal.BG0)
+        }
+    }
+
+    /** Trümmer, wo ein Bau oder Raum zerstört wurde – bleibt bis zum Wiederaufbau sichtbar. */
+    private fun drawRubble(c: Canvas, x: Int, y: Int) {
+        var h = (y * Game.W + x) * 2654435761L
+        for (n in 0 until 10) {
+            h = h * 6364136223846793005L + 1442695040888963407L
+            val dx = 3 + ((h ushr 9) % 10).toInt()
+            val dy = 9 + ((h ushr 21) % 5).toInt()
+            dot(c, x.toFloat(), y.toFloat(), dx, dy, if (n % 3 == 0) Pal.MUTED else Pal.BG0)
         }
     }
 
@@ -391,6 +419,21 @@ class Renderer {
             BuildingType.WACHTURM -> if (sin(time * 3f) > 0.3f) "turm#hot" else "turm"
             BuildingType.BRUNNEN -> if (sin(time * 2f) > 0.6f) "brunnen#hot" else "brunnen"
             BuildingType.GLOCKE -> if (sin(time * 2.2f) > 0.85f) "glocke2" else "glocke"
+            // Neue Bauten nutzen vorhandene Bauwerke mit eigener Einfärbung
+            BuildingType.MUSTERUNG -> "turm#hot"
+            BuildingType.BELAGERUNGSWERK -> "anvil#hot"
+            BuildingType.GESANDTSCHAFT -> if (sin(time * 2f) > 0.5f) "gesang#cool" else "gesang"
+            BuildingType.SCHREIBSTUBE -> "mahnmal#cool"
+            // Fraktionseigene Verteidigung: vorhandene Bauwerke, je Wirkung anders gefärbt
+            else -> when (b.defense) {
+                DefenseKind.THORNS -> "mahnmal#hot"
+                DefenseKind.TAR -> "brunnen#cool"
+                DefenseKind.HEAL -> "brunnen"
+                DefenseKind.SHIELD -> "turm"
+                DefenseKind.VOLLEY -> "turm#hot"
+                DefenseKind.DREAD -> "mahnmal#cool"
+                null -> "mahnmal"
+            }
         }
         shadow(c, cx, cy + 0.36f, 0.38f)
         val bob = if (b == BuildingType.WACHTURM && sin(time * 1.5f) > 0f) P else 0f
@@ -549,6 +592,14 @@ class Renderer {
             val i = g.idx(x, y)
             if (g.building[i] >= 0) drawBuilding(c, x + 0.5f, y + 0.55f, BuildingType.entries[g.building[i]], time + i)
         }
+        // Belagerungsspuren: Risse an beschädigten Bauten, Trümmer an zerstörten Stellen.
+        for (y in ty0..ty1) for (x in tx0..tx1) {
+            val i = g.idx(x, y)
+            if (g.building[i] >= 0 && g.structureHp[i] < Balance.STRUCTURE_HP_BUILDING * 0.6f) {
+                drawCracks(c, x, y, g.structureHp[i] < Balance.STRUCTURE_HP_BUILDING * 0.3f)
+            }
+            if (g.building[i] < 0 && g.room[i] < 0 && g.structureLost[i]) drawRubble(c, x, y)
+        }
         c.restore()
 
         drawLighting(c, g, tile, camX, camY, w, h, time)
@@ -616,8 +667,29 @@ class Renderer {
         HeroType.KNAPPE -> "knappe"; HeroType.BOGEN -> "bogen"; HeroType.SCHILDRITTER -> "schild"
         HeroType.PRIESTERIN -> "priest"; HeroType.PALADIN -> "paladin"; HeroType.ALDRIC -> "aldric"
     }
-    private fun bodySprite(b: Body) = when (b) {
-        Body.ROTZAHN -> "rotzahn"; Body.MOOSSPAEHER -> "moos"; Body.SCHLACKENHAND -> "schlacke"; Body.UEBERLAEUFER -> "knappe#cult"
+    /**
+     * Einheiten-Bild je Körper. Neue Fraktions-Einheiten teilen sich die drei Grundkörper und werden
+     * über die Palette ihrer Fraktion eingefärbt (Spielerfarbe): Bund natürlich, Asche hell, Stille dunkel.
+     */
+    private fun bodySprite(b: Body): String {
+        val base = when (b) {
+            Body.ROTZAHN -> "rotzahn"
+            Body.MOOSSPAEHER -> "moos"
+            Body.SCHLACKENHAND -> "schlacke"
+            Body.UEBERLAEUFER -> "knappe#cult"
+            Body.VORBOTE -> "schlacke#hot"
+            // Sagenhafte Wesen strahlen in Gold und Silber.
+            Body.LEG_EINHORN -> "moos#hot"
+            Body.LEG_DSCHINN -> "schlacke#purple#hot"
+            Body.LEG_PHOENIX -> "moos#purple#hot"
+            Body.LEG_LEVIATHAN -> "rotzahn#hot"
+            else -> when (b.stats.role) {
+                com.taynotfound.abyssal.core.Role.FERN -> "moos"
+                com.taynotfound.abyssal.core.Role.STUETZE -> "schlacke"
+                else -> "rotzahn"
+            }
+        }
+        return base + b.faction.tint
     }
     /** Hängt eine Bildendung an den Namen, vor eventuellen Umwandlungen („knappe#cult“ → „knappe_a#cult“). */
     private fun suffix(base: String, s: String) = if ('#' in base) base.substringBefore('#') + s + "#" + base.substringAfter('#') else base + s
@@ -742,7 +814,14 @@ class Renderer {
         val flip = imp.facing < 0
         val (name, lift) = if (held) cycle("imp", true, time, phase, 14f) else cycle("imp", walking, time, phase)
         if (!held) shadow(c, imp.x, imp.y + 0.36f * scale, 0.22f * scale)
-        val (ox, oy) = unit(c, name, imp.x, imp.y + 0.4f * scale - lift * scale, flip, scale)
+        // Wichtel-Blödsinn: tanzt und hüpft, wenn gerade nichts zu tun ist.
+        val idle = !working && !walking
+        val dance = if (idle) sin(time * 6.2f + phase) * 0.7f else 0f
+        val hop = if (idle) {
+            val h = (time * 0.9f + phase) % 4.1f
+            if (h < 0.22f) (1f - h / 0.22f) * 2f else 0f
+        } else 0f
+        val (ox, oy) = unit(c, name, imp.x + dance * P * scale, imp.y + 0.4f * scale - lift * scale - hop * P * scale, flip, scale)
         // Spitzhacke: ausholen, durchziehen, zuschlagen
         val pick = if (working) {
             val p = (time * 2.2f + phase) % 1f
@@ -775,9 +854,15 @@ class Renderer {
         Body.UEBERLAEUFER to Geo(listOf(6 to 5, 8 to 5), 8, 2, 13, 10, 9),
     )
 
+    /** Neue Körper (Asche, Stille) nutzen dieselben Ankerpunkte wie die Goblins. */
+    private val defaultGeo = Geo(listOf(6 to 6, 9 to 6), 8, 2, 13, 11, 10)
+
     fun drawCreature(c: Canvas, cr: Creature, x: Float, y: Float, scale: Float, time: Float, held: Boolean = false) {
         val base = bodySprite(cr.body)
-        val flip = cr.facing < 0
+        // Blödsinn im Leerlauf: alle paar Sekunden schaut die Kreatur zur anderen Seite.
+        val idle = cr.path.isEmpty() && cr.attackAnim <= 0.06f && !held
+        val lookAround = idle && ((time * 0.31f + cr.id * 0.37f) % 3.4f) < 0.5f
+        val flip = if (lookAround) cr.facing >= 0 else cr.facing < 0
         val seen = seenCreatures[cr]
         if (cr.state == CreatureState.VERWUNDET) {
             // Niedergestreckt: liegt auf der Seite, dunkel, schnarcht
@@ -788,23 +873,54 @@ class Renderer {
             blit(c, z, x + 0.1f + (if (k > 0.5f) P else 0f), y - 0.35f - k * 0.3f, scale, alpha = if (k < 0.8f) 255 else 120)
             return
         }
-        val gm = geo[cr.body]!!
+        val gm = geo[cr.body] ?: defaultGeo
         val moving = cr.path.isNotEmpty() || held
         val attacking = cr.attackAnim > 0.06f
         val (frame, lift) = when {
-            attacking -> (if (cr.body == Body.SCHLACKENHAND) "schlacke#hot" else suffix(base, "_a")) to 0f
+            attacking -> (if (cr.body == Body.SCHLACKENHAND || cr.body == Body.VORBOTE) "schlacke#hot" else suffix(base, "_a")) to 0f
             held -> cycle(base, true, time, cr.id.toFloat(), 14f)
             else -> cycle(base, moving, time, cr.id * 1.7f)
         }
         val lunge = if (attacking) (cr.facing * 2 * P) else 0f
-        if (!held) shadow(c, x, y + 0.36f * scale, 0.3f * scale)
-        val feet = y + 0.4f * scale - lift * scale
+        val legendary = cr.body.tier == 4
+        if (!held) shadow(c, x, y + 0.36f * scale, if (legendary) 0.4f * scale else 0.3f * scale)
+        if (legendary) {
+            // Sagenhafter Schein: ein weiter, pulsierender Ring in der Farbe des Wesens und Funken darum.
+            val r = if (sin(time * 2.2f + cr.id) > 0f) 11 else 12
+            val lc = cr.body.color
+            fill.color = Color.argb(if (sin(time * 2.2f + cr.id) > 0f) 85 else 55, Color.red(lc), Color.green(lc), Color.blue(lc))
+            rect.set(snap(x) - r * P * scale, snap(y + 0.32f * scale) - (r - 3) * P * scale, snap(x) + r * P * scale, snap(y + 0.32f * scale) + (r - 3) * P * scale)
+            c.drawOval(rect, fill)
+            for (n in 0 until 5) {
+                val a = time * 1.7f + n * (2f * PI.toFloat() / 5f)
+                pixel(c, x + cos(a) * 0.55f * scale, y - 0.05f + sin(a) * 0.34f * scale, if (n % 2 == 0) lc else Pal.GOLD)
+            }
+        }
+        // Spielerfarbe: jede Fraktion markiert ihre Einheiten mit einem farbigen Ring unter den Füßen
+        val fc = if (cr.body == Body.VORBOTE) 0xFFFFD040.toInt() else cr.body.faction.color
+        fill.color = (fc and 0x00FFFFFF) or 0x60000000
+        rect.set(snap(x) - 6 * P * scale, snap(y + 0.34f * scale) - 2 * P * scale, snap(x) + 6 * P * scale, snap(y + 0.34f * scale) + 2 * P * scale)
+        c.drawOval(rect, fill)
+        // Verschmelzung: ein zweiter, kleinerer Ring in der Farbe des zweiten Körpers
+        cr.hybrid?.let { hb ->
+            fill.color = (hb.color and 0x00FFFFFF) or 0x60000000
+            rect.set(snap(x) - 4 * P * scale, snap(y + 0.30f * scale) - 1 * P * scale, snap(x) + 4 * P * scale, snap(y + 0.30f * scale) + 1 * P * scale)
+            c.drawOval(rect, fill)
+        }
+        // Hüpfchen: wer nichts zu tun hat, hüpft alle paar Sekunden einmal kurz auf.
+        val hop = if (idle) {
+            val h = (time + cr.id * 1.7f) % 4.7f
+            if (h < 0.24f) (1f - h / 0.24f) * 2.5f else 0f
+        } else 0f
+        val feet = y + 0.4f * scale - lift * scale - hop * P * scale
         if (cr.frenzy > 0f || Aspect.GLUTPANZER in cr.aspects) {
             val on = sin(time * 8f + cr.id) > 0f
             fill.color = if (cr.frenzy > 0f) Color.argb(if (on) 130 else 80, 255, 60, 30) else Color.argb(if (on) 100 else 60, 255, 122, 47)
             rect.set(snap(x) - 7 * P * scale, snap(y + 0.36f * scale) - 3 * P, snap(x) + 7 * P * scale, snap(y + 0.36f * scale) + 3 * P); c.drawOval(rect, fill)
         }
-        val ox = snap(x + lunge - 8 * P * scale); val oy = snap(feet - 15 * P * scale)
+        // Unruhiges Wackeln: ein Kunstpixel hin und her, wenn sie ungeduldig dasteht.
+        val wobble = if (idle && sin(time * 3.1f + cr.id) > 0.75f) P else 0f
+        val ox = snap(x + lunge + wobble - 8 * P * scale); val oy = snap(feet - 15 * P * scale)
         val k = Sprites.PALETTE['k']!!
         if (Aspect.ASCHENSCHWINGEN in cr.aspects) {
             // Flügel schlagen: drei Stellungen
@@ -867,6 +983,32 @@ class Renderer {
             }
         }
         if (cr.hp < cr.maxHp && scale <= 1f && !held) bar(c, x, oy - 3 * P, 0.6f, cr.hp / cr.maxHp, Pal.GOOD)
+        // Vorbote: goldene Krone über dem Kopf
+        if (cr.body == Body.VORBOTE) {
+            val gold = if (sin(time * 5f + cr.id) > 0f) Sprites.PALETTE['W']!! else Sprites.PALETTE['U']!!
+            for (n in 0 until 3) {
+                dot(c, ox, oy, 5 + n * 3, -3, k, 3, 3, scale = scale)
+                dot(c, ox, oy, 6 + n * 3, -3, gold, 1, 2, scale = scale)
+            }
+        }
+        // Sagenhafte Wesen: ein funkelnder Edelstein über dem Kopf
+        if (legendary) {
+            val gem = if (sin(time * 4f + cr.id) > 0f) Sprites.PALETTE['W']!! else Sprites.PALETTE['U']!!
+            dot(c, ox, oy, 6, -7, k, 4, 3, scale = scale)
+            dot(c, ox, oy, 7, -7, gem, 2, 1, scale = scale); dot(c, ox, oy, 7, -6, gem, 1, 1, scale = scale)
+        }
+        // Einhorn: ein goldenes Horn, der Dschinn: eine Rauchfahne
+        if (cr.body == Body.LEG_EINHORN) {
+            val horn = if (sin(time * 3f + cr.id) > 0f) Sprites.PALETTE['W']!! else Sprites.PALETTE['U']!!
+            dot(c, ox, oy, 7, -5, k, 2, 4, flip, scale)
+            dot(c, ox, oy, 7, -5, horn, 1, 3, flip, scale); dot(c, ox, oy, 8, -3, horn, 1, 1, flip, scale)
+        }
+        if (cr.body == Body.LEG_DSCHINN) {
+            for (n in 0 until 3) {
+                val ph = (time * 1.3f + n * 0.33f) % 1f
+                pixel(c, x + (n - 1) * 0.14f * scale, y - 0.55f * scale - ph * 0.35f * scale, if (n % 2 == 0) Pal.BLUE else Pal.MUTED)
+            }
+        }
         // Erfahrungsstufe: goldene Pixelsterne über dem Kopf (Legende funkelt)
         if (cr.level > 0) {
             val n = cr.level
@@ -899,7 +1041,13 @@ class Renderer {
             fill.color = if (h.enraged) Color.argb(if (sin(time * 10f) > 0f) 110 else 70, 255, 80, 40) else Color.argb(60, 255, 230, 150)
             rect.set(snap(h.x) - r * P, snap(h.y) - (r + 2) * P, snap(h.x) + r * P, snap(h.y) + (r - 2) * P); c.drawOval(rect, fill)
         }
-        val (ox, oy) = unit(c, frame, h.x + lunge, h.y + 0.4f - lift, flip)
+        // Marschieren im Takt, im Stand ein ungeduldiges Wippen.
+        val sway = if (moving) { if (((time * 8f + h.x * 2f + h.y).toInt()) % 2 == 0) P else -P } else 0f
+        val tap = if (!moving && h.stun <= 0f && h.confused <= 0f) {
+            val tp = (time * 2.6f + h.x * 3f) % 1.6f
+            if (tp < 0.3f) 1f - tp / 0.3f else 0f
+        } else 0f
+        val (ox, oy) = unit(c, frame, h.x + lunge + sway, h.y + 0.4f - lift - tap * P, flip)
         if ((seen?.flash ?: 0f) > 0f) flash(c, frame, flip, ox, oy)
         when {
             h.stun > 0f -> for (k in 0 until 3) {
@@ -1213,7 +1361,7 @@ class Renderer {
                         particles += Particle(fx, y + 0.5f, (Math.random().toFloat() - 0.5f) * 0.1f, -0.15f, 2.5f, 2.5f, 0.03f, Sprites.PALETTE['q']!!, 0f, false)
                     g.room[i] == RoomType.WERKSTATT.ordinal && hash(i, 90) % 3 == 0 && Math.random() < 0.4 ->
                         burst(x + 0.5f, y + 0.45f, Sprites.PALETTE['O']!!, 3, 0.9f, gravity = 3f, glow = true)
-                    g.trap[i] == TrapType.NEBEL.ordinal && g.trapUses[i] > 0 ->
+                    g.trap[i] >= 0 && TrapType.entries[g.trap[i]].effect == TrapEffect.MIST && g.trapUses[i] > 0 ->
                         particles += Particle(x + 0.5f, y + 0.5f, (Math.random().toFloat() - 0.5f) * 0.3f, -0.1f, 1.8f, 1.8f, 0.07f, Sprites.PALETTE['A']!!, 0f, false)
                     open(g, x, y) ->
                         particles += Particle(fx, fy, 0.05f + (Math.random().toFloat() - 0.5f) * 0.05f, (Math.random().toFloat() - 0.5f) * 0.05f, 3f, 3f, 0.03f, col(0xFF8E7660), 0f, false)

@@ -15,6 +15,8 @@ object Settings {
     var shake = true; private set
     var particles = true; private set
     var tips = true; private set
+    /** Ständige Höhlengeräusche (Tropfen, Wind, Knarren, Fledermäuse). */
+    var ambience = true; private set
     var voices = true; private set
     /** 0 langsam, 1 normal, 2 schnell, 3 sofort. */
     var textSpeed = 1; private set
@@ -38,6 +40,7 @@ object Settings {
         shake = p.getBoolean("shake", true)
         particles = p.getBoolean("particles", true)
         tips = p.getBoolean("tipsOn", true)
+        ambience = p.getBoolean("ambience", true)
         voices = p.getBoolean("voices", true)
         textSpeed = p.getInt("textSpeed", 1)
         english = p.getBoolean("english", java.util.Locale.getDefault().language != "de")
@@ -58,7 +61,7 @@ object Settings {
         prefs?.edit()
             ?.putInt("musicLevel", musicLevel)?.putInt("sfxLevel", sfxLevel)
             ?.putBoolean("uiSounds", uiSounds)?.putBoolean("haptics", haptics)?.putBoolean("shake", shake)
-            ?.putBoolean("particles", particles)?.putBoolean("tipsOn", tips)?.putBoolean("voices", voices)?.putInt("textSpeed", textSpeed)?.putBoolean("english", english)?.putBoolean("readableFont", readableFont)
+            ?.putBoolean("particles", particles)?.putBoolean("tipsOn", tips)?.putBoolean("ambience", ambience)?.putBoolean("voices", voices)?.putInt("textSpeed", textSpeed)?.putBoolean("english", english)?.putBoolean("readableFont", readableFont)
             ?.apply()
         apply()
     }
@@ -70,6 +73,7 @@ object Settings {
     fun setShake(v: Boolean) { shake = v; save() }
     fun setParticles(v: Boolean) { particles = v; save() }
     fun setTips(v: Boolean) { tips = v; save() }
+    fun setAmbience(v: Boolean) { ambience = v; save() }
     fun setVoices(v: Boolean) { voices = v; save() }
     fun setEnglish(v: Boolean) { english = v; save() }
     fun setReadableFont(v: Boolean) { readableFont = v; save() }

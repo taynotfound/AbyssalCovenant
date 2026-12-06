@@ -223,7 +223,14 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         val hpCol = if (g.heartHp < 200f) Pal.DANGER else Pal.DIM
         text(c, g.heartHp.toInt().toString(), waveR - dp(10f), y + dp(21f), 11.5f, hpCol, bold = true, align = Paint.Align.RIGHT)
         tp.textSize = 11.5f * d * Pal.textScale; tp.typeface = Pal.SANS_BOLD
-        Icons.draw(c, Icon.HEART, waveR - dp(16f) - tp.measureText(g.heartHp.toInt().toString()), y + row2 / 2, dp(13f))
+        val heartX = waveR - dp(16f) - tp.measureText(g.heartHp.toInt().toString())
+        Icons.draw(c, Icon.HEART, heartX, y + row2 / 2, dp(13f))
+        // Basis: verbleibende Aufbauten als kleine Schilde
+        val lives = com.taynotfound.abyssal.core.Balance.BASE_LIVES
+        for (n in 0 until lives) {
+            val bx = heartX - dp(11f) - (lives - 1 - n) * dp(11f)
+            Icons.draw(c, Icon.SHIELD, bx, y + row2 / 2, dp(10f), if (n < g.baseLives) Pal.GOLD else Renderer.withAlpha(Pal.MUTED, 90))
+        }
 
         // Stimmung als Gesicht
         val moodColor = when { g.mood < 30f -> Pal.DANGER; g.mood > 70f -> Pal.EMBER; else -> Pal.GOOD }
@@ -583,5 +590,8 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         com.taynotfound.abyssal.core.RoomType.WERKSTATT -> Icon.ANVIL
         com.taynotfound.abyssal.core.RoomType.TEMPEL -> Icon.CANDLE
         com.taynotfound.abyssal.core.RoomType.ALTAR -> Icon.FUSION
+        com.taynotfound.abyssal.core.RoomType.GLUTGARTEN -> Icon.CANDLE
+        com.taynotfound.abyssal.core.RoomType.GRUFTMOOS -> Icon.MUSHROOM
+        else -> Icon.MUSHROOM
     }
 }

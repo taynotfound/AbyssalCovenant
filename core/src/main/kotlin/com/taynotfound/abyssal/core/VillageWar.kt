@@ -1,0 +1,258 @@
+package com.taynotfound.abyssal.core
+
+import kotlin.math.min
+import kotlin.random.Random
+
+/**
+ * Krieg der Dörfer: ein kleiner Hot-Seat-Mehrspielermodus für 2 bis 12 Spieler auf einem Gerät.
+ *
+ * Jeder Spieler führt ein Dorf seiner Fraktion, wählt zu Beginn **drei Einheiten** aus seiner Schar und
+ * ist dann reihum am Zug: entweder ein anderes Dorf angreifen, mustern (heilen, Palisade flicken) oder
+ * einen gefallenen Krieger zurückholen. Ein Dorf fällt, wenn die Palisade gebrochen **und** kein Krieger
+ * mehr steht; wer zuletzt steht, gewinnt.
+ *
+ * Die Simulation ist rein und deterministisch ([seed]) – kein Netzwerk, kein Server, keine Android-Teile.
+ */
+class VillageWar(var seed: Long = System.currentTimeMillis()) {
+
+    companion object {
+        const val MIN_PLAYERS = 2
+        const val MAX_PLAYERS = 12
+        const val START_GOLD = 40
+        const val MAX_WALLS = 60f
+        const val WALL_REPAIR = 15f
+        const val MUSTER_COST = 15
+        const val MUSTER_HEAL = 0.35f
+        const val RECRUIT_COST = 25
+        const val RECRUIT_HP = 0.5f
+        /** Höchstens so viele Schlagwechsel, dann ziehen sich die Angreifer zurück. */
+        const val MAX_TICKS = 24
+        const val PICK = 3
+
+        // Gnade einer Razzia: Ein frisches Dorf darf nicht in einem Zug ausgelöscht werden.
+        /** Nur Krieger, die angeschlagen in die Razzia gingen, können darin fallen. */
+        const val RAID_KILL_BELOW = 0.5f
+        /** Höchstens so viele Krieger fallen je Seite in einer Razzia. */
+        const val RAID_MAX_KILLS = 2
+        /** Wer die Razzia überlebt, behält mindestens diesen Anteil seines Lebens. */
+        const val RAID_MIN_HP = 0.15f
+        /** Palisade, die ein Dorf zu Beginn seines eigenen Zuges wieder flickt. */
+        const val WALL_MENDING = 4f
+    }
+
+    /** Ein Krieger: Körper plus aktuelles Leben. Gefallene bleiben in der Liste (hp = 0). */
+    class Warrior(val body: Body) {
+        var hp = body.stats.hp
+        val maxHp: Float get() = body.stats.hp
+        val alive: Boolean get() = hp > 0.01f
+    }
+
+    /** Ein Dorf mit Palisade, Kriegern und Gold. */
+    class Village(val player: Int, val name: String, val faction: Faction) {
+        val warriors = mutableListOf<Warrior>()
+        var walls = MAX_WALLS
+        var gold = START_GOLD
+        var raids = 0
+        var plundered = 0f
+
+        val aliveWarriors: List<Warrior> get() = warriors.filter { it.alive }
+        /** Gefallen: Palisade gebrochen und niemand mehr, der sie hält. */
+        val fallen: Boolean get() = walls <= 0f && aliveWarriors.isEmpty()
+        val might: Float
+            get() = aliveWarriors.sumOf { it.body.stats.attack.toDouble() }.toFloat() + walls * 0.1f
+        val power: Float
+            get() = aliveWarriors.sumOf { it.body.stats.attack.toDouble() }.toFloat()
+    }
+
+    /** Ergebnis eines Angriffs, direkt für Log und Oberfläche. */
+    data class Raid(
+        val attacker: String,
+        val defender: String,
+        val conquered: Boolean,
+        val loot: Int,
+        val attackerLosses: Int,
+        val defenderLosses: Int,
+        val ticks: Int,
+        val lines: List<String>,
+    )
+
+    val villages = mutableListOf<Village>()
+    val log = mutableListOf<String>()
+    var round = 1
+    var turn = 0
+        private set
+    private var rng = Random(seed)
+    private var started = false
+    /** Züge seit dem Aufstellen; solange 0 ist, zählt der Umlauf noch nicht als Runde. */
+    private var actions = 0
+
+    val current: Village get() = villages[turn]
+    val living: List<Village> get() = villages.filter { !it.fallen }
+    val over: Boolean get() = started && living.size <= 1
+    val winner: Village? get() = if (over) living.firstOrNull() else null
+    /** Der aktuelle Spieler muss noch seine drei Einheiten wählen. */
+    val waitingForUnits: Boolean get() = started && !over && current.warriors.isEmpty()
+
+    /** Startet ein Spiel mit [count] Dörfern; jede Fraktion kommt höchstens einmal vor. */
+    fun start(count: Int): String? {
+        if (started) return tr("Das Spiel läuft schon.", "The game is already running.")
+        if (count !in MIN_PLAYERS..MAX_PLAYERS) return tr("Zwischen $MIN_PLAYERS und $MAX_PLAYERS Spieler.", "Between $MIN_PLAYERS and $MAX_PLAYERS players.")
+        val factions = Faction.entries.shuffled(rng).take(count)
+        for (i in 0 until count) {
+            val f = factions[i]
+            villages += Village(i + 1, tr("Dorf ${i + 1}", "Village ${i + 1}"), f)
+        }
+        started = true
+        log += tr("Der Krieg der Dörfer beginnt: $count Fraktionen, ein Berg.", "The war of villages begins: $count factions, one mountain.")
+        return null
+    }
+
+    /** Der aktuelle Spieler wählt seine drei Einheiten aus der eigenen Schar. */
+    fun chooseUnits(bodies: List<Body>): String? {
+        if (!started) return tr("Noch kein Krieg gestartet.", "No war started yet.")
+        val v = current
+        if (v.fallen) return tr("Dieses Dorf ist gefallen.", "This village has fallen.")
+        if (bodies.size != PICK) return tr("Wähle genau $PICK Einheiten.", "Pick exactly $PICK units.")
+        if (bodies.toSet().size != bodies.size) return tr("Jede Einheit nur einmal.", "Each unit only once.")
+        for (b in bodies) {
+            if (!b.roster || b.faction != v.faction) return tr("${b.label} gehört nicht zum ${v.faction.label}.", "${b.label} does not belong to the ${v.faction.label}.")
+        }
+        v.warriors.clear()
+        bodies.forEach { v.warriors += Warrior(it) }
+        val picked = bodies.joinToString(" / ") { it.label }
+        log += tr("${v.name} mustert: $picked.", "${v.name} musters: $picked.")
+        advance()
+        return null
+    }
+
+    /** Greift ein anderes Dorf an, trägt den Kampf aus und gibt den Zug weiter. */
+    fun attack(target: Village): Raid? {
+        if (!started || over || waitingForUnits) return null
+        val a = current
+        if (target === a || target.fallen) return null
+        a.raids++
+        val aArmor = a.aliveWarriors.firstOrNull()?.body?.stats?.armor ?: ArmorClass.LEICHT
+        val dArmor = target.aliveWarriors.firstOrNull()?.body?.stats?.armor ?: ArmorClass.LEICHT
+        actions++
+        val aDeadBefore = a.warriors.count { !it.alive }
+        val dDeadBefore = target.warriors.count { !it.alive }
+        val aBefore = a.warriors.associateWith { it.hp }
+        val dBefore = target.warriors.associateWith { it.hp }
+
+        var ticks = 0
+        while (ticks < MAX_TICKS) {
+            if (a.aliveWarriors.isEmpty() || target.fallen) break
+            ticks++
+            // Angreifer schlagen auf Palisade und Verteidiger.
+            damage(target, a.power * DamageTable.factor(DamageType.HIEB, dArmor) * roll())
+            if (target.fallen) break
+            // Verteidiger schlagen zurück – die Angreifer stehen im Freien, ohne Palisade.
+            damage(a, target.power * DamageTable.factor(DamageType.HIEB, aArmor) * roll(), wallsFirst = false)
+        }
+        // Gnade: Eine Razzia schwächt, sie löscht kein gesundes Dorf aus.
+        mercy(target, dBefore)
+        mercy(a, aBefore)
+        val aLosses = a.warriors.count { !it.alive } - aDeadBefore
+        val dLosses = target.warriors.count { !it.alive } - dDeadBefore
+        var loot = 0
+        val lines = mutableListOf<String>()
+        if (target.fallen) {
+            loot = target.gold
+            a.gold += loot
+            a.plundered += loot
+            target.gold = 0
+            lines += tr("${a.name} brennt ${target.name} nieder und erbeutet $loot Gold.", "${a.name} burns ${target.name} down and takes $loot gold.")
+            log += lines.last()
+        } else {
+            lines += tr("${a.name} zieht sich zurück: ${target.name} hält mit ${target.walls.toInt()} Palisade.", "${a.name} withdraws: ${target.name} holds with ${target.walls.toInt()} palisade.")
+            log += tr("${a.name} greift ${target.name} an – abgewehrt ($dLosses Verluste dort, $aLosses hier).", "${a.name} attacks ${target.name} – repelled ($dLosses losses there, $aLosses here).")
+        }
+        val raid = Raid(a.name, target.name, target.fallen, loot, aLosses, dLosses, ticks, lines.toList())
+        advance()
+        return raid
+    }
+
+    /** Muster: heilt alle Krieger und flickt die Palisade. Kostet Gold und den Zug. */
+    fun muster(): String? {
+        if (!started || over || waitingForUnits) return tr("Gerade nicht möglich.", "Not possible right now.")
+        val v = current
+        if (v.gold < MUSTER_COST) return tr("Braucht $MUSTER_COST Gold.", "Needs $MUSTER_COST gold.")
+        v.gold -= MUSTER_COST
+        actions++
+        v.aliveWarriors.forEach { it.hp = min(it.maxHp, it.hp + it.maxHp * MUSTER_HEAL) }
+        v.walls = min(MAX_WALLS, v.walls + WALL_REPAIR)
+        log += tr("${v.name} mustert: Palisade ${v.walls.toInt()}, Krieger geheilt.", "${v.name} musters: palisade ${v.walls.toInt()}, warriors healed.")
+        advance()
+        return null
+    }
+
+    /** Holt einen gefallenen Krieger mit halbem Leben zurück. Kostet Gold und den Zug. */
+    fun recruit(): String? {
+        if (!started || over || waitingForUnits) return tr("Gerade nicht möglich.", "Not possible right now.")
+        val v = current
+        val fallen = v.warriors.firstOrNull { !it.alive } ?: return tr("Kein gefallener Krieger.", "No fallen warrior.")
+        if (v.gold < RECRUIT_COST) return tr("Braucht $RECRUIT_COST Gold.", "Needs $RECRUIT_COST gold.")
+        v.gold -= RECRUIT_COST
+        actions++
+        fallen.hp = fallen.maxHp * RECRUIT_HP
+        log += tr("${v.name} holt ${fallen.body.label} zurück.", "${v.name} brings ${fallen.body.label} back.")
+        advance()
+        return null
+    }
+
+    /** Nächster Spieler; gefallene Dörfer werden übersprungen. */
+    private fun advance() {
+        if (over) return
+        var guard = 0
+        do {
+            turn = (turn + 1) % villages.size
+            // Das Aufstellen der drei Einheiten ist noch keine Runde.
+            if (turn == 0 && actions > 0) round++
+            guard++
+        } while (villages[turn].fallen && guard <= villages.size * 2)
+        // Ein Dorf flickt zu Beginn seines eigenen Zuges ein Stück Palisade.
+        val now = villages[turn]
+        if (!now.fallen) now.walls = min(MAX_WALLS, now.walls + WALL_MENDING)
+    }
+
+    /** Endstand für die Siegerehrung: die stärksten Dörfer zuerst. */
+    fun standings(): List<Village> = villages.sortedWith(
+        compareByDescending<Village> { !it.fallen }.thenByDescending { it.plundered }.thenByDescending { it.might },
+    )
+
+    /**
+     * Begnadigt die Toten einer Razzia: Wer gesund hineinging, wird nur niedergehalten (auf
+     * [RAID_MIN_HP] Leben gesetzt) statt zu fallen, und je Seite fallen höchstens
+     * [RAID_MAX_KILLS] angeschlagene Krieger. Dadurch braucht eine Eroberung mehrere Züge.
+     */
+    private fun mercy(v: Village, before: Map<Warrior, Float>) {
+        var allowed = RAID_MAX_KILLS
+        for (w in v.warriors) {
+            if (w.alive) continue
+            val start = before[w] ?: 0f
+            if (start <= 0.01f) continue
+            val weak = start <= w.maxHp * RAID_KILL_BELOW
+            if (weak && allowed > 0) { allowed--; continue }
+            w.hp = w.maxHp * RAID_MIN_HP
+        }
+    }
+
+    private fun roll(): Float = 0.9f + rng.nextFloat() * 0.2f
+
+    /** Verteilt Schaden: erst die Palisade (wenn gewünscht), dann die Krieger der Reihe nach. */
+    private fun damage(v: Village, amountIn: Float, wallsFirst: Boolean = true) {
+        var amount = amountIn
+        if (wallsFirst && v.walls > 0f) {
+            val absorbed = min(v.walls, amount)
+            v.walls -= absorbed
+            amount -= absorbed
+        }
+        for (w in v.warriors) {
+            if (amount <= 0f) break
+            if (!w.alive) continue
+            val hit = min(w.hp, amount)
+            w.hp -= hit
+            amount -= hit
+        }
+    }
+}

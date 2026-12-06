@@ -283,10 +283,11 @@ class TitleView(context: Context, private val listener: Listener) : View(context
         glowText(c, "COVENANT", w / 2, ty + dp(48f) + drop(k2), 44f, Color.parseColor("#FFE6B0"), Pal.EMBER, true, 0.12f, alpha = (255 * k2).toInt(), logo = true)
         centered(c, tr("Der Bund der Tiefe", "The Covenant of the Deep"), w / 2, ty + dp(84f), 19f, Pal.DIM, serif = true, spacing = 0.04f)
         // Knöpfe
-        var y = h - insetBottom - dp(52f) * 3 - dp(12f) * 2 - dp(54f)
+        var y = h - insetBottom - dp(52f) * 4 - dp(12f) * 3 - dp(54f)
         val bw = min(w - dp(64f), dp(320f))
         if (s.canContinue) { button(c, Btn("continue", tr("Fortsetzen", "Continue"), true), w / 2, y, bw); y += dp(64f) }
         button(c, Btn("new", tr("Neues Spiel", "New Game"), !s.canContinue), w / 2, y, bw); y += dp(64f)
+        button(c, Btn("villagewar", tr("Krieg der Dörfer", "War of Villages"), false), w / 2, y, bw); y += dp(64f)
         val half = (bw - dp(10f)) / 2
         button(c, Btn("handbook", tr("Handbuch", "Handbook"), false), w / 2 - bw / 2 + half / 2, y, half)
         button(c, Btn("settings", tr("Optionen", "Options"), false), w / 2 + bw / 2 - half / 2, y, half)

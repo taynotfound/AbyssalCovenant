@@ -36,9 +36,33 @@ class Creature(val id: Int, val body: Body) {
     var attackAnim = 0f
     /** Erfahrung aus Kämpfen; bestimmt die Stufe (siehe [Veterancy]). */
     var xp = 0f
+    /** Gehört zum Gefolge des Vorboten (wird nicht ausgebrütet, sondern angeworben). */
+    var herald = false
+    /** Der Phönix hat seine eine Wiederauferstehung schon verbraucht. */
+    var revived = false
+    /** Pause bis zum nächsten Bekehrungsversuch dieses Bekehrers. */
+    var convertTimer = 0f
+    /** Kam als bekehrter Held in die Höhle (nur für Text und Karten). */
+    var defected = false
+    /** Zweiter Körper einer Verschmelzung (z. B. Zombie + Goblin). */
+    var hybrid: Body? = null
+    /** Zusatzfaktoren aus der Verschmelzung. */
+    var hybridHp = 1f
+    var hybridDamage = 1f
+
+    /** Name des Körpers, bei einer Verschmelzung beide Namen (gleiche Körper nur einmal). */
+    val displayLabel: String
+        get() = hybrid?.let { if (it == body) body.label else "${body.label} ${it.label}" } ?: body.label
+
+    val isHerald: Boolean get() = body == Body.VORBOTE
     /** Vom Spiel gesetzt: Segen des Schläfers für Leben und Tempo. */
     var hpMult = 1f
     var speedMult = 1f
+    /** Gekaufte Verbesserungen dieser Einheit (siehe [UnitUpgrades]). */
+    var upHp = 1f
+    var upDamage = 1f
+    var upSpeed = 1f
+    var upRange = 0f
 
     val level: Int get() = Veterancy.level(xp)
     val rankName: String get() = Veterancy.names[level]
@@ -46,13 +70,13 @@ class Creature(val id: Int, val body: Body) {
 
     val name: String get() = buildString {
         if (level > 0) append(rankName).append(' ')
-        append(body.label)
+        append(displayLabel)
         if (aspects.isNotEmpty()) append(tr(" mit ", " with ")).append(aspects.joinToString(", ") { it.label })
     }
 
-    val maxHp: Float get() = (body.stats.hp + (if (Aspect.HORNSCHAEDEL in aspects) 25f else 0f)) * levelMult * hpMult
+    val maxHp: Float get() = (body.stats.hp + (if (Aspect.HORNSCHAEDEL in aspects) 25f else 0f)) * levelMult * hpMult * upHp * hybridHp
     val armor: ArmorClass get() = if (Aspect.HORNSCHAEDEL in aspects) ArmorClass.SCHWER else body.stats.armor
-    val speed: Float get() = (body.stats.speed + (if (Aspect.ASCHENSCHWINGEN in aspects) 0.6f else 0f)) * speedMult
+    val speed: Float get() = (body.stats.speed + (if (Aspect.ASCHENSCHWINGEN in aspects) 0.6f else 0f)) * speedMult * upSpeed
     val damageType: DamageType get() = when {
         Aspect.FLAMMENMAUL in aspects -> DamageType.FEUER
         Aspect.KETTENFAEUSTE in aspects -> DamageType.DUNKEL
@@ -62,7 +86,7 @@ class Creature(val id: Int, val body: Body) {
         body.stats.range,
         if (Aspect.FLAMMENMAUL in aspects) 3f else 0f,
         if (Aspect.KETTENFAEUSTE in aspects) 2f else 0f,
-    )
+    ) + upRange
     val attack: Float get() {
         var a = body.stats.attack
         if (Aspect.KLAUEN in aspects) a += 6f
@@ -73,7 +97,7 @@ class Creature(val id: Int, val body: Body) {
             Trait.SCHUECHTERN -> a *= 0.7f
             else -> {}
         }
-        return a * levelMult
+        return a * levelMult * upDamage * hybridDamage
     }
     val dodge: Float get() = if (Aspect.ASCHENSCHWINGEN in aspects) 0.2f else 0f
     val reflect: Float get() = if (Aspect.GLUTPANZER in aspects) 0.3f else 0f
@@ -90,6 +114,11 @@ class Hero(val type: HeroType, var x: Float, var y: Float) {
     var slow = 0f
     var blind = 0f
     var confused = 0f
+    /** Brandfeld: brennt noch so lange, Schaden im halben Sekundentakt. */
+    var burn = 0f
+    var burnTick = 0f
+    /** Seelennetz: Heilung ist so lange gesperrt. */
+    var healBlock = 0f
     var lastTile = -1
     var wanderTarget = -1
     var stun = 0f
