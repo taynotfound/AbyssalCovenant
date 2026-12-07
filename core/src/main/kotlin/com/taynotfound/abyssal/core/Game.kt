@@ -4,6 +4,7 @@ import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.random.Random
 
 /**
@@ -161,6 +162,19 @@ class Game(seed: Long = System.nanoTime()) {
     var eventTimer = 0f
     var extraHeroes = 0
     var sealBroken = false
+
+    // ---------- Markthalle ----------
+    /** Gesammelte Artefakte. Ihre Vorteile wirken dauerhaft, solange sie im Berg liegen. */
+    val artifacts = mutableSetOf<Artifact>()
+    /** Tagespreis-Index der Markthalle (0,88 … 1,14). */
+    var marketMood = 1f
+    var marketDay = 0
+    val marketListings = mutableListOf<MarketListing>()
+    val marketOffers = mutableListOf<MarketOffer>()
+    val marketOrders = mutableListOf<MarketOrder>()
+    var artifactsBought = 0
+    var artifactsSold = 0
+    var mercenariesBought = 0
 
     // ---------- Hand des Bundes ----------
     var heldCreature: Creature? = null
@@ -566,7 +580,8 @@ class Game(seed: Long = System.nanoTime()) {
         roomTiles(RoomType.TEMPEL) / 18 + relicBinding + mods.binding
 
     val mods: Mods get() = commandments.fold(Mods()) { acc, c -> acc + c.mods } +
-        pacts.mapNotNull { Diplomacy.byKey(it) }.fold(Mods()) { acc, p -> acc + p.mods }
+        pacts.mapNotNull { Diplomacy.byKey(it) }.fold(Mods()) { acc, p -> acc + p.mods } +
+        artifacts.fold(Mods()) { acc, a -> acc + a.mods }
     fun hasBoon(b: Boon) = b in boons
     val heartMax: Float get() = Balance.HEART_HP + (if (hasBoon(Boon.STEINHERZ)) 150f else 0f)
 
@@ -1012,6 +1027,219 @@ class Game(seed: Long = System.nanoTime()) {
         relics--; relicBinding++
         log(tr("Ein Relikt wird geweiht: Bindung +1.", "A relic is consecrated: binding +1."))
         return null
+    }
+
+    // =====================================================================
+    // Markthalle
+    // =====================================================================
+
+    /** Die Markthalle öffnet nach der ersten abgewehrten Welle. */
+    val marketOpen: Boolean get() = waveIndex >= Market.UNLOCK_WAVE
+
+    /** Was fehlt, um zu handeln? null = offen. */
+    fun marketLockedMessage(): String? = if (marketOpen) null else
+        tr("Die Markthalle öffnet, sobald die erste Welle geschlagen ist (${waveIndex}/${Market.UNLOCK_WAVE}).",
+            "The trade hall opens once the first wave is beaten (${waveIndex}/${Market.UNLOCK_WAVE}).")
+
+    /**
+     * Hängt Brett und Post des Tages aus – auch nach dem Laden eines Spielstands, dessen
+     * Markttag hinter dem Spieltag liegt. Laufende Gesuche werden dabei mit verarbeitet.
+     */
+    fun ensureMarket() {
+        if (marketOpen && marketDay < day) marketNewDay()
+    }
+
+    private fun rollMarket() {
+        marketListings.clear()
+        marketMood = (0.88f + rng.nextFloat() * 0.26f)
+        marketMood = (marketMood * 100).roundToInt() / 100f
+        val missing = Artifact.entries.filter { it !in artifacts }.shuffled(rng)
+        for (a in missing.take(Market.BOARD_ARTIFACTS)) {
+            marketListings += MarketListing(a, null, Market.seller(rng), Market.asking(a, marketMood, rng), day)
+        }
+        repeat(Market.BOARD_HEROES) {
+            randomBody()?.let { b ->
+                marketListings += MarketListing(null, b, Market.seller(rng), Market.askingHero(b, marketMood, rng), day)
+            }
+        }
+    }
+
+    /** Irgendein Kämpfer einer fremden Fraktion – für Brett und Post. */
+    private fun randomBody(): Body? {
+        val f = Faction.entries[rng.nextInt(Faction.entries.size)]
+        val pool = rosterOf(f)
+        return if (pool.isEmpty()) null else pool[rng.nextInt(pool.size)]
+    }
+
+    private fun rollMail() {
+        marketOffers.removeAll { it.day < day }
+        var guard = 0
+        while (marketOffers.size < Market.MAX_MAIL && guard++ < Market.MAX_MAIL * 3) {
+            val owned = artifacts.toList()
+            if (owned.isNotEmpty() && rng.nextFloat() < 0.55f) {
+                // Ein Sammler bietet Gold für ein Artefakt, das du besitzt.
+                val a = owned[rng.nextInt(owned.size)]
+                val price = Market.round5(Market.value(a, marketMood) * (0.65f + rng.nextFloat() * 0.5f))
+                marketOffers += MarketOffer(a, null, Market.seller(rng), price, true, day + Market.OFFER_DAYS)
+            } else {
+                // Ein fremder Kult bietet einen Söldner an.
+                val b = randomBody() ?: continue
+                val price = Market.round5(Market.heroValue(b, marketMood) * (0.9f + rng.nextFloat() * 0.35f))
+                marketOffers += MarketOffer(null, b, Market.seller(rng), price, false, day + Market.OFFER_DAYS)
+            }
+        }
+    }
+
+    /** Kauft ein Angebot vom Brett: ein Artefakt oder einen Söldner. */
+    fun buyListing(l: MarketListing): String? {
+        marketLockedMessage()?.let { return it }
+        if (l !in marketListings) return tr("Das Angebot ist nicht mehr da.", "That offer is gone.")
+        if (gold < l.price) return tr("Dafür fehlt Gold: ${l.price.toInt()} Gold.", "Not enough gold: ${l.price.toInt()} gold.")
+        gold -= l.price
+        marketListings -= l
+        val a = l.artifact
+        val b = l.body
+        if (a != null) {
+            artifacts += a
+            artifactsBought++
+            log(tr("Artefakt erworben: ${a.label} (${a.effect}).", "Artifact acquired: ${a.label} (${a.effect})."))
+            cards.addLast(Card(
+                tr("Artefakt: ${a.label}", "Artifact: ${a.label}"),
+                tr("${a.info}\n\nEs wirkt dauerhaft: ${a.effect}.", "${a.info}\n\nIt works permanently: ${a.effect}."),
+                CardKind.GOOD, "🏺",
+            ))
+        } else if (b != null) {
+            spawnCreature(b)
+            mercenariesBought++
+            log(tr("Söldner angeworben: ${b.label} aus ${b.faction.label}.", "Mercenary hired: ${b.label} of ${b.faction.label}."))
+            cards.addLast(Card(
+                tr("Söldner: ${b.label}", "Mercenary: ${b.label}"),
+                tr("${l.seller} hat ihn verkauft. Er dient jetzt dem Bund – und isst wie alle anderen.",
+                    "${l.seller} sold him. He serves the Covenant now – and eats like everyone else."),
+                CardKind.GOOD, "🛡",
+            ))
+        }
+        return null
+    }
+
+    /** Verkauft ein Artefakt sofort zum Marktpreis – der Vorteil ist damit fort. */
+    fun sellArtifact(a: Artifact): String? {
+        marketLockedMessage()?.let { return it }
+        if (a !in artifacts) return tr("Dieses Artefakt liegt nicht im Berg.", "That artifact is not in the mountain.")
+        val price = Market.round5(Market.value(a, marketMood) * Market.INSTANT_SELL)
+        artifacts -= a
+        gold += price
+        artifactsSold++
+        log(tr("${a.label} für ${price.toInt()} Gold verkauft.", "${a.label} sold for ${price.toInt()} gold."))
+        return null
+    }
+
+    /** Preis eines Gesuchs bei gegebenem Aufschlag (1 = Marktwert). */
+    fun orderPrice(a: Artifact, markup: Float): Float = Market.round5(Market.value(a, marketMood) * markup)
+
+    /** Sucht ein Artefakt zu einem eigenen Preis; das Gold wird sofort hinterlegt. */
+    fun placeOrder(a: Artifact, markup: Float): String? {
+        marketLockedMessage()?.let { return it }
+        if (a in artifacts) return tr("Du besitzt ${a.label} schon.", "You already own ${a.label}.")
+        if (marketOrders.any { it.artifact == a }) return tr("Für ${a.label} läuft schon ein Gesuch.", "An order for ${a.label} is already running.")
+        if (marketOrders.size >= Market.MAX_ORDERS) return tr("Höchstens ${Market.MAX_ORDERS} Gesuche gleichzeitig.", "At most ${Market.MAX_ORDERS} orders at once.")
+        val price = orderPrice(a, markup)
+        if (gold < price) return tr("Das Gesuch kostet ${price.toInt()} Gold – so viel ist nicht da.", "The order costs ${price.toInt()} gold – not that much in the vault.")
+        gold -= price
+        marketOrders += MarketOrder(a, price, Market.ORDER_DAYS)
+        log(tr("Gesuch aufgegeben: ${a.label} für ${price.toInt()} Gold.", "Order placed: ${a.label} for ${price.toInt()} gold."))
+        return null
+    }
+
+    fun cancelOrder(o: MarketOrder) {
+        if (marketOrders.remove(o)) {
+            gold += o.price
+            log(tr("Gesuch zurückgezogen: ${o.artifact.label}, ${o.price.toInt()} Gold zurück.", "Order withdrawn: ${o.artifact.label}, ${o.price.toInt()} gold returned."))
+        }
+    }
+
+    /** Nimmt ein Angebot aus der Post an: Gold gegen Artefakt oder Söldner. */
+    fun acceptOffer(o: MarketOffer): String? {
+        if (o !in marketOffers) return tr("Das Angebot ist nicht mehr da.", "That offer is gone.")
+        if (o.bid) {
+            val a = o.artifact ?: return tr("Das Angebot ist ungültig.", "That offer is invalid.")
+            if (a !in artifacts) {
+                marketOffers -= o
+                return tr("${a.label} liegt nicht mehr im Berg.", "${a.label} is no longer in the mountain.")
+            }
+            artifacts -= a
+            gold += o.price
+            artifactsSold++
+            marketOffers -= o
+            log(tr("${o.who} kauft ${a.label} für ${o.price.toInt()} Gold.", "${o.who} buys ${a.label} for ${o.price.toInt()} gold."))
+            return null
+        }
+        if (gold < o.price) return tr("Dafür fehlt Gold: ${o.price.toInt()} Gold.", "Not enough gold: ${o.price.toInt()} gold.")
+        gold -= o.price
+        marketOffers -= o
+        o.body?.let { b ->
+            spawnCreature(b)
+            mercenariesBought++
+            log(tr("${o.who} liefert ${b.label}.", "${o.who} delivers ${b.label}."))
+        }
+        o.artifact?.let { a ->
+            artifacts += a
+            artifactsBought++
+            log(tr("${o.who} liefert ${a.label}.", "${o.who} delivers ${a.label}."))
+        }
+        return null
+    }
+
+    fun declineOffer(o: MarketOffer) {
+        marketOffers -= o
+    }
+
+    /** Jeden Tag: Gesuche prüfen, Brett und Post neu füllen. */
+    internal fun marketNewDay() {
+        if (!marketOpen) return
+        marketDay = day
+        fillOrders()
+        rollMarket()
+        rollMail()
+    }
+
+    private fun fillOrders() {
+        for (o in marketOrders.toList()) {
+            if (o.artifact in artifacts) { gold += o.price; marketOrders -= o; continue }
+            val value = Market.value(o.artifact, marketMood)
+            val ratio = if (value <= 0f) 0f else o.price / value
+            val chance = when {
+                ratio >= 1.15f -> 0.95f
+                ratio >= 1f -> 0.75f
+                ratio >= 0.9f -> 0.5f
+                ratio >= 0.75f -> 0.25f
+                else -> 0.06f
+            }
+            if (rng.nextFloat() < chance) {
+                artifacts += o.artifact
+                artifactsBought++
+                marketOrders -= o
+                log(tr("Gesuch erfüllt: ${o.artifact.label}.", "Order filled: ${o.artifact.label}."))
+                cards.addLast(Card(
+                    tr("Gesuch erfüllt: ${o.artifact.label}", "Order filled: ${o.artifact.label}"),
+                    tr("Ein Sammler hat geliefert. ${o.artifact.info}\n\nEs wirkt jetzt: ${o.artifact.effect}.",
+                        "A collector delivered. ${o.artifact.info}\n\nIt now works: ${o.artifact.effect}."),
+                    CardKind.GOOD, "🏺",
+                ))
+            } else {
+                o.daysLeft--
+                if (o.daysLeft <= 0) {
+                    gold += o.price
+                    marketOrders -= o
+                    cards.addLast(Card(
+                        tr("Gesuch abgelaufen: ${o.artifact.label}", "Order expired: ${o.artifact.label}"),
+                        tr("Niemand wollte zu diesem Preis verkaufen. Die ${o.price.toInt()} Gold liegen wieder im Lager.",
+                            "Nobody wanted to sell at that price. The ${o.price.toInt()} gold is back in the stores."),
+                        CardKind.BAD, "🏺",
+                    ))
+                }
+            }
+        }
     }
 
     // =====================================================================
@@ -1500,6 +1728,7 @@ class Game(seed: Long = System.nanoTime()) {
             text += tr("\n\nWahnsinn: Ein Fanatiker hat in der Nacht 15 Essenz „dem Schläfer zurückgegeben“.", "\n\nMadness: in the night a fanatic “gave back” 15 essence to the Sleeper.")
         }
         cards.addLast(Card(tr("Tag $day · ${omen.title}", "Day $day · ${omen.title}"), text, CardKind.INFO, "🔮"))
+        marketNewDay()
         clampResources()
     }
 

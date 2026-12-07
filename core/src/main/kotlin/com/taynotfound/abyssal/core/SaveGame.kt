@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 /** Spielstand als JSON. org.json ist auf Android eingebaut; für Tests kommt es als Abhängigkeit dazu. */
 object SaveGame {
-    const val VERSION = 7
+    const val VERSION = 8
 
     fun save(g: Game, nowMs: Long): String {
         val o = JSONObject()
@@ -76,6 +76,26 @@ object SaveGame {
         o.put("eventsSeen", JSONArray(g.eventsSeen.toList()))
         o.put("pendingEvent", g.pendingEvent ?: ""); o.put("eventTimer", g.eventTimer.toDouble())
         o.put("extraHeroes", g.extraHeroes); o.put("sealBroken", g.sealBroken)
+        o.put("artifacts", JSONArray(g.artifacts.map { it.name }))
+        o.put("marketMood", g.marketMood.toDouble())
+        o.put("marketDay", g.marketDay)
+        o.put("artifactsBought", g.artifactsBought); o.put("artifactsSold", g.artifactsSold)
+        o.put("mercenariesBought", g.mercenariesBought)
+        o.put("marketListings", JSONArray(g.marketListings.map { l ->
+            JSONObject().apply {
+                put("artifact", l.artifact?.name ?: ""); put("body", l.body?.name ?: "")
+                put("seller", l.seller); put("price", l.price.toDouble()); put("day", l.day)
+            }
+        }))
+        o.put("marketOffers", JSONArray(g.marketOffers.map { m ->
+            JSONObject().apply {
+                put("artifact", m.artifact?.name ?: ""); put("body", m.body?.name ?: "")
+                put("who", m.who); put("price", m.price.toDouble()); put("bid", m.bid); put("day", m.day)
+            }
+        }))
+        o.put("marketOrders", JSONArray(g.marketOrders.map { m ->
+            JSONObject().apply { put("artifact", m.artifact.name); put("price", m.price.toDouble()); put("days", m.daysLeft) }
+        }))
         return o.toString()
     }
 
@@ -178,6 +198,43 @@ object SaveGame {
         g.pendingEvent = o.optString("pendingEvent", "").takeIf { it.isNotEmpty() && Events.byKey(it) != null }
         g.eventTimer = o.optDouble("eventTimer", 0.0).toFloat()
         g.extraHeroes = o.optInt("extraHeroes", 0); g.sealBroken = o.optBoolean("sealBroken", false)
+        g.artifacts.clear()
+        names("artifacts").forEach { n -> runCatching { Artifact.valueOf(n) }.getOrNull()?.let { g.artifacts += it } }
+        g.marketMood = o.optDouble("marketMood", 1.0).toFloat().coerceIn(0.5f, 1.5f)
+        g.marketDay = o.optInt("marketDay", 0)
+        g.artifactsBought = o.optInt("artifactsBought", 0); g.artifactsSold = o.optInt("artifactsSold", 0)
+        g.mercenariesBought = o.optInt("mercenariesBought", 0)
+        fun art(o: JSONObject): Artifact? =
+            o.optString("artifact", "").takeIf { it.isNotEmpty() }?.let { n -> runCatching { Artifact.valueOf(n) }.getOrNull() }
+        fun body(o: JSONObject): Body? =
+            o.optString("body", "").takeIf { it.isNotEmpty() }?.let { n -> runCatching { Body.valueOf(n) }.getOrNull() }
+        g.marketListings.clear()
+        o.optJSONArray("marketListings")?.let { a ->
+            for (i in 0 until a.length()) {
+                val l = a.getJSONObject(i)
+                val art = art(l); val body = body(l)
+                if (art != null || body != null)
+                    g.marketListings += MarketListing(art, body, l.optString("seller", "?"), l.optDouble("price", 0.0).toFloat(), l.optInt("day", g.day))
+            }
+        }
+        g.marketOffers.clear()
+        o.optJSONArray("marketOffers")?.let { a ->
+            for (i in 0 until a.length()) {
+                val l = a.getJSONObject(i)
+                val art = art(l); val body = body(l)
+                if (art != null || body != null)
+                    g.marketOffers += MarketOffer(art, body, l.optString("who", "?"), l.optDouble("price", 0.0).toFloat(), l.optBoolean("bid", false), l.optInt("day", g.day))
+            }
+        }
+        g.marketOrders.clear()
+        o.optJSONArray("marketOrders")?.let { a ->
+            for (i in 0 until a.length()) {
+                val l = a.getJSONObject(i)
+                runCatching { Artifact.valueOf(l.getString("artifact")) }.getOrNull()?.let { art ->
+                    g.marketOrders += MarketOrder(art, l.optDouble("price", 0.0).toFloat(), l.optInt("days", 1))
+                }
+            }
+        }
         g.championId = o.optInt("championId", -1)
         if (g.champion == null) {
             // Ältere Spielstände kennen keinen Vorboten: er kommt beim Laden dazu.

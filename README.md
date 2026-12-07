@@ -96,6 +96,22 @@ Kampf: Palisade schluckt zuerst, dann treffen die Krieger; Schadenstypen und Rü
 (`DamageTable`), damit Dschungel-Pfeile anders wirken als Steine. Alles ist deterministisch über einen Seed und ohne
 Netzwerk – die Logik liegt in `core/.../VillageWar.kt`, die Oberfläche in `VillageWarPopup.kt`.
 
+## Markthalle
+
+Nach der ersten geschlagenen Welle öffnet im Menü die **Markthalle** – ein Marktplatz anderer Kulte und Sammler,
+ohne Netzwerk, dafür jeden Tag neu ausgewürfelt:
+
+- **Brett:** vier Artefakte und zwei Söldner fremder Fraktionen pro Tag, mit schwankendem Tagespreis und wechselnden Verkäufern.
+- **Gesuche:** ein fehlendes Artefakt zum eigenen Preis suchen (80 %, Marktwert, +10 %, +25 %). Das Gold liegt im Voraus bereit;
+gute Preise werden in bis zu drei Tagen erfüllt, sonst kommt es zurück. Höchstens drei Gesuche gleichzeitig.
+- **Sammlung:** 21 Artefakte von gewöhnlich bis mythisch. Jedes wirkt dauerhaft, solange es im Berg liegt – Gold,
+Kreaturenschaden, Forschung, Essenz, Bindung, Anhängerplätze. Ein Verkauf bringt 80 % des Marktwerts und kostet den Vorteil.
+- **Post:** Sammler bieten Gold für deine Artefakte, fremde Kulte bieten Söldner an. Die Post füllt sich jeden Tag neu
+(höchstens vier Angebote), Angebote verfallen nach drei Tagen.
+
+Söldner sind echte Einheiten fremder Fraktionen und kämpfen wie eigene – samt Unterhalt. Die Logik liegt in
+`core/.../Market.kt`, die Oberfläche in `Screens.kt` (Menü → Markthalle).
+
 ## Bekehrung und Spionage
 
 Zwei Wege, die Lichtwacht ohne offenen Kampf zu schwächen:

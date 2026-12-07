@@ -9,8 +9,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.taynotfound.abyssal.core.Artifact
 import com.taynotfound.abyssal.core.Aspect
 import com.taynotfound.abyssal.core.Body
+import com.taynotfound.abyssal.core.Market
 import com.taynotfound.abyssal.core.BuildingType
 import com.taynotfound.abyssal.core.Card
 import com.taynotfound.abyssal.core.CardKind
@@ -695,6 +697,183 @@ class Screens(private val a: MainActivity) {
     }
 
     // =====================================================================
+    // Markthalle
+    // =====================================================================
+
+    private var marketTab = 0
+    private var orderMarkup = 1f
+
+    private fun smallButton(label: String, onClick: () -> Unit) =
+        Ui.button(a, label, primary = false, onClick = onClick).apply {
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f * Pal.textScale)
+            minHeight = dp(36f)
+            setPadding(dp(10f), dp(6f), dp(10f), dp(6f))
+        }
+
+    fun market() {
+        g.ensureMarket()
+        open(null) { s ->
+            s.header(
+                Icon.RELIC, tr("Markthalle", "Trade Hall"),
+                tr("Artefakte ${g.artifacts.size}/${Artifact.entries.size} · ${g.gold.toInt()} Gold · Tag ${g.day}",
+                    "Artifacts ${g.artifacts.size}/${Artifact.entries.size} · ${g.gold.toInt()} gold · day ${g.day}"),
+            )
+            val locked = g.marketLockedMessage()
+            if (locked != null) {
+                s.para(locked, Pal.EMBER, 13.5f)
+                s.para(tr("Dann hängen hier jeden Tag Artefakte und Söldner fremder Kulte aus, und Sammler schreiben dir Angebote in die Post. Artefakte sammelst du über den ganzen Spielstand.", "From then on artifacts and mercenaries of foreign cults hang here every day, and collectors write you offers. You collect artifacts across the whole run."), Pal.DIM, 12.5f)
+                return@open
+            }
+            s.para(tr("Der Marktplatz anderer Kulte: links das Brett mit den Angeboten des Tages, in der Post Angebote an dich. Artefakte bleiben und wirken dauerhaft – verkaufst du eines, ist der Vorteil fort.", "The marketplace of other cults: the board holds today's offers, the mail holds offers to you. Artifacts stay and work permanently – sell one and the benefit is gone."), Pal.DIM, 12.5f)
+            s.setTabs(
+                listOf(tr("Markt", "Market"), tr("Gesuche", "Orders"), tr("Sammlung", "Collection"), tr("Post", "Mail") + " (${g.marketOffers.size})"),
+                marketTab,
+            ) { marketTab = it; refresh(); s.scrollToTop() }
+            when (marketTab) {
+                0 -> marketBoard(s)
+                1 -> marketOrders(s)
+                2 -> marketCollection(s)
+                else -> marketMail(s)
+            }
+        }
+    }
+
+    private fun marketBoard(s: Sheet) {
+        s.section(tr("Heute am Brett", "On the board today"))
+        if (g.marketListings.isEmpty()) s.para(tr("Alles leergekauft. Morgen hängt Neues aus.", "Bought empty. New offers tomorrow."), Pal.MUTED, 12.5f)
+        for (l in g.marketListings.toList()) {
+            val art = l.artifact
+            val body = l.body
+            if (art != null) {
+                val value = Market.value(art, g.marketMood).toInt()
+                s.add(Ui.card(
+                    a, iconPreview(Icon.RELIC, art.rarity.color, art.rarity.color), art.label,
+                    tr("${art.rarity.label} · ${art.effect}\n${l.seller} · Marktwert $value Gold",
+                        "${art.rarity.label} · ${art.effect}\n${l.seller} · market value $value gold"),
+                    costs(gold = l.price.toInt()),
+                    state = if (g.gold >= l.price) stateChip(tr("kaufen", "buy"), Pal.GOLD) else stateChip(tr("zu teuer", "too dear"), Pal.MUTED),
+                    enabled = g.gold >= l.price,
+                ) { act(g.buyListing(l), tr("Gekauft: ${l.label}", "Bought: ${l.label}")) })
+            } else if (body != null) {
+                s.add(Ui.card(
+                    a, bodyPreview(body), body.label,
+                    tr("Söldner aus ${body.faction.label} · Stufe ${body.tier}\n${body.info}\n${l.seller}",
+                        "Mercenary of ${body.faction.label} · tier ${body.tier}\n${body.info}\n${l.seller}"),
+                    costs(gold = l.price.toInt()),
+                    state = if (g.gold >= l.price) stateChip(tr("anwerben", "hire"), Pal.GOLD) else stateChip(tr("zu teuer", "too dear"), Pal.MUTED),
+                    enabled = g.gold >= l.price,
+                ) { act(g.buyListing(l), tr("Angeworben: ${l.label}", "Hired: ${l.label}")) })
+            }
+        }
+        s.para(tr("Das Brett wechselt jeden Tag und die Preise schwanken. Wer ein bestimmtes Artefakt will, stellt unter Gesuche ein Gesuch mit eigenem Preis.", "The board changes daily and prices move. If you want a particular artifact, place an order with your own price under Orders."), Pal.MUTED, 12f)
+    }
+
+    private fun marketOrders(s: Sheet) {
+        s.para(tr("Ein Gesuch wird sofort bezahlt. Ist der Preis gut, liefert jemand innerhalb von bis zu ${Market.ORDER_DAYS} Tagen; sonst kommt das Gold zurück. Höchstens ${Market.MAX_ORDERS} Gesuche gleichzeitig.", "An order is paid up front. If the price is good, someone delivers within ${Market.ORDER_DAYS} days at most; otherwise the gold comes back. At most ${Market.MAX_ORDERS} orders at once."), Pal.DIM, 12.5f)
+        if (g.marketOrders.isNotEmpty()) {
+            s.section(tr("Meine Gesuche", "My orders"))
+            for (o in g.marketOrders.toList()) {
+                val value = Market.value(o.artifact, g.marketMood).toInt()
+                s.add(Ui.card(
+                    a, iconPreview(Icon.RELIC, o.artifact.rarity.color, o.artifact.rarity.color), o.artifact.label,
+                    tr("Geboten: ${o.price.toInt()} Gold · Marktwert $value Gold · noch ${o.daysLeft} Tag(e)",
+                        "Offered: ${o.price.toInt()} gold · market value $value gold · ${o.daysLeft} day(s) left"),
+                    state = smallButton(tr("Zurückziehen", "Withdraw")) { g.cancelOrder(o); refresh() },
+                    highlighted = true, onClick = null,
+                ))
+            }
+        }
+        s.section(tr("Preis", "Price"))
+        val markups = listOf(0.8f, 1f, 1.1f, 1.25f)
+        s.add(Ui.segmented(a, listOf("−20 %", tr("Marktwert", "Market"), "+10 %", "+25 %"), markups.indexOf(orderMarkup).coerceAtLeast(0)) {
+            orderMarkup = markups[it]; refresh()
+        })
+        s.para(tr("Ein niedriger Preis wird selten erfüllt, ein hoher fast immer. Sofort kaufen geht nur am Brett.", "A low price is rarely met, a high one almost always. Buying instantly only works on the board."), Pal.MUTED, 12f)
+        s.section(tr("Fehlende Artefakte", "Missing artifacts"))
+        val missing = Artifact.entries.filter { it !in g.artifacts }.sortedWith(compareBy({ it.rarity.ordinal }, { it.value }))
+        if (missing.isEmpty()) s.para(tr("Die Sammlung ist vollständig. Respekt.", "The collection is complete. Respect."), Pal.GOOD, 13f)
+        for (art in missing) {
+            val price = g.orderPrice(art, orderMarkup).toInt()
+            val running = g.marketOrders.any { it.artifact == art }
+            s.add(Ui.card(
+                a, iconPreview(Icon.RELIC, art.rarity.color, art.rarity.color), art.label,
+                tr("${art.rarity.label} · ${art.effect} · Wert ${Market.value(art, g.marketMood).toInt()} Gold",
+                    "${art.rarity.label} · ${art.effect} · value ${Market.value(art, g.marketMood).toInt()} gold"),
+                costs(gold = price),
+                state = if (running) stateChip(tr("läuft", "running"), Pal.BLUE) else null,
+                enabled = !running && g.gold >= price && g.marketOrders.size < Market.MAX_ORDERS,
+            ) { act(g.placeOrder(art, orderMarkup), tr("Gesuch aufgegeben: ${art.label}", "Order placed: ${art.label}")) })
+        }
+    }
+
+    private fun marketCollection(s: Sheet) {
+        val owned = g.artifacts.sortedWith(compareByDescending<Artifact> { it.rarity.ordinal }.thenByDescending { it.value })
+        s.para(tr("Alles, was im Berg liegt, wirkt dauerhaft – ${owned.size}/${Artifact.entries.size} gesammelt. Ein Verkauf bringt ${(Market.INSTANT_SELL * 100).toInt()} % des Marktwerts und kostet den Vorteil.", "Everything in the mountain works permanently – ${owned.size}/${Artifact.entries.size} collected. A sale brings ${(Market.INSTANT_SELL * 100).toInt()} % of the market value and costs you the benefit."), Pal.DIM, 12.5f)
+        if (owned.isEmpty()) s.para(tr("Noch kein Artefakt. Brett und Post sind der schnellste Weg zum ersten.", "No artifact yet. The board and the mail are the fastest way to the first one."), Pal.MUTED, 12.5f)
+        for (art in owned) {
+            val price = (Market.value(art, g.marketMood) * Market.INSTANT_SELL).toInt()
+            s.add(Ui.card(
+                a, iconPreview(Icon.RELIC, art.rarity.color, art.rarity.color), art.label,
+                tr("${art.rarity.label} · ▲ ${art.effect}\n${art.info}", "${art.rarity.label} · ▲ ${art.effect}\n${art.info}"),
+                state = smallButton(tr("Für $price Gold", "For $price gold")) {
+                    act(g.sellArtifact(art), tr("Verkauft: ${art.label}", "Sold: ${art.label}"))
+                },
+                highlighted = true, onClick = null,
+            ))
+        }
+        val missing = Artifact.entries.filter { it !in g.artifacts }
+        if (missing.isEmpty()) return
+        s.section(tr("Noch nicht gesammelt (${missing.size})", "Not collected yet (${missing.size})"))
+        for (art in missing.sortedWith(compareBy({ it.rarity.ordinal }, { it.value }))) {
+            s.add(Ui.card(
+                a, iconPreview(Icon.LOCK, Pal.MUTED, Pal.MUTED), art.label,
+                tr("${art.rarity.label} · ${art.effect}", "${art.rarity.label} · ${art.effect}"),
+                enabled = false, onClick = null,
+            ))
+        }
+    }
+
+    private fun marketMail(s: Sheet) {
+        s.para(tr("Sammler und fremde Kulte schreiben dir. Die Post füllt sich jeden Tag neu (höchstens ${Market.MAX_MAIL} Angebote), offene Angebote verfallen nach ${Market.OFFER_DAYS} Tagen.", "Collectors and foreign cults write to you. The mail refills every day (at most ${Market.MAX_MAIL} offers); open offers expire after ${Market.OFFER_DAYS} days."), Pal.DIM, 12.5f)
+        if (g.marketOffers.isEmpty()) {
+            s.para(tr("Nichts in der Post.", "Nothing in the mail."), Pal.MUTED, 13f)
+            return
+        }
+        for (o in g.marketOffers.toList()) {
+            val art = o.artifact
+            val body = o.body
+            if (o.bid && art != null) {
+                val value = Market.value(art, g.marketMood).toInt()
+                s.add(Ui.card(
+                    a, iconPreview(Icon.GOLD, null, Pal.GOLD), tr("${o.who} will ${art.label}", "${o.who} wants ${art.label}"),
+                    tr("Bietet ${o.price.toInt()} Gold (Marktwert $value). Das Artefakt verlässt dafür die Sammlung. Gültig bis Tag ${o.day}.",
+                        "Offers ${o.price.toInt()} gold (market value $value). The artifact leaves the collection for it. Valid until day ${o.day}."),
+                    state = smallButton(tr("Ablehnen", "Decline")) { g.declineOffer(o); refresh() },
+                    highlighted = o.price > value,
+                ) { act(g.acceptOffer(o), tr("Verkauft: ${art.label}", "Sold: ${art.label}")) })
+            } else if (body != null) {
+                s.add(Ui.card(
+                    a, bodyPreview(body), tr("${o.who} bietet ${body.label}", "${o.who} offers ${body.label}"),
+                    tr("Söldner aus ${body.faction.label} · Stufe ${body.tier} · ${o.price.toInt()} Gold\nGültig bis Tag ${o.day}.",
+                        "Mercenary of ${body.faction.label} · tier ${body.tier} · ${o.price.toInt()} gold\nValid until day ${o.day}."),
+                    costs(gold = o.price.toInt()),
+                    state = smallButton(tr("Ablehnen", "Decline")) { g.declineOffer(o); refresh() },
+                    enabled = g.gold >= o.price,
+                ) { act(g.acceptOffer(o), tr("Angeworben: ${body.label}", "Hired: ${body.label}")) })
+            } else if (art != null) {
+                s.add(Ui.card(
+                    a, iconPreview(Icon.RELIC, art.rarity.color, art.rarity.color), tr("${o.who} bietet ${art.label}", "${o.who} offers ${art.label}"),
+                    tr("${art.rarity.label} · ${art.effect} · ${o.price.toInt()} Gold\nGültig bis Tag ${o.day}.",
+                        "${art.rarity.label} · ${art.effect} · ${o.price.toInt()} gold\nValid until day ${o.day}."),
+                    costs(gold = o.price.toInt()),
+                    state = smallButton(tr("Ablehnen", "Decline")) { g.declineOffer(o); refresh() },
+                    enabled = g.gold >= o.price,
+                ) { act(g.acceptOffer(o), tr("Gekauft: ${art.label}", "Bought: ${art.label}")) })
+            }
+        }
+    }
+
+    // =====================================================================
     // Menü, Handbuch, Karten, Bestätigung
     // =====================================================================
 
@@ -707,6 +886,14 @@ class Screens(private val a: MainActivity) {
             item(Icon.BOOK, tr("Handbuch", "Handbook"), tr("Alle Regeln zum Nachlesen.", "All the rules to look up.")) { handbook() }
             item(Icon.BRAIN, tr("Siege", "Victories"), tr("Drei Wege zum Sieg: Wellen, Technologie, Wirtschaft.", "Three paths to victory: waves, technology, economy.")) { goals() }
             item(Icon.SWORD, tr("Fraktion", "Faction"), g.faction.label + " · " + g.faction.system) { factionInfo() }
+            item(
+                Icon.RELIC, tr("Markthalle", "Trade Hall"),
+                if (g.marketOpen)
+                    tr("Artefakte ${g.artifacts.size}/${Artifact.entries.size} · ${g.marketOffers.size} Angebote in der Post · ${g.marketOrders.size} Gesuche",
+                        "Artifacts ${g.artifacts.size}/${Artifact.entries.size} · ${g.marketOffers.size} offers in the mail · ${g.marketOrders.size} orders")
+                else tr("Öffnet nach der ersten geschlagenen Welle.", "Opens after the first wave is beaten."),
+                state = if (g.marketOpen && g.marketOffers.isNotEmpty()) stateChip("${g.marketOffers.size}", Pal.GOLD, fill = true) else null,
+            ) { market() }
             item(Icon.STAR, tr("Vorbote", "Herald"), tr("Stufe ${g.herald.level} von ${Herald.MAX_LEVEL} · Gefolge ${g.warbandSize()}/${g.herald.warbandCap}", "Level ${g.herald.level} of ${Herald.MAX_LEVEL} · retinue ${g.warbandSize()}/${g.herald.warbandCap}")) { herald() }
             item(Icon.GEAR, tr("Einstellungen", "Settings"), tr("Musik, Geräusche, Vibration, Effekte, Grubba.", "Music, sounds, vibration, effects, Grubba, language.")) { settings() }
             item(Icon.TABLET, tr("Nach Update suchen", "Check for updates"), tr("Fragt GitHub nach einem neueren Build.", "Asks GitHub for a newer build.")) { a.sheet?.close(); a.checkForUpdates(false) }
