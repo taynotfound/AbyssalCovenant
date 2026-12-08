@@ -7,7 +7,7 @@ Umgesetzt nach dem Game-Konzept-Dokument, inzwischen als spielbare Alpha zum Wei
 ## Screenshots
 
 Echte Renderings der Spielansicht, ohne Gerät erzeugt vom Robolectric-Test
-(`app/src/test/java/com/taynotfound/abyssal/ScreenshotTest.kt`):
+(`app/src/test/java/de/taymaerz/abyssal/ScreenshotTest.kt`):
 
 | Basis mit Herzstein | Heldenwelle im Gang | Sagenhafte Wesen | Update-Pop-up |
 |---|---|---|---|

@@ -1,0 +1,2420 @@
+package de.taymaerz.abyssal.core
+
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.random.Random
+
+/**
+ * Die komplette Simulation. Kennt keine Grafik: Die Darstellung schickt Befehle
+ * (dig, paintRoom, castSpell, ...) und liest den Zustand.
+ */
+class Game(seed: Long = System.nanoTime()) {
+    companion object {
+        const val W = 24
+        const val H = 24
+        const val GATE_X = 12
+        const val HEART_X = 12
+        const val HEART_Y = 21
+        const val STEP = 0.1f
+    }
+
+    var rng = Random(seed)
+    private val veinSeed = seed xor 0x5EED
+
+    // ---------- Raster ----------
+    val tiles = Array(W * H) { Tile.ROCK }
+    val room = IntArray(W * H) { -1 }
+    val building = IntArray(W * H) { -1 }
+    val trap = IntArray(W * H) { -1 }
+    val trapUses = IntArray(W * H)
+    val digMark = BooleanArray(W * H)
+
+    // ---------- Ressourcen ----------
+    var gold = 150f
+    var basalt = 80f
+    var food = 60f
+    var essence = 30f
+    var relics = 0
+    var research = 12f
+    val techs = mutableSetOf<Tech>()
+
+    // ---------- Kult ----------
+    var devotion = 60f
+    var fear = 30f
+    var followers = 20
+    var ration = Ration.NORMAL
+    var tithe = Tithe.NORMAL
+    var unrestTimer = 0f
+    var followerTimer = 0f
+    var relicBinding = 0
+    val commandments = mutableListOf<Commandment>()
+    var commandmentDay = 0
+    var renown = 0
+
+    // ---------- Ziele und Zähler ----------
+    var objectiveIndex = 0
+    var tilesDug = 0
+    var handUses = 0
+    var expeditionsSent = 0
+
+    /** Steigt bei jeder Änderung am Raster, damit die Darstellung ihren Zwischenspeicher erneuert. */
+    var mapVersion = 0
+
+    // ---------- Einheiten ----------
+    val imps = mutableListOf<Imp>()
+    val creatures = mutableListOf<Creature>()
+    val heroes = mutableListOf<Hero>()
+    val effects = mutableListOf<Effect>()
+    val expeditions = mutableListOf<Expedition>()
+    val lastRaidMs = LongArray(ExpeditionTarget.entries.size)
+    var nextCreatureId = 1
+    var broodBody = Body.ROTZAHN
+
+    // ---------- Vorbote ----------
+    /** Stufen, Erfahrung und Gefolge des Vorboten. */
+    val herald = Herald()
+    var championId = -1
+
+    // ---------- Fraktion, Einheiten-Verbesserungen, Diplomatie ----------
+    var faction = Faction.BUND
+    var factionChosen = false
+    /** Glut (Asche) oder Stille (Grab): 0…100. */
+    var factionMeter = 0f
+    val unitUpgrades = mutableSetOf<String>()
+    val pacts = mutableSetOf<String>()
+    var hatchTimer = 0f
+    var encourageTimer = 0f
+    var encourageCooldown = 0f
+
+    // ---------- Zeit und Wellen ----------
+    var day = 1
+    var dayTime = 0f
+    var waveIndex = 0              // Anzahl abgeschlossener Wellen
+    var waveActive = false
+    var waveQueue = mutableListOf<HeroType>()
+    var spawnTimer = 0f
+    var waveDoneToday = false
+    var waveDelay = 0f
+    var tradeUsedToday = false
+    var heartHp = Balance.HEART_HP
+
+    // ---------- Angreifbare Basis ----------
+    /** Leben je Bauwerk oder Raumfeld (0 = unbeschädigt). */
+    val structureHp = FloatArray(W * H)
+    /** Feld, dessen Bau oder Raum zerstört wurde: nur hier bringt Wiederaufbau Integrität zurück. */
+    val structureLost = BooleanArray(W * H)
+    /** Wie viel die Basis noch aushält; fällt sie auf 0, geht ein Aufbau verloren. */
+    var baseIntegrity = Balance.BASE_INTEGRITY
+    /** Verbleibende Aufbauten. Bei 0 ist der Berg verloren. */
+    var baseLives = Balance.BASE_LIVES
+
+    var gameOver = false
+    var victory = false
+    /** Auf welchem Weg gewonnen wurde (null, solange das Spiel läuft). */
+    var winKind: WinKind? = null
+    /** Insgesamt eingenommenes Gold – Grundlage des Wirtschaftssiegs. */
+    var goldEarned = 0f
+    private var goldMark = -1f
+    var testExpeditions = false
+    var totalTime = 0f
+    var lastNowMs = 0L
+
+    // Träume des Schläfers, Blutmond, Gemetzel
+    var dream = 0f
+    val boons = mutableSetOf<Boon>()
+    var dreamChoices: List<Boon> = emptyList()
+    var bloodMoon = false
+    var streak = 0
+    var streakTimer = 0f
+    var bestStreak = 0
+    var heroesSlain = 0
+    /** Zähler, an denen die Darstellung Ereignisse hörbar macht. */
+    var streakEvents = 0
+    var levelEvents = 0
+    var veinEvents = 0
+    var pulseEvents = 0
+    // Weitere Ereigniszähler, damit die App jedes Geräusch einmal auslösen kann.
+    var buildEvents = 0
+    var roomEvents = 0
+    var trapEvents = 0
+    var hatchEvents = 0
+    var fuseEvents = 0
+    var heraldEvents = 0
+    var baseHitEvents = 0
+    var baseDownEvents = 0
+    var repairEvents = 0
+    var dayEvents = 0
+    var waveCallEvents = 0
+    var legendEvents = 0
+    var convertEvents = 0
+    var spyEvents = 0
+    var spyCaughtEvents = 0
+    var spiesSent = 0
+    /** Spielsekunden, bis der nächste Spion aufbrechen kann. */
+    var spyCooldown = 0f
+
+    // Ereignisse mit Wahl (siehe Events)
+    val eventsSeen = mutableSetOf<String>()
+    var pendingEvent: String? = null
+    var eventTimer = 0f
+    var extraHeroes = 0
+    var sealBroken = false
+
+    // ---------- Markthalle ----------
+    /** Gesammelte Artefakte. Ihre Vorteile wirken dauerhaft, solange sie im Berg liegen. */
+    val artifacts = mutableSetOf<Artifact>()
+    /** Tagespreis-Index der Markthalle (0,88 … 1,14). */
+    var marketMood = 1f
+    var marketDay = 0
+    val marketListings = mutableListOf<MarketListing>()
+    val marketOffers = mutableListOf<MarketOffer>()
+    val marketOrders = mutableListOf<MarketOrder>()
+    var artifactsBought = 0
+    var artifactsSold = 0
+    var mercenariesBought = 0
+
+    // ---------- Hand des Bundes ----------
+    var heldCreature: Creature? = null
+    var heldImp: Imp? = null
+    private var heldFromX = 0f
+    private var heldFromY = 0f
+
+    val cards = ArrayDeque<Card>()
+    val log = ArrayDeque<String>()
+
+    private var accumulator = 0f
+    private var secondTimer = 0f
+    val lichtwacht = Lichtwacht()
+    private var fieldTimer = 0f
+
+    init { newMap() }
+
+    // =====================================================================
+    // Aufbau
+    // =====================================================================
+
+    fun idx(x: Int, y: Int) = y * W + x
+    fun inside(x: Int, y: Int) = x in 0 until W && y in 0 until H
+
+    private fun newMap() {
+        for (y in 0 until H) for (x in 0 until W) {
+            tiles[idx(x, y)] = if (x == 0 || y == 0 || x == W - 1 || y == H - 1) Tile.HARD else Tile.ROCK
+        }
+        tiles[idx(GATE_X, 0)] = Tile.GATE
+        // Der Riss: ein gewundener Gang vom Tor zum Herzstein
+        fun carve(x0: Int, y0: Int, x1: Int, y1: Int) {
+            for (y in min(y0, y1)..max(y0, y1)) for (x in min(x0, x1)..max(x0, x1)) tiles[idx(x, y)] = Tile.FLOOR
+        }
+        carve(12, 1, 12, 6)
+        carve(12, 6, 17, 6)
+        carve(17, 6, 17, 13)
+        carve(17, 13, 9, 13)
+        carve(9, 13, 9, 17)
+        carve(9, 17, 12, 17)
+        carve(12, 17, 12, 19)
+        carve(9, 19, 15, 23 - 1)
+        for (y in HEART_Y - 1..HEART_Y + 1) for (x in HEART_X - 1..HEART_X + 1) tiles[idx(x, y)] = Tile.HEART
+        placeVeins(Random(veinSeed))
+        repeat(4) { imps += Imp(HEART_X + 0.5f + (it - 1.5f), HEART_Y - 1.5f) }
+        repeat(2) { spawnCreature(Body.ROTZAHN) }
+        spawnChampion()
+    }
+
+    /** Gold- und Seelenkristall-Adern im Fels, nicht direkt am Startgang. */
+    private fun placeVeins(r: Random, gold: Int = 7, crystal: Int = 4) {
+        fun nearOpen(x: Int, y: Int) = (-2..2).any { dy -> (-2..2).any { dx -> inside(x + dx, y + dy) && tiles[idx(x + dx, y + dy)] != Tile.ROCK && tiles[idx(x + dx, y + dy)] != Tile.HARD } }
+        fun vein(kind: Tile, clusters: Int, size: Int) {
+            var placed = 0; var tries = 0
+            while (placed < clusters && tries++ < 400) {
+                var x = 2 + r.nextInt(W - 4); var y = 2 + r.nextInt(H - 4)
+                if (tiles[idx(x, y)] != Tile.ROCK || nearOpen(x, y)) continue
+                placed++
+                repeat(size) {
+                    if (inside(x, y) && tiles[idx(x, y)] == Tile.ROCK && !nearOpen(x, y)) tiles[idx(x, y)] = kind
+                    when (r.nextInt(4)) { 0 -> x++; 1 -> x--; 2 -> y++; else -> y-- }
+                }
+            }
+        }
+        vein(Tile.GOLD, gold, 4)
+        vein(Tile.CRYSTAL, crystal, 2)
+        mapVersion++
+    }
+
+    fun spawnCreature(body: Body): Creature {
+        val c = Creature(nextCreatureId++, body)
+        c.x = HEART_X + 0.5f + rng.nextFloat() * 4f - 2f
+        c.y = HEART_Y - 1.5f
+        creatures += c
+        applyUnitUpgrades()
+        c.hp = c.maxHp
+        hatchEvents++
+        return c
+    }
+
+    // ---------- Der Vorbote ----------
+
+    val champion: Creature? get() = creatures.firstOrNull { it.id == championId && it.isHerald }
+
+    /** Wie viele Einheiten gerade seinem Gefolge folgen. */
+    fun warbandSize(): Int = creatures.count { it.herald }
+
+    /** Setzt den Vorboten in die Halle (einmal je Spielstand). */
+    fun spawnChampion(): Creature {
+        val c = Creature(nextCreatureId++, Body.VORBOTE)
+        championId = c.id
+        c.x = HEART_X + 2.5f; c.y = HEART_Y - 2.5f
+        creatures += c
+        applyChampionStats()
+        c.hp = c.maxHp
+        return c
+    }
+
+    /** Stufe und Fähigkeiten auf den Vorboten legen (nach Verbesserungen und Segen). */
+    fun applyChampionStats() {
+        val c = champion ?: return
+        val frac = if (c.maxHp > 0f) (c.hp / c.maxHp).coerceIn(0f, 1f) else 1f
+        c.upHp = herald.hpMult
+        c.upDamage = herald.damageMult
+        c.hp = frac * c.maxHp
+    }
+
+    /**
+     * Der Vorbote: heilt sich, verlangsamt Helden und wirbt alle [Herald.SPAWN_SECONDS] Sekunden
+     * eine Einheit der eigenen Fraktion an, bis das Gefolge voll ist.
+     */
+    private fun updateHerald(dt: Float) {
+        val c = champion ?: return
+        if (c.state != CreatureState.AKTIV) return
+        if (herald.has(HeraldAbility.REGEN) && c.hp < c.maxHp) c.hp = min(c.maxHp, c.hp + 3f * dt)
+        if (herald.has(HeraldAbility.SCHRECKEN)) {
+            for (h in heroes) if (dist(h.x, h.y, c.x, c.y) < 5f) h.slow = max(h.slow, 0.6f)
+        }
+        herald.spawnTimer += dt
+        if (herald.spawnTimer < Herald.SPAWN_SECONDS) return
+        herald.spawnTimer = 0f
+        if (warbandSize() >= herald.warbandCap) return
+        val pool = roster().filter { it.tier == 1 }
+        if (pool.isEmpty()) return
+        val body = pool[rng.nextInt(pool.size)]
+        val w = Creature(nextCreatureId++, body)
+        w.herald = true
+        // Er tritt auf dem Feld an, auf dem der Vorbote steht – dort ist der Boden begehbar.
+        w.x = c.x; w.y = c.y + 0.4f
+        creatures += w
+        applyUnitUpgrades()
+        w.hp = w.maxHp
+        log(tr("${body.label} schließt sich dem Vorboten an.", "${body.label} joins the herald."))
+    }
+
+    /** Rudelruf: Kreaturen nahe dem Vorboten schlagen härter. */
+    private fun packBonus(c: Creature): Float {
+        if (c.isHerald || !herald.has(HeraldAbility.RUDELRUF)) return 1f
+        val champ = champion ?: return 1f
+        if (champ.state != CreatureState.AKTIV) return 1f
+        return if (dist(c.x, c.y, champ.x, champ.y) < 6f) 1.1f else 1f
+    }
+
+    // =====================================================================
+    // Abgeleitete Werte
+    // =====================================================================
+
+    fun walkable(i: Int): Boolean = tiles[i] == Tile.FLOOR || tiles[i] == Tile.GATE
+    fun walkable(x: Int, y: Int) = inside(x, y) && walkable(idx(x, y))
+
+    fun roomTiles(type: RoomType): Int = room.count { it == type.ordinal }
+    fun roomWorks(type: RoomType) = roomTiles(type) >= MIN_ROOM_TILES
+    fun buildingCount(type: BuildingType) = building.count { it == type.ordinal }
+    fun has(t: Tech) = t in techs
+
+    // ---------- Fraktion ----------
+
+    /** Die sieben Einheiten der eigenen Fraktion. */
+    fun roster(): List<Body> = rosterOf(faction)
+
+    /** Einheit freigeschaltet? Forschung und Gebäude müssen beide stimmen. */
+    fun unitUnlocked(b: Body): Boolean = b.roster && b.faction == faction &&
+        (b.requires == null || has(b.requires)) && (b.needsBuilding == null || buildingCount(b.needsBuilding) > 0)
+
+    fun tierName(tier: Int): String = when (tier) {
+        1 -> tr("Stufe 1 · von Anfang an", "Tier 1 · from the start")
+        2 -> tr("Stufe 2 · Musterhalle", "Tier 2 · mustering hall")
+        else -> tr("Stufe 3 · Belagerungswerk", "Tier 3 · siege works")
+    }
+
+    /**
+     * Wählt die Fraktion für diesen Spielstand. Die Startkreaturen werden durch zwei Einheiten
+     * der neuen Fraktion ersetzt; alles andere bleibt, wie es ist.
+     */
+    fun chooseFaction(f: Faction): String? {
+        if (factionChosen) return tr("Die Fraktion steht bereits fest.", "The faction is already set.")
+        faction = f
+        factionChosen = true
+        factionMeter = 0f
+        val first = rosterOf(f).firstOrNull { it.tier == 1 } ?: rosterOf(f).first()
+        broodBody = first
+        creatures.clear()
+        repeat(2) { spawnCreature(first) }
+        // Der Vorbote überlebt die Fraktionswahl und steht danach wieder an der Halle.
+        spawnChampion()
+        applyBoonStats()
+        log(tr("Die Fraktion steht: ${f.label}.", "The faction is chosen: ${f.label}."))
+        cards.addLast(
+            Card(
+                tr("Fraktion gewählt: ${f.label}", "Faction chosen: ${f.label}"),
+                f.motto + "\n\n" + f.systemInfo + "\n\n" +
+                    tr("Nahrung: ${f.food} · Falle: ${factionTrapOf(f).label} · ${f.hand}", "Food: ${f.food} · trap: ${factionTrapOf(f).label} · ${f.hand}"),
+                CardKind.GOOD, "⚑",
+            ),
+        )
+        return null
+    }
+
+    /** Höchste gekaufte Verbesserungsstufe einer Einheit (0…3). */
+    fun upgradeLevel(b: Body): Int = UnitUpgrades.level(unitUpgrades, b)
+
+    fun upgradeUnlocked(u: UnitUpgrade): Boolean = when (u.stage) {
+        1 -> unitUnlocked(u.body)
+        2 -> unitUnlocked(u.body) && (u.body.requires?.let { has(it) } ?: has(Tech.FALLENBAU))
+        else -> unitUnlocked(u.body) && has(Tech.WURZELBUND)
+    }
+
+    fun canBuyUpgrade(u: UnitUpgrade): Boolean =
+        u.id !in unitUpgrades && upgradeUnlocked(u) && basalt >= u.basalt && gold >= u.gold && essence >= u.essence
+
+    fun buyUpgrade(u: UnitUpgrade): String? {
+        if (u.id in unitUpgrades) return tr("Diese Verbesserung gilt bereits.", "This upgrade is already in place.")
+        if (!upgradeUnlocked(u)) return tr("Erst die Einheit freischalten (Forschung und Gebäude).", "Unlock the unit first (research and building).")
+        if (basalt < u.basalt || gold < u.gold || essence < u.essence) return tr("Nicht genug Rohstoffe.", "Not enough resources.")
+        basalt -= u.basalt; gold -= u.gold; essence -= u.essence
+        unitUpgrades += u.id
+        applyUnitUpgrades()
+        log(tr("Verbessert: ${u.body.label} – ${u.label}", "Upgraded: ${u.body.label} – ${u.label}"))
+        return null
+    }
+
+    /** Legt alle gekauften Verbesserungen auf die Kreaturen (auch nach Laden oder Schlüpfen). */
+    fun applyUnitUpgrades() {
+        val owned = unitUpgrades.mapNotNull { UnitUpgrades.byId(it) }.groupBy { it.body }
+        for (c in creatures) {
+            c.upHp = 1f; c.upDamage = 1f; c.upSpeed = 1f; c.upRange = 0f
+            for (u in owned[c.body].orEmpty()) {
+                c.upHp *= 1f + u.hp
+                c.upDamage *= 1f + u.damage
+                c.upSpeed *= 1f + u.speed
+                c.upRange += u.rangeAdd
+            }
+            if (c.hp > c.maxHp) c.hp = c.maxHp
+        }
+        applyChampionStats()
+    }
+
+    /** Gesandtschaft steht: fremde Technologie ist kaufbar. */
+    fun embassyBuilt() = buildingCount(BuildingType.GESANDTSCHAFT) > 0
+
+    fun buyPact(p: ForeignPact): String? {
+        if (!embassyBuilt()) return tr("Braucht eine Gesandtschaft.", "Needs an embassy.")
+        if (p.faction == faction) return tr("Das ist deine eigene Technologie.", "That is your own technology.")
+        if (p.key in pacts) return tr("Bereits gekauft.", "Already bought.")
+        if (gold < p.gold) return tr("Braucht ${p.gold} Gold.", "Needs ${p.gold} gold.")
+        if (essence < p.essence) return tr("Braucht ${p.essence} Essenz.", "Needs ${p.essence} essence.")
+        gold -= p.gold; essence -= p.essence
+        pacts += p.key
+        log(tr("Gesandtschaft kauft: ${p.label}", "Embassy buys: ${p.label}"))
+        return null
+    }
+
+    // ---------- Bekehrung ----------
+
+    fun converterPulpit() = buildingCount(BuildingType.KANZEL) > 0
+    fun converters() = creatures.count { it.body == Body.BEKEHRER }
+
+    /** Wirbt an der Bekehrungskanzel einen Bekehrer an. */
+    fun recruitConverter(): String? {
+        if (!converterPulpit()) return tr("Braucht eine Bekehrungskanzel.", "Needs a conversion pulpit.")
+        if (converters() >= Balance.MAX_CONVERTERS) return tr("Mehr als ${Balance.MAX_CONVERTERS} Bekehrer fasst die Kanzel nicht.", "The pulpit holds no more than ${Balance.MAX_CONVERTERS} converters.")
+        if (essence < Balance.CONVERTER_ESSENCE) return tr("Braucht ${Balance.CONVERTER_ESSENCE.toInt()} Essenz.", "Needs ${Balance.CONVERTER_ESSENCE.toInt()} essence.")
+        if (gold < Balance.CONVERTER_GOLD) return tr("Braucht ${Balance.CONVERTER_GOLD.toInt()} Gold.", "Needs ${Balance.CONVERTER_GOLD.toInt()} gold.")
+        essence -= Balance.CONVERTER_ESSENCE
+        gold -= Balance.CONVERTER_GOLD
+        val c = spawnCreature(Body.BEKEHRER)
+        c.x = HEART_X + 1.5f; c.y = HEART_Y - 2.5f
+        log(tr("Ein Bekehrer tritt an die Kanzel.", "A converter steps up to the pulpit."))
+        cards.addLast(Card(
+            tr("Bekehrer angeworben", "Converter Recruited"),
+            tr("Er überredet Helden unter ${(Balance.CONVERT_PERCENT * 100).toInt()} % Leben: Sie wechseln die Seiten und kämpfen ab dann für die Höhle.",
+                "He persuades heroes below ${(Balance.CONVERT_PERCENT * 100).toInt()} % health: they switch sides and fight for the cave from then on."),
+            CardKind.GOOD, "🕯",
+        ))
+        return null
+    }
+
+    /** Bekehrer überreden geschwächte Helden, statt sie zu erschlagen. */
+    internal fun updateConverters(dt: Float) {
+        // Erst sammeln, dann bekehren: Das Bekehrungsergebnis ändert die Listen selbst.
+        val jobs = mutableListOf<Pair<Creature, Hero>>()
+        for (c in creatures.toList()) {
+            if (c.body != Body.BEKEHRER || c.state != CreatureState.AKTIV) continue
+            if (c.convertTimer > 0f) { c.convertTimer -= dt; continue }
+            val target = heroes.filter {
+                it.hp <= it.maxHp * Balance.CONVERT_PERCENT && dist(it.x, it.y, c.x, c.y) <= Balance.CONVERT_RANGE
+            }.minByOrNull { it.hp } ?: continue
+            c.convertTimer = Balance.CONVERT_COOLDOWN
+            jobs += c to target
+        }
+        for ((by, hero) in jobs) if (heroinHeroes(hero)) convertHero(hero, by)
+    }
+
+    private fun heroinHeroes(h: Hero) = heroes.any { it === h }
+
+    private fun convertHero(h: Hero, by: Creature) {
+        heroes.removeAll { it === h }
+        val body = roster().firstOrNull { it.stats.role == Role.FRONT } ?: Body.ROTZAHN
+        val c = spawnCreature(body)
+        c.x = h.x; c.y = h.y; c.hp = c.maxHp * 0.5f
+        c.defected = true
+        convertEvents++
+        addDream(5f)
+        gainXp(by, 30f)
+        effects += Effect(EffectKind.SPELL, h.x, h.y, 0f, 0f, 0xFFFFF0A0.toInt(), 1.1f, 1.8f)
+        effects += Effect(EffectKind.TEXT, h.x, h.y - 1f, 0f, 0f, 0xFFFFF0A0.toInt(), 2f, 0f, tr("Bekehrter ${h.type.label}!", "Converted ${h.type.label}!"))
+        log(tr("Ein Bekehrer überredet ${h.type.label} – er dient jetzt der Höhle.", "A converter persuades ${h.type.label} – now serving the cave."))
+        cards.addLast(Card(
+            tr("Übergetreten: ${h.type.label}", "Defected: ${h.type.label}"),
+            tr("Er schließt sich als ${body.label} an, mit halbem Leben. Die Lichtwacht hat keinen Toten zu beklagen – nur einen Verräter mehr.",
+                "He joins as ${body.label} at half health. The Lightwatch has no corpse to mourn – only one traitor more."),
+            CardKind.GOOD, "🕯",
+        ))
+    }
+
+    // ---------- Spionage ----------
+
+    /** Chance, dass ein Spion unentdeckt zurückkommt; jede Kanzel dient als Tarnung. */
+    fun spyChance(): Float = (Balance.SPY_CHANCE + buildingCount(BuildingType.KANZEL) * 0.08f).coerceAtMost(0.9f)
+
+    /** Was fehlt noch, damit ein Spion aufbrechen kann? null = bereit. */
+    fun spyReady(): String? {
+        if (!embassyBuilt()) return tr("Braucht eine Gesandtschaft.", "Needs an embassy.")
+        if (spyCooldown > 0f) return tr("Der nächste Spion ist in ${spyCooldown.toInt()} s bereit.", "The next spy is ready in ${spyCooldown.toInt()} s.")
+        if (gold < Balance.SPY_GOLD) return tr("Braucht ${Balance.SPY_GOLD} Gold.", "Needs ${Balance.SPY_GOLD} gold.")
+        if (essence < Balance.SPY_ESSENCE) return tr("Braucht ${Balance.SPY_ESSENCE} Essenz.", "Needs ${Balance.SPY_ESSENCE} essence.")
+        if (Tech.entries.all { it in techs }) return tr("Es gibt nichts mehr zu stehlen – du weißt bereits alles.", "There is nothing left to steal – you already know it all.")
+        return null
+    }
+
+    /** Schickt einen Spion in eine fremde Fraktion; ohne Ziel sucht er sich eine aus. */
+    fun sendSpy(target: Faction? = null): String? {
+        spyReady()?.let { return it }
+        val others = Faction.entries.filter { it != faction }
+        val f = target?.takeIf { it != faction } ?: others[rng.nextInt(others.size)]
+        gold -= Balance.SPY_GOLD
+        essence -= Balance.SPY_ESSENCE
+        spyCooldown = Balance.SPY_COOLDOWN
+        spiesSent++
+        if (rng.nextFloat() < spyChance()) { spySteals(f); return null }
+        spyCaught()
+        return null
+    }
+
+    /** Der Diebstahl selbst: eine noch unbekannte Technologie wandert in die eigene Werkstatt. */
+    internal fun spySteals(f: Faction): Tech? {
+        val open = Tech.entries.filter { it !in techs }
+        if (open.isEmpty()) return null
+        val t = open[rng.nextInt(open.size)]
+        techs += t
+        spyEvents++
+        addRenown(1)
+        log(tr("Spion aus ${f.label}: ${t.label} gestohlen.", "Spy from ${f.label}: ${t.label} stolen."))
+        cards.addLast(Card(
+            tr("Gestohlene Technologie: ${t.label}", "Stolen Technology: ${t.label}"),
+            tr("Der Spion hat bei ${f.label} abgeschrieben: ${t.effect}. Es kostete keine Forschungspunkte.",
+                "The spy copied from ${f.label}: ${t.effect}. It cost no research points."),
+            CardKind.GOOD, "🗝",
+        ))
+        if (t == Tech.STOLLENBAU) cards.addLast(Card(tr("Siedlungsstufe Halle", "Settlement tier: Hall"), tr("Tempel und Fusionsaltar können jetzt gebaut werden.", "Temples and fusion altars can now be built."), CardKind.GOOD, "🏛"))
+        if (t == Tech.WURZELBUND) cards.addLast(Card(tr("Siedlungsstufe Zitadelle", "Settlement tier: Citadel"), tr("Der Bund ist eine Zitadelle unter dem Berg.", "The Covenant is a citadel beneath the mountain."), CardKind.GOOD, "🏰"))
+        checkVictory()
+        return t
+    }
+
+    /** Der Spion wird gefasst: Gold und Essenz sind fort, die Höhle wird unruhiger. */
+    internal fun spyCaught() {
+        spyCaughtEvents++
+        fear = (fear + 4f).coerceIn(0f, 100f)
+        log(tr("Der Spion wurde gefasst. Die Gesandtschaft schweigt.", "The spy was caught. The embassy stays silent."))
+        cards.addLast(Card(
+            tr("Spion gefasst", "Spy Caught"),
+            tr("Er kam nicht zurück. Das Gold ist fort, die Essenz auch – und die Höhle ist um vier Furcht unruhiger.",
+                "He did not come back. The gold is gone, so is the essence – and the cave is four fear more restless."),
+            CardKind.BAD, "🗝",
+        ))
+    }
+
+    /** Unter Dach: Kreaturen auf Raumfeldern sind für Helden nicht erreichbar („Katze“). */
+    fun sheltered(c: Creature): Boolean {
+        if (c.state != CreatureState.AKTIV) return false
+        return room[idx(c.x.toInt().coerceIn(0, W - 1), c.y.toInt().coerceIn(0, H - 1))] >= 0
+    }
+
+    /** Anzeigewert des Fraktionssystems: Stimmung (Bund), Glut (Asche) oder Stille (Grab). */
+    val factionPower: Float get() = if (faction.systemKind == FactionSystem.MOOD) mood else factionMeter
+
+    /** Wie viel Heilung Helden noch bekommen (Stille und gekaufte Grabschriften). */
+    val heroHealFactor: Float get() =
+        ((1f + mods.heroHeal) * (if (faction.systemKind == FactionSystem.SILENCE) 1f - factionMeter * 0.004f else 1f)).coerceAtLeast(0f)
+
+    val settlementLevel: Int get() = when {
+        has(Tech.WURZELBUND) -> 3
+        has(Tech.STOLLENBAU) -> 2
+        else -> 1
+    }
+    val settlementName: String get() = listOf(tr("Lager", "Camp"), tr("Halle", "Hall"), tr("Zitadelle", "Citadel"))[settlementLevel - 1]
+
+    val storage: Float get() = Balance.BASE_STORAGE + Balance.STORAGE_PER_TREASURY_TILE * roomTiles(RoomType.SCHATZ)
+    val essenceCap: Float get() = 200f + 5f * roomTiles(RoomType.TEMPEL)
+    val followerCap: Int get() = max(5, 15 + roomTiles(RoomType.TEMPEL) + 3 * building.count { it >= 0 } + mods.followerCap)
+    val maxAspects: Int get() = if (has(Tech.DRITTE_BINDUNG)) 3 else 2
+    val binding: Int get() = 2 + (if (has(Tech.ZWEITE_BINDUNG)) 2 else 0) + (if (has(Tech.DRITTE_BINDUNG)) 2 else 0) +
+        roomTiles(RoomType.TEMPEL) / 18 + relicBinding + mods.binding
+
+    val mods: Mods get() = commandments.fold(Mods()) { acc, c -> acc + c.mods } +
+        pacts.mapNotNull { Diplomacy.byKey(it) }.fold(Mods()) { acc, p -> acc + p.mods } +
+        artifacts.fold(Mods()) { acc, a -> acc + a.mods }
+    fun hasBoon(b: Boon) = b in boons
+    val heartMax: Float get() = Balance.HEART_HP + (if (hasBoon(Boon.STEINHERZ)) 150f else 0f)
+
+    val rank: Rank get() = Rank.entries.last { renown >= it.renown }
+    val nextRank: Rank? get() = Rank.entries.firstOrNull { it.renown > renown }
+    val commandmentSlots: Int get() = rank.ordinal + 1
+    val objective: Objective? get() = Objectives.list.getOrNull(objectiveIndex)
+
+    val mood: Float get() {
+        val m = 0.6f * devotion + 0.4f * fear - max(0f, fear - devotion - 30f) * 0.5f
+        return m.coerceIn(0f, 100f)
+    }
+    val workMultiplier: Float get() = (0.4f + mood / 100f) * (1f + mods.work)
+    val fanatic: Boolean get() = mood > 70f
+    val moodLabel: String get() = when {
+        mood < 30f -> tr("Unruhe", "Unrest")
+        mood > 70f -> tr("Fanatisch", "Fanatical")
+        else -> tr("Ruhig", "Calm")
+    }
+
+    /** Abend oder Nacht (für Licht und Musik, unabhängig von der Sprache). */
+    val isNight: Boolean get() { val p = dayTime / Balance.DAY_SECONDS; return !waveActive && p >= Balance.WAVE_AT }
+    val phaseName: String get() {
+        if (waveActive) return tr("Abend – Angriff!", "Evening – attack!")
+        val p = dayTime / Balance.DAY_SECONDS
+        return when {
+            p < 0.25f -> tr("Morgen", "Morning")
+            p < Balance.WAVE_AT -> tr("Mittag", "Noon")
+            p < 0.85f -> tr("Abend", "Evening")
+            else -> tr("Nacht", "Night")
+        }
+    }
+    private val waveTime: Float get() = Balance.DAY_SECONDS * (if (day == 1) 0.85f else Balance.WAVE_AT) + waveDelay
+    val secondsToWave: Float get() =
+        if (waveDoneToday || waveIndex >= Waves.list.size) -1f
+        else max(0f, waveTime - dayTime)
+
+    // Produktionsraten pro Sekunde (auch für die Offline-Berechnung)
+    fun foodRate() = roomTiles(foodRoomOf(faction)) * 0.05f * workMultiplier * (1f + mods.food) * (if (hasBoon(Boon.PILZTRAUM)) 1.25f else 1f)
+    fun essenceRate() = roomTiles(RoomType.TEMPEL) * 0.012f * (if (has(Tech.KERZENWACHS)) 1.5f else 1f) * workMultiplier * (1f + mods.essence)
+    fun goldRate() = followers * tithe.goldPerFollower * workMultiplier *
+        (if (has(Tech.GESANGSKUNST)) 1.1f else 1f) * (if (fanatic) 1.2f else 1f) * (1f + mods.gold) *
+        (if (hasBoon(Boon.GOLDREGEN)) 1.2f else 1f) * (1f + 0.08f * buildingCount(BuildingType.SCHREIBSTUBE))
+    fun digSeconds() = Balance.DIG_SECONDS * (if (has(Tech.SPITZHACKE)) 0.75f else 1f) / max(0.2f, 1f + mods.dig) / (if (hasBoon(Boon.WUEHLER)) 1.3f else 1f)
+    fun fusionEssence(aspects: Int) = Balance.ESSENCE_PER_ASPECT * aspects * (1f + mods.fusionCost)
+    fun researchRate() = (0.1f + imps.size * 0.05f + roomTiles(RoomType.TEMPEL) * 0.02f +
+        buildingCount(BuildingType.GESANDTSCHAFT) * 0.02f + buildingCount(BuildingType.SCHREIBSTUBE) * 0.03f) * (1f + mods.research)
+    fun foodUse() = followers * ration.foodPerFollower +
+        creatures.filter { it.state != CreatureState.EXPEDITION }.sumOf { it.upkeepFood.toDouble() }.toFloat() +
+        buildingCount(BuildingType.SCHENKE) * 0.05f
+
+    fun log(msg: String) {
+        log.addFirst(msg)
+        while (log.size > 6) log.removeLast()
+    }
+
+    // =====================================================================
+    // Befehle der Darstellung
+    // =====================================================================
+
+    fun setDigMark(x: Int, y: Int, mark: Boolean) {
+        if (!inside(x, y)) return
+        val i = idx(x, y)
+        if (tiles[i].diggable) digMark[i] = mark
+    }
+
+    /** Belegt ein Feld mit einer Raumart (null = Raum entfernen). Liefert eine Fehlermeldung oder null. */
+    fun paintRoom(x: Int, y: Int, type: RoomType?): String? {
+        if (!inside(x, y)) return null
+        val i = idx(x, y)
+        if (tiles[i] != Tile.FLOOR) return tr("Nur auf freigelegtem Boden.", "Only on cleared floor.")
+        if (type == null) {
+            if (room[i] >= 0) { room[i] = -1; mapVersion++ }
+            return null
+        }
+        if (room[i] == type.ordinal) return null
+        if (type.needsHall && settlementLevel < 2) return tr("${type.label} braucht Siedlungsstufe Halle (Stollenbau).", "${type.label} needs settlement tier Hall (Tunnelling).")
+        if (type.faction != null && type.faction != faction) return tr("${type.label} gehört zum ${type.faction.label}.", "${type.label} belongs to the ${type.faction.label}.")
+        if (building[i] >= 0 || trap[i] >= 0) return tr("Hier steht schon etwas.", "Something is already here.")
+        if (basalt < type.basaltPerTile || gold < type.goldPerTile) return tr("Nicht genug Basalt oder Gold.", "Not enough basalt or gold.")
+        basalt -= type.basaltPerTile
+        gold -= type.goldPerTile
+        room[i] = type.ordinal
+        structureHp[i] = Balance.STRUCTURE_HP_ROOM
+        roomEvents++
+        // Wiederaufbau auf zerstörtem Grund bessert die Basis aus.
+        if (structureLost[i]) { structureLost[i] = false; repairBase(Balance.BASE_DAMAGE_ROOM) }
+        mapVersion++
+        return null
+    }
+
+    fun placeBuilding(x: Int, y: Int, type: BuildingType): String? {
+        if (!inside(x, y)) return null
+        type.faction?.let { if (it != faction) return tr("${type.label} gehört zum ${it.label}.", "${type.label} belongs to the ${it.label}.") }
+        val i = idx(x, y)
+        if (tiles[i] != Tile.FLOOR || room[i] >= 0 || building[i] >= 0 || trap[i] >= 0) return tr("Braucht ein freies Gangfeld.", "Needs a free corridor tile.")
+        type.requires?.let { if (!has(it)) return tr("Braucht Forschung: ${it.label}.", "Needs research: ${it.label}.") }
+        if (basalt < type.basalt || gold < type.gold) return tr("Nicht genug Basalt oder Gold.", "Not enough basalt or gold.")
+        basalt -= type.basalt; gold -= type.gold
+        building[i] = type.ordinal
+        structureHp[i] = Balance.STRUCTURE_HP_BUILDING
+        // Wiederaufbau auf zerstörtem Grund bessert die Basis aus.
+        if (structureLost[i]) {
+            structureLost[i] = false
+            repairBase(Balance.BASE_DAMAGE_BUILDING)
+            log(tr("${type.label} wieder aufgebaut: Basis +${Balance.BASE_DAMAGE_BUILDING.toInt()} Integrität.", "${type.label} rebuilt: base +${Balance.BASE_DAMAGE_BUILDING.toInt()} integrity."))
+        }
+        mapVersion++
+        buildEvents++
+        log(tr("${type.label} errichtet.", "${type.label} built."))
+        return null
+    }
+
+    fun placeTrap(x: Int, y: Int, type: TrapType): String? {
+        if (!inside(x, y)) return null
+        val i = idx(x, y)
+        type.faction?.let { if (it != faction) return tr("${type.label} gehört zum ${it.label}.", "${type.label} belongs to the ${it.label}.") }
+        if (!has(type.requires)) return tr("Braucht Forschung: ${type.requires.label}.", "Needs research: ${type.requires.label}.")
+        if (!roomWorks(RoomType.WERKSTATT)) return tr("Braucht eine Werkstatt (mind. $MIN_ROOM_TILES Felder).", "Needs a workshop (at least $MIN_ROOM_TILES tiles).")
+        if (tiles[i] != Tile.FLOOR || room[i] >= 0 || building[i] >= 0 || trap[i] >= 0) return tr("Braucht ein freies Gangfeld.", "Needs a free corridor tile.")
+        if (basalt < type.basalt) return tr("Nicht genug Basalt.", "Not enough basalt.")
+        basalt -= type.basalt
+        trap[i] = type.ordinal
+        trapUses[i] = type.uses
+        mapVersion++
+        trapEvents++
+        return null
+    }
+
+    fun demolish(x: Int, y: Int) {
+        if (!inside(x, y)) return
+        val i = idx(x, y)
+        if (building[i] >= 0 || trap[i] >= 0 || room[i] >= 0) mapVersion++
+        building[i] = -1; trap[i] = -1; room[i] = -1
+    }
+
+    fun castSpell(x: Float, y: Float, spell: Spell): String? {
+        spell.requires?.let { if (!has(it)) return tr("Braucht Forschung: ${it.label}.", "Needs research: ${it.label}.") }
+        if (essence < spell.essence) return tr("Nicht genug Essenz.", "Not enough essence.")
+        essence -= spell.essence
+        val color = when (spell) {
+            Spell.FUNKENSTURM -> 0xFFFF7A20.toInt()
+            Spell.SCHATTENSCHLEIER -> 0xFF7A40C0.toInt()
+            Spell.WURZELSEGEN -> 0xFF60D060.toInt()
+        }
+        effects += Effect(EffectKind.SPELL, x, y, x, y, color, 0.8f, spell.radius)
+        when (spell) {
+            Spell.FUNKENSTURM -> heroes.filter { dist(it.x, it.y, x, y) <= spell.radius }
+                .forEach { damageHero(it, 35f, DamageType.FEUER, null) }
+            Spell.SCHATTENSCHLEIER -> heroes.filter { dist(it.x, it.y, x, y) <= spell.radius }.forEach { it.blind = 4f }
+            Spell.WURZELSEGEN -> creatures.filter { it.fighting && dist(it.x, it.y, x, y) <= spell.radius }
+                .forEach { it.hp = min(it.maxHp, it.hp + 40f) }
+        }
+        return null
+    }
+
+    fun summonImp(): String? {
+        if (imps.size >= Balance.MAX_IMPS) return tr("Mehr Wichtel passen nicht in den Berg.", "No more imps fit in the mountain.")
+        if (gold < Balance.IMP_COST_GOLD) return tr("Ein Wichtel kostet ${Balance.IMP_COST_GOLD.toInt()} Gold.", "An imp costs ${Balance.IMP_COST_GOLD.toInt()} gold.")
+        gold -= Balance.IMP_COST_GOLD
+        imps += Imp(HEART_X + 0.5f, HEART_Y - 1.5f)
+        log(tr("Ein Grubenwichtel schließt sich an.", "A pit imp joins up."))
+        return null
+    }
+
+    fun encourage(): String? {
+        if (encourageCooldown > 0) return tr("Die Wichtel brauchen eine Pause (${encourageCooldown.toInt()} s).", "The imps need a break (${encourageCooldown.toInt()} s).")
+        encourageTimer = 30f; encourageCooldown = 90f
+        devotion = (devotion - 5f).coerceAtLeast(0f)
+        log(tr("„Tiefer!“ – „Und weiter!“ Die Wichtel arbeiten schneller.", "“Deeper!” – “Onward!” The imps work faster."))
+        return null
+    }
+
+    fun canResearch(t: Tech) = t !in techs && (t.requires == null || has(t.requires))
+    fun researchCost(t: Tech): Int =
+        if (t == Tech.STOLLENBAU && roomTiles(RoomType.FARM) >= 27) t.cost / 2 else t.cost
+
+    fun learn(t: Tech): String? {
+        if (!canResearch(t)) return tr("Voraussetzung fehlt.", "Prerequisite missing.")
+        val cost = researchCost(t)
+        if (research < cost) return tr("Zu wenig Forschungspunkte.", "Not enough research points.")
+        research -= cost
+        techs += t
+        addRenown(1)
+        log(tr("Erforscht: ${t.label}", "Researched: ${t.label}"))
+        checkVictory()
+        if (t == Tech.STOLLENBAU) cards.addLast(Card(tr("Siedlungsstufe Halle", "Settlement tier: Hall"), tr("Tempel und Fusionsaltar können jetzt gebaut werden.", "Temples and fusion altars can now be built."), CardKind.GOOD, "🏛"))
+        if (t == Tech.WURZELBUND) cards.addLast(Card(tr("Siedlungsstufe Zitadelle", "Settlement tier: Citadel"), tr("Der Bund ist eine Zitadelle unter dem Berg.", "The Covenant is a citadel beneath the mountain."), CardKind.GOOD, "🏰"))
+        return null
+    }
+
+    fun fusionPreview(c: Creature, add: List<Aspect>): Pair<Int, Float> {
+        val inst = c.instability + add.sumOf { it.instability }
+        val over = inst - binding
+        val chance = if (over > 0) min(0.9f, 0.3f * over) else 0f
+        return inst to chance
+    }
+
+    fun startFusion(c: Creature, add: List<Aspect>): String? {
+        if (add.isEmpty()) return tr("Kein Aspekt gewählt.", "No aspect chosen.")
+        if (!roomWorks(RoomType.ALTAR)) return tr("Braucht einen Fusionsaltar (mind. $MIN_ROOM_TILES Felder).", "Needs a fusion altar (at least $MIN_ROOM_TILES tiles).")
+        if (!c.available) return tr("Die Kreatur ist nicht verfügbar.", "The creature is not available.")
+        if (waveActive) return tr("Nicht während eines Angriffs.", "Not during an attack.")
+        if (c.aspects.size + add.size > maxAspects) return tr("Höchstens $maxAspects Aspekte.", "At most $maxAspects aspects.")
+        val slots = (c.aspects + add).map { it.slot }
+        if (slots.size != slots.toSet().size) return tr("Nur ein Aspekt pro Slot.", "Only one aspect per slot.")
+        add.forEach { if (!has(it.requires)) return tr("${it.label} braucht ${it.requires.label}.", "${it.label} needs ${it.requires.label}.") }
+        if (c.aspects.size + add.size >= 3 && devotion < 50f) return tr("Eine so mächtige Kreatur verlangt mindestens 50 Hingabe.", "Such a mighty creature demands at least 50 devotion.")
+        val cost = fusionEssence(add.size)
+        if (essence < cost) return tr("Braucht ${cost.toInt()} Essenz.", "Needs ${cost.toInt()} essence.")
+        essence -= cost
+        val speedUp = (roomTiles(RoomType.ALTAR) / MIN_ROOM_TILES.toFloat()).coerceIn(1f, 2f)
+        c.state = CreatureState.FUSION
+        c.timer = Balance.FUSION_SECONDS_PER_ASPECT * add.size / speedUp
+        c.pendingAspects = add
+        log(tr("Fusion begonnen: ${c.body.label}", "Fusion started: ${c.body.label}"))
+        return null
+    }
+
+    /**
+     * Verschmilzt zwei Einheiten zu einer: Der zweite Körper verschwindet, sein Name, sein Leben
+     * und sein Schaden gehen an die erste Kreatur über (z. B. Rotzahn + Grabwächter).
+     */
+    fun combineUnits(a: Creature, b: Creature): String? {
+        if (a === b) return tr("Eine Einheit kann sich nicht mit sich selbst verschmelzen.", "A unit cannot fuse with itself.")
+        if (!roomWorks(RoomType.ALTAR)) return tr("Braucht einen Fusionsaltar (mind. $MIN_ROOM_TILES Felder).", "Needs a fusion altar (at least $MIN_ROOM_TILES tiles).")
+        if (!a.available || !b.available) return tr("Beide Einheiten müssen bereit sein.", "Both units must be ready.")
+        if (waveActive) return tr("Nicht während eines Angriffs.", "Not during an attack.")
+        if (a.isHerald || b.isHerald) return tr("Der Vorbote verschmilzt nicht.", "The herald does not fuse.")
+        if (a.hybrid != null || b.hybrid != null) return tr("Eine Verschmelzung lässt sich nicht erneut verschmelzen.", "A fusion cannot be fused again.")
+        val cost = 25f
+        if (essence < cost) return tr("Braucht ${cost.toInt()} Essenz.", "Needs ${cost.toInt()} essence.")
+        essence -= cost
+        val hp = (a.maxHp + b.maxHp) * 0.6f
+        val dmg = max(a.attack, b.attack) * 1.25f
+        a.hybridHp = hp / a.maxHp
+        a.hybridDamage = dmg / a.attack
+        a.hybrid = b.body
+        a.hp = a.maxHp
+        creatures.remove(b)
+        fuseEvents++
+        log(tr("Verschmolzen: ${a.name}", "Combined: ${a.name}"))
+        cards.addLast(Card(
+            tr("Verschmelzung gelungen", "Fusion Complete"),
+            tr("${b.body.label} und ${a.body.label} sind jetzt ${a.name}: Leben ${a.maxHp.toInt()}, Angriff ${a.attack.toInt()}.",
+                "${b.body.label} and ${a.body.label} are now ${a.name}: health ${a.maxHp.toInt()}, attack ${a.attack.toInt()}."),
+            CardKind.GOOD, "🧬",
+        ))
+        return null
+    }
+
+    // ---------- Sagenhafte Wesen ----------
+
+    /** Was fehlt noch für das Ritual? null = alles bereit. */
+    fun legendReady(l: Legend): String? {
+        if (!roomWorks(RoomType.ALTAR)) return tr("Braucht einen Fusionsaltar (mind. $MIN_ROOM_TILES Felder).", "Needs a fusion altar (at least $MIN_ROOM_TILES tiles).")
+        if (herald.level < l.heraldLevel) return tr("Der Vorbote muss Stufe ${l.heraldLevel} erreicht haben.", "The herald must reach level ${l.heraldLevel}.")
+        if (creatures.any { it.body == l.body && it.state != CreatureState.VERWUNDET }) return tr("${l.label} weilt bereits in der Halle.", "${l.label} already dwells in the hall.")
+        if (essence < l.essence) return tr("Braucht ${l.essence.toInt()} Essenz.", "Needs ${l.essence.toInt()} essence.")
+        if (gold < l.gold) return tr("Braucht ${l.gold.toInt()} Gold.", "Needs ${l.gold.toInt()} gold.")
+        return null
+    }
+
+    /**
+     * Opfert eine verschmolzene Einheit am Fusionsaltar und weckt dafür ein sagenhaftes Wesen.
+     * Es erscheint dort, wo das Opfer stand, und kämpft von da an für die Höhle.
+     */
+    fun bindLegend(l: Legend, sacrifice: Creature): String? {
+        legendReady(l)?.let { return it }
+        if (sacrifice.hybrid == null) return tr("Nur eine verschmolzene Einheit kann geopfert werden.", "Only a fused unit can be offered.")
+        if (!sacrifice.available || sacrifice.isHerald) return tr("Diese Einheit ist nicht bereit.", "This unit is not ready.")
+        essence -= l.essence
+        gold -= l.gold
+        val offered = sacrifice.displayLabel
+        val sx = sacrifice.x; val sy = sacrifice.y
+        creatures.remove(sacrifice)
+        val c = spawnCreature(l.body)
+        c.x = sx; c.y = sy; c.hp = c.maxHp
+        legendEvents++
+        effects += Effect(EffectKind.SPELL, c.x, c.y, 0f, 0f, 0xFFFFD040.toInt(), 1.4f, 2.2f)
+        effects += Effect(EffectKind.TEXT, c.x, c.y - 1.4f, 0f, 0f, 0xFFFFD040.toInt(), 2.4f, 0f, tr("${l.label} erwacht!", "${l.label} awakens!"))
+        log(tr("Ein sagenhaftes Wesen erwacht: ${l.label}.", "A legendary being awakens: ${l.label}."))
+        cards.addLast(Card(
+            tr("${l.label} erwacht", "${l.label} Awakens"),
+            tr("$offered wurde am Altar zu Asche, und ${l.label} steht dafür in der Halle. ${l.info}",
+                "$offered turned to ash at the altar, and ${l.label} stands in the hall instead. ${l.info}"),
+            CardKind.GOOD, l.icon,
+        ))
+        return null
+    }
+
+    /** Sagenhafte Wesen wirken, solange sie auf den Beinen sind. */
+    internal fun legendaryPassives(dt: Float) {
+        if (dt <= 0f) return
+        for (c in creatures) {
+            if (c.state != CreatureState.AKTIV) continue
+            when (c.body) {
+                Body.LEG_EINHORN -> for (o in creatures) {
+                    if (o === c || o.state != CreatureState.AKTIV || o.hp >= o.maxHp) continue
+                    if (dist(o.x, o.y, c.x, c.y) > 3.5f) continue
+                    o.hp = min(o.maxHp, o.hp + 9f * dt)
+                }
+                Body.LEG_DSCHINN -> essence = min(essenceCap, essence + 0.35f * dt)
+                else -> {}
+            }
+        }
+    }
+
+    fun startExpedition(target: ExpeditionTarget, stance: Stance, team: List<Creature>, nowMs: Long): String? {
+        if (team.isEmpty() || team.size > 3) return tr("Eine Zelle besteht aus 1 bis 3 Kreaturen.", "A cell consists of 1 to 3 creatures.")
+        if (team.any { !it.available }) return tr("Nicht alle Kreaturen sind verfügbar.", "Not all creatures are available.")
+        if (expeditions.any { it.target == target }) return tr("Dort ist schon eine Zelle unterwegs.", "A cell is already on its way there.")
+        val hours = target.hours * 3600L * 1000L
+        val duration = if (testExpeditions) hours / 120 else hours
+        expeditions += Expedition(target, stance, team.map { it.id }, nowMs, duration, rng.nextLong())
+        team.forEach { it.state = CreatureState.EXPEDITION }
+        expeditionsSent++
+        log(tr("Eine Zelle bricht nach ${target.label} auf.", "A cell sets out for ${target.label}."))
+        return null
+    }
+
+    fun expeditionChance(target: ExpeditionTarget, stance: Stance, power: Int) =
+        (target.baseChance + stance.chance + 0.03f * power + mods.expedition).coerceIn(0.05f, 0.95f)
+
+    // ---------- Gebote ----------
+
+    fun proclaim(c: Commandment): String? {
+        if (c in commandments) return tr("Dieses Gebot gilt bereits.", "This commandment is already in force.")
+        if (commandments.size >= commandmentSlots) return tr("Alle Plätze belegt. Steige im Rang auf oder widerrufe ein Gebot.", "All slots taken. Rise in rank or revoke a commandment.")
+        if (commandmentDay == day && commandments.isNotEmpty()) return tr("Die Gemeinde verträgt nur ein neues Gebot pro Tag.", "The flock can only bear one new commandment per day.")
+        if (essence < 10f) return tr("Eine Verkündung kostet 10 Essenz.", "A proclamation costs 10 essence.")
+        essence -= 10f
+        commandments += c
+        commandmentDay = day
+        log(tr("Neues Gebot: „${c.label}“", "New commandment: “${c.label}”"))
+        return null
+    }
+
+    fun revoke(c: Commandment) {
+        if (commandments.remove(c)) { devotion = (devotion - 3f).coerceAtLeast(0f); log(tr("Gebot widerrufen: „${c.label}“", "Commandment revoked: “${c.label}”")) }
+    }
+
+    private fun addRenown(n: Int) {
+        val before = rank
+        renown += n
+        if (rank != before) cards.addLast(
+            Card(tr("Neuer Rang: ${rank.label}", "New rank: ${rank.label}"), tr("Der Bund spricht von dir mit mehr Ehrfurcht. Ein weiterer Platz für ein Gebot ist frei.", "The Covenant speaks of you with more awe. Another commandment slot is free."), CardKind.GOOD, "⭐"),
+        )
+    }
+
+    // ---------- Hand des Bundes ----------
+
+    /** Nimmt die Kreatur oder den Wichtel unter dem Finger auf. */
+    fun pickUp(x: Float, y: Float): Boolean {
+        if (heldCreature != null || heldImp != null) return false
+        val c = creatures.filter { it.fighting }.minByOrNull { dist(it.x, it.y, x, y) }
+        val i = imps.minByOrNull { dist(it.x, it.y, x, y) }
+        val dc = c?.let { dist(it.x, it.y, x, y) } ?: 99f
+        val di = i?.let { dist(it.x, it.y, x, y) } ?: 99f
+        if (dc < 0.8f && dc <= di) {
+            c!!.held = true; c.path = emptyList(); heldCreature = c; heldFromX = c.x; heldFromY = c.y
+            return true
+        }
+        if (di < 0.7f) {
+            i!!.held = true; i.path = emptyList(); i.task = -1; i.work = 0f; heldImp = i; heldFromX = i.x; heldFromY = i.y
+            return true
+        }
+        return false
+    }
+
+    /** Setzt das Gehaltene ab. Auf Fels oder außerhalb kehrt es an seinen Platz zurück. */
+    fun drop(x: Float, y: Float): Boolean {
+        val tx = x.toInt(); val ty = y.toInt()
+        val ok = walkable(tx, ty)
+        val px = if (ok) tx + 0.5f else heldFromX
+        val py = if (ok) ty + 0.5f else heldFromY
+        heldCreature?.let { c ->
+            c.x = px; c.y = py; c.held = false; c.repath = 0f
+            if (ok) {
+                handUses++
+                // Aufprall: Helden in der Nähe taumeln kurz
+                heroes.filter { dist(it.x, it.y, px, py) < 1.3f }.forEach { it.stun = 1.2f }
+                effects += Effect(EffectKind.IMPACT, px, py, 0f, 0f, 0xFFB090FF.toInt(), 0.5f, 1.2f)
+            }
+        }
+        heldImp?.let { i -> i.x = px; i.y = py; i.held = false; if (ok) handUses++ }
+        heldCreature = null; heldImp = null
+        return ok
+    }
+
+    /** Antreiben: Ein Klaps macht Beine – kostet aber Stimmung. */
+    fun prod(x: Float, y: Float): String? {
+        val c = creatures.filter { it.fighting }.minByOrNull { dist(it.x, it.y, x, y) }?.takeIf { dist(it.x, it.y, x, y) < 0.8f }
+        val i = imps.minByOrNull { dist(it.x, it.y, x, y) }?.takeIf { dist(it.x, it.y, x, y) < 0.7f }
+        val dc = c?.let { dist(it.x, it.y, x, y) } ?: 99f
+        val di = i?.let { dist(it.x, it.y, x, y) } ?: 99f
+        val target: Any = (if (dc <= di) c else i) ?: return null
+        val cd = if (target is Creature) target.prodCooldown else (target as Imp).prodCooldown
+        if (cd > 0f) return tr("Noch nicht wieder – sonst wird die Gemeinde unruhig.", "Not again yet – the flock would grow restless.")
+        if (!mods.freeHand) { devotion = (devotion - 1.5f).coerceAtLeast(0f); fear = (fear + 1f).coerceAtMost(100f) }
+        val (ex, ey) = if (target is Creature) {
+            target.frenzy = 10f; target.prodCooldown = 4f; target.x to target.y
+        } else {
+            target as Imp; target.boost = 15f; target.prodCooldown = 4f; target.x to target.y
+        }
+        effects += Effect(EffectKind.SLAP, ex, ey, 0f, 0f, 0xFFFFD040.toInt(), 0.45f, 0.6f)
+        // Eigene Hand je Fraktion: Brandhand entzündet, Grabriff lässt erstarren.
+        when (faction.handStyle) {
+            HandStyle.BRAND -> heroes.filter { dist(it.x, it.y, ex, ey) < 1.9f }.forEach {
+                it.burn = max(it.burn, 2.5f); it.burnTick = min(it.burnTick, 0.2f)
+                effects += Effect(EffectKind.SPELL, it.x, it.y, 0f, 0f, 0xFFFF7A20.toInt(), 0.4f, 0.6f)
+            }
+            HandStyle.GRIP -> heroes.filter { dist(it.x, it.y, ex, ey) < 1.9f }.forEach {
+                it.stun = max(it.stun, 0.9f)
+                effects += Effect(EffectKind.SPELL, it.x, it.y, 0f, 0f, 0xFFB0C0E0.toInt(), 0.4f, 0.6f)
+            }
+            HandStyle.CARRY -> {}
+        }
+        handUses++
+        return null
+    }
+
+    fun tradeBasalt(): String? {
+        if (waveIndex < 3) return tr("Die Eisenzunft handelt erst ab Welle 3.", "The Iron Guild only trades from wave 3 on.")
+        if (basalt < 100f) return tr("Braucht 100 Basalt.", "Needs 100 basalt.")
+        basalt -= 100f; gold = min(storage, gold + 60f)
+        log(tr("Die Eisenzunft kauft 100 Basalt für 60 Gold.", "The Iron Guild buys 100 basalt for 60 gold."))
+        return null
+    }
+
+    fun tradeDelay(): String? {
+        if (waveIndex < 3) return tr("Die Eisenzunft handelt erst ab Welle 3.", "The Iron Guild only trades from wave 3 on.")
+        if (tradeUsedToday || waveDoneToday) return tr("Heute nicht mehr möglich.", "Not possible again today.")
+        if (gold < 150f) return tr("Braucht 150 Gold.", "Needs 150 gold.")
+        gold -= 150f; waveDelay += 60f; tradeUsedToday = true
+        log(tr("Die Zwerge halten die Lichtwacht eine Minute auf.", "The dwarves hold off the Lightwatch for a minute."))
+        return null
+    }
+
+    fun consecrateRelic(): String? {
+        if (relics <= 0) return tr("Keine Relikte.", "No relics.")
+        if (relicBinding >= 3) return tr("Mehr Bindung können Relikte nicht geben.", "Relics can't give more binding.")
+        relics--; relicBinding++
+        log(tr("Ein Relikt wird geweiht: Bindung +1.", "A relic is consecrated: binding +1."))
+        return null
+    }
+
+    // =====================================================================
+    // Markthalle
+    // =====================================================================
+
+    /** Die Markthalle öffnet nach der ersten abgewehrten Welle. */
+    val marketOpen: Boolean get() = waveIndex >= Market.UNLOCK_WAVE
+
+    /** Was fehlt, um zu handeln? null = offen. */
+    fun marketLockedMessage(): String? = if (marketOpen) null else
+        tr("Die Markthalle öffnet, sobald die erste Welle geschlagen ist (${waveIndex}/${Market.UNLOCK_WAVE}).",
+            "The trade hall opens once the first wave is beaten (${waveIndex}/${Market.UNLOCK_WAVE}).")
+
+    /**
+     * Hängt Brett und Post des Tages aus – auch nach dem Laden eines Spielstands, dessen
+     * Markttag hinter dem Spieltag liegt. Laufende Gesuche werden dabei mit verarbeitet.
+     */
+    fun ensureMarket() {
+        if (marketOpen && marketDay < day) marketNewDay()
+    }
+
+    private fun rollMarket() {
+        marketListings.clear()
+        marketMood = (0.88f + rng.nextFloat() * 0.26f)
+        marketMood = (marketMood * 100).roundToInt() / 100f
+        val missing = Artifact.entries.filter { it !in artifacts }.shuffled(rng)
+        for (a in missing.take(Market.BOARD_ARTIFACTS)) {
+            marketListings += MarketListing(a, null, Market.seller(rng), Market.asking(a, marketMood, rng), day)
+        }
+        repeat(Market.BOARD_HEROES) {
+            randomBody()?.let { b ->
+                marketListings += MarketListing(null, b, Market.seller(rng), Market.askingHero(b, marketMood, rng), day)
+            }
+        }
+    }
+
+    /** Irgendein Kämpfer einer fremden Fraktion – für Brett und Post. */
+    private fun randomBody(): Body? {
+        val f = Faction.entries[rng.nextInt(Faction.entries.size)]
+        val pool = rosterOf(f)
+        return if (pool.isEmpty()) null else pool[rng.nextInt(pool.size)]
+    }
+
+    private fun rollMail() {
+        marketOffers.removeAll { it.day < day }
+        var guard = 0
+        while (marketOffers.size < Market.MAX_MAIL && guard++ < Market.MAX_MAIL * 3) {
+            val owned = artifacts.toList()
+            if (owned.isNotEmpty() && rng.nextFloat() < 0.55f) {
+                // Ein Sammler bietet Gold für ein Artefakt, das du besitzt.
+                val a = owned[rng.nextInt(owned.size)]
+                val price = Market.round5(Market.value(a, marketMood) * (0.65f + rng.nextFloat() * 0.5f))
+                marketOffers += MarketOffer(a, null, Market.seller(rng), price, true, day + Market.OFFER_DAYS)
+            } else {
+                // Ein fremder Kult bietet einen Söldner an.
+                val b = randomBody() ?: continue
+                val price = Market.round5(Market.heroValue(b, marketMood) * (0.9f + rng.nextFloat() * 0.35f))
+                marketOffers += MarketOffer(null, b, Market.seller(rng), price, false, day + Market.OFFER_DAYS)
+            }
+        }
+    }
+
+    /** Kauft ein Angebot vom Brett: ein Artefakt oder einen Söldner. */
+    fun buyListing(l: MarketListing): String? {
+        marketLockedMessage()?.let { return it }
+        if (l !in marketListings) return tr("Das Angebot ist nicht mehr da.", "That offer is gone.")
+        if (gold < l.price) return tr("Dafür fehlt Gold: ${l.price.toInt()} Gold.", "Not enough gold: ${l.price.toInt()} gold.")
+        gold -= l.price
+        marketListings -= l
+        val a = l.artifact
+        val b = l.body
+        if (a != null) {
+            artifacts += a
+            artifactsBought++
+            log(tr("Artefakt erworben: ${a.label} (${a.effect}).", "Artifact acquired: ${a.label} (${a.effect})."))
+            cards.addLast(Card(
+                tr("Artefakt: ${a.label}", "Artifact: ${a.label}"),
+                tr("${a.info}\n\nEs wirkt dauerhaft: ${a.effect}.", "${a.info}\n\nIt works permanently: ${a.effect}."),
+                CardKind.GOOD, "🏺",
+            ))
+        } else if (b != null) {
+            spawnCreature(b)
+            mercenariesBought++
+            log(tr("Söldner angeworben: ${b.label} aus ${b.faction.label}.", "Mercenary hired: ${b.label} of ${b.faction.label}."))
+            cards.addLast(Card(
+                tr("Söldner: ${b.label}", "Mercenary: ${b.label}"),
+                tr("${l.seller} hat ihn verkauft. Er dient jetzt dem Bund – und isst wie alle anderen.",
+                    "${l.seller} sold him. He serves the Covenant now – and eats like everyone else."),
+                CardKind.GOOD, "🛡",
+            ))
+        }
+        return null
+    }
+
+    /** Verkauft ein Artefakt sofort zum Marktpreis – der Vorteil ist damit fort. */
+    fun sellArtifact(a: Artifact): String? {
+        marketLockedMessage()?.let { return it }
+        if (a !in artifacts) return tr("Dieses Artefakt liegt nicht im Berg.", "That artifact is not in the mountain.")
+        val price = Market.round5(Market.value(a, marketMood) * Market.INSTANT_SELL)
+        artifacts -= a
+        gold += price
+        artifactsSold++
+        log(tr("${a.label} für ${price.toInt()} Gold verkauft.", "${a.label} sold for ${price.toInt()} gold."))
+        return null
+    }
+
+    /** Preis eines Gesuchs bei gegebenem Aufschlag (1 = Marktwert). */
+    fun orderPrice(a: Artifact, markup: Float): Float = Market.round5(Market.value(a, marketMood) * markup)
+
+    /** Sucht ein Artefakt zu einem eigenen Preis; das Gold wird sofort hinterlegt. */
+    fun placeOrder(a: Artifact, markup: Float): String? {
+        marketLockedMessage()?.let { return it }
+        if (a in artifacts) return tr("Du besitzt ${a.label} schon.", "You already own ${a.label}.")
+        if (marketOrders.any { it.artifact == a }) return tr("Für ${a.label} läuft schon ein Gesuch.", "An order for ${a.label} is already running.")
+        if (marketOrders.size >= Market.MAX_ORDERS) return tr("Höchstens ${Market.MAX_ORDERS} Gesuche gleichzeitig.", "At most ${Market.MAX_ORDERS} orders at once.")
+        val price = orderPrice(a, markup)
+        if (gold < price) return tr("Das Gesuch kostet ${price.toInt()} Gold – so viel ist nicht da.", "The order costs ${price.toInt()} gold – not that much in the vault.")
+        gold -= price
+        marketOrders += MarketOrder(a, price, Market.ORDER_DAYS)
+        log(tr("Gesuch aufgegeben: ${a.label} für ${price.toInt()} Gold.", "Order placed: ${a.label} for ${price.toInt()} gold."))
+        return null
+    }
+
+    fun cancelOrder(o: MarketOrder) {
+        if (marketOrders.remove(o)) {
+            gold += o.price
+            log(tr("Gesuch zurückgezogen: ${o.artifact.label}, ${o.price.toInt()} Gold zurück.", "Order withdrawn: ${o.artifact.label}, ${o.price.toInt()} gold returned."))
+        }
+    }
+
+    /** Nimmt ein Angebot aus der Post an: Gold gegen Artefakt oder Söldner. */
+    fun acceptOffer(o: MarketOffer): String? {
+        if (o !in marketOffers) return tr("Das Angebot ist nicht mehr da.", "That offer is gone.")
+        if (o.bid) {
+            val a = o.artifact ?: return tr("Das Angebot ist ungültig.", "That offer is invalid.")
+            if (a !in artifacts) {
+                marketOffers -= o
+                return tr("${a.label} liegt nicht mehr im Berg.", "${a.label} is no longer in the mountain.")
+            }
+            artifacts -= a
+            gold += o.price
+            artifactsSold++
+            marketOffers -= o
+            log(tr("${o.who} kauft ${a.label} für ${o.price.toInt()} Gold.", "${o.who} buys ${a.label} for ${o.price.toInt()} gold."))
+            return null
+        }
+        if (gold < o.price) return tr("Dafür fehlt Gold: ${o.price.toInt()} Gold.", "Not enough gold: ${o.price.toInt()} gold.")
+        gold -= o.price
+        marketOffers -= o
+        o.body?.let { b ->
+            spawnCreature(b)
+            mercenariesBought++
+            log(tr("${o.who} liefert ${b.label}.", "${o.who} delivers ${b.label}."))
+        }
+        o.artifact?.let { a ->
+            artifacts += a
+            artifactsBought++
+            log(tr("${o.who} liefert ${a.label}.", "${o.who} delivers ${a.label}."))
+        }
+        return null
+    }
+
+    fun declineOffer(o: MarketOffer) {
+        marketOffers -= o
+    }
+
+    /** Jeden Tag: Gesuche prüfen, Brett und Post neu füllen. */
+    internal fun marketNewDay() {
+        if (!marketOpen) return
+        marketDay = day
+        fillOrders()
+        rollMarket()
+        rollMail()
+    }
+
+    private fun fillOrders() {
+        for (o in marketOrders.toList()) {
+            if (o.artifact in artifacts) { gold += o.price; marketOrders -= o; continue }
+            val value = Market.value(o.artifact, marketMood)
+            val ratio = if (value <= 0f) 0f else o.price / value
+            val chance = when {
+                ratio >= 1.15f -> 0.95f
+                ratio >= 1f -> 0.75f
+                ratio >= 0.9f -> 0.5f
+                ratio >= 0.75f -> 0.25f
+                else -> 0.06f
+            }
+            if (rng.nextFloat() < chance) {
+                artifacts += o.artifact
+                artifactsBought++
+                marketOrders -= o
+                log(tr("Gesuch erfüllt: ${o.artifact.label}.", "Order filled: ${o.artifact.label}."))
+                cards.addLast(Card(
+                    tr("Gesuch erfüllt: ${o.artifact.label}", "Order filled: ${o.artifact.label}"),
+                    tr("Ein Sammler hat geliefert. ${o.artifact.info}\n\nEs wirkt jetzt: ${o.artifact.effect}.",
+                        "A collector delivered. ${o.artifact.info}\n\nIt now works: ${o.artifact.effect}."),
+                    CardKind.GOOD, "🏺",
+                ))
+            } else {
+                o.daysLeft--
+                if (o.daysLeft <= 0) {
+                    gold += o.price
+                    marketOrders -= o
+                    cards.addLast(Card(
+                        tr("Gesuch abgelaufen: ${o.artifact.label}", "Order expired: ${o.artifact.label}"),
+                        tr("Niemand wollte zu diesem Preis verkaufen. Die ${o.price.toInt()} Gold liegen wieder im Lager.",
+                            "Nobody wanted to sell at that price. The ${o.price.toInt()} gold is back in the stores."),
+                        CardKind.BAD, "🏺",
+                    ))
+                }
+            }
+        }
+    }
+
+    // =====================================================================
+    // Simulation
+    // =====================================================================
+
+    /** Treibt die Simulation um [dt] Sekunden voran. [nowMs] ist die Systemzeit für Expeditionen. */
+    fun update(dt: Float, nowMs: Long) {
+        lastNowMs = nowMs
+        if (gameOver || victory) return
+        trackGold()
+        if (victory) return
+        accumulator += min(dt, 1f)
+        while (accumulator >= STEP) {
+            accumulator -= STEP
+            step(STEP, nowMs)
+            if (gameOver || victory) break
+        }
+        effects.forEach { it.ttl -= dt }
+        effects.removeAll { it.ttl <= 0f }
+    }
+
+    private fun step(dt: Float, nowMs: Long) {
+        totalTime += dt
+        secondTimer += dt
+        if (secondTimer >= 1f) {
+            secondTimer -= 1f
+            economySecond(nowMs)
+        }
+        if (encourageTimer > 0) encourageTimer -= dt
+        if (encourageCooldown > 0) encourageCooldown -= dt
+        if (spyCooldown > 0f) spyCooldown = (spyCooldown - dt).coerceAtLeast(0f)
+        if (streakTimer > 0f) { streakTimer -= dt; if (streakTimer <= 0f) streak = 0 }
+        applyBoonStats()
+        updateDay(dt)
+        imps.forEach { updateImp(it, dt) }
+        updateCreatures(dt)
+        legendaryPassives(dt)
+        updateConverters(dt)
+        updateHerald(dt)
+        updateDefenses(dt)
+        updateHeroes(dt)
+        updateTowers(dt)
+        updateWells(dt)
+    }
+
+    /** Nächstes Bauwerk oder Raumfeld in Reichweite (das eigene Feld zählt nicht). */
+    internal fun structureTarget(tile: Int, range: Float): Int {
+        val hx = tile % W + 0.5f; val hy = tile / W + 0.5f
+        var best = -1
+        var bestD = range + 0.7f
+        val r = (range + 1f).toInt().coerceIn(1, 6)
+        for (dy in -r..r) for (dx in -r..r) {
+            val x = tile % W + dx; val y = tile / W + dy
+            if (!inside(x, y)) continue
+            val i = idx(x, y)
+            if (i == tile) continue
+            if (building[i] < 0 && room[i] < 0) continue
+            val d = dist(hx, hy, x + 0.5f, y + 0.5f)
+            if (d < bestD) { bestD = d; best = i }
+        }
+        return best
+    }
+
+    /** Anteil eines Bauwerks, den ein Heldentreffer in dieser Welle zerschlägt. */
+    internal fun siegeHitFraction(): Float =
+        (Balance.SIEGE_HIT_PERCENT + Balance.SIEGE_HIT_PER_WAVE * waveIndex).coerceAtMost(Balance.SIEGE_HIT_MAX)
+
+    /** Belagerungsschaden: prozentualer Anteil, wellenabhängig und nach Stärke des Helden skaliert. */
+    internal fun siegeDamage(i: Int, h: Hero): Float {
+        val max = if (i in building.indices && building[i] >= 0) Balance.STRUCTURE_HP_BUILDING else Balance.STRUCTURE_HP_ROOM
+        val scale = (h.type.stats.attack / 10f).coerceIn(0.6f, 1.8f)
+        return max * (siegeHitFraction() * scale).coerceAtMost(0.6f)
+    }
+
+    /** Ein Held zerschlägt ein Bauwerk oder ein Raumfeld; die Basis nimmt Schaden. */
+    internal fun damageStructure(i: Int, amount: Float, h: Hero?) {
+        if (i !in structureHp.indices) return
+        if (building[i] < 0 && room[i] < 0) return
+        if (structureHp[i] <= 0f) structureHp[i] = if (building[i] >= 0) Balance.STRUCTURE_HP_BUILDING else Balance.STRUCTURE_HP_ROOM
+        structureHp[i] -= amount
+        effects += Effect(EffectKind.HIT, i % W + 0.5f, i / W + 0.5f, 0f, 0f, 0xFFFFC040.toInt(), 0.25f)
+        if (structureHp[i] > 0f) return
+        structureHp[i] = 0f
+        val x = i % W + 0.5f; val y = i / W + 0.5f
+        if (building[i] >= 0) {
+            val b = BuildingType.entries[building[i]]
+            building[i] = -1
+            baseIntegrity = (baseIntegrity - Balance.BASE_DAMAGE_BUILDING).coerceAtLeast(0f)
+            log(tr("${b.label} zerstört!", "${b.label} destroyed!"))
+        } else {
+            room[i] = -1
+            baseIntegrity = (baseIntegrity - Balance.BASE_DAMAGE_ROOM).coerceAtLeast(0f)
+        }
+        trap[i] = -1; trapUses[i] = 0
+        structureLost[i] = true
+        baseHitEvents++
+        effects += Effect(EffectKind.DEATH, x, y, 0f, 0f, 0xFFFF8030.toInt(), 0.6f, 0.6f)
+        mapVersion++
+        if (baseIntegrity <= 0f) baseFalls()
+    }
+
+    /** Etwas, das ein Wichtel in der Werkstatt reparieren kann: kaputte Falle oder beschädigtes Bauwerk/Raumfeld. */
+    internal fun repairable(i: Int): Boolean {
+        if (i !in structureHp.indices) return false
+        if (trap[i] >= 0 && trapUses[i] <= 0) return true
+        val max = when {
+            building[i] >= 0 -> Balance.STRUCTURE_HP_BUILDING
+            room[i] >= 0 -> Balance.STRUCTURE_HP_ROOM
+            else -> 0f
+        }
+        return max > 0f && structureHp[i] < max
+    }
+
+    /** Wichtel bessern eine kaputte Falle oder ein beschädigtes Bauwerk aus. Kostet Basalt, braucht die Werkstatt. */
+    internal fun repairAt(i: Int): Boolean {
+        if (!repairable(i)) return false
+        if (basalt < Balance.REPAIR_COST) return false
+        if (!roomWorks(RoomType.WERKSTATT)) return false
+        basalt -= Balance.REPAIR_COST
+        if (trap[i] >= 0 && trapUses[i] <= 0) trapUses[i] = TrapType.entries[trap[i]].uses
+        if (building[i] >= 0) {
+            structureHp[i] = Balance.STRUCTURE_HP_BUILDING
+            log(tr("${BuildingType.entries[building[i]].label} ausgebessert.", "${BuildingType.entries[building[i]].label} repaired."))
+        }
+        if (room[i] >= 0) structureHp[i] = Balance.STRUCTURE_HP_ROOM
+        mapVersion++
+        repairEvents++
+        return true
+    }
+
+    /** Baut die Basis-Integrität wieder auf (höchstens bis zum vollen Wert). */
+    private fun repairBase(amount: Float) {
+        if (baseIntegrity >= Balance.BASE_INTEGRITY) return
+        baseIntegrity = min(Balance.BASE_INTEGRITY, baseIntegrity + amount)
+        mapVersion++
+    }
+
+    /** Die Basis ist gefallen: eine Belagerung geht verloren, die Helden ziehen ab, du baust neu auf. */
+    private fun baseFalls() {
+        baseLives--
+        baseDownEvents++
+        baseIntegrity = Balance.BASE_INTEGRITY
+        heroes.clear()
+        waveQueue.clear()
+        waveActive = false
+        waveDoneToday = true
+        fields.clear()
+        gold *= 0.7f; food *= 0.7f; basalt *= 0.7f; essence *= 0.6f
+        followers = max(5, followers - 4)
+        for (i in trap.indices) { trap[i] = -1; trapUses[i] = 0 }
+        heartHp = max(heartHp, heartMax * 0.5f)
+        mapVersion++
+        log(tr("Die Basis ist gefallen!", "The base has fallen!"))
+        cards.addLast(Card(
+            tr("Die Basis ist gefallen", "The Base Has Fallen"),
+            tr("Die Lichtwacht brennt den Berg leer und zieht ab. Du baust wieder auf – ${max(0, baseLives)} von ${Balance.BASE_LIVES} Aufbauten bleiben. Fallen sind zerbrochen, Vorräte geplündert.",
+                "The Lightwatch burns the mountain and withdraws. You rebuild – ${max(0, baseLives)} of ${Balance.BASE_LIVES} rebuilds left. Traps are broken, stores plundered."),
+            CardKind.MAJOR, "🏚",
+        ))
+        if (baseLives <= 0) {
+            gameOver = true
+            cards.addLast(Card(
+                tr("Kein Aufbau mehr", "No Rebuild Left"),
+                tr("Zum dritten Mal ist die Basis gefallen. Was übrig war, gehört jetzt der Lichtwacht.", "For the third time the base has fallen. What was left now belongs to the Lightwatch."),
+                CardKind.MAJOR, "💀",
+            ))
+        }
+    }
+
+    /** Fraktionseigene Verteidigung: Dornen, Pech, Segen, Geschosse und Schrecken. */
+    private var defenseTimer = 0f
+
+    private fun updateDefenses(dt: Float) {
+        defenseTimer += dt
+        if (defenseTimer < 0.5f) return
+        val span = defenseTimer
+        defenseTimer = 0f
+        for (i in building.indices) {
+            if (building[i] < 0) continue
+            val kind = BuildingType.entries[building[i]].defense ?: continue
+            val x = i % W + 0.5f; val y = i / W + 0.5f
+            when (kind) {
+                DefenseKind.THORNS -> heroes.filter { dist(it.x, it.y, x, y) < 1.6f }.forEach {
+                    effects += Effect(EffectKind.HIT, x, y, it.x, it.y, 0xFFFF8040.toInt(), 0.2f)
+                    damageHero(it, 6f * span, DamageType.HIEB, null)
+                }
+                DefenseKind.TAR -> heroes.filter { dist(it.x, it.y, x, y) < 3f }.forEach { it.slow = max(it.slow, 1.2f) }
+                DefenseKind.HEAL -> creatures.filter { it.fighting && !sheltered(it) && dist(it.x, it.y, x, y) < 2.5f }
+                    .forEach { it.hp = min(it.maxHp, it.hp + 5f * span) }
+                DefenseKind.VOLLEY -> {
+                    val h = heroes.minByOrNull { dist(it.x, it.y, x, y) }
+                    if (h != null && dist(h.x, h.y, x, y) <= 4.5f) {
+                        effects += Effect(EffectKind.HIT, x, y, h.x, h.y, 0xFFB060FF.toInt(), 0.25f)
+                        damageHero(h, 4f * span, DamageType.DUNKEL, null)
+                    }
+                }
+                DefenseKind.DREAD -> heroes.filter { dist(it.x, it.y, x, y) < 3.5f }.forEach {
+                    it.confused = max(it.confused, 1.2f); it.wanderTarget = -1
+                }
+                // Schutzwall wirkt beim Schaden selbst (siehe [defenseShield]).
+                DefenseKind.SHIELD -> {}
+            }
+        }
+    }
+
+    /** Schutzwall: Kreaturen im Umkreis eines solchen Baus nehmen 30 % weniger Schaden. */
+    fun defenseShield(x: Float, y: Float): Float {
+        for (i in building.indices) {
+            if (building[i] < 0) continue
+            if (BuildingType.entries[building[i]].defense != DefenseKind.SHIELD) continue
+            if (dist(x, y, i % W + 0.5f, i / W + 0.5f) < 2.6f) return 0.7f
+        }
+        return 1f
+    }
+
+    private fun updateWells(dt: Float) {
+        for (i in building.indices) {
+            if (building[i] != BuildingType.BRUNNEN.ordinal) continue
+            val x = i % W + 0.5f; val y = i / W + 0.5f
+            for (c in creatures) if (c.fighting && c.hp < c.maxHp && dist(c.x, c.y, x, y) < 2.5f) c.hp = min(c.maxHp, c.hp + 3f * dt)
+        }
+    }
+
+    private fun clampResources() {
+        gold = gold.coerceIn(0f, storage)
+        basalt = basalt.coerceIn(0f, storage)
+        food = food.coerceIn(0f, storage)
+        essence = essence.coerceIn(0f, essenceCap)
+        devotion = devotion.coerceIn(0f, 100f)
+        fear = fear.coerceIn(0f, 100f)
+    }
+
+    private fun economySecond(nowMs: Long) {
+        food += foodRate() - foodUse()
+        essence += essenceRate()
+        gold += goldRate()
+        research += researchRate()
+
+        var dDev = ration.devotion + tithe.devotion + roomTiles(RoomType.TEMPEL) * 0.003f - 0.02f
+        var dFear = -0.025f
+        val fearMult = if (has(Tech.MAHNMALE)) 1.5f else 1f
+        for (b in BuildingType.entries) {
+            val n = buildingCount(b)
+            dDev += n * b.devotion
+            dFear += n * b.fear * fearMult
+        }
+        dDev += mods.devotion
+        dFear += mods.fear
+        if (food <= 0f) dDev -= 0.3f
+        devotion += dDev
+        fear += dFear
+
+        // Fraktionssystem: Glut verklingt, die Stille wächst in Wellen.
+        factionMeter = when (faction.systemKind) {
+            FactionSystem.EMBER -> (factionMeter - 0.6f).coerceIn(0f, 100f)
+            FactionSystem.SILENCE -> (factionMeter + (if (waveActive) 1.5f else -0.6f)).coerceIn(0f, 100f)
+            FactionSystem.MOOD -> factionMeter
+        }
+
+        // Unruhe (Stimmung lange unter 30): Diebstahl und Abwanderung
+        if (mood < 30f) {
+            unrestTimer += 1f
+            if (unrestTimer >= 20f) {
+                unrestTimer = 0f
+                if (mods.noTheft) log(tr("Unruhe: Die Gemeinde murrt.", "Unrest: the flock grumbles."))
+                else if (rng.nextBoolean()) { gold *= 0.95f; log(tr("Unruhe: Anhänger stehlen Gold.", "Unrest: followers steal gold.")) }
+                else { food *= 0.9f; log(tr("Unruhe: Anhänger plündern die Vorräte.", "Unrest: followers raid the stores.")) }
+                if (followers > 5) { followers--; log(tr("Ein Anhänger verlässt den Bund.", "A follower leaves the Covenant.")) }
+            }
+        } else unrestTimer = 0f
+
+        followerTimer += 1f
+        if (followerTimer >= 40f) {
+            followerTimer = 0f
+            if (mood >= 50f && followers < followerCap) { followers++; log(tr("Ein neuer Anwärter kommt in den Berg.", "A new aspirant comes into the mountain.")) }
+        }
+
+        // Brutkammer
+        val brut = roomTiles(RoomType.BRUT)
+        val creatureCap = 2 + brut / 3
+        if (brut >= MIN_ROOM_TILES && creatures.count { !it.isHerald } < creatureCap) {
+            hatchTimer += 1f
+            if (hatchTimer >= Balance.HATCH_SECONDS && food >= Balance.HATCH_FOOD) {
+                hatchTimer = 0f
+                food -= Balance.HATCH_FOOD
+                val c = spawnCreature(broodBody)
+                val br = room.indexOfFirst { it == RoomType.BRUT.ordinal }
+                if (br >= 0) { c.x = br % W + 0.5f; c.y = br / W + 0.5f }
+                log(tr("Ein ${broodBody.label} ist geschlüpft.", "A ${broodBody.label} has hatched."))
+            }
+        }
+
+        // Verletzungen aus Expeditionen und Expeditionsende
+        creatures.filter { it.state == CreatureState.VERWUNDET && it.injuredUntilMs > 0 && nowMs >= it.injuredUntilMs }.forEach {
+            it.injuredUntilMs = 0; it.state = CreatureState.AKTIV; it.hp = it.maxHp
+            it.x = HEART_X + 0.5f; it.y = HEART_Y - 1.5f
+        }
+        essence += buildingCount(BuildingType.BRUNNEN) * 0.05f
+        updateEvents()
+        resolveExpeditions(nowMs)
+        checkObjective()
+        clampResources()
+    }
+
+    private fun updateEvents() {
+        if (pendingEvent != null || dreamChoices.isNotEmpty() || waveActive || waveIndex >= Waves.list.size) return
+        eventTimer += 1f
+        if (eventTimer < 50f) return
+        val ev = Events.list.firstOrNull { e -> (e.key == "haendler" || e.key !in eventsSeen) && e.canFire(this) }
+        if (ev == null) { eventTimer = 30f; return }
+        pendingEvent = ev.key
+        eventsSeen += if (ev.key == "haendler") "haendler_$day" else ev.key
+        eventTimer = 0f
+    }
+
+    /** Die offene Wahl: zuerst ein Traum des Schläfers, sonst ein Ereignis. */
+    fun currentChoice(): Choice? {
+        if (dreamChoices.isNotEmpty()) return Choice(
+            "traum", tr("Der Schläfer träumt", "The Sleeper Dreams"), tr("Ysh’gorath, im Schlaf", "Ysh’gorath, asleep"), "dream",
+            tr("Tief unter dem Herzstein murmelt der Schläfer. Zwei Träume ringen um Wirklichkeit – einer wird wahr, für immer.", "Deep beneath the Heartstone the Sleeper murmurs. Two dreams wrestle to become real – one will come true, forever."),
+            dreamChoices.map { b -> ChoiceOption(b.label, b.text, tr("Der Traum wird wahr: ${b.label}. ${b.text}", "The dream comes true: ${b.label}. ${b.text}")) { g -> g.chooseDream(b) } },
+        )
+        return pendingEvent?.let { Events.byKey(it)?.build(this) }
+    }
+
+    fun choose(index: Int): String? {
+        val ch = currentChoice() ?: return tr("Hier gibt es nichts mehr zu wählen.", "There's nothing left to choose here.")
+        val opt = ch.options.getOrNull(index) ?: return tr("Diese Wahl gibt es nicht.", "That choice doesn't exist.")
+        opt.apply(this)?.let { return it }
+        if (ch.key != "traum") pendingEvent = null
+        cards.addLast(Card(ch.title, opt.outcome, CardKind.INFO, if (ch.key == "traum") "💤" else "📜"))
+        clampResources()
+        return null
+    }
+
+    /** Ein Beben: neue Adern; ohne Opfer wird eine Falle verschüttet. */
+    fun quake(offering: Boolean) {
+        placeVeins(rng, gold = 3, crystal = 2)
+        if (!offering) {
+            val armed = trap.indices.filter { trap[it] >= 0 && trapUses[it] > 0 }
+            if (armed.isNotEmpty()) { trapUses[armed[rng.nextInt(armed.size)]] = 0; mapVersion++ }
+        }
+        heartHp = max(1f, heartHp - 20f)
+    }
+
+    private fun checkObjective() {
+        val o = objective ?: return
+        if (!o.done(this)) return
+        o.grant(this)
+        objectiveIndex++
+        addRenown(1)
+        // Tutorial-Takt: Ist der Bund für die erste Welle bereit, lässt die Lichtwacht nicht mehr lange warten.
+        if (objectiveIndex == 6 && day == 1 && !waveActive && !waveDoneToday) {
+            dayTime = max(dayTime, waveTime - 40f)
+        }
+        if (objectiveIndex < Objectives.list.size) cards.addLast(Card(tr("Ziel erfüllt: ${o.title}", "Goal complete: ${o.title}"), o.reward, CardKind.GOOD, "✔"))
+    }
+
+    private fun updateDay(dt: Float) {
+        if (waveActive) {
+            spawnTimer -= dt
+            if (waveQueue.isNotEmpty() && spawnTimer <= 0f) {
+                spawnTimer = 1.6f
+                val h = Hero(waveQueue.removeAt(0), GATE_X + 0.5f, 0.5f)
+                h.maxHp = h.type.stats.hp * (if (bloodMoon) 1.25f else 1f) * (if (h.boss && sealBroken) 1.3f else 1f)
+                h.hp = h.maxHp
+                if (h.boss) cards.addLast(Card(tr("Bruder Aldric betritt den Berg", "Brother Aldric Enters the Mountain"), tr("Der Anführer der Lichtwacht selbst. Sein Lichtstoß heilt die Helden um ihn und versengt deine Kreaturen. Fällt er unter die Hälfte, schwört er Rache.", "The leader of the Lightwatch himself. His holy pulse heals the heroes around him and scorches your creatures. Below half health he swears vengeance."), CardKind.BAD, "👑"))
+                lichtwacht.recordSpawn(h.type)
+                heroes += h
+            }
+            if (waveQueue.isEmpty() && heroes.isEmpty()) finishWave()
+            return
+        }
+        dayTime += dt
+        if (!waveDoneToday && waveIndex < Waves.list.size && dayTime >= waveTime) {
+            startWave()
+        }
+        if (dayTime >= Balance.DAY_SECONDS) newDay()
+    }
+
+    fun startWave() {
+        if (waveActive || waveIndex >= Waves.list.size) return
+        waveCallEvents++
+        waveActive = true
+        val extra = lichtwacht.reinforcements(waveIndex, rng) + List(extraHeroes) { HeroType.KNAPPE }
+        extraHeroes = 0
+        val bells = buildingCount(BuildingType.GLOCKE)
+        if (bells > 0) {
+            for (c in creatures) if (c.fighting) c.frenzy = max(c.frenzy, 10f + 4f * bells)
+            log(tr("Die Sturmglocke läutet: Blutrausch!", "The storm bell rings: berserk!"))
+        }
+        // Gebündelt: Frontkämpfer zuerst, Fernkämpfer und Heiler dahinter
+        waveQueue = (Waves.list[waveIndex] + extra).sortedBy { if (it == HeroType.ALDRIC) 9 else it.stats.role.ordinal }.toMutableList()
+        if (extra.isNotEmpty()) log(tr("Verstärkung: ${extra.joinToString { it.label }}", "Reinforcements: ${extra.joinToString { it.label }}"))
+        spawnTimer = 0f
+        log(tr("Welle ${waveIndex + 1}: Die Lichtwacht steht am Tor!", "Wave ${waveIndex + 1}: the Lightwatch is at the gate!"))
+        cards.addLast(Card(tr("Welle ${waveIndex + 1}: Die Lichtwacht greift an!", "Wave ${waveIndex + 1}: the Lightwatch attacks!"), Waves.lessons[waveIndex] + (if (bloodMoon) tr("\n\nBlutmond: Die Helden sind zäher, ihre Beute doppelt.", "\n\nBlood Moon: the heroes are tougher, their loot doubled.") else ""), CardKind.BAD, "⚔"))
+    }
+
+    internal fun finishWave() {
+        waveActive = false
+        waveDoneToday = true
+        val loot = 40f + 30f * waveIndex
+        gold += loot
+        essence += 10f
+        fear += 5f
+        devotion += 4f
+        val report = lichtwacht.endWave()
+        fields.clear()
+        val (title, text) = Lore.afterWave[waveIndex]
+        waveIndex++
+        addRenown(2)
+        cards.addLast(Card(tr("Welle $waveIndex abgewehrt", "Wave $waveIndex repelled"), tr("+${loot.toInt()} Gold, +10 Essenz", "+${loot.toInt()} gold, +10 essence"), CardKind.GOOD, "🛡"))
+        if (waveIndex < Waves.list.size) cards.addLast(Card(tr("Die Lichtwacht lernt", "The Lightwatch Learns"), report, CardKind.INFO, "🧠"))
+        cards.addLast(Card(title, text, if (waveIndex >= Waves.list.size) CardKind.MAJOR else CardKind.STORY))
+        heartHp = min(heartMax, heartHp + 150f)
+        addDream(30f)
+        if (waveIndex >= Waves.list.size) win(WinKind.SURVIVE)
+        clampResources()
+    }
+
+    /** Zählt eingenommenes Gold und prüft dabei den Wirtschaftssieg. */
+    private fun trackGold() {
+        if (goldMark < 0f) goldMark = gold
+        if (gold > goldMark) goldEarned += gold - goldMark
+        goldMark = gold
+        checkVictory()
+    }
+
+    /** Prüft die beiden friedlichen Siegwege: alle Technologien oder Reichtum. */
+    internal fun checkVictory() {
+        if (victory || gameOver) return
+        if (techs.containsAll(Tech.entries)) win(WinKind.TECHNOLOGY)
+        else if (goldEarned >= Balance.ECONOMY_GOAL) win(WinKind.ECONOMY)
+    }
+
+    /** Der Bund hat gewonnen – egal auf welchem der drei Wege. */
+    fun win(kind: WinKind) {
+        if (victory || gameOver) return
+        victory = true
+        winKind = kind
+        val (title, text, icon) = when (kind) {
+            WinKind.SURVIVE -> Triple(
+                tr("Der Berg ist unser", "The Mountain Is Ours"),
+                tr("Alle ${Waves.list.size} Wellen sind abgewehrt. Die Lichtwacht hat aufgehört zu zählen, Grubba hat aufgehört zu rennen, und der Schläfer dreht sich zufrieden um. Karrak Ul gehört dem Bund der Tiefe.",
+                    "All ${Waves.list.size} waves are repelled. The Lightwatch stopped counting, Grubba stopped running, and the Sleeper turns over, content. Karrak Ul belongs to the Covenant of the Deep."),
+                "🛡",
+            )
+            WinKind.TECHNOLOGY -> Triple(
+                tr("Alles begriffen", "Everything Understood"),
+                tr("Die letzte Technologie ist erforscht: Grabung, Kult, Fusion und Krieg sind eins geworden. Der Bund braucht die Oberwelt nicht mehr zu fürchten – er versteht sie. Die Lichtwacht klopft an und bittet um eine Unterredung.",
+                    "The last technology is researched: digging, cult, fusion and war have become one. The Covenant no longer needs to fear the surface – it understands it. The Lightwatch knocks and asks for a parley."),
+                "🧠",
+            )
+            WinKind.ECONOMY -> Triple(
+                tr("Reicher als die Oberwelt", "Richer Than the Surface"),
+                tr("${Balance.ECONOMY_GOAL.toInt()} Gold sind durch den Berg gegangen – Zehnt, Handel, Beute, Adern. Die Lichtwacht kann den Bund nicht aushungern, also kauft sie ihn. Grubba lässt sich das schriftlich geben.",
+                    "${Balance.ECONOMY_GOAL.toInt()} gold have passed through the mountain – tithe, trade, loot, veins. The Lightwatch cannot starve the Covenant, so it buys it. Grubba gets that in writing."),
+                "💰",
+            )
+        }
+        log(title)
+        cards.addLast(Card(title, text, CardKind.MAJOR, icon))
+        clampResources()
+    }
+
+    internal fun newDay() {
+        day++
+        dayEvents++
+        dayTime = 0f
+        // Langsamer Aufbau: Jeden Tag reparieren die Anhänger ein Stück der Basis.
+        val before = baseIntegrity
+        repairBase(Balance.BASE_REPAIR_PER_DAY)
+        if (baseIntegrity > before) log(tr("Über Nacht ausgebessert: Basis +${(baseIntegrity - before).toInt()} Integrität.", "Repaired overnight: base +${(baseIntegrity - before).toInt()} integrity."))
+        waveDoneToday = false
+        tradeUsedToday = false
+        waveDelay = 0f
+        heartHp = heartMax
+        bloodMoon = false
+        val omen = Omens.list[rng.nextInt(Omens.list.size)]
+        omen.apply(this)
+        var text = omen.text
+        if (fanatic && rng.nextFloat() < 0.35f) {
+            essence = max(0f, essence - 15f); fear += 5f
+            text += tr("\n\nWahnsinn: Ein Fanatiker hat in der Nacht 15 Essenz „dem Schläfer zurückgegeben“.", "\n\nMadness: in the night a fanatic “gave back” 15 essence to the Sleeper.")
+        }
+        cards.addLast(Card(tr("Tag $day · ${omen.title}", "Day $day · ${omen.title}"), text, CardKind.INFO, "🔮"))
+        marketNewDay()
+        clampResources()
+    }
+
+    // ---------- Offline ----------
+
+    /** Rechnet die Zeit seit dem letzten Speichern an (50 %, höchstens 8 Stunden, gedeckelt durch das Lager). */
+    fun applyOffline(lastSaveMs: Long, nowMs: Long): Card? {
+        val elapsedMs = (nowMs - lastSaveMs).coerceIn(0L, Balance.OFFLINE_MAX_MS)
+        lastNowMs = nowMs
+        val s = elapsedMs / 1000f
+        if (s < 60f) return null
+        val f = foodRate() * Balance.OFFLINE_RATE * s
+        val e = essenceRate() * Balance.OFFLINE_RATE * s
+        val g = goldRate() * Balance.OFFLINE_RATE * s
+        val gold0 = gold; val food0 = food; val ess0 = essence
+        food += f; essence += e; gold += g
+        clampResources()
+        val mins = (s / 60f).toInt()
+        val card = Card(
+            tr("Während du weg warst ($mins min)", "While you were away ($mins min)"),
+            tr("Die Pilzfarm, der Tempel und der Zehnt liefen gedrosselt weiter.\n\n", "The mushroom farm, temple and tithe kept running at half pace.\n\n") +
+                tr("+${(gold - gold0).toInt()} Gold\n+${(food - food0).toInt()} Nahrung\n+${(essence - ess0).toInt()} Essenz", "+${(gold - gold0).toInt()} gold\n+${(food - food0).toInt()} food\n+${(essence - ess0).toInt()} essence"),
+            CardKind.GOOD, "🌙",
+        )
+        resolveExpeditions(nowMs)
+        return card
+    }
+
+    private fun resolveExpeditions(nowMs: Long) {
+        val done = expeditions.filter { nowMs >= it.endMs }
+        for (ex in done) {
+            expeditions.remove(ex)
+            val r = Random(ex.seed)
+            val team = creatures.filter { it.id in ex.creatureIds }
+            val power = team.sumOf { it.power }
+            val chance = expeditionChance(ex.target, ex.stance, power)
+            val success = r.nextFloat() < chance
+            val last = lastRaidMs[ex.target.ordinal]
+            val refill = if (last == 0L) 1f else ((ex.startMs - last).toFloat() / Balance.REFILL_MS).coerceIn(0.1f, 1f)
+            lastRaidMs[ex.target.ordinal] = ex.startMs
+            val m = ex.stance.loot * refill * (if (success) 1f else 1f / 3f)
+            val g = ex.target.gold * m; val b = ex.target.basalt * m; val fd = ex.target.food * m; val es = ex.target.essence * m
+            var rel = if (success) ex.target.relics else 0
+            if (success && ex.target == ExpeditionTarget.EISENMUND && r.nextFloat() < 0.3f) rel++
+            gold += g; basalt += b; food += fd; essence += es; relics += rel
+            val hurtMinutes = when {
+                !success -> if (ex.stance == Stance.PLUENDERND) 60 + r.nextInt(61) else 30 + r.nextInt(31)
+                ex.stance == Stance.PLUENDERND && r.nextFloat() < 0.3f -> 30
+                else -> 0
+            }
+            val scale = if (testExpeditions) 120 else 1
+            team.forEach {
+                it.x = GATE_X + 0.5f; it.y = 1.5f
+                if (hurtMinutes > 0) {
+                    it.state = CreatureState.VERWUNDET
+                    it.injuredUntilMs = nowMs + hurtMinutes * 60_000L / scale
+                } else {
+                    it.state = CreatureState.AKTIV; it.hp = it.maxHp
+                }
+            }
+            val lootText = listOf(
+                g.toInt() to "Gold", b.toInt() to "Basalt", fd.toInt() to tr("Nahrung", "food"), es.toInt() to tr("Essenz", "essence"), rel to tr("Relikt(e)", "relic(s)"),
+            ).filter { it.first > 0 }.joinToString("\n") { "+${it.first} ${it.second}" }
+            cards.addLast(
+                Card(
+                    tr("Zelle zurück: ${ex.target.label}", "Cell returned: ${ex.target.label}"),
+                    (if (success) tr("Erfolg!", "Success!") else tr("Fehlschlag. Nur ein Drittel der Beute.", "Failure. Only a third of the loot.")) +
+                        (if (refill < 1f) tr(" (Beute erst zu ${(refill * 100).toInt()} % nachgewachsen)", " (loot only ${(refill * 100).toInt()} % replenished)") else "") +
+                        "\n\n$lootText" + (if (hurtMinutes > 0) tr("\n\nDie Zelle ist $hurtMinutes min verletzt.", "\n\nThe cell is injured for $hurtMinutes min.") else ""),
+                    if (success) CardKind.GOOD else CardKind.BAD, "🗺",
+                ),
+            )
+        }
+        if (done.isNotEmpty()) clampResources()
+    }
+
+    // ---------- Wichtel ----------
+
+    private fun digTarget(i: Int) = tiles[i].diggable && digMark[i]
+
+    private fun updateImp(imp: Imp, dt: Float) {
+        if (imp.held) return
+        if (imp.boost > 0) imp.boost -= dt
+        if (imp.prodCooldown > 0) imp.prodCooldown -= dt
+        val speedMul = (if (encourageTimer > 0) 1.5f else 1f) * (if (imp.boost > 0) 2f else 1f)
+        val tx = imp.x.toInt(); val ty = imp.y.toInt()
+        // Aufgabe abgebrochen?
+        if (imp.task >= 0) {
+            val valid = if (imp.taskIsRepair) repairable(imp.task) else digTarget(imp.task)
+            if (!valid) { imp.task = -1; imp.path = emptyList(); imp.work = 0f }
+        }
+        if (imp.task < 0) {
+            imp.idleTimer -= dt
+            if (imp.idleTimer > 0f && imp.path.isEmpty()) return
+            imp.idleTimer = 1f
+            findImpTask(imp, tx, ty)
+            if (imp.task < 0 && imp.path.isEmpty()) {
+                // ein wenig umherwuseln
+                val nx = tx + rng.nextInt(3) - 1; val ny = ty + rng.nextInt(3) - 1
+                if (walkable(nx, ny)) imp.path = listOf(idx(nx, ny))
+            }
+        }
+        if (imp.path.isNotEmpty()) {
+            if (moveAlong(imp.path.first(), Balance.IMP_SPEED * speedMul, dt, imp.x, imp.y) { x, y -> if (x != imp.x) imp.facing = if (x > imp.x) 1f else -1f; imp.x = x; imp.y = y }) {
+                imp.path = imp.path.drop(1)
+            }
+            return
+        }
+        if (imp.task >= 0) {
+            val dx = abs(imp.task % W - tx); val dy = abs(imp.task / W - ty)
+            if (dx + dy > 1) { imp.task = -1; return }
+            imp.work += dt * speedMul
+            if (imp.taskIsRepair) {
+                if (imp.work >= 3f) {
+                    repairAt(imp.task)
+                    imp.task = -1; imp.work = 0f
+                }
+            } else {
+                val need = digSeconds() * (if (tiles[imp.task] != Tile.ROCK) 1.6f else 1f)
+                imp.facing = if (imp.task % W + 0.5f > imp.x) 1f else if (imp.task % W + 0.5f < imp.x) -1f else imp.facing
+                if (imp.work >= need) {
+                    val t = imp.task
+                    val was = tiles[t]
+                    tiles[t] = Tile.FLOOR
+                    digMark[t] = false
+                    tilesDug++
+                    mapVersion++
+                    basalt += Balance.BASALT_PER_DIG * (if (has(Tech.TIEFENADER)) 1.25f else 1f)
+                    effects += Effect(EffectKind.DIG, t % W + 0.5f, t / W + 0.5f, 0f, 0f, 0xFFB090D0.toInt(), 0.4f, 0.6f)
+                    if (was == Tile.GOLD) {
+                        gold += Balance.VEIN_GOLD; veinEvents++
+                        effects += Effect(EffectKind.TEXT, t % W + 0.5f, t / W + 0.5f, 0f, 0f, 0xFFFFD040.toInt(), 1.4f, 0f, "+${Balance.VEIN_GOLD.toInt()} Gold")
+                    } else if (was == Tile.CRYSTAL) {
+                        essence += Balance.VEIN_ESSENCE; veinEvents++
+                        addDream(10f)
+                        effects += Effect(EffectKind.TEXT, t % W + 0.5f, t / W + 0.5f, 0f, 0f, 0xFFE070FF.toInt(), 1.4f, 0f, tr("Seelenkristall!", "Soul crystal!"))
+                    } else if (rng.nextFloat() < 0.06f) {
+                        essence += 5f
+                        effects += Effect(EffectKind.TEXT, t % W + 0.5f, t / W + 0.5f, 0f, 0f, 0xFFE070FF.toInt(), 1.2f, 0f, tr("+5 Essenz", "+5 essence"))
+                    }
+                    clampResources()
+                    imp.task = -1; imp.work = 0f
+                }
+            }
+        }
+    }
+
+    private fun findImpTask(imp: Imp, sx: Int, sy: Int) {
+        val claimed = imps.filter { it !== imp && it.task >= 0 }.map { it.task }.toSet()
+        val start = idx(sx.coerceIn(0, W - 1), sy.coerceIn(0, H - 1))
+        val prev = IntArray(W * H) { -2 }
+        val queue = ArrayDeque<Int>()
+        prev[start] = -1
+        queue.add(start)
+        while (queue.isNotEmpty()) {
+            val cur = queue.removeFirst()
+            val cx = cur % W; val cy = cur / W
+            // Falle oder Bauwerk ausbessern?
+            if (repairable(cur) && cur !in claimed && roomWorks(RoomType.WERKSTATT) && basalt >= Balance.REPAIR_COST) {
+                // Wichtel arbeitet vom Nachbarfeld aus, also Pfad bis zum Vorgänger
+                imp.task = cur; imp.taskIsRepair = true; imp.work = 0f
+                imp.path = buildPath(prev, prev[cur].takeIf { it >= 0 } ?: cur)
+                return
+            }
+            for ((nx, ny) in neighbors(cx, cy)) {
+                val n = idx(nx, ny)
+                if (digTarget(n) && n !in claimed) {
+                    imp.task = n; imp.taskIsRepair = false; imp.work = 0f
+                    imp.path = buildPath(prev, cur)
+                    return
+                }
+            }
+            for ((nx, ny) in neighbors(cx, cy)) {
+                val n = idx(nx, ny)
+                if (prev[n] == -2 && walkable(n)) { prev[n] = cur; queue.add(n) }
+            }
+        }
+    }
+
+    private fun buildPath(prev: IntArray, end: Int): List<Int> {
+        val out = ArrayList<Int>()
+        var c = end
+        while (c >= 0) { out.add(c); c = prev[c] }
+        out.reverse()
+        return out
+    }
+
+    private fun neighbors(x: Int, y: Int): List<Pair<Int, Int>> =
+        listOf(x + 1 to y, x - 1 to y, x to y + 1, x to y - 1).filter { inside(it.first, it.second) }
+
+    /** Bewegt eine Position auf die Feldmitte von [target] zu. Liefert true, wenn angekommen. */
+    private inline fun moveAlong(target: Int, speed: Float, dt: Float, x: Float, y: Float, set: (Float, Float) -> Unit): Boolean {
+        val gx = target % W + 0.5f; val gy = target / W + 0.5f
+        val dx = gx - x; val dy = gy - y
+        val d = hypot(dx, dy)
+        val stepLen = speed * dt
+        return if (d <= stepLen) { set(gx, gy); true } else { set(x + dx / d * stepLen, y + dy / d * stepLen); false }
+    }
+
+    private fun bfsPath(from: Int, to: Int): List<Int> {
+        if (from == to) return emptyList()
+        val prev = IntArray(W * H) { -2 }
+        val queue = ArrayDeque<Int>()
+        prev[from] = -1; queue.add(from)
+        while (queue.isNotEmpty()) {
+            val cur = queue.removeFirst()
+            if (cur == to) break
+            for ((nx, ny) in neighbors(cur % W, cur / W)) {
+                val n = idx(nx, ny)
+                if (prev[n] == -2 && (walkable(n) || n == to)) { prev[n] = cur; queue.add(n) }
+            }
+        }
+        if (prev[to] == -2) return emptyList()
+        return buildPath(prev, to).drop(1)
+    }
+
+    // ---------- Kreaturen ----------
+
+    private fun updateCreatures(dt: Float) {
+        for (c in creatures) {
+            when (c.state) {
+                CreatureState.FUSION -> {
+                    c.timer -= dt
+                    if (c.timer <= 0f) completeFusion(c)
+                }
+                CreatureState.VERWUNDET -> {
+                    if (c.injuredUntilMs == 0L && !waveActive) {
+                        c.timer -= dt
+                        if (c.timer <= 0f) {
+                            c.state = CreatureState.AKTIV; c.hp = c.maxHp
+                            c.x = HEART_X + 0.5f; c.y = HEART_Y - 1.5f
+                        }
+                    }
+                }
+                CreatureState.EXPEDITION -> {}
+                CreatureState.AKTIV -> updateActiveCreature(c, dt)
+            }
+        }
+    }
+
+    private fun completeFusion(c: Creature) {
+        val add = c.pendingAspects
+        val (_, chaos) = fusionPreview(c, add)
+        c.aspects += add
+        c.pendingAspects = emptyList()
+        c.state = CreatureState.AKTIV
+        c.hp = c.maxHp
+        var text = tr("Neue Kreatur: ${c.name}.", "New creature: ${c.name}.")
+        if (chaos > 0f && rng.nextFloat() < chaos) {
+            val t = Trait.entries[rng.nextInt(Trait.entries.size)]
+            c.trait = t
+            text += tr("\n\nChaos! Die Bindung hat nicht gehalten. Die Kreatur mutiert: ${t.label}.", "\n\nChaos! The binding didn't hold. The creature mutates: ${t.label}.")
+        }
+        cards.addLast(Card(tr("Fusion abgeschlossen", "Fusion Complete"), text, if (c.trait?.good == false) CardKind.BAD else CardKind.GOOD, "🧬"))
+    }
+
+    private fun updateActiveCreature(c: Creature, dt: Float) {
+        if (c.held) return
+        c.cooldown -= dt
+        if (c.frenzy > 0) c.frenzy -= dt
+        if (c.prodCooldown > 0) c.prodCooldown -= dt
+        if (c.attackAnim > 0) c.attackAnim -= dt
+        if (heroes.isEmpty()) {
+            c.hp = min(c.maxHp, c.hp + 5f * dt)
+            // gemütlich umherstreifen
+            if (c.path.isEmpty()) {
+                c.repath -= dt
+                if (c.repath <= 0f) {
+                    c.repath = 2f + rng.nextFloat() * 3f
+                    val tx = (c.x.toInt() + rng.nextInt(5) - 2).coerceIn(1, W - 2)
+                    val ty = (c.y.toInt() + rng.nextInt(5) - 2).coerceIn(1, H - 2)
+                    if (walkable(tx, ty)) c.path = bfsPath(idx(c.x.toInt(), c.y.toInt()), idx(tx, ty)).take(4)
+                }
+            } else if (moveAlong(c.path.first(), c.speed * 0.5f, dt, c.x, c.y) { x, y -> if (x != c.x) c.facing = if (x > c.x) 1f else -1f; c.x = x; c.y = y }) {
+                c.path = c.path.drop(1)
+            }
+            return
+        }
+        // Unterstützer heilen
+        if (c.body.stats.role == Role.STUETZE) {
+            creatures.filter { it.fighting && it !== c && dist(it.x, it.y, c.x, c.y) < 2.5f }
+                .minByOrNull { it.hp / it.maxHp }?.let {
+                    val healed = min(it.maxHp, it.hp + 4f * dt) - it.hp
+                    it.hp += healed
+                    if (healed > 0f) gainXp(c, healed * 0.5f)
+                }
+        }
+        // Zielwahl: Heiler zuerst, dann Fernkämpfer, sonst der Nächste – solange sie erreichbar nah sind
+        val near = heroes.filter { dist(it.x, it.y, c.x, c.y) <= c.range + 2.5f }
+        val target = near.firstOrNull { it.type == HeroType.PRIESTERIN }
+            ?: near.filter { it.type.stats.role == Role.FERN }.minByOrNull { dist(it.x, it.y, c.x, c.y) }
+            ?: near.minByOrNull { it.hp }
+            ?: heroes.minByOrNull { dist(it.x, it.y, c.x, c.y) } ?: return
+        val d = dist(target.x, target.y, c.x, c.y)
+        // Fernkämpfer halten Abstand zu Nahkämpfern
+        if (c.range >= 3f) {
+            val threat = heroes.filter { it.type.stats.range < 2f }.minByOrNull { dist(it.x, it.y, c.x, c.y) }
+            if (threat != null && dist(threat.x, threat.y, c.x, c.y) < 1.2f) {
+                val r = retreatTile(tileOf(c.x, c.y), threat.x, threat.y)
+                if (r >= 0) {
+                    c.path = emptyList()
+                    moveAlong(r, c.speed, dt, c.x, c.y) { x, y -> c.x = x; c.y = y }
+                    return
+                }
+            }
+        }
+        if (d <= c.range) {
+            c.path = emptyList()
+            c.facing = if (target.x >= c.x) 1f else -1f
+            if (c.cooldown <= 0f) {
+                c.cooldown = c.body.stats.cooldown * (if (c.frenzy > 0) 0.75f else 1f)
+                c.attackAnim = 0.25f
+                val ember = if (faction.systemKind == FactionSystem.EMBER) 1f + factionMeter * 0.0025f else 1f
+                val mult = (if (fanatic) 1.2f else 1f) * (1f + mods.creatureDamage + (if (hasBoon(Boon.BLUTDURST)) 0.15f else 0f)) *
+                    (if (c.frenzy > 0) 1.3f else 1f) * ember * packBonus(c)
+                val hits = if (c.trait == Trait.DOPPELSCHLAG) 2 else 1
+                repeat(hits) { damageHero(target, c.attack * mult, c.damageType, c) }
+                // Belagerer: der Treffer trifft auch alles um das Ziel herum
+                if (c.body.stats.role == Role.BELAGERER) {
+                    effects += Effect(EffectKind.SPELL, target.x, target.y, 0f, 0f, 0xFFFFA040.toInt(), 0.35f, 1.2f)
+                    heroes.toList().filter { it !== target && dist(it.x, it.y, target.x, target.y) <= 1.2f }
+                        .forEach { damageHero(it, c.attack * mult * 0.5f, c.damageType, c) }
+                }
+            }
+        } else {
+            c.repath -= dt
+            if (c.repath <= 0f || c.path.isEmpty()) {
+                c.repath = 0.5f
+                c.path = bfsPath(idx(c.x.toInt(), c.y.toInt()), idx(target.x.toInt().coerceIn(0, W - 1), target.y.toInt().coerceIn(0, H - 1)))
+            }
+            val sp = c.speed * (if (c.frenzy > 0) 1.3f else 1f)
+            if (c.path.isNotEmpty() && moveAlong(c.path.first(), sp, dt, c.x, c.y) { x, y -> if (x != c.x) c.facing = if (x > c.x) 1f else -1f; c.x = x; c.y = y }) {
+                c.path = c.path.drop(1)
+            }
+        }
+    }
+
+    private fun damageHero(h: Hero, amount: Float, type: DamageType, source: Creature?) {
+        val dmg = amount * DamageTable.factor(type, h.type.stats.armor)
+        h.hp -= dmg
+        lichtwacht.recordHit(tileOf(h.x, h.y), dmg)
+        val color = when (type) {
+            DamageType.FEUER -> 0xFFFF8030.toInt()
+            DamageType.DUNKEL -> 0xFFB060FF.toInt()
+            DamageType.HIEB -> 0xFFFFFFFF.toInt()
+        }
+        if (source != null) effects += Effect(EffectKind.HIT, source.x, source.y, h.x, h.y, color, 0.2f)
+        effects += Effect(EffectKind.TEXT, h.x + rng.nextFloat() * 0.4f - 0.2f, h.y - 0.4f, 0f, 0f, color, 0.7f, 0f, dmg.toInt().coerceAtLeast(1).toString())
+        if (source != null && heroes.contains(h)) gainXp(source, dmg)
+        if (h.hp <= 0f && heroes.contains(h)) {
+            lichtwacht.recordDeath(tileOf(h.x, h.y))
+            lichtwacht.recordProgress(h.type, progressOf(h))
+            heroes.remove(h)
+            heroesSlain++
+            val moon = if (bloodMoon) 2f else 1f
+            val bounty = (if (h.boss) 150f else 8f) * moon
+            gold += bounty
+            if (hasBoon(Boon.SEELENZUG)) essence += 4f
+            effects += Effect(EffectKind.DEATH, h.x, h.y, 0f, 0f, 0xFFE0E8FF.toInt(), 0.6f, 0.6f)
+            effects += Effect(EffectKind.TEXT, h.x, h.y - 0.8f, 0f, 0f, 0xFFFFD040.toInt(), 1.2f, 0f, "+${bounty.toInt()} Gold")
+            source?.let { gainXp(it, 25f) }
+            // Gemetzel: Helden kurz nacheinander gefällt
+            streak = if (streakTimer > 0f) streak + 1 else 1
+            streakTimer = Balance.STREAK_SECONDS
+            if (streak >= 3) {
+                val bonus = 5f * streak
+                gold += bonus
+                bestStreak = max(bestStreak, streak)
+                streakEvents++
+                effects += Effect(EffectKind.TEXT, h.x, h.y - 1.4f, 0f, 0f, 0xFFFF5040.toInt(), 1.6f, 0f, tr("Gemetzel ×$streak  +${bonus.toInt()}", "Carnage ×$streak  +${bonus.toInt()}"))
+            }
+            addDream((if (h.boss) 40f else 6f) * moon)
+            if (faction.systemKind == FactionSystem.EMBER) factionMeter = (factionMeter + if (h.boss) 25f else 4f).coerceAtMost(100f)
+        }
+    }
+
+    internal fun damageCreature(c: Creature, amount: Float, type: DamageType, source: Hero?) {
+        if (rng.nextFloat() < c.dodge) return
+        val dmg = amount * DamageTable.factor(type, c.armor) * defenseShield(c.x, c.y)
+        c.hp -= dmg
+        if (source != null) lichtwacht.recordDealt(source.type, dmg)
+        if (source != null) {
+            effects += Effect(EffectKind.HIT, source.x, source.y, c.x, c.y, 0xFFE0E8FF.toInt(), 0.2f)
+            if (c.reflect > 0f && dist(source.x, source.y, c.x, c.y) < 1.6f) damageHero(source, dmg * c.reflect, DamageType.FEUER, null)
+        }
+        effects += Effect(EffectKind.TEXT, c.x + rng.nextFloat() * 0.4f - 0.2f, c.y - 0.4f, 0f, 0f, 0xFFFF6060.toInt(), 0.7f, 0f, dmg.toInt().coerceAtLeast(1).toString())
+        if (c.hp <= 0f && c.body == Body.LEG_PHOENIX && !c.revived) {
+            // Der Phönix steht einmal aus der eigenen Asche wieder auf.
+            c.revived = true
+            c.hp = c.maxHp * 0.6f
+            c.attackAnim = 0f
+            effects += Effect(EffectKind.SPELL, c.x, c.y, 0f, 0f, 0xFFFF9A40.toInt(), 1.2f, 2f)
+            effects += Effect(EffectKind.TEXT, c.x, c.y - 1.2f, 0f, 0f, 0xFFFF9A40.toInt(), 2f, 0f, tr("Auferstehung!", "Reborn!"))
+            log(tr("Der Phönix verbrennt und erhebt sich aus seiner Asche.", "The phoenix burns and rises from its ashes."))
+            cards.addLast(Card(
+                tr("Der Phönix erhebt sich", "The Phoenix Rises"),
+                tr("Er steht einmal mit 60 % Leben wieder auf. Ein zweiter Fall bleibt endgültig, bis die Wunde verheilt.", "It rises once at 60 % health. A second fall is final until the wound heals."),
+                CardKind.GOOD, "🔥",
+            ))
+            return
+        }
+        if (c.hp <= 0f) {
+            c.hp = 0f
+            effects += Effect(EffectKind.DEATH, c.x, c.y, 0f, 0f, 0xFF60E060.toInt(), 0.6f, 0.6f)
+            c.state = CreatureState.VERWUNDET
+            c.timer = if (c.isHerald) Herald.DOWN_SECONDS else Balance.WOUNDED_SECONDS
+            c.path = emptyList()
+            if (c.isHerald) {
+                log(tr("Der Vorbote ist gefallen und sammelt sich ${Herald.DOWN_SECONDS.toInt()} s lang.", "The herald has fallen and regroups for ${Herald.DOWN_SECONDS.toInt()} s."))
+                cards.addLast(Card(
+                    tr("Der Vorbote fällt", "The Herald Falls"),
+                    tr("Er liegt ${Herald.DOWN_SECONDS.toInt()} Sekunden danieder, verliert aber keine Stufe. Danach steht er wieder an der Halle.", "He lies down for ${Herald.DOWN_SECONDS.toInt()} seconds but loses no level. Afterwards he stands at the hall again."),
+                    CardKind.BAD, "🛡",
+                ))
+            } else log(tr("${c.body.label} ist verwundet.", "${c.body.label} is wounded."))
+        }
+    }
+
+    // ---------- Helden ----------
+
+    // Kostenfelder je Vorsicht (siehe Lichtwacht). Index 0 = ohne Gefahr, zum Messen des Fortschritts.
+    private val fields = HashMap<Float, FloatArray>()
+    private fun fieldFor(caution: Float): FloatArray = fields.getOrPut(caution) { FloatArray(W * H) { Float.MAX_VALUE } }
+    private var gateDistance = 1f
+
+    private fun computeHeroFields() {
+        val cautions = heroes.map { Lichtwacht.caution(it.type) }.toSet() + 0f
+        for (c in cautions) lichtwacht.field(this, c, fieldFor(c))
+        gateDistance = max(1f, fieldFor(0f)[idx(GATE_X, 0)])
+    }
+
+    /** 0 = am Tor, 1 = am Herzstein. */
+    private fun progressOf(h: Hero): Float {
+        val d = fieldFor(0f).getOrNull(tileOf(h.x, h.y)) ?: return 0f
+        return if (d == Float.MAX_VALUE) 0f else (1f - d / gateDistance).coerceIn(0f, 1f)
+    }
+
+    private fun tileOf(x: Float, y: Float) = idx(x.toInt().coerceIn(0, W - 1), y.toInt().coerceIn(0, H - 1))
+
+    private fun stepHero(h: Hero, target: Int, speed: Float, dt: Float) =
+        moveAlong(target, speed, dt, h.x, h.y) { x, y -> if (x != h.x) h.facing = if (x > h.x) 1f else -1f; h.x = x; h.y = y }
+
+    /** Nachbarfeld, das am weitesten von [fx],[fy] wegführt (zum Zurückweichen). */
+    private fun retreatTile(tile: Int, fx: Float, fy: Float): Int {
+        var best = -1; var bestD = dist(tile % W + 0.5f, tile / W + 0.5f, fx, fy)
+        for ((nx, ny) in neighbors(tile % W, tile / W)) {
+            val n = idx(nx, ny)
+            if (!walkable(n)) continue
+            val d = dist(nx + 0.5f, ny + 0.5f, fx, fy)
+            if (d > bestD + 0.2f) { bestD = d; best = n }
+        }
+        return best
+    }
+
+    private fun updateHeroes(dt: Float) {
+        if (heroes.isEmpty()) return
+        fieldTimer -= dt
+        if (fieldTimer <= 0f || fields.isEmpty()) { fieldTimer = 0.5f; computeHeroFields() }
+        // Zusammenhalt: Wer weit vor der Gruppe ist, wartet.
+        val groupProgress = heroes.map { progressOf(it) }.average().toFloat()
+        val healer = heroes.firstOrNull { it.type.healPerSec > 0f && it.type == HeroType.PRIESTERIN }
+        // „Katze“: Kreaturen unter Dach (auf Raumfeldern) sind für Helden nicht erreichbar.
+        val fighters = creatures.filter { it.fighting && !sheltered(it) }
+        for (h in heroes.toList()) {
+            if (h !in heroes) continue
+            h.cooldown -= dt
+            if (h.slow > 0) h.slow -= dt
+            if (h.healBlock > 0) h.healBlock -= dt
+            if (h.burn > 0f) {
+                h.burn -= dt
+                h.burnTick -= dt
+                if (h.burnTick <= 0f) { h.burnTick = 0.5f; damageHero(h, 5f, DamageType.FEUER, null) }
+                if (h !in heroes) continue
+            }
+            if (h.confused > 0) h.confused -= dt
+            if (h.attackAnim > 0) h.attackAnim -= dt
+            if (h.stun > 0) { h.stun -= dt; continue }
+            if (h.blind > 0) { h.blind -= dt; continue }
+            val stats = h.type.stats
+            if (h.boss) { updateAldric(h, dt); if (h !in heroes) continue }
+            val atk = stats.attack * (if (h.enraged) 1.5f else 1f)
+            val cd = stats.cooldown * (if (h.enraged) 0.7f else 1f)
+            if (h.type.healPerSec > 0f && h.healBlock <= 0f) {
+                heroes.filter { dist(it.x, it.y, h.x, h.y) < 3f }.minByOrNull { it.hp / it.maxHp }
+                    ?.let { it.hp = min(it.maxHp, it.hp + h.type.healPerSec * dt * heroHealFactor) }
+            }
+            val tile = tileOf(h.x, h.y)
+            if (tile != h.lastTile) { h.lastTile = tile; triggerTrap(h, tile) }
+            if (h !in heroes) continue
+            val speed = stats.speed * (if (h.slow > 0) 0.5f else 1f) * (if (h.enraged) 1.3f else 1f)
+            if (h.confused > 0f) {
+                if (h.wanderTarget < 0 || !walkable(h.wanderTarget)) {
+                    val opts = neighbors(tile % W, tile / W).map { idx(it.first, it.second) }.filter { walkable(it) }
+                    h.wanderTarget = if (opts.isEmpty()) tile else opts[rng.nextInt(opts.size)]
+                }
+                if (stepHero(h, h.wanderTarget, speed, dt)) h.wanderTarget = -1
+                continue
+            }
+            val nearest = fighters.minByOrNull { dist(it.x, it.y, h.x, h.y) }
+            val nearestD = nearest?.let { dist(it.x, it.y, h.x, h.y) } ?: 99f
+
+            // Fernkämpfer und Heiler weichen Nahkämpfern aus.
+            val fragile = stats.role == Role.FERN || stats.role == Role.STUETZE
+            if (fragile && nearest != null && nearestD < 1.3f && nearest.range < 2f) {
+                val r = retreatTile(tile, nearest.x, nearest.y)
+                if (r >= 0) { stepHero(h, r, speed, dt); continue }
+            }
+            // Angreifen: Fokus auf das schwächste Ziel in Reichweite.
+            val inRange = fighters.filter { dist(it.x, it.y, h.x, h.y) <= stats.range }
+            val target = inRange.minByOrNull { it.hp / it.maxHp }
+            if (target != null && stats.role != Role.STUETZE) {
+                h.facing = if (target.x >= h.x) 1f else -1f
+                if (h.cooldown <= 0f) {
+                    h.cooldown = cd; h.attackAnim = 0.25f
+                    damageCreature(target, atk, stats.damageType, h)
+                }
+                continue
+            }
+            if (target != null && h.cooldown <= 0f) {
+                // Priesterin: schwacher Feuerstoß, bleibt aber in Bewegung
+                h.cooldown = stats.cooldown; h.attackAnim = 0.25f
+                damageCreature(target, stats.attack, stats.damageType, h)
+            }
+            // Bauten und Räume sind angreifbar: Steht etwas in Reichweite, wird es zerschlagen.
+            val struct = structureTarget(tile, stats.range)
+            if (struct >= 0) {
+                h.facing = if (struct % W + 0.5f >= h.x) 1f else -1f
+                if (h.cooldown <= 0f) {
+                    h.cooldown = cd; h.attackAnim = 0.25f
+                    // Belagerung: Ein Treffer bricht einen spürbaren Teil heraus, nicht ein paar Prozentpunkte.
+                    damageStructure(struct, siegeDamage(struct, h), h)
+                }
+                continue
+            }
+            val field = fieldFor(Lichtwacht.caution(h.type))
+            if (field[tile] == 0f) {
+                if (h.cooldown <= 0f) {
+                    h.cooldown = cd
+                    h.attackAnim = 0.25f
+                    heartHp -= atk
+                    lichtwacht.recordDealt(h.type, atk)
+                    effects += Effect(EffectKind.HIT, h.x, h.y, HEART_X + 0.5f, HEART_Y + 0.5f, 0xFFFF4040.toInt(), 0.2f)
+                    if (heartHp <= 0f) {
+                        gameOver = true
+                        cards.addLast(Card(tr("Der Herzstein ist gefallen", "The Heartstone Has Fallen"), tr("Die Lichtwacht hat den Herzstein zerschlagen. Der Schläfer dreht sich weg – diesmal.", "The Lightwatch has shattered the Heartstone. The Sleeper turns away – this time."), CardKind.MAJOR))
+                    }
+                }
+                continue
+            }
+            // Heiler bleibt hinter der Front, Verwundete ziehen sich zum Heiler zurück.
+            val prog = progressOf(h)
+            if (h.type == HeroType.PRIESTERIN && heroes.size > 1 && prog > groupProgress - 0.03f) continue
+            if (healer != null && healer !== h && h.hp < stats.hp * 0.3f && dist(healer.x, healer.y, h.x, h.y) > 1.5f) {
+                val r = retreatTile(tile, 2 * h.x - healer.x, 2 * h.y - healer.y)
+                if (r >= 0) { stepHero(h, r, speed, dt); continue }
+            }
+            if (prog > groupProgress + 0.18f && nearestD > 3f) continue
+            // Dem gelernten Kostenfeld folgen
+            var best = -1; var bestD = field[tile]
+            for ((nx, ny) in neighbors(tile % W, tile / W)) {
+                val n = idx(nx, ny)
+                if (field[n] < bestD) { bestD = field[n]; best = n }
+            }
+            if (best >= 0) stepHero(h, best, speed, dt)
+        }
+    }
+
+    private fun triggerTrap(h: Hero, i: Int) {
+        if (trap[i] < 0 || trapUses[i] <= 0) return
+        val t = TrapType.entries[trap[i]]
+        trapUses[i]--
+        if (trapUses[i] <= 0) mapVersion++
+        effects += Effect(EffectKind.SPELL, i % W + 0.5f, i / W + 0.5f, 0f, 0f, 0xFFFFA040.toInt(), 0.4f, 0.7f)
+        when (t.effect) {
+            TrapEffect.SPIKES -> damageHero(h, 30f * trapMult, DamageType.HIEB, null)
+            TrapEffect.SPARK -> { h.slow = 3f; damageHero(h, 8f * trapMult, DamageType.FEUER, null) }
+            TrapEffect.MIST -> { h.confused = 4f; h.wanderTarget = -1 }
+            TrapEffect.CHAIN -> { h.stun = max(h.stun, 2.5f); damageHero(h, 6f * trapMult, DamageType.HIEB, null) }
+            TrapEffect.BURN -> { h.burn = max(h.burn, 3f); h.burnTick = 0f; damageHero(h, 6f * trapMult, DamageType.FEUER, null) }
+            TrapEffect.SNARE -> { h.stun = max(h.stun, 2f); h.healBlock = max(h.healBlock, 5f); damageHero(h, 4f * trapMult, DamageType.DUNKEL, null) }
+        }
+    }
+
+    private val trapMult: Float get() = if (hasBoon(Boon.DORNEN)) 1.5f else 1f
+
+    private var towerTimer = 0f
+    private fun updateTowers(dt: Float) {
+        if (heroes.isEmpty()) return
+        towerTimer -= dt
+        if (towerTimer > 0f) return
+        towerTimer = if (hasBoon(Boon.WACHE)) 0.75f else 1.5f
+        for (i in building.indices) {
+            if (building[i] != BuildingType.WACHTURM.ordinal) continue
+            val x = i % W + 0.5f; val y = i / W + 0.5f
+            val h = heroes.minByOrNull { dist(it.x, it.y, x, y) } ?: return
+            if (dist(h.x, h.y, x, y) <= 3.5f) {
+                effects += Effect(EffectKind.HIT, x, y, h.x, h.y, 0xFFB060FF.toInt(), 0.25f)
+                damageHero(h, 6f, DamageType.DUNKEL, null)
+            }
+        }
+    }
+
+    // ---------- Bruder Aldric ----------
+
+    private fun updateAldric(h: Hero, dt: Float) {
+        if (!h.enraged && h.hp < h.maxHp * 0.5f) {
+            h.enraged = true
+            effects += Effect(EffectKind.SPELL, h.x, h.y, 0f, 0f, 0xFFFFE080.toInt(), 0.9f, 2.5f)
+            effects += Effect(EffectKind.TEXT, h.x, h.y - 1.2f, 0f, 0f, 0xFFFFE080.toInt(), 1.8f, 0f, tr("Für die sieben Siegel!", "For the seven seals!"))
+            cards.addLast(Card(tr("Aldric schwört beim Licht", "Aldric Swears by the Light"), tr("„Für die sieben Siegel!“ Bruder Aldric schlägt nun schneller und härter zu – und läuft auf den Herzstein zu.", "“For the seven seals!” Brother Aldric now strikes faster and harder – and charges the Heartstone."), CardKind.BAD, "👑"))
+        }
+        h.pulseTimer -= dt
+        if (h.pulseTimer > 0f) return
+        h.pulseTimer = if (h.enraged) 5f else 7f
+        pulseEvents++
+        effects += Effect(EffectKind.SPELL, h.x, h.y, 0f, 0f, 0xFFFFF0B0.toInt(), 0.7f, 3f)
+        for (o in heroes) if (o !== h && o.healBlock <= 0f && dist(o.x, o.y, h.x, h.y) < 3f) o.hp = min(o.maxHp, o.hp + 35f * heroHealFactor)
+        for (c in creatures.toList()) if (c.fighting && !sheltered(c) && dist(c.x, c.y, h.x, h.y) < 2.2f) damageCreature(c, 12f, DamageType.FEUER, h)
+    }
+
+    // ---------- Erfahrung ----------
+
+    internal fun gainXp(c: Creature, amount: Float) {
+        if (c.isHerald) {
+            val had = herald.abilities
+            val gained = herald.addXp(amount * Herald.XP_PER_DAMAGE)
+            if (gained <= 0) return
+            applyChampionStats()
+            c.hp = min(c.maxHp, c.hp + c.maxHp * 0.25f)
+            levelEvents++
+            heraldEvents++
+            effects += Effect(EffectKind.TEXT, c.x, c.y - 1.2f, 0f, 0f, 0xFFFFD040.toInt(), 1.6f, 0f, tr("Vorbote Stufe ${herald.level}!", "Herald level ${herald.level}!"))
+            val fresh = herald.abilities - had.toSet()
+            cards.addLast(Card(
+                tr("Der Vorbote steigt auf: Stufe ${herald.level}", "The herald rises: level ${herald.level}"),
+                tr("Er heilt sich um ein Viertel seines Lebens und fasst jetzt ${herald.warbandCap} Einheiten im Gefolge.", "He heals a quarter of his health and now holds ${herald.warbandCap} units in his retinue.") +
+                    if (fresh.isEmpty()) "" else "\n\n" + tr("Neue Fähigkeit: ", "New ability: ") + fresh.joinToString(", ") { it.label },
+                CardKind.GOOD, "🚩",
+            ))
+            return
+        }
+        val before = c.level
+        val oldMax = c.maxHp
+        c.xp += amount
+        if (c.level > before) {
+            c.hp += c.maxHp - oldMax
+            levelEvents++
+            effects += Effect(EffectKind.TEXT, c.x, c.y - 1.2f, 0f, 0f, 0xFFFFD040.toInt(), 1.6f, 0f, "${c.rankName}!")
+            cards.addLast(Card(tr("${c.body.label} steigt auf: ${c.rankName}", "${c.body.label} ranks up: ${c.rankName}"),
+                tr("Kampferfahrung macht stark: jetzt Stufe ${c.level + 1} von ${Veterancy.names.size}, +${12 * c.level} % Leben und Schaden.", "Battle makes strong: now level ${c.level + 1} of ${Veterancy.names.size}, +${12 * c.level} % health and damage.") +
+                    (if (c.level >= 2) tr("\nAuf Expeditionen zählt die Kreatur mehr.", "\nIt now counts for more on expeditions.") else ""), CardKind.GOOD, "🎖"))
+        }
+    }
+
+    // ---------- Träume ----------
+
+    /** Segen auf die Werte der Kreaturen legen. */
+    fun applyBoonStats() {
+        val hm = if (hasBoon(Boon.ZAEHE)) 1.2f else 1f
+        val sm = if (hasBoon(Boon.FLINK)) 1.15f else 1f
+        for (c in creatures) {
+            if (c.hpMult != hm) { val f = c.hp / c.maxHp; c.hpMult = hm; c.hp = f * c.maxHp }
+            c.speedMult = sm
+        }
+    }
+
+    /** Füllt den Traum des Schläfers; ist er voll, gibt es eine Wahl aus zwei Segen. */
+    fun addDream(v: Float) {
+        dream = min(Balance.DREAM_MAX, dream + v)
+        if (dream < Balance.DREAM_MAX || dreamChoices.isNotEmpty()) return
+        val open = Boon.entries.filter { it !in boons }
+        dream = 0f
+        if (open.isEmpty()) { essence += 30f; log(tr("Der Schläfer träumt von nichts Neuem. +30 Essenz.", "The Sleeper dreams of nothing new. +30 essence.")); return }
+        dreamChoices = open.shuffled(rng).take(2)
+        cards.addLast(Card(tr("Der Schläfer träumt", "The Sleeper Dreams"), tr("Im Schlaf murmelt Ysh’gorath. Zwei Träume ringen um Wirklichkeit – wähle einen.", "Ysh’gorath murmurs in his sleep. Two dreams wrestle to become real – choose one."), CardKind.GOOD, "💤"))
+    }
+
+    fun chooseDream(b: Boon): String? {
+        if (b !in dreamChoices) return tr("Dieser Traum ist verflogen.", "That dream has faded.")
+        boons += b
+        dreamChoices = emptyList()
+        if (b == Boon.STEINHERZ) heartHp += 150f
+        applyBoonStats()
+        log(tr("Traum erfüllt: ${b.label}", "Dream fulfilled: ${b.label}"))
+        return null
+    }
+
+    fun dist(x1: Float, y1: Float, x2: Float, y2: Float) = hypot(x1 - x2, y1 - y2)
+}

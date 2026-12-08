@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.taynotfound.abyssal"
+    namespace = "de.taymaerz.abyssal"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.taynotfound.abyssal"
+        applicationId = "de.taymaerz.abyssal"
         minSdk = 26 // Android 8
         targetSdk = 35
         // Jeder CI-Lauf bekommt eine höhere Versionsnummer, damit Updates über die alte App installiert werden.
