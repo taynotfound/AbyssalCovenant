@@ -33,7 +33,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: abyssal-covenant-apk
+          name: herzstein-apk
           path: abyssal-covenant-poc.apk
 
       - name: Versionsnummer für die Update-Prüfung berechnen

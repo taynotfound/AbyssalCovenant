@@ -91,3 +91,129 @@ class VillageWarOnlineTest {
         }
     }
 }
+
+/** Neue Regeln: Fraktionskräfte, Bündnisse und Verrat, Ring, KI-Stufen. */
+class VillageWarRulesTest {
+
+    private fun war(count: Int, seed: Long, rules: VillageWar.Rules = VillageWar.Rules()) =
+        VillageWar(seed, rules).also { assertNull(it.start(count)) }
+
+    private fun pickAll(w: VillageWar) {
+        repeat(w.villages.size) { assertNull(w.play(w.turn, VillageWar.Move.Pick(VillageWarAi.pick(w.current.faction))).error) }
+    }
+
+    private fun runAi(w: VillageWar, limit: Int = 6000): Int {
+        var steps = 0
+        while (!w.over && steps++ < limit) {
+            val m = assertNotNull(VillageWarAi.decide(w))
+            assertNull(w.play(w.turn, m).error, "KI-Zug ${m.encode()} (${w.rules.ai})")
+        }
+        return steps
+    }
+
+    @Test
+    fun rulesSurviveTheWire() {
+        val r = VillageWar.Rules(powers = false, pacts = true, ring = true, ai = VillageWar.AiLevel.HARD)
+        assertEquals(r, VillageWar.Rules.decode(r.encode()))
+        assertEquals(VillageWar.Rules(), VillageWar.Rules.decode(null))
+        assertEquals(VillageWar.Rules(), VillageWar.Rules.decode("unsinn"))
+        assertEquals(VillageWar.Move.Pact(4), VillageWar.Move.decode("pact:4"))
+    }
+
+    @Test
+    fun everyLevelAndRuleSetFinishes() {
+        for (level in VillageWar.AiLevel.entries) for (ring in listOf(false, true)) for (powers in listOf(false, true)) for (seed in 1L..3L) {
+            val w = war(7, seed, VillageWar.Rules(powers = powers, pacts = true, ring = ring, ai = level))
+            val steps = runAi(w)
+            assertTrue(w.over, "$level ring=$ring powers=$powers seed=$seed endet nicht ($steps Züge)")
+        }
+    }
+
+    @Test
+    fun hardBeatsEasyMoreOftenThanNot() {
+        // Ein Dorf spielt schwer, drei leicht; der schwere Sitz wandert. Fair wären 25 % Siege.
+        var wins = 0
+        val games = 40
+        for (g in 0 until games) {
+            val w = war(4, 100L + g)
+            val hardSeat = g % 4
+            var steps = 0
+            while (!w.over && steps++ < 6000) {
+                val level = if (w.turn == hardSeat) VillageWar.AiLevel.HARD else VillageWar.AiLevel.EASY
+                w.play(w.turn, assertNotNull(VillageWarAi.decide(w, level)))
+            }
+            if (w.winner === w.villages[hardSeat]) wins++
+        }
+        println("Schwere KI gewinnt $wins von $games")
+        assertTrue(wins > games / 4 + 4, "schwere KI gewinnt nur $wins von $games")
+    }
+
+    @Test
+    fun pactNeedsBothSidesAndBetrayalBreaksIt() {
+        val w = war(4, 3)
+        pickAll(w)
+        assertNull(w.play(0, VillageWar.Move.Pact(1)).error)
+        assertTrue(1 in w.villages[0].offers)
+        assertTrue(!w.allied(w.villages[0], w.villages[1]), "einseitig ist noch kein Bündnis")
+        assertNull(w.play(1, VillageWar.Move.Pact(0)).error)
+        assertTrue(w.allied(w.villages[0], w.villages[1]) && w.allied(w.villages[1], w.villages[0]))
+        assertNotNull(w.check(2, VillageWar.Move.Pact(2)), "nicht mit sich selbst")
+        w.play(2, VillageWar.Move.Muster); w.play(3, VillageWar.Move.Muster)
+        val raid = assertNotNull(w.play(0, VillageWar.Move.Attack(1)).raid)
+        assertTrue(raid.betrayal)
+        assertTrue(!w.allied(w.villages[0], w.villages[1]))
+        assertEquals(1, w.villages[0].betrayals)
+        assertNotNull(VillageWar(1, VillageWar.Rules(pacts = false)).also { it.start(3); pickAll(it) }.check(0, VillageWar.Move.Pact(1)))
+    }
+
+    @Test
+    fun ringOnlyAllowsNeighbours() {
+        val w = war(6, 5, VillageWar.Rules(ring = true))
+        pickAll(w)
+        val me = w.current
+        assertEquals(setOf(w.villages[1], w.villages[5]), w.neighbours(me).toSet())
+        assertNotNull(w.check(0, VillageWar.Move.Attack(3)), "gegenüber ist zu weit")
+        assertNull(w.check(0, VillageWar.Move.Attack(1)))
+        // Fällt ein Nachbar, rückt der nächste nach.
+        w.villages[1].walls = 0f; w.villages[1].warriors.forEach { it.hp = 0f }
+        assertTrue(w.villages[2] in w.neighbours(me))
+    }
+
+    @Test
+    fun factionPowersDoSomething() {
+        fun village(sys: FactionSystem, w: VillageWar) = w.villages.first { it.system == sys }
+        // Ein Krieg mit allen zwölf Fraktionen deckt alle drei Systeme ab.
+        val seed = (1L..50L).first { s -> war(12, s).villages.map { it.system }.toSet().size == 3 }
+        val w = war(12, seed)
+        pickAll(w)
+        val mood = village(FactionSystem.MOOD, w)
+        // Stimmung: Zehnt zu Beginn des eigenen Zuges.
+        val gold = mood.gold
+        while (w.current !== mood) w.play(w.turn, VillageWar.Move.Muster)
+        assertTrue(mood.gold >= gold + VillageWar.MOOD_TITHE - VillageWar.MUSTER_COST, "Stimmung bekommt Zehnt")
+        // Glut: stärker mit Stapeln.
+        val ember = village(FactionSystem.EMBER, w)
+        val base = w.strike(ember)
+        ember.ember = 3
+        assertTrue(w.strike(ember) > base * 1.25f)
+        // Ohne Fraktionskräfte keine Glut.
+        val plain = war(12, seed, VillageWar.Rules(powers = false)).also { pickAll(it) }
+        val e2 = village(FactionSystem.EMBER, plain); e2.ember = 3
+        assertEquals(e2.power, plain.strike(e2))
+    }
+
+    @Test
+    fun aiNeverTouchesTheWarDice() {
+        // Zwei gleiche Kriege: einer fragt die KI zusätzlich zehnmal um Rat – danach müssen beide gleich weiterlaufen.
+        val a = war(5, 11); val b = war(5, 11)
+        pickAll(a); pickAll(b)
+        repeat(10) { VillageWarAi.decide(a) }
+        repeat(40) {
+            if (a.over) return
+            val m = assertNotNull(VillageWarAi.decide(a))
+            assertEquals(m, VillageWarAi.decide(b))
+            a.play(a.turn, m); b.play(b.turn, m)
+        }
+        assertEquals(a.log, b.log)
+    }
+}

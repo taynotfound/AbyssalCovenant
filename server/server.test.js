@@ -1,30 +1,43 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { server } = require('./index.js');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'herzstein-'));
+const srv = require('./index.js');
 
 async function withServer(fn) {
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  const base = `http://127.0.0.1:${server.address().port}`;
-  const call = async (method, path, body) => {
-    const res = await fetch(base + path, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  srv.reset();
+  await new Promise((r) => srv.server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${srv.server.address().port}`;
+  const call = async (method, p, body) => {
+    const res = await fetch(base + p, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
     return [res.status, await res.json()];
   };
-  try { await fn(call); } finally { await new Promise((r) => server.close(r)); }
+  try { await fn(call); } finally { await new Promise((r) => srv.server.close(r)); }
+}
+
+async function room(call, extra = {}) {
+  const [s, host] = await call('POST', '/rooms', { name: 'Tay', seats: [{}, {}, { ai: true }, {}], ...extra });
+  assert.equal(s, 200);
+  return host;
 }
 
 test('Raum erstellen, beitreten, starten, Züge in Reihenfolge', () => withServer(async (call) => {
-  let [s, host] = await call('POST', '/rooms', { name: 'Tay', seats: [{}, {}, { ai: true }, {}] });
-  assert.equal(s, 200);
+  const host = await room(call, { rules: 'powers=1,pacts=1,ring=0,ai=2' });
   const code = host.room.code;
   assert.match(code, /^[A-Z2-9]{5}$/);
   assert.equal(host.room.seats[2].ai, true);
+  assert.equal(host.room.rules, 'powers=1,pacts=1,ring=0,ai=2');
+  assert.match(host.topic, /^herzstein-[0-9a-f]{32}$/);
 
-  let [s2, guest] = await call('POST', `/rooms/${code.toLowerCase()}/join`, { name: 'Mia' });
+  const [s2, guest] = await call('POST', `/rooms/${code.toLowerCase()}/join`, { name: 'Mia' });
   assert.equal(s2, 200);
   assert.equal(guest.seat, 1);
+  assert.notEqual(guest.topic, host.topic);
 
-  // Gast darf nicht starten, Züge vor dem Start gehen nicht.
   assert.equal((await call('POST', `/rooms/${code}/start`, { token: guest.token }))[0], 403);
   assert.equal((await call('POST', `/rooms/${code}/move`, { token: host.token, seat: 0, index: 0, move: 'muster' }))[0], 409);
 
@@ -34,29 +47,109 @@ test('Raum erstellen, beitreten, starten, Züge in Reihenfolge', () => withServe
   assert.equal((await call('POST', `/rooms/${code}/join`, { name: 'Zu spät' }))[0], 409);
 
   assert.equal((await call('POST', `/rooms/${code}/move`, { token: host.token, seat: 0, index: 0, move: 'pick:A,B,C' }))[0], 200);
-  // Falsche Stelle, fremder Sitz, Unsinn.
   assert.equal((await call('POST', `/rooms/${code}/move`, { token: guest.token, seat: 1, index: 0, move: 'muster' }))[0], 409);
   assert.equal((await call('POST', `/rooms/${code}/move`, { token: guest.token, seat: 0, index: 1, move: 'muster' }))[0], 403);
   assert.equal((await call('POST', `/rooms/${code}/move`, { token: guest.token, seat: 1, index: 1, move: 'rm -rf' }))[0], 400);
-  assert.equal((await call('POST', `/rooms/${code}/move`, { token: guest.token, seat: 1, index: 1, move: 'attack:2' }))[0], 200);
-  // Gastgeber zieht für die KI, Gast nicht.
-  assert.equal((await call('POST', `/rooms/${code}/move`, { token: guest.token, seat: 2, index: 2, move: 'muster' }))[0], 403);
-  assert.equal((await call('POST', `/rooms/${code}/move`, { token: host.token, seat: 2, index: 2, move: 'muster' }))[0], 200);
+  assert.equal((await call('POST', `/rooms/${code}/move`, { token: guest.token, seat: 1, index: 1, move: 'pact:2' }))[0], 200);
+  // Jeder Mitspieler darf für die KI ziehen – auch der Gast.
+  assert.equal((await call('POST', `/rooms/${code}/move`, { token: guest.token, seat: 2, index: 2, move: 'muster' }))[0], 200);
+  assert.equal((await call('POST', `/rooms/${code}/move`, { token: 'fremd', seat: 3, index: 3, move: 'muster' }))[0], 403);
 
   const [, v] = await call('GET', `/rooms/${code}?since=1`);
   assert.equal(v.total, 3);
-  assert.deepEqual(v.moves, [{ seat: 1, move: 'attack:2' }, { seat: 2, move: 'muster' }]);
-  assert.ok(!JSON.stringify(v).includes(host.token), 'keine Tokens nach außen');
+  assert.deepEqual(v.moves, [{ seat: 1, move: 'pact:2' }, { seat: 2, move: 'muster' }]);
+  const raw = JSON.stringify(v);
+  assert.ok(!raw.includes(host.token) && !raw.includes(host.topic), 'keine Tokens und Themen nach außen');
 
-  // Gastgeber übergibt den Gast an die KI.
+  // Zurück in den Raum mit dem Token.
+  const [sm, mine] = await call('POST', `/rooms/${code}/me`, { token: guest.token });
+  assert.equal(sm, 200);
+  assert.equal(mine.seat, 1);
+  assert.equal(mine.topic, guest.topic);
+
   const [, after] = await call('POST', `/rooms/${code}/ai`, { token: host.token, seat: 1 });
   assert.equal(after.room.seats[1].ai, true);
-  assert.equal((await call('POST', `/rooms/${code}/move`, { token: guest.token, seat: 1, index: 3, move: 'muster' }))[0], 403);
+}));
+
+test('Zugzeit: nach Ablauf darf jeder Mitspieler für den säumigen Sitz ziehen', () => withServer(async (call) => {
+  const host = await room(call, { turnSeconds: 60 });
+  const code = host.room.code;
+  const [, guest] = await call('POST', `/rooms/${code}/join`, { name: 'Mia' });
+  await call('POST', `/rooms/${code}/start`, { token: host.token });
+  assert.equal((await call('GET', `/rooms/${code}`))[1].timeLeft, 60);
+  assert.equal((await call('POST', `/rooms/${code}/move`, { token: guest.token, seat: 0, index: 0, move: 'muster' }))[0], 403, 'noch Zeit');
+  srv.rooms.get(code).lastMoveAt -= 61 * 1000;
+  assert.equal((await call('GET', `/rooms/${code}`))[1].timeLeft, 0);
+  assert.equal((await call('POST', `/rooms/${code}/move`, { token: guest.token, seat: 0, index: 0, move: 'muster' }))[0], 200);
+  const [, v] = await call('GET', `/rooms/${code}`);
+  assert.equal(v.moves[0].timeout, true);
+  assert.ok(v.timeLeft >= 59, 'Uhr läuft neu');
+  // Ungültige Zugzeit fällt auf „ohne Limit“ zurück.
+  const other = await room(call, { turnSeconds: 7 });
+  assert.equal(other.room.turnSeconds, 0);
+}));
+
+test('Chat, öffentliche Liste, Zuschauen', () => withServer(async (call) => {
+  const pub = await room(call, { public: true, title: 'Offene Schlacht' });
+  await room(call, { public: false });
+  const [, list] = await call('GET', '/rooms');
+  assert.equal(list.rooms.length, 1);
+  assert.equal(list.rooms[0].title, 'Offene Schlacht');
+  assert.equal(list.rooms[0].free, 2);
+
+  const code = pub.room.code;
+  assert.equal((await call('POST', `/rooms/${code}/chat`, { token: pub.token, text: '  Gnade!  ' }))[0], 200);
+  assert.equal((await call('POST', `/rooms/${code}/chat`, { token: 'zuschauer', text: 'hi' }))[0], 403);
+  assert.equal((await call('POST', `/rooms/${code}/chat`, { token: pub.token, text: '' }))[0], 400);
+  await call('POST', `/rooms/${code}/chat`, { token: pub.token, text: 'x'.repeat(500) });
+  // Zuschauer lesen ohne Token mit.
+  const [, v] = await call('GET', `/rooms/${code}?chat=0`);
+  assert.equal(v.chat[0].text, 'Gnade!');
+  assert.equal(v.chat[0].name, 'Tay');
+  assert.equal(v.chat[1].text.length, 140);
+  assert.equal((await call('GET', `/rooms/${code}?chat=1`))[1].chat.length, 1);
+}));
+
+test('Ergebnis und Rangliste', () => withServer(async (call) => {
+  const host = await room(call);
+  const code = host.room.code;
+  const [, guest] = await call('POST', `/rooms/${code}/join`, { name: 'Mia' });
+  await call('POST', `/rooms/${code}/start`, { token: host.token });
+  assert.equal((await call('POST', `/rooms/${code}/result`, { token: host.token, order: [1, 0, 2, 3] }))[0], 409, 'zu kurz');
+  for (let i = 0; i < 8; i++) await call('POST', `/rooms/${code}/move`, { token: host.token, seat: 0, index: i, move: 'muster' });
+  assert.equal((await call('POST', `/rooms/${code}/result`, { token: host.token, order: [1, 1, 2, 3] }))[0], 400);
+  const [s, r] = await call('POST', `/rooms/${code}/result`, { token: guest.token, order: [1, 0, 2, 3] });
+  assert.equal(s, 200);
+  assert.equal(r.leaderboard[0].name, 'Mia');
+  assert.ok(r.leaderboard[0].rating > 1000);
+  assert.equal(r.leaderboard[1].name, 'Tay');
+  assert.ok(r.leaderboard[1].rating < r.leaderboard[0].rating, 'Platz 2 unter Platz 1');
+  assert.ok(!r.leaderboard.some((e) => e.name === 'KI'), 'die KI steht nicht in der Rangliste');
+  // Zweite Meldung zählt nicht doppelt.
+  const before = r.leaderboard[0].rating;
+  const [, again] = await call('POST', `/rooms/${code}/result`, { token: host.token, order: [0, 1, 2, 3] });
+  assert.equal(again.already, true);
+  assert.equal((await call('GET', '/leaderboard'))[1].leaderboard[0].rating, before);
+  assert.equal((await call('POST', `/rooms/${code}/move`, { token: host.token, seat: 0, index: 8, move: 'muster' }))[0], 409, 'beendet');
+}));
+
+test('Räume und Rangliste überstehen einen Neustart', () => withServer(async (call) => {
+  const host = await room(call);
+  await call('POST', `/rooms/${host.room.code}/chat`, { token: host.token, text: 'bleib' });
+  srv.flush();
+  srv.reset();
+  assert.equal(srv.rooms.size, 0);
+  srv.load();
+  const [s, v] = await call('GET', `/rooms/${host.room.code}?chat=0`);
+  assert.equal(s, 200);
+  assert.equal(v.chat[0].text, 'bleib');
+  assert.equal((await call('POST', `/rooms/${host.room.code}/me`, { token: host.token }))[1].seat, 0);
 }));
 
 test('Ungültige Räume', () => withServer(async (call) => {
   assert.equal((await call('POST', '/rooms', { seats: [{}] }))[0], 400);
   assert.equal((await call('POST', '/rooms', { seats: new Array(13).fill({}) }))[0], 400);
+  assert.equal((await call('POST', '/rooms', { seats: [{}, {}], rules: 'x;rm' }))[0], 400);
   assert.equal((await call('GET', '/rooms/ZZZZZ'))[0], 404);
   assert.equal((await call('GET', '/health'))[1].ok, true);
 }));

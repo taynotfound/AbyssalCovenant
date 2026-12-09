@@ -13,7 +13,43 @@ import kotlin.random.Random
  *
  * Die Simulation ist rein und deterministisch ([seed]) – kein Netzwerk, kein Server, keine Android-Teile.
  */
-class VillageWar(var seed: Long = System.currentTimeMillis()) {
+class VillageWar(var seed: Long = System.currentTimeMillis(), val rules: Rules = Rules()) {
+
+    /** Wie schwer die KI spielt. Gehört zu den Regeln, weil online jedes Gerät KI-Züge rechnen darf. */
+    enum class AiLevel { EASY, NORMAL, HARD }
+
+    /**
+     * Spielregeln, die alle Geräte kennen müssen. Online liegen sie als Text ([encode]) im Raum.
+     *
+     * - [powers]: Fraktionskräfte – Stimmung (Zehnt, bessere Musterung), Glut (Siege stacken Schaden), Stille (Krieger nehmen weniger Schaden).
+     * - [pacts]: Bündnisse schließen und brechen (Verrat).
+     * - [ring]: Die Dörfer stehen im Kreis; angreifen darf man nur die nächsten lebenden Nachbarn.
+     * - [ai]: Stärke der KI.
+     */
+    data class Rules(
+        val powers: Boolean = true,
+        val pacts: Boolean = true,
+        val ring: Boolean = false,
+        val ai: AiLevel = AiLevel.NORMAL,
+    ) {
+        fun encode(): String = "powers=${b(powers)},pacts=${b(pacts)},ring=${b(ring)},ai=${ai.ordinal}"
+
+        companion object {
+            private fun b(v: Boolean) = if (v) 1 else 0
+            /** Liest [encode]; Unbekanntes fällt auf die Vorgabe zurück. */
+            fun decode(s: String?): Rules {
+                if (s.isNullOrBlank()) return Rules()
+                val m = s.split(',').mapNotNull { kv -> kv.split('=').takeIf { it.size == 2 }?.let { it[0].trim() to it[1].trim() } }.toMap()
+                val d = Rules()
+                return Rules(
+                    powers = m["powers"]?.let { it == "1" } ?: d.powers,
+                    pacts = m["pacts"]?.let { it == "1" } ?: d.pacts,
+                    ring = m["ring"]?.let { it == "1" } ?: d.ring,
+                    ai = m["ai"]?.toIntOrNull()?.let { AiLevel.entries.getOrNull(it) } ?: d.ai,
+                )
+            }
+        }
+    }
 
     companion object {
         const val MIN_PLAYERS = 2
@@ -38,6 +74,19 @@ class VillageWar(var seed: Long = System.currentTimeMillis()) {
         const val RAID_MIN_HP = 0.15f
         /** Palisade, die ein Dorf zu Beginn seines eigenen Zuges wieder flickt. */
         const val WALL_MENDING = 4f
+
+        // Fraktionskräfte
+        /** Stimmung: Zehnt zu Beginn des eigenen Zuges. */
+        const val MOOD_TITHE = 4
+        /** Stimmung: Musterung heilt mehr. */
+        const val MOOD_MUSTER_HEAL = 0.5f
+        /** Glut: Schaden je Stapel. */
+        const val EMBER_PER_STACK = 0.1f
+        const val EMBER_MAX = 5
+        /** Stille: Anteil des Schadens, den Krieger tatsächlich nehmen. */
+        const val SILENCE_TAKEN = 0.85f
+        /** Verrat: Wer einen Verbündeten angreift, schlägt in dieser Razzia stärker zu. */
+        const val BETRAYAL_BONUS = 0.25f
     }
 
     /** Ein Krieger: Körper plus aktuelles Leben. Gefallene bleiben in der Liste (hp = 0). */
@@ -58,6 +107,14 @@ class VillageWar(var seed: Long = System.currentTimeMillis()) {
         var gold = START_GOLD
         var raids = 0
         var plundered = 0f
+        /** Glut-Stapel (nur Glut-Fraktionen mit Fraktionskräften). */
+        var ember = 0
+        /** Wie oft dieses Dorf einen Verbündeten verraten hat. */
+        var betrayals = 0
+        /** Indizes der Dörfer, mit denen ein Bündnis besteht. */
+        val allies = mutableSetOf<Int>()
+        /** Indizes der Dörfer, denen dieses Dorf ein Bündnis angeboten hat. */
+        val offers = mutableSetOf<Int>()
 
         val aliveWarriors: List<Warrior> get() = warriors.filter { it.alive }
         /** Gefallen: Palisade gebrochen und niemand mehr, der sie hält. */
@@ -66,6 +123,7 @@ class VillageWar(var seed: Long = System.currentTimeMillis()) {
             get() = aliveWarriors.sumOf { it.body.stats.attack.toDouble() }.toFloat() + walls * 0.1f
         val power: Float
             get() = aliveWarriors.sumOf { it.body.stats.attack.toDouble() }.toFloat()
+        val system: FactionSystem get() = faction.systemKind
     }
 
     /** Ergebnis eines Angriffs, direkt für Log und Oberfläche. */
@@ -78,6 +136,9 @@ class VillageWar(var seed: Long = System.currentTimeMillis()) {
         val defenderLosses: Int,
         val ticks: Int,
         val lines: List<String>,
+        val betrayal: Boolean = false,
+        val attackerIndex: Int = -1,
+        val defenderIndex: Int = -1,
     )
 
     val villages = mutableListOf<Village>()
@@ -96,6 +157,30 @@ class VillageWar(var seed: Long = System.currentTimeMillis()) {
     val winner: Village? get() = if (over) living.firstOrNull() else null
     /** Der aktuelle Spieler muss noch seine drei Einheiten wählen. */
     val waitingForUnits: Boolean get() = started && !over && current.warriors.isEmpty()
+
+    /** Index eines Dorfes in [villages]. */
+    fun indexOf(v: Village): Int = villages.indexOf(v)
+
+    /** Schlagkraft mit Glut-Stapeln. */
+    fun strike(v: Village): Float = v.power * (1f + if (rules.powers && v.system == FactionSystem.EMBER) v.ember * EMBER_PER_STACK else 0f)
+
+    /** Lebende Nachbarn im Kreis (ohne Ring: alle anderen lebenden Dörfer). */
+    fun neighbours(v: Village): List<Village> {
+        val others = villages.filter { it !== v && !it.fallen }
+        if (!rules.ring || others.size <= 2) return others
+        val n = villages.size
+        val i = indexOf(v)
+        var right: Village? = null
+        var left: Village? = null
+        for (k in 1 until n) { val c = villages[(i + k) % n]; if (c !== v && !c.fallen) { right = c; break } }
+        for (k in 1 until n) { val c = villages[(i - k + n) % n]; if (c !== v && !c.fallen) { left = c; break } }
+        return listOfNotNull(right, left).distinct()
+    }
+
+    /** Darf [a] gerade [t] angreifen? */
+    fun canAttack(a: Village, t: Village): Boolean = t !== a && !t.fallen && t in neighbours(a)
+
+    fun allied(a: Village, b: Village): Boolean = indexOf(b) in a.allies
 
     /** Startet ein Spiel mit [count] Dörfern; jede Fraktion kommt höchstens einmal vor. */
     fun start(count: Int): String? {
@@ -133,8 +218,16 @@ class VillageWar(var seed: Long = System.currentTimeMillis()) {
     fun attack(target: Village): Raid? {
         if (!started || over || waitingForUnits) return null
         val a = current
-        if (target === a || target.fallen) return null
+        if (!canAttack(a, target)) return null
         a.raids++
+        // Verrat: Ein Bündnis zerbricht, der Verräter schlägt dafür einmal härter zu.
+        val betrayal = allied(a, target)
+        if (betrayal) {
+            breakPact(a, target)
+            a.betrayals++
+            log += tr("Verrat! ${a.name} bricht das Bündnis mit ${target.name}.", "Treachery! ${a.name} breaks the pact with ${target.name}.")
+        }
+        val treachery = if (betrayal) 1f + BETRAYAL_BONUS else 1f
         val aArmor = a.aliveWarriors.firstOrNull()?.body?.stats?.armor ?: ArmorClass.LEICHT
         val dArmor = target.aliveWarriors.firstOrNull()?.body?.stats?.armor ?: ArmorClass.LEICHT
         actions++
@@ -148,16 +241,29 @@ class VillageWar(var seed: Long = System.currentTimeMillis()) {
             if (a.aliveWarriors.isEmpty() || target.fallen) break
             ticks++
             // Angreifer schlagen auf Palisade und Verteidiger.
-            damage(target, a.power * DamageTable.factor(DamageType.HIEB, dArmor) * roll())
+            damage(target, strike(a) * treachery * DamageTable.factor(DamageType.HIEB, dArmor) * roll())
             if (target.fallen) break
             // Verteidiger schlagen zurück – die Angreifer stehen im Freien, ohne Palisade.
-            damage(a, target.power * DamageTable.factor(DamageType.HIEB, aArmor) * roll(), wallsFirst = false)
+            damage(a, strike(target) * DamageTable.factor(DamageType.HIEB, aArmor) * roll(), wallsFirst = false)
         }
         // Gnade: Eine Razzia schwächt, sie löscht kein gesundes Dorf aus.
         mercy(target, dBefore)
         mercy(a, aBefore)
         val aLosses = a.warriors.count { !it.alive } - aDeadBefore
         val dLosses = target.warriors.count { !it.alive } - dDeadBefore
+        if (rules.powers) {
+            // Glut: jeder gefallene Gegner und jede Eroberung nährt die Glut.
+            if (a.system == FactionSystem.EMBER) a.ember = min(EMBER_MAX, a.ember + dLosses + if (target.fallen) 1 else 0)
+            if (target.system == FactionSystem.EMBER) target.ember = min(EMBER_MAX, target.ember + aLosses)
+        }
+        if (target.fallen) {
+            villages.forEach { breakPact(it, target) }
+            // Zu zweit gibt es keine Bündnisse mehr: Am Ende steht nur einer.
+            if (living.size == 2 && living.any { it.allies.isNotEmpty() || it.offers.isNotEmpty() }) {
+                living.forEach { it.allies.clear(); it.offers.clear() }
+                log += tr("Nur noch zwei Dörfer stehen – jedes Bündnis endet.", "Only two villages remain – every pact ends.")
+            }
+        }
         var loot = 0
         val lines = mutableListOf<String>()
         if (target.fallen) {
@@ -171,7 +277,8 @@ class VillageWar(var seed: Long = System.currentTimeMillis()) {
             lines += tr("${a.name} zieht sich zurück: ${target.name} hält mit ${target.walls.toInt()} Palisade.", "${a.name} withdraws: ${target.name} holds with ${target.walls.toInt()} palisade.")
             log += tr("${a.name} greift ${target.name} an – abgewehrt ($dLosses Verluste dort, $aLosses hier).", "${a.name} attacks ${target.name} – repelled ($dLosses losses there, $aLosses here).")
         }
-        val raid = Raid(a.name, target.name, target.fallen, loot, aLosses, dLosses, ticks, lines.toList())
+        if (betrayal) lines.add(0, tr("Verrat! Das Bündnis mit ${target.name} ist gebrochen.", "Treachery! The pact with ${target.name} is broken."))
+        val raid = Raid(a.name, target.name, target.fallen, loot, aLosses, dLosses, ticks, lines.toList(), betrayal, indexOf(a), indexOf(target))
         advance()
         return raid
     }
@@ -183,7 +290,8 @@ class VillageWar(var seed: Long = System.currentTimeMillis()) {
         if (v.gold < MUSTER_COST) return tr("Braucht $MUSTER_COST Gold.", "Needs $MUSTER_COST gold.")
         v.gold -= MUSTER_COST
         actions++
-        v.aliveWarriors.forEach { it.hp = min(it.maxHp, it.hp + it.maxHp * MUSTER_HEAL) }
+        val heal = if (rules.powers && v.system == FactionSystem.MOOD) MOOD_MUSTER_HEAL else MUSTER_HEAL
+        v.aliveWarriors.forEach { it.hp = min(it.maxHp, it.hp + it.maxHp * heal) }
         v.walls = min(MAX_WALLS, v.walls + WALL_REPAIR)
         log += tr("${v.name} mustert: Palisade ${v.walls.toInt()}, Krieger geheilt.", "${v.name} musters: palisade ${v.walls.toInt()}, warriors healed.")
         advance()
@@ -215,11 +323,14 @@ class VillageWar(var seed: Long = System.currentTimeMillis()) {
         data class Attack(val target: Int) : Move()
         data object Muster : Move()
         data object Recruit : Move()
+        /** Bündnis anbieten (oder ein Angebot annehmen). */
+        data class Pact(val target: Int) : Move()
 
         /** Kurze Textform, z. B. „pick:A,B,C“, „attack:3“, „muster“, „recruit“. */
         fun encode(): String = when (this) {
             is Pick -> "pick:" + bodies.joinToString(",") { it.name }
             is Attack -> "attack:$target"
+            is Pact -> "pact:$target"
             Muster -> "muster"
             Recruit -> "recruit"
         }
@@ -234,6 +345,7 @@ class VillageWar(var seed: Long = System.currentTimeMillis()) {
                         Pick(bodies)
                     }
                     "attack" -> arg.toIntOrNull()?.let { Attack(it) }
+                    "pact" -> arg.toIntOrNull()?.let { Pact(it) }
                     "muster" -> Muster
                     "recruit" -> Recruit
                     else -> null
@@ -262,7 +374,33 @@ class VillageWar(var seed: Long = System.currentTimeMillis()) {
             }
             Move.Muster -> Outcome(muster())
             Move.Recruit -> Outcome(recruit())
+            is Move.Pact -> Outcome(pact(move.target))
         }
+    }
+
+    /** Bündnis anbieten; hat das Ziel schon angeboten, gilt es sofort. Kostet den Zug. */
+    fun pact(target: Int): String? {
+        check(turn, Move.Pact(target))?.let { return it }
+        val a = current
+        val t = villages[target]
+        actions++
+        if (turn in t.offers) {
+            t.offers -= turn
+            a.allies += target
+            t.allies += turn
+            log += tr("${a.name} und ${t.name} schließen ein Bündnis.", "${a.name} and ${t.name} forge a pact.")
+        } else {
+            a.offers += target
+            log += tr("${a.name} bietet ${t.name} ein Bündnis an.", "${a.name} offers ${t.name} a pact.")
+        }
+        advance()
+        return null
+    }
+
+    private fun breakPact(a: Village, b: Village) {
+        val ia = indexOf(a); val ib = indexOf(b)
+        a.allies -= ib; b.allies -= ia
+        a.offers -= ib; b.offers -= ia
     }
 
     /** Prüft [move] für [seat], ohne etwas zu ändern: Fehlertext oder null, wenn der Zug ginge. */
@@ -281,7 +419,21 @@ class VillageWar(var seed: Long = System.currentTimeMillis()) {
             else -> if (waitingForUnits) tr("Erst Einheiten wählen.", "Pick units first.") else when (move) {
                 is Move.Attack -> {
                     val t = villages.getOrNull(move.target)
-                    if (t == null || t === v || t.fallen) tr("Dieses Dorf lässt sich nicht angreifen.", "That village cannot be attacked.") else null
+                    when {
+                        t == null || t === v || t.fallen -> tr("Dieses Dorf lässt sich nicht angreifen.", "That village cannot be attacked.")
+                        !canAttack(v, t) -> tr("Nur Nachbardörfer lassen sich angreifen.", "You can only attack neighbouring villages.")
+                        else -> null
+                    }
+                }
+                is Move.Pact -> {
+                    val t = villages.getOrNull(move.target)
+                    when {
+                        !rules.pacts -> tr("Bündnisse sind in diesem Krieg aus.", "Pacts are off in this war.")
+                        t == null || t === v || t.fallen -> tr("Mit diesem Dorf geht kein Bündnis.", "No pact possible with that village.")
+                        allied(v, t) -> tr("Ihr seid schon verbündet.", "You are already allied.")
+                        move.target in v.offers -> tr("Angebot steht schon.", "Offer already made.")
+                        else -> null
+                    }
                 }
                 Move.Muster -> if (v.gold < MUSTER_COST) tr("Braucht $MUSTER_COST Gold.", "Needs $MUSTER_COST gold.") else null
                 Move.Recruit -> when {
@@ -306,7 +458,14 @@ class VillageWar(var seed: Long = System.currentTimeMillis()) {
         } while (villages[turn].fallen && guard <= villages.size * 2)
         // Ein Dorf flickt zu Beginn seines eigenen Zuges ein Stück Palisade.
         val now = villages[turn]
-        if (!now.fallen) now.walls = min(MAX_WALLS, now.walls + WALL_MENDING)
+        if (!now.fallen) {
+            now.walls = min(MAX_WALLS, now.walls + WALL_MENDING)
+            if (rules.powers && now.warriors.isNotEmpty()) when (now.system) {
+                FactionSystem.MOOD -> now.gold += MOOD_TITHE
+                FactionSystem.EMBER -> if (now.ember > 0) now.ember--
+                FactionSystem.SILENCE -> {}
+            }
+        }
     }
 
     /** Endstand für die Siegerehrung: die stärksten Dörfer zuerst. */
@@ -341,12 +500,14 @@ class VillageWar(var seed: Long = System.currentTimeMillis()) {
             v.walls -= absorbed
             amount -= absorbed
         }
+        // Stille: Krieger nehmen weniger Schaden (die Palisade nicht).
+        val taken = if (rules.powers && v.system == FactionSystem.SILENCE) SILENCE_TAKEN else 1f
         for (w in v.warriors) {
             if (amount <= 0f) break
             if (!w.alive) continue
-            val hit = min(w.hp, amount)
+            val hit = min(w.hp, amount * taken)
             w.hp -= hit
-            amount -= hit
+            amount -= hit / taken
         }
     }
 }

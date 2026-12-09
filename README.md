@@ -17,9 +17,13 @@ Echte Renderings der Spielansicht, ohne Gerät erzeugt vom Robolectric-Test
 
 Dazu der Mehrspielermodus (lokal, gegen die KI oder online):
 
-| Aufbau | Einheitenwahl | Zug | Online-Raum |
+| Aufbau | Razzia und Bündnisse | Online-Zug | Online-Raum |
 |---|---|---|---|
-| <img src="docs/screenshots/villagewar.png" width="200"> | <img src="docs/screenshots/villagewar-choose.png" width="200"> | <img src="docs/screenshots/villagewar-play.png" width="200"> | <img src="docs/screenshots/villagewar-online.png" width="200"> |
+| <img src="docs/screenshots/villagewar.png" width="200"> | <img src="docs/screenshots/villagewar-raid.png" width="200"> | <img src="docs/screenshots/villagewar-chat.png" width="200"> | <img src="docs/screenshots/villagewar-online.png" width="200"> |
+
+| Einheitenwahl | Offene Räume | Rangliste | Englisch, kleines Handy |
+|---|---|---|---|
+| <img src="docs/screenshots/villagewar-choose.png" width="200"> | <img src="docs/screenshots/villagewar-browse.png" width="200"> | <img src="docs/screenshots/villagewar-ranks.png" width="200"> | <img src="docs/screenshots/villagewar-small-en.png" width="200"> |
 
 Neu erzeugen (die PNGs landen in `docs/screenshots/`):
 
@@ -81,38 +85,59 @@ Lagerbestand – Ausgeben ist also kein Rückschritt. Wer vor dem Ziel fällt, v
 
 ## Krieg der Dörfer (2–12 Spieler: lokal, gegen KI, online)
 
-Titelbild → **Krieg der Dörfer**. Drei Spielarten:
+Titelbild → **Krieg der Dörfer**. Gespielt wird auf einem Gerät, gegen die KI oder online – in jeder Mischung.
 
-- **Auf einem Gerät:** Das Gerät wandert reihum weiter.
-- **Gegen die KI:** Jeder Sitz lässt sich per Tipp zwischen **Mensch** und **KI** umschalten („Ich gegen KI“ setzt alle anderen auf KI).
-  Die KI mustert, wenn sie angeschlagen ist, holt Gefallene zurück und greift sonst das lohnendste Dorf an – bevorzugt eines,
-  das sie erobern kann, und den Führenden. Logik: `core/.../VillageWarAi.kt`.
-- **Online übers Internet:** **Raum erstellen** gibt einen fünfstelligen Code, die anderen tippen **Beitreten** und geben ihn ein.
-  Der Gastgeber startet; freie Sitze übernimmt dann die KI (ihre Züge rechnet das Gerät des Gastgebers). Hängt jemand fest,
-  kann der Gastgeber dessen Dorf der KI übergeben. Wer die App schließt, kommt über **Zurück in Raum …** wieder hinein.
+**Sitze:** Jeder Sitz ist per Tipp **Mensch** oder **KI** („Ich gegen KI“ setzt alle anderen auf KI).
 
-**So funktioniert online:** Der Server rechnet nichts vom Spiel. Er hält je Raum nur Seed, Sitze und die Zugliste
-(`pick:…`, `attack:3`, `muster`, `recruit`). Jedes Gerät spielt die Liste auf demselben Seed nach – die Simulation ist
-deterministisch, also sehen alle denselben Krieg. Ein Zug wird nur angenommen, wenn er genau an die nächste Stelle passt
-und vom eigenen Sitz kommt (oder vom Gastgeber für einen KI-Sitz).
+**Regeln** (vor dem Start wählbar, online Teil des Raums):
+
+| Regel | Wirkung |
+|---|---|
+| **KI-Stärke** | Leicht (halb zufällige Ziele, holt keine Gefallenen zurück) · Normal · Schwer (schätzt jede Razzia vorher durch, verrät Verbündete, wenn sich die Eroberung lohnt). In Tests gewinnt eine schwere KI gegen drei leichte gut 40 % der Kriege statt fairer 25 %. |
+| **KI-Wesen** | Nach Fraktionssystem: Glut greift an, Stille verschanzt sich und mustert früh, Stimmung sucht Bündnisse und fällt über die Schwächsten her. |
+| **Fraktionskräfte** | Stimmung: +4 Gold je eigenem Zug, Mustern heilt 50 % statt 35 %. Glut: jeder gefallene Gegner und jede Eroberung gibt einen Stapel (+10 % Schaden, höchstens 5), jeder eigene Zug kühlt einen ab. Stille: Krieger nehmen 15 % weniger Schaden. |
+| **Bündnisse und Verrat** | Ein Bündnis anzubieten kostet den Zug; bietet der andere auch an, gilt es. Wer einen Verbündeten angreift, begeht **Verrat**: Das Bündnis bricht, der Verräter schlägt in dieser Razzia 25 % härter zu und bleibt als Verräter markiert (die KI verbündet sich nicht mehr mit ihm). Stehen nur noch zwei Dörfer, endet jedes Bündnis. |
+| **Ring-Karte** | Die Dörfer stehen im Kreis; angreifen darf man nur die beiden nächsten lebenden Nachbarn. |
+
+**Razzien sieht man:** Eine kleine Pixelszene zeigt Angreifer und Verteidiger, jeden Schlagwechsel und wer fällt.
+
+### Online
+
+- **Raum erstellen** gibt einen fünfstelligen Code. **Code teilen** schickt ihn samt Link `herzstein://room/CODE` über das Android-Teilen-Menü; wer den Link antippt, landet direkt beim Beitreten.
+- **Beitreten** mit Code, **Offene Räume** zeigt öffentliche Räume (zum Beitreten) und laufende öffentliche Kriege (zum **Zuschauen**). Zuschauen geht auch mit jedem Code.
+- **Zugzeit:** aus, 1 Min., 5 Min., 1 Std. oder 1 Tag. Läuft sie ab, zieht die KI für den Säumigen – jeder Mitspieler darf diesen Zug auslösen. Mit 1 Std. oder 1 Tag ist es eine **Fernpartie**: Der Raum hält zwei Wochen.
+- **KI-Sitze** zieht jedes verbundene Gerät, nicht nur der Gastgeber – verlässt der Gastgeber das Spiel, läuft der Krieg weiter.
+- **Lagerfeuer:** Chat mit Schnellrufen („Gnade!“, „Rache!“, „Gut gespielt“, „Verräter!“).
+- **Du bist am Zug:** eine Android-Benachrichtigung, solange die App im Hintergrund läuft; auf Wunsch zusätzlich ein eigenes **ntfy**-Thema für Push-Nachrichten bei geschlossener App.
+- **Rangliste:** Online-Kriege werden mit Elo gewertet (jeder Platz gegen jeden, die KI ist ein Gegner wie jeder andere).
+- **Zurück in Raum …** holt einen nach einem Neustart der App wieder in den eigenen Sitz.
+
+**So funktioniert online:** Der Server rechnet nichts vom Spiel. Er hält je Raum nur Seed, Regeln, Sitze, Chat und die
+Zugliste (`pick:…`, `attack:3`, `pact:2`, `muster`, `recruit`). Jedes Gerät spielt die Liste auf demselben Seed nach – die
+Simulation ist deterministisch, und die KI würfelt nie mit dem Würfel des Krieges, also sehen alle denselben Krieg. Ein Zug
+wird nur angenommen, wenn er genau an die nächste Stelle passt und vom eigenen Sitz kommt (oder für einen KI-Sitz, oder nach
+abgelaufener Zugzeit). Ein Test spielt einen ganzen Krieg mit zwei „Geräten“ gegen den echten Server durch.
 
 ### Raumserver betreiben
 
 `server/index.js`, Node ≥ 18, keine Abhängigkeiten. Port aus `SERVER_PORT` (Pelican/Pterodactyl) oder `PORT`, sonst 2530.
+Räume und Rangliste liegen in `server/data/` (bzw. `DATA_DIR`) und überstehen Neustarts; Räume verschwinden nach drei
+Stunden ohne Bewegung, Fernpartien nach zwei Wochen. Für Zug-Nachrichten `NTFY_URL` (und bei geschütztem ntfy `NTFY_TOKEN`) setzen.
 
 ```
 cd server && npm test && node index.js
 ```
 
-Räume liegen nur im Speicher und verschwinden nach drei Stunden ohne Bewegung. Die App nutzt standardmäßig die Adresse
-aus `Online.DEFAULT_SERVER`; im Spiel lässt sie sich unter **Krieg der Dörfer → Server** ändern.
+Die App nutzt standardmäßig die Adresse aus `Online.DEFAULT_SERVER`; im Spiel lässt sie sich unter **Krieg der Dörfer → Server** ändern.
 
-1. **2 bis 12 Spieler** wählen. Jeder bekommt eine eigene Fraktion (jede kommt nur einmal vor, die Reihenfolge wird ausgelost).
+### Grundregeln
+
+1. Jeder bekommt eine eigene Fraktion (jede kommt nur einmal vor, die Reihenfolge wird ausgelost).
 2. Zu Beginn wählt jeder **drei Einheiten** aus den sieben seiner Fraktion – das ist die Aufstellung seines Dorfes.
-3. Reihum ist ein Dorf am Zug: **angreifen**, **mustern** (15 Gold: heilen, Palisade +15) oder einen **gefallenen Krieger zurückholen** (25 Gold, halbes Leben).
+3. Reihum ist ein Dorf am Zug: **angreifen**, **mustern** (15 Gold: heilen, Palisade +15), einen **gefallenen Krieger zurückholen** (25 Gold, halbes Leben) oder ein **Bündnis** anbieten.
 4. Ein Dorf fällt, wenn die Palisade gebrochen **und** kein Krieger mehr steht. Es wird ausgeplündert, sein Gold geht an den Angreifer. Wer zuletzt steht, gewinnt.
 
-**Eine Razzia schwächt, sie löscht nicht.** Damit nicht die Zugreihenfolge allein siegt, gilt Gnade: In einer Razzia fällt nur,
+Eine Razzia schwächt, sie löscht nicht.** Damit nicht die Zugreihenfolge allein siegt, gilt Gnade: In einer Razzia fällt nur,
 wer schon angeschlagen hineinging (unter 50 % Leben) – und höchstens zwei Krieger je Seite; wer überlebt, behält mindestens
 15 % Leben. Jedes Dorf flickt zu Beginn seines eigenen Zuges 4 Palisade nach. Ein volles, gesundes Dorf übersteht den ersten
 Angriff, eine Eroberung braucht rund drei Razzien (Palisade brechen → zwei Krieger → den letzten).

@@ -1,27 +1,89 @@
 // Herzstein – Raumserver für „Krieg der Dörfer“ übers Internet.
 //
-// Der Server rechnet nichts vom Spiel. Er hält je Raum nur den Seed, die Sitze und die Liste der
+// Der Server rechnet nichts vom Spiel. Er hält je Raum nur Seed, Regeln, Sitze und die Liste der
 // Züge in Reihenfolge. Jedes Gerät spielt diese Liste auf demselben Seed nach (core/VillageWar.kt)
 // und kommt so zum selben Stand. Ein Zug wird nur angenommen, wenn er genau an die erwartete Stelle
 // passt (index == Anzahl bisheriger Züge) – so können sich zwei Geräte nie überholen.
 //
+// Wer darf einen Zug schicken?
+//  - der Inhaber des Sitzes,
+//  - jeder Mitspieler für einen KI-Sitz (die KI ist deterministisch, alle rechnen denselben Zug),
+//  - jeder Mitspieler für einen beliebigen Sitz, wenn die Zugzeit abgelaufen ist (die KI zieht dann).
+// Ein Zug für den falschen Sitz ist harmlos: Alle Geräte verwerfen ihn beim Nachspielen gleich.
+//
+// Räume und Rangliste liegen in data/*.json und überstehen einen Neustart.
 // Keine Abhängigkeiten, nur Node ≥ 18. Port aus SERVER_PORT (Pelican/Pterodactyl) oder PORT.
+// Optional: NTFY_URL (z. B. https://ntfy.example.com) und NTFY_TOKEN für „Du bist dran“-Nachrichten.
 
 'use strict';
 const http = require('http');
 const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 
+// Optional config.json neben dieser Datei (für Hoster ohne eigene Umgebungsvariablen):
+// { "ntfyUrl": "https://ntfy.example.com", "ntfyToken": "tk_…" }
+const CONFIG = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'config.json'), 'utf8')); } catch { return {}; } })();
 const PORT = Number(process.env.SERVER_PORT || process.env.PORT || 2530);
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+const NTFY_URL = (process.env.NTFY_URL || CONFIG.ntfyUrl || '').replace(/\/+$/, '');
+const NTFY_TOKEN = process.env.NTFY_TOKEN || CONFIG.ntfyToken || '';
 const MIN_SEATS = 2;
 const MAX_SEATS = 12;
 const MAX_ROOMS = 500;
 const ROOM_IDLE_MS = 3 * 60 * 60 * 1000; // drei Stunden ohne Bewegung → Raum weg
+const ASYNC_IDLE_MS = 14 * 24 * 60 * 60 * 1000; // Fernpartien: zwei Wochen
 const MAX_MOVES = 5000;
+const MAX_CHAT = 200;
 const MAX_BODY = 8 * 1024;
+const TURN_CHOICES = [0, 60, 120, 300, 3600, 86400]; // Sekunden; 0 = ohne Zeitlimit
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // ohne I, O, 0, 1
-const MOVE_RE = /^(pick:[A-Z0-9_]+(,[A-Z0-9_]+){0,5}|attack:\d{1,2}|muster|recruit)$/;
+const MOVE_RE = /^(pick:[A-Z0-9_]+(,[A-Z0-9_]+){0,5}|attack:\d{1,2}|pact:\d{1,2}|muster|recruit)$/;
+const RULES_RE = /^[a-z]+=\d(,[a-z]+=\d){0,7}$/;
+const ELO_K = 24;
+const AI_NAME = 'KI';
 
-const rooms = new Map();
+let rooms = new Map();
+let board = {}; // Name → { rating, games, wins }
+
+// ------------------------------------------------------------------ Speichern
+
+function load() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'rooms.json'), 'utf8'));
+    rooms = new Map(raw.map((r) => [r.code, r]));
+  } catch { /* noch nichts gespeichert */ }
+  try { board = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'leaderboard.json'), 'utf8')) || {}; } catch { board = {}; }
+}
+
+let saveTimer = null;
+function save() {
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    try {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+      writeAtomic('rooms.json', JSON.stringify([...rooms.values()]));
+      writeAtomic('leaderboard.json', JSON.stringify(board));
+    } catch (e) { console.error('save failed:', e.message); }
+  }, 500);
+  saveTimer.unref?.();
+}
+function writeAtomic(name, data) {
+  const file = path.join(DATA_DIR, name);
+  fs.writeFileSync(file + '.tmp', data);
+  fs.renameSync(file + '.tmp', file);
+}
+function flush() {
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    writeAtomic('rooms.json', JSON.stringify([...rooms.values()]));
+    writeAtomic('leaderboard.json', JSON.stringify(board));
+  } catch (e) { console.error('save failed:', e.message); }
+}
+
+// ------------------------------------------------------------------ Hilfen
 
 function newCode() {
   for (let tries = 0; tries < 50; tries++) {
@@ -33,22 +95,34 @@ function newCode() {
 }
 
 const token = () => crypto.randomBytes(16).toString('hex');
-const cleanName = (n, fallback) => {
-  const s = String(n ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 20);
-  return s || fallback;
-};
+const clean = (n, max) => String(n ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max);
+const cleanName = (n, fallback) => clean(n, 20) || fallback;
+const isAsync = (room) => room.turnSeconds >= 3600;
 
-/** Öffentliche Sicht auf einen Raum – ohne Tokens. */
-function view(room, since) {
+/** Öffentliche Sicht auf einen Raum – ohne Tokens und ohne Benachrichtigungs-Themen. */
+function view(room, since, chatSince) {
   const from = Math.max(0, Math.min(Number(since) || 0, room.moves.length));
+  const cFrom = Math.max(0, Math.min(Number(chatSince) || 0, room.chat.length));
+  const now = Date.now();
   return {
     code: room.code,
     seed: room.seed,
+    rules: room.rules,
+    title: room.title,
+    public: room.public,
+    turnSeconds: room.turnSeconds,
     started: room.started,
+    finished: !!room.result,
     seats: room.seats.map((s, i) => ({ seat: i, name: s.name, ai: s.ai, taken: !!s.token, host: i === 0 })),
     since: from,
     total: room.moves.length,
     moves: room.moves.slice(from),
+    chatSince: cFrom,
+    chatTotal: room.chat.length,
+    chat: room.chat.slice(cFrom),
+    // Restzeit des laufenden Zuges in Sekunden (null ohne Zeitlimit).
+    timeLeft: room.started && room.turnSeconds > 0 && !room.result
+      ? Math.max(0, Math.round((room.lastMoveAt + room.turnSeconds * 1000 - now) / 1000)) : null,
   };
 }
 
@@ -59,9 +133,20 @@ function seatOf(room, tok) {
 
 function sweep() {
   const now = Date.now();
-  for (const [code, r] of rooms) if (now - r.touched > ROOM_IDLE_MS) rooms.delete(code);
+  let changed = false;
+  for (const [code, r] of rooms) {
+    if (now - r.touched > (isAsync(r) ? ASYNC_IDLE_MS : ROOM_IDLE_MS)) { rooms.delete(code); changed = true; }
+  }
+  if (changed) save();
 }
-setInterval(sweep, 60 * 1000).unref();
+
+function notify(room, seat, text) {
+  const s = room.seats[seat];
+  if (!NTFY_URL || !s || s.ai || !s.token || !s.topic) return;
+  const headers = { Title: `Herzstein · ${room.code}`, Tags: 'crossed_swords', Click: `herzstein://room/${room.code}` };
+  if (NTFY_TOKEN) headers.Authorization = `Bearer ${NTFY_TOKEN}`;
+  fetch(`${NTFY_URL}/${s.topic}`, { method: 'POST', body: text, headers }).catch(() => {});
+}
 
 // ------------------------------------------------------------------ Endpunkte
 
@@ -70,24 +155,39 @@ function createRoom(body) {
   if (rooms.size >= MAX_ROOMS) return [503, { error: 'server_full' }];
   const seats = Array.isArray(body.seats) ? body.seats : null;
   if (!seats || seats.length < MIN_SEATS || seats.length > MAX_SEATS) return [400, { error: 'seats' }];
+  const rules = String(body.rules ?? '');
+  if (rules && !RULES_RE.test(rules)) return [400, { error: 'rules' }];
+  const turnSeconds = TURN_CHOICES.includes(Number(body.turnSeconds)) ? Number(body.turnSeconds) : 0;
   const code = newCode();
   if (!code) return [503, { error: 'no_code' }];
   const hostToken = token();
+  const now = Date.now();
+  const hostName = cleanName(body.name, 'Host');
   const room = {
     code,
     // Der Seed muss in ein Kotlin-Long passen; 48 Bit reichen und bleiben in JS exakt.
     seed: crypto.randomInt(2 ** 47) * 2 + crypto.randomInt(2),
+    rules,
+    title: clean(body.title, 32) || `${hostName}s Krieg`,
+    public: !!body.public,
+    turnSeconds,
     started: false,
-    touched: Date.now(),
+    created: now,
+    touched: now,
+    lastMoveAt: now,
     moves: [],
+    chat: [],
+    result: null,
     seats: seats.map((s, i) => ({
       ai: i !== 0 && !!(s && s.ai), // Sitz 0 ist immer der Gastgeber
-      name: i === 0 ? cleanName(body.name, 'Host') : (s && s.ai ? 'KI' : ''),
+      name: i === 0 ? hostName : (s && s.ai ? AI_NAME : ''),
       token: i === 0 ? hostToken : null,
+      topic: i === 0 ? `herzstein-${token()}` : null,
     })),
   };
   rooms.set(code, room);
-  return [200, { token: hostToken, seat: 0, room: view(room, 0) }];
+  save();
+  return [200, { token: hostToken, seat: 0, topic: room.seats[0].topic, ntfy: NTFY_URL || null, room: view(room, 0, 0) }];
 }
 
 function join(room, body) {
@@ -95,19 +195,29 @@ function join(room, body) {
   const free = room.seats.findIndex((s) => !s.ai && !s.token);
   if (free < 0) return [409, { error: 'full' }];
   const t = token();
-  room.seats[free].token = t;
-  room.seats[free].name = cleanName(body.name, `Spieler ${free + 1}`);
-  return [200, { token: t, seat: free, room: view(room, 0) }];
+  const s = room.seats[free];
+  s.token = t;
+  s.name = cleanName(body.name, `Spieler ${free + 1}`);
+  s.topic = `herzstein-${token()}`;
+  return [200, { token: t, seat: free, topic: s.topic, ntfy: NTFY_URL || null, room: view(room, 0, 0) }];
+}
+
+/** Eigener Sitz zu einem Token – für „Zurück in Raum“ nach einem Neustart der App. */
+function me(room, body) {
+  const seat = seatOf(room, body.token);
+  if (seat < 0) return [403, { error: 'not_in_room' }];
+  return [200, { token: body.token, seat, topic: room.seats[seat].topic, ntfy: NTFY_URL || null, room: view(room, 0, 0) }];
 }
 
 function start(room, body) {
   if (seatOf(room, body.token) !== 0) return [403, { error: 'host_only' }];
   if (!room.started) {
     // Freie Sitze übernimmt die KI, damit niemand warten muss.
-    for (const s of room.seats) if (!s.ai && !s.token) { s.ai = true; s.name = 'KI'; }
+    for (const s of room.seats) if (!s.ai && !s.token) { s.ai = true; s.name = AI_NAME; }
     room.started = true;
+    room.lastMoveAt = Date.now();
   }
-  return [200, { room: view(room, 0) }];
+  return [200, { room: view(room, 0, 0) }];
 }
 
 /** Gastgeber übergibt einen Sitz an die KI (z. B. wenn jemand die Verbindung verloren hat). */
@@ -116,25 +226,122 @@ function toAi(room, body) {
   const seat = Number(body.seat);
   if (!Number.isInteger(seat) || seat <= 0 || seat >= room.seats.length) return [400, { error: 'seat' }];
   const s = room.seats[seat];
-  s.ai = true; s.token = null; s.name = 'KI';
-  return [200, { room: view(room, 0) }];
+  s.ai = true; s.token = null; s.name = AI_NAME; s.topic = null;
+  return [200, { room: view(room, 0, 0) }];
 }
 
 function move(room, body) {
   if (!room.started) return [409, { error: 'not_started' }];
+  if (room.result) return [409, { error: 'finished' }];
   const seat = Number(body.seat);
   const index = Number(body.index);
   const m = String(body.move ?? '');
   if (!Number.isInteger(seat) || seat < 0 || seat >= room.seats.length) return [400, { error: 'seat' }];
   if (!MOVE_RE.test(m)) return [400, { error: 'move' }];
   const who = seatOf(room, body.token);
-  // Eigener Sitz – oder der Gastgeber zieht für einen KI-Sitz.
-  const allowed = who === seat || (who === 0 && room.seats[seat].ai);
+  if (who < 0) return [403, { error: 'not_your_seat' }];
+  const timedOut = room.turnSeconds > 0 && Date.now() - room.lastMoveAt >= room.turnSeconds * 1000;
+  const allowed = who === seat || room.seats[seat].ai || timedOut;
   if (!allowed) return [403, { error: 'not_your_seat' }];
   if (index !== room.moves.length) return [409, { error: 'out_of_order', total: room.moves.length }];
   if (room.moves.length >= MAX_MOVES) return [409, { error: 'too_long' }];
-  room.moves.push({ seat, move: m });
+  const entry = { seat, move: m };
+  if (who !== seat && !room.seats[seat].ai) entry.timeout = true;
+  room.moves.push(entry);
+  room.lastMoveAt = Date.now();
+  // Wer jetzt dran ist, weiß nur das Spiel – das Gerät sagt es mit.
+  const next = Number(body.next);
+  if (Number.isInteger(next) && next >= 0 && next < room.seats.length && next !== who) {
+    notify(room, next, `Du bist am Zug im Krieg „${room.title}“.`);
+  }
   return [200, { total: room.moves.length }];
+}
+
+function chat(room, body) {
+  const who = seatOf(room, body.token);
+  if (who < 0) return [403, { error: 'not_in_room' }];
+  const text = clean(body.text, 140);
+  if (!text) return [400, { error: 'empty' }];
+  room.chat.push({ seat: who, name: room.seats[who].name, text, t: Date.now() });
+  if (room.chat.length > MAX_CHAT) room.chat.splice(0, room.chat.length - MAX_CHAT);
+  return [200, { chatTotal: room.chat.length }];
+}
+
+/**
+ * Ergebnis melden (einmal je Raum): Reihenfolge der Sitze vom Sieger abwärts. Jedes Gerät kennt
+ * dasselbe Ergebnis; das erste, das meldet, zählt. Elo nach Namen, die KI zählt als ein Spieler.
+ */
+function result(room, body) {
+  const who = seatOf(room, body.token);
+  if (who < 0) return [403, { error: 'not_in_room' }];
+  if (room.result) return [200, { already: true, leaderboard: top(20) }];
+  const order = Array.isArray(body.order) ? body.order.map(Number) : [];
+  const n = room.seats.length;
+  if (order.length !== n || new Set(order).size !== n || order.some((x) => !Number.isInteger(x) || x < 0 || x >= n)) {
+    return [400, { error: 'order' }];
+  }
+  if (room.moves.length < n * 2) return [409, { error: 'too_short' }];
+  room.result = { order, at: Date.now() };
+  rate(order.map((s) => (room.seats[s].ai ? AI_NAME : room.seats[s].name)));
+  return [200, { leaderboard: top(20) }];
+}
+
+function entry(name) {
+  return board[name] || (board[name] = { rating: 1000, games: 0, wins: 0 });
+}
+
+/** Mehrspieler-Elo: jeder gegen jeden, der Höherplatzierte gewinnt das Paar. */
+function rate(names) {
+  const distinct = [...new Set(names)];
+  if (distinct.length < 2 || distinct.every((n) => n === AI_NAME)) return;
+  const delta = Object.fromEntries(distinct.map((n) => [n, 0]));
+  for (let i = 0; i < names.length; i++) {
+    for (let j = i + 1; j < names.length; j++) {
+      const a = names[i]; const b = names[j];
+      if (a === b) continue;
+      const ra = entry(a).rating; const rb = entry(b).rating;
+      const ea = 1 / (1 + 10 ** ((rb - ra) / 400));
+      const k = ELO_K / (names.length - 1);
+      delta[a] += k * (1 - ea);
+      delta[b] -= k * (1 - ea);
+    }
+  }
+  for (const n of distinct) {
+    const e = entry(n);
+    e.rating = Math.round(e.rating + delta[n]);
+    e.games++;
+  }
+  entry(names[0]).wins++;
+}
+
+function top(limit) {
+  return Object.entries(board)
+    .filter(([n]) => n !== AI_NAME)
+    .map(([name, e]) => ({ name, ...e }))
+    .sort((a, b) => b.rating - a.rating || b.wins - a.wins)
+    .slice(0, limit);
+}
+
+/** Offene öffentliche Räume zum Beitreten und laufende öffentliche Kriege zum Zuschauen. */
+function lobby() {
+  sweep();
+  const list = [];
+  for (const r of rooms.values()) {
+    if (!r.public || r.result) continue;
+    list.push({
+      code: r.code,
+      title: r.title,
+      started: r.started,
+      seats: r.seats.length,
+      free: r.started ? 0 : r.seats.filter((s) => !s.ai && !s.token).length,
+      humans: r.seats.filter((s) => s.token).length,
+      turnSeconds: r.turnSeconds,
+      rules: r.rules,
+      moves: r.moves.length,
+    });
+  }
+  list.sort((a, b) => (a.started - b.started) || (b.free - a.free) || (b.humans - a.humans));
+  return [200, { rooms: list.slice(0, 50) }];
 }
 
 // ------------------------------------------------------------------ HTTP
@@ -176,24 +383,28 @@ const server = http.createServer(async (req, res) => {
       return res.end();
     }
     if (req.method === 'GET' && (parts.length === 0 || parts[0] === 'health')) {
-      return send(res, 200, { ok: true, game: 'herzstein', rooms: rooms.size, version: 1 });
+      return send(res, 200, { ok: true, game: 'herzstein', rooms: rooms.size, version: 2, ntfy: NTFY_URL || null });
     }
+    if (req.method === 'GET' && parts[0] === 'leaderboard') return send(res, 200, { leaderboard: top(50) });
     if (parts[0] !== 'rooms') return send(res, 404, { error: 'not_found' });
 
+    if (parts.length === 1 && req.method === 'GET') { const [s, o] = lobby(); return send(res, s, o); }
     if (parts.length === 1 && req.method === 'POST') {
       const [s, o] = createRoom(await readBody(req));
       return send(res, s, o);
     }
     const room = rooms.get(String(parts[1] || '').toUpperCase());
     if (!room) return send(res, 404, { error: 'no_room' });
-    room.touched = Date.now();
 
-    if (parts.length === 2 && req.method === 'GET') return send(res, 200, view(room, url.searchParams.get('since')));
+    if (parts.length === 2 && req.method === 'GET') {
+      return send(res, 200, view(room, url.searchParams.get('since'), url.searchParams.get('chat')));
+    }
     if (parts.length === 3 && req.method === 'POST') {
       const body = await readBody(req);
-      const handler = { join, start, ai: toAi, move }[parts[2]];
+      const handler = { join, me, start, ai: toAi, move, chat, result }[parts[2]];
       if (!handler) return send(res, 404, { error: 'not_found' });
       const [s, o] = handler(room, body);
+      if (s === 200) { room.touched = Date.now(); save(); }
       return send(res, s, o);
     }
     return send(res, 405, { error: 'method' });
@@ -202,8 +413,18 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+/** Nur für Tests: Speicher leeren und neu laden. */
+function reset() { rooms = new Map(); board = {}; }
+
 if (require.main === module) {
-  server.listen(PORT, '0.0.0.0', () => console.log(`Herzstein room server on port ${PORT}`));
+  load();
+  setInterval(sweep, 60 * 1000).unref();
+  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { flush(); process.exit(0); });
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log(`Herzstein room server on port ${PORT} (${rooms.size} rooms loaded)`);
+    // Pelican/Pterodactyl erkennen den Start an einer dieser Zeilen.
+    console.log('Server started. Listening and online.');
+  });
 }
 
-module.exports = { server, rooms };
+module.exports = { server, load, flush, reset, get rooms() { return rooms; }, get board() { return board; } };

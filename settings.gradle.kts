@@ -11,5 +11,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "AbyssalCovenant"
+rootProject.name = "Herzstein"
 include(":core", ":app")

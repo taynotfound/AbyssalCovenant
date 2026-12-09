@@ -123,6 +123,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         }
         setContentView(root)
         refreshPause()
+        root.post { handleLink(intent) }
         // Nach dem Start einmal still nach einem neueren Build fragen.
         root.postDelayed({ checkForUpdates(silent = true) }, 1500L)
     }
@@ -166,6 +167,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
 
     override fun onPause() {
         super.onPause()
+        TurnAlerts.foreground = false
         save()
         pausedAt = System.currentTimeMillis()
         appPaused = true
@@ -180,6 +182,8 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
             game.applyOffline(pausedAt, System.currentTimeMillis())?.let { game.cards.addLast(it) }
         }
         appPaused = false
+        TurnAlerts.foreground = true
+        TurnAlerts.clear(this)
         Music.resume()
         refreshPause()
     }
@@ -194,12 +198,27 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
 
     private var villageWar: VillageWarPopup? = null
 
-    fun showVillageWar() {
-        if (villageWar != null) return
-        val popup = VillageWarPopup(this) { dismissVillageWar() }
-        villageWar = popup
-        root.addView(popup, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    fun showVillageWar(room: String? = null) {
+        val popup = villageWar ?: VillageWarPopup(this) { dismissVillageWar() }.also {
+            villageWar = it
+            root.addView(it, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        room?.let { popup.openRoom(it) }
         refreshPause()
+    }
+
+    /** herzstein://room/CODE – aus einem geteilten Link oder einer Zug-Benachrichtigung. */
+    private fun handleLink(intent: android.content.Intent?) {
+        val uri = intent?.data ?: return
+        if (uri.scheme != "herzstein" || uri.host != "room") return
+        val code = uri.lastPathSegment?.trim()?.uppercase()?.takeIf { it.matches(Regex("[A-Z2-9]{5}")) } ?: return
+        showVillageWar(code)
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleLink(intent)
     }
 
     fun dismissVillageWar() {

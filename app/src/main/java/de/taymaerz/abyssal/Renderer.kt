@@ -671,26 +671,7 @@ class Renderer {
      * Einheiten-Bild je Körper. Neue Fraktions-Einheiten teilen sich die drei Grundkörper und werden
      * über die Palette ihrer Fraktion eingefärbt (Spielerfarbe): Bund natürlich, Asche hell, Stille dunkel.
      */
-    private fun bodySprite(b: Body): String {
-        val base = when (b) {
-            Body.ROTZAHN -> "rotzahn"
-            Body.MOOSSPAEHER -> "moos"
-            Body.SCHLACKENHAND -> "schlacke"
-            Body.UEBERLAEUFER -> "knappe#cult"
-            Body.VORBOTE -> "schlacke#hot"
-            // Sagenhafte Wesen strahlen in Gold und Silber.
-            Body.LEG_EINHORN -> "moos#hot"
-            Body.LEG_DSCHINN -> "schlacke#purple#hot"
-            Body.LEG_PHOENIX -> "moos#purple#hot"
-            Body.LEG_LEVIATHAN -> "rotzahn#hot"
-            else -> when (b.stats.role) {
-                de.taymaerz.abyssal.core.Role.FERN -> "moos"
-                de.taymaerz.abyssal.core.Role.STUETZE -> "schlacke"
-                else -> "rotzahn"
-            }
-        }
-        return base + b.faction.tint
-    }
+    private fun bodySprite(b: Body): String = bodySpriteName(b)
     /** Hängt eine Bildendung an den Namen, vor eventuellen Umwandlungen („knappe#cult“ → „knappe_a#cult“). */
     private fun suffix(base: String, s: String) = if ('#' in base) base.substringBefore('#') + s + "#" + base.substringAfter('#') else base + s
 
@@ -1489,4 +1470,29 @@ class Renderer {
 
     /** Kerzenpositionen eines Tempelfelds (für Licht und alte Aufrufer). */
     fun candlesOf(i: Int): List<Pair<Float, Float>> = listOf(4.5f / TP to 6f / TP, 10.5f / TP to 6f / TP)
+}
+
+/**
+ * Einheiten-Bild je Körper. Neue Fraktions-Einheiten teilen sich die drei Grundkörper und werden
+ * über die Palette ihrer Fraktion eingefärbt (Spielerfarbe): Bund natürlich, Asche hell, Stille dunkel.
+ */
+internal fun bodySpriteName(b: Body): String {
+        val base = when (b) {
+        Body.ROTZAHN -> "rotzahn"
+        Body.MOOSSPAEHER -> "moos"
+        Body.SCHLACKENHAND -> "schlacke"
+        Body.UEBERLAEUFER -> "knappe#cult"
+        Body.VORBOTE -> "schlacke#hot"
+        // Sagenhafte Wesen strahlen in Gold und Silber.
+        Body.LEG_EINHORN -> "moos#hot"
+        Body.LEG_DSCHINN -> "schlacke#purple#hot"
+        Body.LEG_PHOENIX -> "moos#purple#hot"
+        Body.LEG_LEVIATHAN -> "rotzahn#hot"
+        else -> when (b.stats.role) {
+            de.taymaerz.abyssal.core.Role.FERN -> "moos"
+            de.taymaerz.abyssal.core.Role.STUETZE -> "schlacke"
+            else -> "rotzahn"
+        }
+    }
+    return base + b.faction.tint
 }

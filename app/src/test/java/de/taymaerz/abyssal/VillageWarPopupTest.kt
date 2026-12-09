@@ -57,6 +57,31 @@ class VillageWarPopupTest {
         ), 0, 0, emptyList()), seat = 0)
         shot(lobby, w, h, File(out, "villagewar-online.png"), "Online-Lobby")
 
+        // Razzia mit Animation (Standbild am Ende), Bündnisse, Ring, Fraktionskräfte.
+        val raid = VillageWarPopup(ctx) {}
+        raid.prepareForTest(5, withUnits = true, rules = de.taymaerz.abyssal.core.VillageWar.Rules(ring = true))
+        raid.playForTest(de.taymaerz.abyssal.core.VillageWar.Move.Pact(2))
+        raid.playForTest(de.taymaerz.abyssal.core.VillageWar.Move.Attack(2))
+        shot(raid, w, h, File(out, "villagewar-raid.png"), "Razzia")
+
+        // Online-Zug mit Chat und Zugzeit.
+        val chat = VillageWarPopup(ctx) {}
+        chat.prepareOnlineGameForTest(4, seat = 0, lines = listOf(
+            Online.ChatLine(1, "Mia", "Gnade!"), Online.ChatLine(0, "Tay", "Niemals."), Online.ChatLine(2, "Rolf", "Verräter!"),
+        ), secondsLeft = 222)
+        shot(chat, w, h, File(out, "villagewar-chat.png"), "Online-Zug")
+
+        val browse = VillageWarPopup(ctx) {}
+        browse.prepareBrowseForTest(listOf(
+            Online.Listing("K7QMX", "Tays Krieg", false, 6, 3, 3, 300, "powers=1,pacts=1,ring=1,ai=2"),
+            Online.Listing("Q2WER", "Fernpartie", true, 4, 0, 2, 86400, "powers=1,pacts=0,ring=0,ai=1"),
+        ))
+        shot(browse, w, h, File(out, "villagewar-browse.png"), "Offene Räume")
+
+        val ranks = VillageWarPopup(ctx) {}
+        ranks.prepareRanksForTest(listOf(Online.Rank("Mia", 1062, 9, 5), Online.Rank("Tay", 1031, 9, 3), Online.Rank("Rolf", 977, 4, 0)))
+        shot(ranks, w, h, File(out, "villagewar-ranks.png"), "Rangliste")
+
         // Das Titelbild mit dem neuen Knopf für den Mehrspielermodus.
         val title = TitleView(ctx, object : TitleView.Listener {
             override fun onTitleButton(id: String) {}

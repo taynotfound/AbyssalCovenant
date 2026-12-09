@@ -1,12 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Herzstein: der glühende Kristall aus dem Titelbild, als Pixelgrafik (18 × 18, je 6 dp). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#1A0F22" android:pathData="M0,0h108v108h-108z" />
-    <!-- Berg -->
-    <path android:fillColor="#3A2452" android:pathData="M10,92 L42,30 L54,46 L66,26 L98,92 Z" />
-    <!-- Herzstein -->
-    <path android:fillColor="#FF7A20" android:strokeColor="#120818" android:strokeWidth="4"
-        android:pathData="M54,52 L68,68 L54,86 L40,68 Z" />
-    <path android:fillColor="#FFD040" android:pathData="M54,60 L60,68 L54,76 L48,68 Z" />
+    <path android:fillColor="#1A0F14" android:pathData="M0,0h108v108h-108z" />
+    <!-- Schein -->
+    <path android:fillColor="#3A1A12" android:pathData="M24,30h60v48h-60z" />
+    <path android:fillColor="#4E2414" android:pathData="M30,36h48v36h-48z" />
+    <!-- Berg im Hintergrund -->
+    <path android:fillColor="#2B1E19" android:pathData="M0,90h108v18h-108z M12,84h18v6h-18z M78,84h18v6h-18z" />
+    <path android:fillColor="#140C0A" android:pathData="M48,18h12v6h-12z M42,24h6v6h-6z M60,24h6v6h-6z M36,30h6v6h-6z M66,30h6v6h-6z M30,36h6v6h-6z M72,36h6v6h-6z M24,42h6v6h-6z M78,42h6v6h-6z M18,48h6v6h-6z M84,48h6v6h-6z M18,54h6v6h-6z M84,54h6v6h-6z M24,60h6v6h-6z M78,60h6v6h-6z M30,66h6v6h-6z M72,66h6v6h-6z M36,72h6v6h-6z M66,72h6v6h-6z M42,78h6v6h-6z M66,78h6v6h-6z M48,84h6v6h-6z M60,84h6v6h-6z M54,90h6v6h-6z" />
+    <path android:fillColor="#FFF6D8" android:pathData="M48,24h6v6h-6z M42,30h6v6h-6z M36,36h6v6h-6z M30,42h6v6h-6z" />
+    <path android:fillColor="#FFE89A" android:pathData="M48,30h6v6h-6z M42,36h6v6h-6z M36,42h6v6h-6z M24,48h12v6h-12z M24,54h6v6h-6z" />
+    <path android:fillColor="#FFB347" android:pathData="M54,24h6v6h-6z M54,30h12v6h-12z M48,36h18v6h-18z M42,42h24v6h-24z M36,48h30v6h-30z M30,54h36v6h-36z M30,60h30v6h-30z M36,66h18v6h-18z M42,72h6v6h-6z" />
+    <path android:fillColor="#E0701E" android:pathData="M66,36h6v6h-6z M66,42h12v6h-12z M66,48h12v6h-12z M66,54h6v6h-6z M60,60h12v6h-12z M54,66h12v6h-12z M48,72h12v6h-12z M48,78h12v6h-12z" />
+    <path android:fillColor="#8E2A22" android:pathData="M78,48h6v6h-6z M72,54h12v6h-12z M72,60h6v6h-6z M66,66h6v6h-6z M60,72h6v6h-6z M60,78h6v6h-6z M54,84h6v6h-6z" />
 </vector>
