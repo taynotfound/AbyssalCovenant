@@ -10,6 +10,10 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import de.taymaerz.abyssal.core.Artifact
+import de.taymaerz.abyssal.core.payRivalTribute
+import de.taymaerz.abyssal.core.raidRival
+import de.taymaerz.abyssal.core.rivalDefense
+import de.taymaerz.abyssal.core.rivalRaidChance
 import de.taymaerz.abyssal.core.Aspect
 import de.taymaerz.abyssal.core.Body
 import de.taymaerz.abyssal.core.Market
@@ -693,7 +697,45 @@ class Screens(private val a: MainActivity) {
                 act(g.startExpedition(exTarget, exStance, team, System.currentTimeMillis()), tr("Die Zelle bricht auf.", "The cell sets out."), close = true)
                 exTeam.clear()
             }, 4f)
+            rivalSection(s, team)
         }
+    }
+
+    /** Der Gegenkult: Lage, Überfall mit der gewählten Zelle, Tribut. */
+    private fun rivalSection(s: Sheet, team: List<de.taymaerz.abyssal.core.Creature>) {
+        val r = g.rival
+        if (r.faction == null) return
+        s.section(tr("Gegenkult", "Rival cult"))
+        if (r.crushed) {
+            s.add(Ui.card(a, iconPreview(Icon.SKULL, null, Pal.MUTED), r.name, tr("Zerschlagen. Ihre Hallen stehen leer. Siege ${r.playerWins} : ${r.rivalWins}.", "Crushed. Their halls stand empty. Victories ${r.playerWins} : ${r.rivalWins}."), enabled = false) {})
+            return
+        }
+        val mood = when {
+            r.truce(g.day) -> tr("Ruhe bis Tag ${r.truceUntilDay}", "calm until day ${r.truceUntilDay}") to Pal.GOOD
+            r.hostility >= 60f -> tr("kampfbereit", "ready for war") to Pal.EMBER
+            r.hostility >= 30f -> tr("lauernd", "lurking") to Pal.GOLD
+            else -> tr("ruhig", "quiet") to Pal.DIM
+        }
+        val danger = if (g.rivalDefense() >= r.strength) tr("Deine Wachen halten ihnen stand.", "Your guards can hold them off.") else tr("Deine Wachen sind ihnen unterlegen.", "Your guards are outmatched.")
+        s.add(Ui.card(a, iconPreview(Icon.CANDLE, null, Pal.EMBER), r.name,
+            tr("${r.faction!!.label} · Stärke ${r.strength.toInt()} · Ruhm ${r.renown} (du ${g.renown})\nAbwehr ${g.rivalDefense().toInt()} · $danger\nSiege ${r.playerWins} : ${r.rivalWins}",
+                "${r.faction!!.label} · strength ${r.strength.toInt()} · renown ${r.renown} (you ${g.renown})\nDefence ${g.rivalDefense().toInt()} · $danger\nVictories ${r.playerWins} : ${r.rivalWins}"),
+            state = stateChip(mood.first, mood.second)) {})
+        val chance = g.rivalRaidChance(team)
+        val raided = r.raidedDay == g.day
+        s.para(when {
+            raided -> tr("Heute wurde schon ein Überfall gewagt.", "A raid was already attempted today.")
+            team.isEmpty() -> tr("Wähle oben 1–3 Kreaturen für einen Überfall.", "Choose 1–3 creatures above for a raid.")
+            else -> tr("Überfall mit dieser Zelle: ${(chance * 100).toInt()} % Erfolg. Scheitert er, kommt sie verwundet zurück.", "Raid with this cell: ${(chance * 100).toInt()} % success. If it fails, the cell returns wounded.")
+        }, Pal.MUTED, 12f)
+        s.add(Ui.button(a, tr("Gegenkult überfallen", "Raid the rival cult"), enabled = team.isNotEmpty() && !raided) {
+            act(g.raidRival(team, System.currentTimeMillis()), tr("Die Zelle schlägt zu.", "The cell strikes."), close = true)
+            exTeam.clear()
+        }, 4f)
+        s.add(Ui.button(a, tr("Tribut zahlen (${r.tributeCost()} Gold, ${de.taymaerz.abyssal.core.Rival.TRUCE_DAYS} Tage Ruhe)", "Pay tribute (${r.tributeCost()} gold, ${de.taymaerz.abyssal.core.Rival.TRUCE_DAYS} days of calm)"),
+            primary = false, enabled = !r.truce(g.day) && g.gold >= r.tributeCost()) {
+            act(g.payRivalTribute(), tr("Für ein paar Tage herrscht Ruhe.", "There will be calm for a few days."))
+        }, 4f)
     }
 
     // =====================================================================

@@ -83,6 +83,16 @@ Wegen gewinnen; der erste Weg, der sein Ziel erreicht, beendet ihn (auch mitten 
 Menü → **Siege** zeigt alle drei Fortschritte. Der Wirtschaftssieg zählt alles je eingenommene Gold, nicht nur den
 Lagerbestand – Ausgeben ist also kein Rückschritt. Wer vor dem Ziel fällt, verliert trotzdem.
 
+## Gegenkult
+
+Ab Tag 3 gräbt ein zweiter, KI-gesteuerter Kult im Berg (immer eine andere Fraktion als deine) und wetteifert mit dir um Ruhm. Er wächst täglich und handelt nach Temperament: **Glut** überfällt deine Vorräte, **Stille** sabotiert die Gemeinde, **Stimmung** plündert deine Expeditionsziele vorher leer. Kampfbereite Kreaturen, Fallen und der Herold zählen als Abwehr.
+
+Im Zellen-Menü überfällst du ihn einmal am Tag mit bis zu drei Kreaturen oder kaufst dir mit Tribut drei Tage Ruhe. Jede Niederlage bremst sein Wachstum; mit fünf Siegen Vorsprung oder unter Stärke 6 ist er zerschlagen (+1 Relikt, +5 Ruhm).
+
+| Gegenkult im Zellen-Menü |
+|---|
+| <img src="docs/screenshots/rival.png" width="280"> |
+
 ## Krieg der Dörfer (2–12 Spieler: lokal, gegen KI, online)
 
 Titelbild → **Krieg der Dörfer**. Gespielt wird auf einem Gerät, gegen die KI oder online – in jeder Mischung.

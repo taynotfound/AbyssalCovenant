@@ -69,6 +69,13 @@ object SaveGame {
         o.put("lwDanger", JSONArray(g.lichtwacht.danger.map { (it * 100).toInt() }))
         o.put("lwWeights", JSONArray(g.lichtwacht.weights.map { it.toDouble() }))
         o.put("lwWaves", g.lichtwacht.wavesLearned)
+        g.rival.let { r ->
+            o.put("rival", JSONObject().apply {
+                put("faction", r.faction?.name ?: ""); put("strength", r.strength.toDouble()); put("renown", r.renown)
+                put("hostility", r.hostility.toDouble()); put("truce", r.truceUntilDay); put("raided", r.raidedDay)
+                put("crushed", r.crushed); put("pw", r.playerWins); put("rw", r.rivalWins)
+            })
+        }
         o.put("dream", g.dream.toDouble())
         o.put("boons", JSONArray(g.boons.map { it.name }))
         o.put("dreamChoices", JSONArray(g.dreamChoices.map { it.name }))
@@ -188,6 +195,13 @@ object SaveGame {
         o.optJSONArray("lwDanger")?.let { a -> for (i in g.lichtwacht.danger.indices) g.lichtwacht.danger[i] = a.optInt(i) / 100f }
         o.optJSONArray("lwWeights")?.let { a -> for (i in g.lichtwacht.weights.indices) g.lichtwacht.weights[i] = a.optDouble(i, 1.0).toFloat() }
         g.lichtwacht.wavesLearned = o.optInt("lwWaves", 0)
+        o.optJSONObject("rival")?.let { j ->
+            val r = g.rival
+            r.faction = Faction.entries.firstOrNull { it.name == j.optString("faction") }
+            r.strength = j.optDouble("strength", 14.0).toFloat(); r.renown = j.optInt("renown")
+            r.hostility = j.optDouble("hostility", 20.0).toFloat(); r.truceUntilDay = j.optInt("truce"); r.raidedDay = j.optInt("raided", -1)
+            r.crushed = j.optBoolean("crushed"); r.playerWins = j.optInt("pw"); r.rivalWins = j.optInt("rw")
+        }
         fun names(key: String): List<String> = o.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
         g.dream = o.optDouble("dream", 0.0).toFloat()
         names("boons").forEach { n -> runCatching { Boon.valueOf(n) }.getOrNull()?.let { g.boons += it } }

@@ -188,6 +188,7 @@ class Game(seed: Long = System.nanoTime()) {
     private var accumulator = 0f
     private var secondTimer = 0f
     val lichtwacht = Lichtwacht()
+    val rival = Rival(seed xor 0x52495641L)
     private var fieldTimer = 0f
 
     init { newMap() }
@@ -923,6 +924,8 @@ class Game(seed: Long = System.nanoTime()) {
     fun revoke(c: Commandment) {
         if (commandments.remove(c)) { devotion = (devotion - 3f).coerceAtLeast(0f); log(tr("Gebot widerrufen: „${c.label}“", "Commandment revoked: “${c.label}”")) }
     }
+
+    internal fun gainRenown(n: Int) = addRenown(n)
 
     private fun addRenown(n: Int) {
         val before = rank
@@ -1729,6 +1732,7 @@ class Game(seed: Long = System.nanoTime()) {
         }
         cards.addLast(Card(tr("Tag $day · ${omen.title}", "Day $day · ${omen.title}"), text, CardKind.INFO, "🔮"))
         marketNewDay()
+        rivalDay()
         clampResources()
     }
 
