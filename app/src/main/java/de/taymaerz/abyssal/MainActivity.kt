@@ -161,6 +161,8 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     }
 
     fun save() {
+        // Als Mitwächter gehört der Stand dem Gastgeber – der eigene Spielstand bleibt unberührt.
+        if (Coop.guest) return
         if (!inGame || game.gameOver || game.victory) return
         prefs.edit().putString("save", SaveGame.save(game, System.currentTimeMillis())).apply()
     }
@@ -298,6 +300,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     // =====================================================================
 
     fun showTitle() {
+        if (Coop.guest) leaveCoop()
         save()
         inGame = false
         storyOpen = false
@@ -321,6 +324,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     }
 
     fun startNewGame() {
+        if (Coop.active) leaveCoop()
         game = Game()
         startTemplate = Game(0)
         advisorQueue.clear()
@@ -375,6 +379,9 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
             val sec = kotlin.math.ceil(g.secondsToWave).toInt()
             if (sec != lastTickSec && sec > 0) { lastTickSec = sec; Sfx.play(if (sec <= 3) Sfx.S.TOCK else Sfx.S.TICK, 0) }
         } else lastTickSec = -1
+        // Koop: Stand hochladen bzw. holen. Mitwächter sehen keine Karten ihrer lokalen Zwischenrechnung.
+        Coop.tick(dt, { game }, ::replaceCoopGame, ::toast)
+        if (Coop.guest) g.cards.clear()
         // Karten der Simulation verteilen
         while (g.cards.isNotEmpty() && !storyOpen && inGame) {
             val card = g.cards.removeFirst()
@@ -575,6 +582,10 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     }
 
     override fun onDock(d: Dock) {
+        if (Coop.guest && d in listOf(Dock.CREATURES, Dock.RESEARCH, Dock.CULT, Dock.CELLS)) {
+            toast(tr("Als Mitwächter hilfst du auf der Karte – verwalten tut ${Coop.hostName}.", "As a watcher you help on the map – ${Coop.hostName} does the managing."))
+            return
+        }
         when (d) {
             Dock.HAND -> { setMode(Mode.Hand); overlay.spellBarOpen = false; toast(tr("Hand: Antippen treibt an, Halten und Ziehen trägt.", "Hand: tap to spur on, hold and drag to carry.")) }
             Dock.BUILD -> screens.build()
@@ -587,6 +598,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     }
 
     override fun onSpeed() {
+        if (Coop.guest) { toast(tr("Das Tempo bestimmt ${Coop.hostName}.", "${Coop.hostName} sets the speed.")); return }
         if (userPaused) { userPaused = false; speedIndex = 0 }
         else if (speedIndex == speeds.size - 1) userPaused = true
         else speedIndex++
@@ -596,6 +608,42 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     }
 
     override fun onMenu() = screens.menu()
+
+    // =====================================================================
+    // Koop-Kampagne
+    // =====================================================================
+
+    /** Ein neuer Stand vom Gastgeber. Während man etwas trägt, wird nicht getauscht. */
+    private fun replaceCoopGame(g: Game) {
+        if (gameView.holding) return
+        val wasOver = game.gameOver || game.victory
+        g.cards.clear()
+        game = g
+        if (!wasOver && (g.gameOver || g.victory)) toast(if (g.victory) tr("Sieg! Der Herzstein steht.", "Victory! The Heartstone stands.") else tr("Der Herzstein ist gefallen.", "The Heartstone has fallen."))
+    }
+
+    /** Als Mitwächter beitreten: eigener Stand wird gesichert und danach wiederhergestellt. */
+    fun joinCoop(server: String, code: String, name: String, done: (String?) -> Unit) {
+        save()
+        Coop.join(server, code, name) { err ->
+            if (err == null) {
+                userPaused = false; speedIndex = 0; gameView.speed = speed
+                if (!inGame) { titleView.visibility = View.GONE; inGame = true }
+                refreshPause()
+            }
+            done(err)
+        }
+    }
+
+    fun leaveCoop() {
+        val wasGuest = Coop.guest
+        Coop.leave()
+        if (wasGuest) {
+            game = loadGame() ?: Game()
+            gameView.mode = Mode.Hand
+            if (!game.factionChosen) showTitle()
+        }
+    }
 
     override fun onSpell(s: Spell) {
         s.requires?.let { if (!game.has(it)) { toast(tr("${s.label} braucht die Forschung „${it.label}“.", "${s.label} needs the research “${it.label}”.")); return } }

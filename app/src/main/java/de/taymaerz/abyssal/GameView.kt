@@ -169,7 +169,8 @@ class GameView(context: Context, private val host: Host) : View(context) {
     private var digValue = true
     private var lastPaint = -1
     private var lastError = 0L
-    private var holding = false
+    var holding = false
+        private set
     private var grabCandidate = false
     var heldX = 0f; private set
     var heldY = 0f; private set
@@ -239,7 +240,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
             }
             MotionEvent.ACTION_UP -> {
                 if (holding) {
-                    if (g.drop(worldX(e.x), worldY(e.y))) { buzz(HapticFeedbackConstants.VIRTUAL_KEY); Sfx.play(Sfx.S.DROP) }
+                    if (g.drop(worldX(e.x), worldY(e.y))) { Coop.send(Coop.hand(worldX(downX), worldY(downY), worldX(e.x), worldY(e.y))); buzz(HapticFeedbackConstants.VIRTUAL_KEY); Sfx.play(Sfx.S.DROP) }
                     else error(tr("Nur auf freiem Boden absetzen.", "Only drop on open floor."))
                     holding = false
                 } else if (!multi && (!moved || cursor != null)) tap(e.x, e.y)
@@ -281,10 +282,10 @@ class GameView(context: Context, private val host: Host) : View(context) {
         if (i == lastPaint) return
         lastPaint = i
         when (val m = mode) {
-            Mode.Dig -> { g.setDigMark(tx, ty, digValue); buzz(HapticFeedbackConstants.CLOCK_TICK); Sfx.play(Sfx.S.MARK, 35) }
+            Mode.Dig -> { g.setDigMark(tx, ty, digValue); Coop.send(Coop.dig(tx, ty, digValue)); buzz(HapticFeedbackConstants.CLOCK_TICK); Sfx.play(Sfx.S.MARK, 35) }
             is Mode.Room -> {
                 val err = g.paintRoom(tx, ty, m.type)
-                if (err != null) error(err) else { buzz(HapticFeedbackConstants.CLOCK_TICK); Sfx.play(Sfx.S.MARK, 35) }
+                if (err != null) error(err) else { Coop.send(Coop.room(tx, ty, m.type)); buzz(HapticFeedbackConstants.CLOCK_TICK); Sfx.play(Sfx.S.MARK, 35) }
             }
             else -> {}
         }
@@ -308,6 +309,13 @@ class GameView(context: Context, private val host: Host) : View(context) {
             else -> null
         }
         if (err != null) error(err) else {
+            if (Coop.guest) when (val m = mode) {
+                is Mode.Build -> Coop.send(Coop.build(tx, ty, m.type))
+                is Mode.Trap -> Coop.send(Coop.trap(tx, ty, m.type))
+                is Mode.Cast -> Coop.send(Coop.cast(wx, wy, m.spell))
+                Mode.Demolish -> Coop.send(Coop.demolish(tx, ty))
+                else -> {}
+            }
             buzz(HapticFeedbackConstants.VIRTUAL_KEY)
             if (mode !is Mode.Cast) Sfx.play(Sfx.S.BUILD)
         }
@@ -317,7 +325,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
         val g = host.game
         if (nearUnit(wx, wy)) {
             val err = g.prod(wx, wy)
-            if (err != null) error(err) else buzz(HapticFeedbackConstants.VIRTUAL_KEY)
+            if (err != null) error(err) else { Coop.send(Coop.prod(wx, wy)); buzz(HapticFeedbackConstants.VIRTUAL_KEY) }
             return
         }
         val hero = g.heroes.minByOrNull { g.dist(it.x, it.y, wx, wy) }

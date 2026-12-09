@@ -153,3 +153,46 @@ test('Ungültige Räume', () => withServer(async (call) => {
   assert.equal((await call('GET', '/rooms/ZZZZZ'))[0], 404);
   assert.equal((await call('GET', '/health'))[1].ok, true);
 }));
+
+test('Koop: Gastgeber lädt Stand hoch, Mitwächter schicken Befehle', () => withServer(async (call) => {
+  const [s, host] = await call('POST', '/coop', { name: 'Tay' });
+  assert.equal(s, 200);
+  assert.match(host.code, /^[A-Z2-9]{5}$/);
+  const [s2, g] = await call('POST', `/coop/${host.code.toLowerCase()}/join`, { name: 'Mia' });
+  assert.equal(s2, 200);
+  assert.equal(g.host, 'Tay');
+
+  // Noch kein Stand
+  let [, v] = await call('GET', `/coop/${host.code}`);
+  assert.equal(v.state, null);
+  assert.deepEqual(v.guests, ['Mia']);
+
+  const big = JSON.stringify({ tiles: 'x'.repeat(100000) });
+  let [s3, st] = await call('POST', `/coop/${host.code}/state`, { token: host.token, state: big, after: 0 });
+  assert.equal(s3, 200);
+  assert.equal(st.version, 1);
+  [, v] = await call('GET', `/coop/${host.code}?since=0`);
+  assert.equal(v.state, big);
+  [, v] = await call('GET', `/coop/${host.code}?since=1`);
+  assert.equal(v.state, null, 'unveränderter Stand wird nicht erneut geschickt');
+
+  // Befehle: nur Mitwächter, nur gültige Form
+  assert.equal((await call('POST', `/coop/${host.code}/cmd`, { token: host.token, cmd: 'dig:3,4,1' }))[0], 403);
+  assert.equal((await call('POST', `/coop/${host.code}/cmd`, { token: g.token, cmd: 'rm -rf /' }))[0], 400);
+  assert.equal((await call('POST', `/coop/${host.code}/cmd`, { token: g.token, cmd: 'dig:3,4,1' }))[0], 200);
+  assert.equal((await call('POST', `/coop/${host.code}/cmd`, { token: g.token, cmd: 'hand:12.5,3.5,10.5,4.5' }))[0], 200);
+  [, st] = await call('POST', `/coop/${host.code}/state`, { token: host.token, after: 0 });
+  assert.deepEqual(st.cmds.map((c) => c.cmd), ['dig:3,4,1', 'hand:12.5,3.5,10.5,4.5']);
+  assert.equal(st.cmds[0].by, 'Mia');
+  [, st] = await call('POST', `/coop/${host.code}/state`, { token: host.token, after: st.cmds[1].id });
+  assert.equal(st.cmds.length, 0, 'bestätigte Befehle verschwinden');
+  assert.equal((await call('POST', `/coop/${host.code}/state`, { token: g.token, state: '{}' }))[0], 403);
+
+  // Höchstens drei Mitwächter; Schließen beendet
+  for (let i = 0; i < 2; i++) assert.equal((await call('POST', `/coop/${host.code}/join`, {}))[0], 200);
+  assert.equal((await call('POST', `/coop/${host.code}/join`, {}))[0], 409);
+  await call('POST', `/coop/${host.code}/close`, { token: host.token });
+  [, v] = await call('GET', `/coop/${host.code}`);
+  assert.equal(v.closed, true);
+  assert.equal((await call('POST', `/coop/${host.code}/cmd`, { token: g.token, cmd: 'dig:1,1,1' }))[0], 409);
+}));

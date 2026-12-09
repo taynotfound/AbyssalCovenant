@@ -83,6 +83,14 @@ Wegen gewinnen; der erste Weg, der sein Ziel erreicht, beendet ihn (auch mitten 
 Menü → **Siege** zeigt alle drei Fortschritte. Der Wirtschaftssieg zählt alles je eingenommene Gold, nicht nur den
 Lagerbestand – Ausgeben ist also kein Rückschritt. Wer vor dem Ziel fällt, verliert trotzdem.
 
+## Koop-Kampagne
+
+Bis zu vier Spieler verteidigen denselben Herzstein (Menü → **Koop-Kampagne**). Der Gastgeber teilt seinen Bund per Code; sein Gerät rechnet und lädt alle 1,5 s einen gepackten Spielstand (gzip, wenige KB) auf den Raumserver. Mitwächter sehen den Berg live und helfen auf der Karte: graben, Räume malen, bauen, Fallen, Zauber, Hand (antreiben, tragen). Ihre Befehle gehen an den Gastgeber, der sie ausführt. Forschung, Kult, Zellen, Kreaturen und das Tempo bleiben beim Gastgeber. Der eigene Spielstand eines Mitwächters ruht unangetastet und ist nach dem Verlassen wieder da.
+
+| Koop-Blatt |
+|---|
+| <img src="docs/screenshots/coop.png" width="280"> |
+
 ## Gegenkult
 
 Ab Tag 3 gräbt ein zweiter, KI-gesteuerter Kult im Berg (immer eine andere Fraktion als deine) und wetteifert mit dir um Ruhm. Er wächst täglich und handelt nach Temperament: **Glut** überfällt deine Vorräte, **Stille** sabotiert die Gemeinde, **Stimmung** plündert deine Expeditionsziele vorher leer. Kampfbereite Kreaturen, Fallen und der Herold zählen als Abwehr.

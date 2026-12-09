@@ -937,12 +937,84 @@ class Screens(private val a: MainActivity) {
                 state = if (g.marketOpen && g.marketOffers.isNotEmpty()) stateChip("${g.marketOffers.size}", Pal.GOLD, fill = true) else null,
             ) { market() }
             item(Icon.STAR, tr("Vorbote", "Herald"), tr("Stufe ${g.herald.level} von ${Herald.MAX_LEVEL} · Gefolge ${g.warbandSize()}/${g.herald.warbandCap}", "Level ${g.herald.level} of ${Herald.MAX_LEVEL} · retinue ${g.warbandSize()}/${g.herald.warbandCap}")) { herald() }
+            item(Icon.FOLLOWERS, tr("Koop-Kampagne", "Co-op campaign"),
+                when (Coop.role) {
+                    Coop.Role.HOST -> tr("Offen · Code ${Coop.code} · ${Coop.guests.size} Mitwächter", "Open · code ${Coop.code} · ${Coop.guests.size} watchers")
+                    Coop.Role.GUEST -> tr("Mitwächter bei ${Coop.hostName}", "Watcher with ${Coop.hostName}")
+                    Coop.Role.NONE -> tr("Gemeinsam denselben Herzstein verteidigen.", "Defend the same Heartstone together.")
+                },
+                state = if (Coop.active) stateChip(tr("aktiv", "active"), Pal.GOOD, fill = true) else null,
+            ) { coop() }
             item(Icon.GEAR, tr("Einstellungen", "Settings"), tr("Musik, Geräusche, Vibration, Effekte, Grubba.", "Music, sounds, vibration, effects, Grubba, language.")) { settings() }
             item(Icon.TABLET, tr("Nach Update suchen", "Check for updates"), tr("Fragt GitHub nach einem neueren Build.", "Asks GitHub for a newer build.")) { a.sheet?.close(); a.checkForUpdates(false) }
             item(Icon.CANDLE, tr("Tipps wiederholen", "Repeat tips"), tr("Grubba erklärt alles noch einmal.", "Grubba explains everything again.")) { a.resetTips(); a.sheet?.close(); a.toast(tr("Grubba erzählt wieder.", "Grubba is talking again.")) }
             item(Icon.MOON, tr("Titelbildschirm", "Title screen"), tr("Das Spiel wird gespeichert.", "The game is saved.")) { a.sheet?.close(); a.showTitle() }
             item(Icon.SKULL, tr("Neues Spiel", "New game"), tr("Beginnt einen neuen Bund. Der jetzige geht verloren.", "Starts a new Covenant. The current one is lost.")) {
                 confirm(tr("Neues Spiel beginnen?", "Start a new game?"), tr("Dein bisheriger Bund geht dabei verloren.", "Your current Covenant will be lost."), tr("Neu beginnen", "Start over")) { a.startNewGame() }
+            }
+        }
+    }
+
+    /** Koop-Kampagne: eigene Partie öffnen, beitreten oder verlassen. */
+    fun coop() {
+        val prefs = a.prefs
+        var name = prefs.getString("mpName", null) ?: ""
+        var server = prefs.getString("mpServer", null) ?: Online.DEFAULT_SERVER
+        var code = ""
+        fun field(value: String, hint: String, max: Int, caps: Boolean, set: (String) -> Unit) = android.widget.EditText(a).apply {
+            setText(value); this.hint = hint; isSingleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or (if (caps) android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS else android.text.InputType.TYPE_TEXT_VARIATION_URI)
+            filters = arrayOf(android.text.InputFilter.LengthFilter(max))
+            setTextColor(Pal.TEXT); setHintTextColor(Pal.MUTED); typeface = Pal.SANS_BOLD
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15f * Pal.textScale)
+            background = Ui.panelBg(a, 10f, android.graphics.Color.parseColor("#1F1A16"), android.graphics.Color.parseColor("#181410"), Pal.BORDER, 1f)
+            setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(e: android.text.Editable?) { set(e?.toString() ?: "") }
+            })
+        }
+        fun remember() = prefs.edit().putString("mpName", name.trim()).putString("mpServer", server.trim()).apply()
+        open(null) { s ->
+            s.header(Icon.FOLLOWERS, tr("Koop-Kampagne", "Co-op campaign"), tr("Bis zu vier Spieler, ein Herzstein.", "Up to four players, one Heartstone."))
+            when (Coop.role) {
+                Coop.Role.HOST -> {
+                    s.add(Ui.text(a, Coop.code, 40f, Pal.GOLD, bold = true).apply { gravity = android.view.Gravity.CENTER; letterSpacing = 0.2f })
+                    s.para(tr("Gib diesen Code weiter. Mitwächter sehen deinen Berg live und helfen auf der Karte: graben, Räume, bauen, Fallen, Zauber, Hand. Forschung, Kult, Zellen und Kreaturen bleiben bei dir.",
+                        "Share this code. Watchers see your mountain live and help on the map: digging, rooms, building, traps, spells, the hand. Research, cult, cells and creatures stay with you."), Pal.DIM, 13f)
+                    s.section(tr("Mitwächter", "Watchers"))
+                    s.add(liveText({ if (Coop.guests.isEmpty()) tr("Noch niemand – warte auf Beitritte …", "Nobody yet – waiting for someone to join …") else Coop.guests.joinToString(" · ") }, 14f))
+                    Coop.problem?.let { s.para(it, Pal.EMBER, 12f) }
+                    s.add(Ui.button(a, tr("Code teilen", "Share code"), primary = false) { TurnAlerts.share(a, Coop.code, tr("Koop-Kampagne", "Co-op campaign")) }, 6f)
+                    s.add(Ui.button(a, tr("Koop beenden", "End co-op")) { a.leaveCoop(); refresh() }, 4f)
+                }
+                Coop.Role.GUEST -> {
+                    s.para(tr("Du wachst mit ${Coop.hostName} über den Herzstein. Deine Aktionen auf der Karte gehen an ${Coop.hostName}; dein eigener Spielstand ruht so lange.",
+                        "You keep watch over the Heartstone with ${Coop.hostName}. Your actions on the map go to ${Coop.hostName}; your own save rests meanwhile."), Pal.DIM, 13f)
+                    s.add(liveText({ tr("Dabei: ", "Present: ") + (listOf(Coop.hostName) + Coop.guests).joinToString(" · ") }, 14f))
+                    Coop.problem?.let { s.para(it, Pal.EMBER, 12f) }
+                    s.add(Ui.button(a, tr("Verlassen und zum eigenen Bund", "Leave and return to your Covenant")) { a.leaveCoop(); a.sheet?.close() }, 6f)
+                }
+                Coop.Role.NONE -> {
+                    s.section(tr("Dein Name", "Your name"))
+                    s.add(field(name, tr("Name", "Name"), 20, false) { name = it })
+                    s.section(tr("Eigene Partie öffnen", "Open your game"))
+                    s.para(tr("Dein jetziger Bund wird geteilt. Du bleibst Gastgeber und dein Gerät rechnet.", "Your current Covenant is shared. You stay host and your device runs the simulation."), Pal.DIM, 12f)
+                    s.add(Ui.button(a, tr("Als Gastgeber öffnen", "Open as host"), enabled = g.factionChosen) {
+                        remember()
+                        Coop.host(server, name.trim().ifEmpty { tr("Gastgeber", "Host") }) { err -> if (err != null) a.toast(err) else refresh() }
+                    }, 4f)
+                    s.section(tr("Beitreten", "Join"))
+                    s.add(field(code, "ABCDE", 5, true) { code = it.uppercase() })
+                    s.add(Ui.button(a, tr("Als Mitwächter beitreten", "Join as watcher")) {
+                        if (code.trim().length != 5) { a.toast(tr("Der Code hat fünf Zeichen.", "The code has five characters.")); return@button }
+                        remember()
+                        a.joinCoop(server, code, name.trim().ifEmpty { tr("Wächter", "Watcher") }) { err -> if (err != null) a.toast(err) else { a.sheet?.close(); a.toast(tr("Du wachst jetzt mit.", "You are keeping watch now.")) } }
+                    }, 6f)
+                    s.section(tr("Server", "Server"))
+                    s.add(field(server, Online.DEFAULT_SERVER, 120, false) { server = it })
+                }
             }
         }
     }

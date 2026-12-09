@@ -357,13 +357,13 @@ function send(res, status, obj) {
   res.end(data);
 }
 
-function readBody(req) {
+function readBody(req, limit = MAX_BODY) {
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
     req.on('data', (c) => {
       size += c.length;
-      if (size > MAX_BODY) { reject(new Error('too_large')); req.destroy(); return; }
+      if (size > limit) { reject(new Error('too_large')); req.destroy(); return; }
       chunks.push(c);
     });
     req.on('end', () => {
@@ -383,9 +383,10 @@ const server = http.createServer(async (req, res) => {
       return res.end();
     }
     if (req.method === 'GET' && (parts.length === 0 || parts[0] === 'health')) {
-      return send(res, 200, { ok: true, game: 'herzstein', rooms: rooms.size, version: 2, ntfy: NTFY_URL || null });
+      return send(res, 200, { ok: true, game: 'herzstein', rooms: rooms.size, coop: coops.size, version: 3, ntfy: NTFY_URL || null });
     }
     if (req.method === 'GET' && parts[0] === 'leaderboard') return send(res, 200, { leaderboard: top(50) });
+    if (parts[0] === 'coop') return coopRoute(req, res, parts, url);
     if (parts[0] !== 'rooms') return send(res, 404, { error: 'not_found' });
 
     if (parts.length === 1 && req.method === 'GET') { const [s, o] = lobby(); return send(res, s, o); }
@@ -413,12 +414,99 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+// ---------------------------------------------------------------------------
+// Koop-Kampagne: Der Gastgeber simuliert und lädt regelmäßig einen Spielstand hoch,
+// Mitwächter sehen ihn und schicken Kartenbefehle, die der Gastgeber ausführt.
+// Nur im Speicher – ein Neustart beendet laufende Koop-Partien.
+// ---------------------------------------------------------------------------
+const COOP_BODY = 768 * 1024;
+const COOP_IDLE_MS = 2 * 60 * 60 * 1000;
+const COOP_GUESTS = 3;
+const CMD_RE = /^[a-z]{2,12}(:[-0-9A-Za-z_.,]{0,60})?$/;
+let coops = new Map();
+
+function coopCode() {
+  for (let i = 0; i < 50; i++) {
+    const c = newCode();
+    if (c && !coops.has(c)) return c;
+  }
+  return null;
+}
+
+function coopCreate(body) {
+  const name = cleanName(body.name, 'Gastgeber');
+  const c = coopCode();
+  if (!c) return [503, { error: 'full' }];
+  const co = { code: c, host: { name, token: token() }, guests: [], state: null, version: 0, cmds: [], nextCmd: 1, touched: Date.now(), closed: false };
+  coops.set(c, co);
+  return [200, { code: c, token: co.host.token }];
+}
+
+function coopJoin(co, body) {
+  if (co.closed) return [409, { error: 'closed' }];
+  if (co.guests.length >= COOP_GUESTS) return [409, { error: 'full' }];
+  const g = { name: cleanName(body.name, `Wächter ${co.guests.length + 1}`), token: token() };
+  co.guests.push(g);
+  return [200, { token: g.token, host: co.host.name }];
+}
+
+function coopState(co, body) {
+  if (body.token !== co.host.token) return [403, { error: 'not_host' }];
+  if (typeof body.state === 'string' && body.state.length > 0) { co.state = body.state; co.version++; }
+  const after = Number(body.after) || 0;
+  co.cmds = co.cmds.filter((c) => c.id > after);
+  return [200, { version: co.version, cmds: co.cmds, guests: co.guests.map((g) => g.name) }];
+}
+
+function coopCmd(co, body) {
+  const g = co.guests.find((x) => x.token === body.token);
+  if (!g) return [403, { error: 'not_guest' }];
+  if (co.closed) return [409, { error: 'closed' }];
+  const cmd = String(body.cmd || '');
+  if (!CMD_RE.test(cmd)) return [400, { error: 'bad_cmd' }];
+  if (co.cmds.length >= 300) return [429, { error: 'busy' }];
+  const entry = { id: co.nextCmd++, by: g.name, cmd };
+  co.cmds.push(entry);
+  return [200, { id: entry.id }];
+}
+
+function coopClose(co, body) {
+  if (body.token === co.host.token) co.closed = true;
+  else co.guests = co.guests.filter((g) => g.token !== body.token);
+  return [200, { ok: true }];
+}
+
+function coopView(co, since) {
+  const v = Number(since) || 0;
+  return { code: co.code, host: co.host.name, guests: co.guests.map((g) => g.name), version: co.version, closed: co.closed, state: co.version > v ? co.state : null };
+}
+
+function coopSweep() {
+  const now = Date.now();
+  for (const [c, co] of coops) if (now - co.touched > COOP_IDLE_MS) coops.delete(c);
+}
+
+async function coopRoute(req, res, parts, url) {
+  if (parts.length === 1 && req.method === 'POST') { const [s, o] = coopCreate(await readBody(req)); return send(res, s, o); }
+  const co = coops.get(String(parts[1] || '').toUpperCase());
+  if (!co) return send(res, 404, { error: 'no_room' });
+  if (parts.length === 2 && req.method === 'GET') return send(res, 200, coopView(co, url.searchParams.get('since')));
+  if (parts.length === 3 && req.method === 'POST') {
+    const handler = { join: coopJoin, state: coopState, cmd: coopCmd, close: coopClose }[parts[2]];
+    if (!handler) return send(res, 404, { error: 'not_found' });
+    const [s, o] = handler(co, await readBody(req, parts[2] === 'state' ? COOP_BODY : MAX_BODY));
+    if (s === 200) co.touched = Date.now();
+    return send(res, s, o);
+  }
+  return send(res, 405, { error: 'method' });
+}
+
 /** Nur für Tests: Speicher leeren und neu laden. */
-function reset() { rooms = new Map(); board = {}; }
+function reset() { rooms = new Map(); board = {}; coops = new Map(); }
 
 if (require.main === module) {
   load();
-  setInterval(sweep, 60 * 1000).unref();
+  setInterval(() => { sweep(); coopSweep(); }, 60 * 1000).unref();
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { flush(); process.exit(0); });
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`Herzstein room server on port ${PORT} (${rooms.size} rooms loaded)`);
