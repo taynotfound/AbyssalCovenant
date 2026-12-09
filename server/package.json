@@ -1,0 +1,10 @@
+{
+  "name": "herzstein-server",
+  "version": "1.0.0",
+  "description": "Raumserver für den Online-Modus von „Krieg der Dörfer“ (Herzstein)",
+  "main": "index.js",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": { "node": ">=18" },
+  "scripts": { "start": "node index.js", "test": "node --test" }
+}

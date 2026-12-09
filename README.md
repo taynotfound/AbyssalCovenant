@@ -1,4 +1,6 @@
-# Abyssal Covenant – Android Alpha 0.3
+# Herzstein – Android Alpha 0.3
+
+*(früher „Abyssal Covenant“; Paket-ID und Repository heißen weiter so, damit Updates über die alte App gehen)*
 
 Dungeon-Management mit schwarzem Humor und kosmischem Grusel: Du führst einen Kult unter dem eingestürzten Berg Karrak Ul,
 gräbst Hallen, verschmilzt Goblins mit Dämonen-Aspekten und hältst acht Wellen der Lichtwacht vom Herzstein fern.
@@ -13,11 +15,11 @@ Echte Renderings der Spielansicht, ohne Gerät erzeugt vom Robolectric-Test
 |---|---|---|---|
 | <img src="docs/screenshots/base.png" width="200"> | <img src="docs/screenshots/wave.png" width="200"> | <img src="docs/screenshots/legends.png" width="200"> | <img src="docs/screenshots/update.png" width="200"> |
 
-Dazu der lokale Mehrspielermodus:
+Dazu der Mehrspielermodus (lokal, gegen die KI oder online):
 
-| Aufbau | Einheitenwahl | Zug |
-|---|---|---|
-| <img src="docs/screenshots/villagewar.png" width="200"> | <img src="docs/screenshots/villagewar-choose.png" width="200"> | <img src="docs/screenshots/villagewar-play.png" width="200"> |
+| Aufbau | Einheitenwahl | Zug | Online-Raum |
+|---|---|---|---|
+| <img src="docs/screenshots/villagewar.png" width="200"> | <img src="docs/screenshots/villagewar-choose.png" width="200"> | <img src="docs/screenshots/villagewar-play.png" width="200"> | <img src="docs/screenshots/villagewar-online.png" width="200"> |
 
 Neu erzeugen (die PNGs landen in `docs/screenshots/`):
 
@@ -77,10 +79,33 @@ Wegen gewinnen; der erste Weg, der sein Ziel erreicht, beendet ihn (auch mitten 
 Menü → **Siege** zeigt alle drei Fortschritte. Der Wirtschaftssieg zählt alles je eingenommene Gold, nicht nur den
 Lagerbestand – Ausgeben ist also kein Rückschritt. Wer vor dem Ziel fällt, verliert trotzdem.
 
-## Krieg der Dörfer (2–12 Spieler, lokal)
+## Krieg der Dörfer (2–12 Spieler: lokal, gegen KI, online)
 
-Ein Mehrspielermodus **auf einem Gerät**, ohne Netzwerk und ohne Server: Das Gerät wandert einfach weiter.
-Titelbild → **Krieg der Dörfer**.
+Titelbild → **Krieg der Dörfer**. Drei Spielarten:
+
+- **Auf einem Gerät:** Das Gerät wandert reihum weiter.
+- **Gegen die KI:** Jeder Sitz lässt sich per Tipp zwischen **Mensch** und **KI** umschalten („Ich gegen KI“ setzt alle anderen auf KI).
+  Die KI mustert, wenn sie angeschlagen ist, holt Gefallene zurück und greift sonst das lohnendste Dorf an – bevorzugt eines,
+  das sie erobern kann, und den Führenden. Logik: `core/.../VillageWarAi.kt`.
+- **Online übers Internet:** **Raum erstellen** gibt einen fünfstelligen Code, die anderen tippen **Beitreten** und geben ihn ein.
+  Der Gastgeber startet; freie Sitze übernimmt dann die KI (ihre Züge rechnet das Gerät des Gastgebers). Hängt jemand fest,
+  kann der Gastgeber dessen Dorf der KI übergeben. Wer die App schließt, kommt über **Zurück in Raum …** wieder hinein.
+
+**So funktioniert online:** Der Server rechnet nichts vom Spiel. Er hält je Raum nur Seed, Sitze und die Zugliste
+(`pick:…`, `attack:3`, `muster`, `recruit`). Jedes Gerät spielt die Liste auf demselben Seed nach – die Simulation ist
+deterministisch, also sehen alle denselben Krieg. Ein Zug wird nur angenommen, wenn er genau an die nächste Stelle passt
+und vom eigenen Sitz kommt (oder vom Gastgeber für einen KI-Sitz).
+
+### Raumserver betreiben
+
+`server/index.js`, Node ≥ 18, keine Abhängigkeiten. Port aus `SERVER_PORT` (Pelican/Pterodactyl) oder `PORT`, sonst 2530.
+
+```
+cd server && npm test && node index.js
+```
+
+Räume liegen nur im Speicher und verschwinden nach drei Stunden ohne Bewegung. Die App nutzt standardmäßig die Adresse
+aus `Online.DEFAULT_SERVER`; im Spiel lässt sie sich unter **Krieg der Dörfer → Server** ändern.
 
 1. **2 bis 12 Spieler** wählen. Jeder bekommt eine eigene Fraktion (jede kommt nur einmal vor, die Reihenfolge wird ausgelost).
 2. Zu Beginn wählt jeder **drei Einheiten** aus den sieben seiner Fraktion – das ist die Aufstellung seines Dorfes.
@@ -94,7 +119,7 @@ Angriff, eine Eroberung braucht rund drei Razzien (Palisade brechen → zwei Kri
 
 Kampf: Palisade schluckt zuerst, dann treffen die Krieger; Schadenstypen und Rüstungsklassen kommen aus dem Hauptspiel
 (`DamageTable`), damit Dschungel-Pfeile anders wirken als Steine. Alles ist deterministisch über einen Seed und ohne
-Netzwerk – die Logik liegt in `core/.../VillageWar.kt`, die Oberfläche in `VillageWarPopup.kt`.
+Netzwerk im Kern – die Logik liegt in `core/.../VillageWar.kt`, die Oberfläche in `VillageWarPopup.kt`, der Netzwerkteil in `Online.kt`.
 
 ## Markthalle
 

@@ -277,10 +277,10 @@ class TitleView(context: Context, private val listener: Listener) : View(context
     private fun drawTitle(c: Canvas, w: Float, h: Float, t: Float, s: Scene.Title) {
         val ty = insetTop + h * 0.16f
         // Titel mit Glühen
-        val k1 = ((t - sceneStart) / 0.5f).coerceIn(0f, 1f); val k2 = ((t - sceneStart - 0.15f) / 0.5f).coerceIn(0f, 1f)
+        val k1 = ((t - sceneStart) / 0.5f).coerceIn(0f, 1f)
         val drop = { k: Float -> kotlin.math.floor((1f - k) * (1f - k) * -dp(30f) / Px.u) * Px.u }
-        glowText(c, "ABYSSAL", w / 2, ty + drop(k1), 44f, Color.parseColor("#FFE6B0"), Pal.EMBER, true, 0.12f, alpha = (255 * k1).toInt(), logo = true)
-        glowText(c, "COVENANT", w / 2, ty + dp(48f) + drop(k2), 44f, Color.parseColor("#FFE6B0"), Pal.EMBER, true, 0.12f, alpha = (255 * k2).toInt(), logo = true)
+        // Fraktur liest sich in gemischter Schreibung, nicht in Versalien.
+        glowText(c, "Herzstein", w / 2, ty + dp(30f) + drop(k1), 56f, Color.parseColor("#FFE6B0"), Pal.EMBER, true, 0.04f, alpha = (255 * k1).toInt(), logo = true)
         centered(c, tr("Der Bund der Tiefe", "The Covenant of the Deep"), w / 2, ty + dp(84f), 19f, Pal.DIM, serif = true, spacing = 0.04f)
         // Knöpfe
         var y = h - insetBottom - dp(52f) * 4 - dp(12f) * 3 - dp(54f)

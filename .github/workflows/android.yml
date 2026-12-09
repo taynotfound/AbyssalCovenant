@@ -45,7 +45,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Abyssal Covenant – neuester PoC-Build
+          name: Herzstein – neuester Build
           prerelease: true
           make_latest: false
           files: abyssal-covenant-poc.apk

@@ -44,8 +44,18 @@ class VillageWarPopupTest {
         popup.prepareForTest(12)
         shot(popup, w, h, File(out, "villagewar-choose.png"), "Einheitenwahl")
 
-        popup.prepareForTest(6, withUnits = true)
+        popup.prepareForTest(6, withUnits = true, ai = 3)
         shot(popup, w, h, File(out, "villagewar-play.png"), "Zug")
+
+        // Online-Lobby: Code, Gastgeber, ein Mitspieler, ein KI-Sitz, ein freier Sitz.
+        val lobby = VillageWarPopup(ctx) {}
+        lobby.prepareLobbyForTest(Online.Room("K7QMX", 1L, false, listOf(
+            Online.Seat(0, "Tay", ai = false, taken = true),
+            Online.Seat(1, "Mia", ai = false, taken = true),
+            Online.Seat(2, "KI", ai = true, taken = false),
+            Online.Seat(3, "", ai = false, taken = false),
+        ), 0, 0, emptyList()), seat = 0)
+        shot(lobby, w, h, File(out, "villagewar-online.png"), "Online-Lobby")
 
         // Das Titelbild mit dem neuen Knopf für den Mehrspielermodus.
         val title = TitleView(ctx, object : TitleView.Listener {

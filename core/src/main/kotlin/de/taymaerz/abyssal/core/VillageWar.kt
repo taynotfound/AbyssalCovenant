@@ -49,6 +49,10 @@ class VillageWar(var seed: Long = System.currentTimeMillis()) {
 
     /** Ein Dorf mit Palisade, Kriegern und Gold. */
     class Village(val player: Int, val name: String, val faction: Faction) {
+        /** Wer das Dorf führt: Spielername, „KI“ o. Ä. – nur für die Anzeige. */
+        var owner: String = ""
+        /** Dieses Dorf zieht der Computer ([VillageWarAi]). */
+        var ai = false
         val warriors = mutableListOf<Warrior>()
         var walls = MAX_WALLS
         var gold = START_GOLD
@@ -198,6 +202,96 @@ class VillageWar(var seed: Long = System.currentTimeMillis()) {
         log += tr("${v.name} holt ${fallen.body.label} zurück.", "${v.name} brings ${fallen.body.label} back.")
         advance()
         return null
+    }
+
+    // ------------------------------------------------------------------ Züge als Daten
+
+    /**
+     * Ein Spielzug als reine Daten. So lassen sich Züge übers Netz schicken: Jedes Gerät spielt
+     * dieselbe Liste von Zügen auf demselben [seed] nach und kommt zum selben Spielstand.
+     */
+    sealed class Move {
+        data class Pick(val bodies: List<Body>) : Move()
+        data class Attack(val target: Int) : Move()
+        data object Muster : Move()
+        data object Recruit : Move()
+
+        /** Kurze Textform, z. B. „pick:A,B,C“, „attack:3“, „muster“, „recruit“. */
+        fun encode(): String = when (this) {
+            is Pick -> "pick:" + bodies.joinToString(",") { it.name }
+            is Attack -> "attack:$target"
+            Muster -> "muster"
+            Recruit -> "recruit"
+        }
+
+        companion object {
+            fun decode(s: String): Move? {
+                val kind = s.substringBefore(':')
+                val arg = s.substringAfter(':', "")
+                return when (kind) {
+                    "pick" -> {
+                        val bodies = arg.split(',').map { n -> Body.entries.firstOrNull { it.name == n } ?: return null }
+                        Pick(bodies)
+                    }
+                    "attack" -> arg.toIntOrNull()?.let { Attack(it) }
+                    "muster" -> Muster
+                    "recruit" -> Recruit
+                    else -> null
+                }
+            }
+        }
+    }
+
+    /** Ergebnis von [play]: Fehlertext (oder null) und bei einem Angriff die Razzia. */
+    data class Outcome(val error: String?, val raid: Raid? = null)
+
+    /**
+     * Führt [move] für das Dorf mit Index [seat] aus. Ist [seat] nicht am Zug, passiert nichts.
+     * Ungültige Züge ändern den Stand nicht – auf allen Geräten gleich, deshalb bleibt alles synchron.
+     */
+    fun play(seat: Int, move: Move): Outcome {
+        if (!started || over) return Outcome(tr("Gerade nicht möglich.", "Not possible right now."))
+        if (seat != turn) return Outcome(tr("Nicht am Zug.", "Not your turn."))
+        return when (move) {
+            is Move.Pick -> Outcome(if (waitingForUnits) chooseUnits(move.bodies) else tr("Schon gewählt.", "Already picked."))
+            is Move.Attack -> {
+                if (waitingForUnits) return Outcome(tr("Erst Einheiten wählen.", "Pick units first."))
+                val t = villages.getOrNull(move.target) ?: return Outcome(tr("Kein solches Dorf.", "No such village."))
+                val raid = attack(t) ?: return Outcome(tr("Dieses Dorf lässt sich nicht angreifen.", "That village cannot be attacked."))
+                Outcome(null, raid)
+            }
+            Move.Muster -> Outcome(muster())
+            Move.Recruit -> Outcome(recruit())
+        }
+    }
+
+    /** Prüft [move] für [seat], ohne etwas zu ändern: Fehlertext oder null, wenn der Zug ginge. */
+    fun check(seat: Int, move: Move): String? {
+        if (!started || over) return tr("Gerade nicht möglich.", "Not possible right now.")
+        if (seat != turn) return tr("Nicht am Zug.", "Not your turn.")
+        val v = current
+        return when (move) {
+            is Move.Pick -> when {
+                !waitingForUnits -> tr("Schon gewählt.", "Already picked.")
+                move.bodies.size != PICK -> tr("Wähle genau $PICK Einheiten.", "Pick exactly $PICK units.")
+                move.bodies.toSet().size != PICK -> tr("Jede Einheit nur einmal.", "Each unit only once.")
+                move.bodies.any { !it.roster || it.faction != v.faction } -> tr("Nur Einheiten der eigenen Fraktion.", "Only units of your own faction.")
+                else -> null
+            }
+            else -> if (waitingForUnits) tr("Erst Einheiten wählen.", "Pick units first.") else when (move) {
+                is Move.Attack -> {
+                    val t = villages.getOrNull(move.target)
+                    if (t == null || t === v || t.fallen) tr("Dieses Dorf lässt sich nicht angreifen.", "That village cannot be attacked.") else null
+                }
+                Move.Muster -> if (v.gold < MUSTER_COST) tr("Braucht $MUSTER_COST Gold.", "Needs $MUSTER_COST gold.") else null
+                Move.Recruit -> when {
+                    v.warriors.none { !it.alive } -> tr("Kein gefallener Krieger.", "No fallen warrior.")
+                    v.gold < RECRUIT_COST -> tr("Braucht $RECRUIT_COST Gold.", "Needs $RECRUIT_COST gold.")
+                    else -> null
+                }
+                else -> null
+            }
+        }
     }
 
     /** Nächster Spieler; gefallene Dörfer werden übersprungen. */
