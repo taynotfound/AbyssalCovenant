@@ -372,6 +372,33 @@ Die weiteren 25 Fraktionen spielen dieselben drei Systeme unter eigenem Namen �
 - **Sechs Fallenwirkungen, 32 Fallen:** Spieße, Funken, Nebel, Ketten, Brand und Netz – jede Fraktion gibt ihrer Falle nur einen eigenen Namen.
 - **Neue Zufallsereignisse:** ein Beben (Naturkatastrophe mit Wahl) und Söldner am Tor, die für Gold in den Farben einer fremden Fraktion mitkämpfen.
 
+## Bataillone
+
+Ab **4 Einheiten des gleichen Typs** schließen sie sich zu einem **Bataillon** zusammen, mit **8** ist es voll.
+Kommen mehr dazu, füllen sie zuerst bestehende Bataillone; ab 4 freien entsteht ein weiteres. Fällt ein Bataillon
+unter 4, löst es sich auf. Der Vorbote, sein Gefolge, Leihgaben und verschmolzene Einheiten bleiben außen vor.
+
+- **Formation:** Stehen zwei Kameraden in der Nähe, nimmt jede Einheit 2 % weniger Schaden und teilt 1,5 % mehr aus,
+  jeweils je Einheit im Bataillon (voll: −16 % / +12 %).
+- **Banner:** Außerhalb der Kämpfe sammeln sich alle um den Bannerträger. Im Kampf nehmen sie sein Ziel, wenn es in
+  Reichweite ist. Über ihm weht eine Fahne mit einem Punkt je Einheit, die bei vollem Bataillon golden sind.
+- **Ehrentitel:** Nach 20, 50 und 100 erschlagenen Helden heißt es „die Bewährten“, „die Eisernen“ und
+  „die Unsterblichen“; Wucht und Formation wachsen mit.
+- **Fähigkeiten** hängen von Rolle und Stärke ab. Im Menü Kreaturen → Schar kannst du sie auslösen. Auf „Auto“
+  setzt das Bataillon sie selbst ein, sobald Helden nahe sind.
+
+| Fähigkeit | Rolle | ab | Wirkung | Abklingzeit |
+|---|---|---|---|---|
+| Schildwall | Front | 4 | 10 s −40 % Schaden, 40 % langsamer | 40 s |
+| Sturmangriff | Front | 6 | 6 s +60 % Tempo, +30 % Schaden | 45 s |
+| Salve | Fern | 4 | sofort ein Schuss jeder Einheit mit 150 % | 30 s |
+| Schnellfeuer | Fern | 6 | 10 s ein Drittel schneller | 50 s |
+| Sammeln | Unterstützer | 4 | Bataillon und Nachbarn heilen 25 % | 45 s |
+| Kriegstrommel | Unterstützer | 6 | 10 s alle Kreaturen in der Nähe +15 % Schaden | 50 s |
+| Bombardement | Belagerer | 4 | jede Einheit beschießt einen Helden samt Umgebung | 40 s |
+| Stellung beziehen | Belagerer | 6 | 12 s unbeweglich, +40 % Schaden | 50 s |
+| Unerschütterlich | alle | 8 | 8 s fällt keine Einheit | 75 s |
+
 ## Der Vorbote und die Heldenschmiede
 
 Ein Held des Bundes kämpft von Anfang an mit: der **Vorbote**. Wer er ist, bestimmst du in der **Heldenschmiede**

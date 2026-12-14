@@ -39,6 +39,7 @@ object SaveGame {
         o.put("heraldLevel", g.herald.level); o.put("heraldXp", g.herald.xp.toDouble())
         o.put("heraldSpawn", g.herald.spawnTimer.toDouble())
         o.put("heroSheet", g.herald.toJson())
+        o.put("battalions", JSONArray(g.battalions.map { it.toJson() }))
         o.put("creatures", JSONArray(g.creatures.map { c ->
             JSONObject().apply {
                 put("id", c.id); put("body", c.body.name)
@@ -298,6 +299,7 @@ object SaveGame {
             g.creatures.firstOrNull { it.isHerald }?.let { g.championId = it.id } ?: g.spawnChampion()
         }
         g.applyUnitUpgrades()
+        g.readBattalions(o.optJSONArray("battalions"))
         g.applyBoonStats()
         g.applyChampionStats()
         g.creatures.filter { it.state == CreatureState.AKTIV }.forEach { it.hp = it.maxHp }

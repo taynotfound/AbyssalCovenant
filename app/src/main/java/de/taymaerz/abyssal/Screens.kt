@@ -47,6 +47,10 @@ import de.taymaerz.abyssal.core.HeraldAbility
 import de.taymaerz.abyssal.core.Discipline
 import de.taymaerz.abyssal.core.HeroTrait
 import de.taymaerz.abyssal.core.HeroDesign
+import de.taymaerz.abyssal.core.Battalion
+import de.taymaerz.abyssal.core.BattalionAbility
+import de.taymaerz.abyssal.core.bannerOf
+import de.taymaerz.abyssal.core.useBattalionAbility
 import de.taymaerz.abyssal.core.Origin
 import de.taymaerz.abyssal.core.assignDiscipline
 import de.taymaerz.abyssal.core.trainDiscipline
@@ -339,7 +343,42 @@ class Screens(private val a: MainActivity) {
         CreatureState.EXPEDITION -> tr("auf Expedition", "on expedition") to Pal.BLUE
     }
 
+    /** Bataillone: Stärke, Formation, Fähigkeiten zum Auslösen und der Automatik-Schalter. */
+    private fun battalionSection(s: Sheet) {
+        if (g.battalions.isEmpty()) {
+            s.para(tr("Ab ${Battalion.MIN} Einheiten des gleichen Typs bildet sich ein Bataillon, mit ${Battalion.MAX} ist es voll.",
+                "From ${Battalion.MIN} units of the same kind a battalion forms; with ${Battalion.MAX} it is full."), Pal.MUTED, 12f)
+            return
+        }
+        s.section(tr("Bataillone", "Battalions"))
+        for (b in g.battalions) {
+            val banner = g.bannerOf(b)
+            s.add(Ui.card(a, banner?.let { creaturePreview(it) } ?: bodyPreview(b.body), b.name,
+                tr("${b.size}/${Battalion.MAX} · ${b.role.label} · ${b.kills} Helden erschlagen\nFormation: −${((1f - b.guard) * 100).toInt()} % Schaden, +${((b.might - 1f) * 100).toInt()} % Wucht",
+                    "${b.size}/${Battalion.MAX} · ${b.role.label} · ${b.kills} heroes slain\nFormation: −${((1f - b.guard) * 100).toInt()} % damage taken, +${((b.might - 1f) * 100).toInt()} % force"),
+                state = stateChip(if (b.auto) tr("Auto", "auto") else tr("Hand", "manual"), if (b.auto) Pal.GOOD else Pal.MUTED, fill = b.auto), sound = false) {
+                b.auto = !b.auto; refresh()
+            })
+            val row = Ui.column(a)
+            for (ab in BattalionAbility.entries.filter { it.role == null || it.role == b.role }) {
+                val has = ab in b.abilities
+                val cd = (b.cooldowns[ab] ?: 0f).toInt()
+                val label = when {
+                    !has -> tr("${ab.label} (ab ${ab.minSize})", "${ab.label} (from ${ab.minSize})")
+                    b.isActive(ab) -> tr("${ab.label} – wirkt", "${ab.label} – active")
+                    cd > 0 -> "${ab.label} – $cd s"
+                    else -> ab.label
+                }
+                row.addView(Ui.button(a, label, primary = has && cd <= 0, enabled = has && b.ready(ab)) {
+                    act(g.useBattalionAbility(b, ab), ab.info)
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4f) })
+            }
+            s.add(row)
+        }
+    }
+
     private fun creatureList(s: Sheet) {
+        battalionSection(s)
         val altar = g.roomWorks(RoomType.ALTAR)
         if (g.creatures.isEmpty()) {
             s.para(tr("Noch keine Kreaturen. Eine Brutkammer ($MIN_ROOM_TILES Felder) lässt Goblins schlüpfen – je 10 Nahrung.", "No creatures yet. A brood chamber ($MIN_ROOM_TILES tiles) hatches goblins – 10 food each."), Pal.EMBER)

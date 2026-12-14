@@ -207,6 +207,11 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     var hatchEvents = 0
     var fuseEvents = 0
     var heraldEvents = 0
+    /** Bataillone: ab 4 gleichen Einheiten, voll mit 8 (siehe [Battalion]). */
+    val battalions = mutableListOf<Battalion>()
+    internal val battalionIndex = HashMap<Int, Battalion>()
+    var battalionEvents = 0
+    internal var battalionRegroup = 0f
     /** Der Vorbote ist aufgestiegen und hat Punkte zu vergeben (für einen Hinweis in der Oberfläche). */
     var heraldPointsHint = false
     var baseHitEvents = 0
@@ -1487,6 +1492,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         updateConverters(dt)
         updateHerald(dt)
         updateHeroSheet(dt)
+        updateBattalions(dt)
         updateDefenses(dt)
         updateHeroes(dt)
         updateTowers(dt)
@@ -2212,7 +2218,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (c.attackAnim > 0) c.attackAnim -= dt
         if (heroes.isEmpty()) {
             c.hp = min(c.maxHp, c.hp + 5f * dt)
-            // gemütlich umherstreifen
+            // Bataillone sammeln sich um ihren Bannerträger, sonst gemütlich umherstreifen
+            if (c.path.isEmpty()) battalionRallyPoint(c).takeIf { it >= 0 }?.let { c.path = bfsPath(idx(c.x.toInt(), c.y.toInt()), it).take(6) }
             if (c.path.isEmpty()) {
                 c.repath -= dt
                 if (c.repath <= 0f) {
@@ -2237,10 +2244,12 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         }
         // Zielwahl: Heiler zuerst, dann Fernkämpfer, sonst der Nächste – solange sie erreichbar nah sind
         val near = heroes.filter { dist(it.x, it.y, c.x, c.y) <= c.range + 2.5f }
-        val target = near.firstOrNull { it.type == HeroType.PRIESTERIN }
+        val own = near.firstOrNull { it.type == HeroType.PRIESTERIN }
             ?: near.filter { it.type.stats.role == Role.FERN }.minByOrNull { dist(it.x, it.y, c.x, c.y) }
             ?: near.minByOrNull { it.hp }
             ?: heroes.minByOrNull { dist(it.x, it.y, c.x, c.y) } ?: return
+        // Bataillone nehmen das Ziel ihres Bannerträgers.
+        val target = battalionTarget(c, own)
         val d = dist(target.x, target.y, c.x, c.y)
         // Fernkämpfer halten Abstand zu Nahkämpfern
         if (c.range >= 3f) {
@@ -2258,11 +2267,11 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             c.path = emptyList()
             c.facing = if (target.x >= c.x) 1f else -1f
             if (c.cooldown <= 0f) {
-                c.cooldown = c.body.stats.cooldown * (if (c.frenzy > 0) 0.75f else 1f) * (if (c.isHerald) herald.cooldownMult else 1f)
+                c.cooldown = c.body.stats.cooldown * (if (c.frenzy > 0) 0.75f else 1f) * (if (c.isHerald) herald.cooldownMult else 1f) * battalionCooldown(c)
                 c.attackAnim = 0.25f
                 val ember = if (faction.systemKind == FactionSystem.EMBER) 1f + factionMeter * 0.0025f else 1f
                 val mult = (if (fanatic) 1.2f else 1f) * (1f + mods.creatureDamage + (if (hasBoon(Boon.BLUTDURST)) 0.15f else 0f)) *
-                    (if (c.frenzy > 0) 1.3f else 1f) * ember * packBonus(c)
+                    (if (c.frenzy > 0) 1.3f else 1f) * ember * packBonus(c) * battalionMight(c)
                 val hits = if (c.trait == Trait.DOPPELSCHLAG) 2 else 1
                 repeat(hits) { damageHero(target, c.attack * mult, c.damageType, c) }
                 // Wirbelhieb: zwei weitere Helden neben dem Ziel nehmen halben Schaden.
@@ -2283,12 +2292,15 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                 c.repath = 0.5f
                 c.path = bfsPath(idx(c.x.toInt(), c.y.toInt()), idx(target.x.toInt().coerceIn(0, W - 1), target.y.toInt().coerceIn(0, H - 1)))
             }
-            val sp = c.speed * (if (c.frenzy > 0) 1.3f else 1f)
+            val sp = c.speed * (if (c.frenzy > 0) 1.3f else 1f) * battalionSpeed(c)
             if (c.path.isNotEmpty() && moveAlong(c.path.first(), sp, dt, c.x, c.y) { x, y -> if (x != c.x) c.facing = if (x > c.x) 1f else -1f; c.x = x; c.y = y }) {
                 c.path = c.path.drop(1)
             }
         }
     }
+
+    /** Für Bataillonsfähigkeiten: ein Treffer wie ein normaler Angriff. */
+    internal fun strikeHero(h: Hero, amount: Float, type: DamageType, source: Creature?) = damageHero(h, amount, type, source)
 
     private fun damageHero(h: Hero, amount: Float, type: DamageType, source: Creature?) {
         val dmg = amount * DamageTable.factor(type, h.type.stats.armor) * biomeAt(h.x, h.y).damage(type)
@@ -2307,6 +2319,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             lichtwacht.recordProgress(h.type, progressOf(h))
             heroes.remove(h)
             heroesSlain++
+            battalionKill(source)
             if (source?.isHerald == true) { herald.kills++; if (herald.kills == 40 || herald.kills == 50) checkHeroGrowth() }
             val moon = if (bloodMoon) 2f else 1f
             val bounty = (if (h.boss) 150f else 8f) * moon
@@ -2332,8 +2345,9 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
 
     internal fun damageCreature(c: Creature, amount: Float, type: DamageType, source: Hero?) {
         if (rng.nextFloat() < c.dodge) return
-        val dmg = amount * DamageTable.factor(type, c.armor) * defenseShield(c.x, c.y) * biomeAt(c.x, c.y).damage(type) * strategistShield(c)
+        val dmg = amount * DamageTable.factor(type, c.armor) * defenseShield(c.x, c.y) * biomeAt(c.x, c.y).damage(type) * strategistShield(c) * battalionGuard(c)
         c.hp -= dmg
+        if (c.hp <= 0f && battalionUnbreakable(c)) c.hp = 1f
         if (source != null) lichtwacht.recordDealt(source.type, dmg)
         if (source != null) {
             effects += Effect(EffectKind.HIT, source.x, source.y, c.x, c.y, 0xFFE0E8FF.toInt(), 0.2f)
@@ -2393,7 +2407,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         return if (d == Float.MAX_VALUE) 0f else (1f - d / gateDistance).coerceIn(0f, 1f)
     }
 
-    private fun tileOf(x: Float, y: Float) = idx(x.toInt().coerceIn(0, W - 1), y.toInt().coerceIn(0, H - 1))
+    internal fun tileOf(x: Float, y: Float) = idx(x.toInt().coerceIn(0, W - 1), y.toInt().coerceIn(0, H - 1))
 
     private fun stepHero(h: Hero, target: Int, speed: Float, dt: Float) =
         moveAlong(target, speed, dt, h.x, h.y) { x, y -> if (x != h.x) h.facing = if (x > h.x) 1f else -1f; h.x = x; h.y = y }

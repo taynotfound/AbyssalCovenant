@@ -19,6 +19,7 @@ import de.taymaerz.abyssal.core.CreatureState
 import de.taymaerz.abyssal.core.Effect
 import de.taymaerz.abyssal.core.EffectKind
 import de.taymaerz.abyssal.core.Game
+import de.taymaerz.abyssal.core.bannerOf
 import de.taymaerz.abyssal.core.Hero
 import de.taymaerz.abyssal.core.HeroType
 import de.taymaerz.abyssal.core.Imp
@@ -838,6 +839,7 @@ class Renderer {
         drawables.sortBy { it.first }
         drawables.forEach { it.second() }
         bmpPaint.colorFilter = null
+        drawBattalions(c, g, time)
 
         drawPoofs(c)
         drawEffects(c, g, time)
@@ -856,6 +858,29 @@ class Renderer {
             imp.x = ox; imp.y = oy
         }
         c.restore()
+    }
+
+    /** Bataillone: ein Banner über dem Bannerträger (Pips = Stärke), farbige Schimmer bei wirkenden Fähigkeiten. */
+    private fun drawBattalions(c: Canvas, g: Game, time: Float) {
+        for (b in g.battalions) {
+            val banner = g.bannerOf(b) ?: continue
+            if (banner.state != CreatureState.AKTIV) continue
+            val fc = b.body.faction.color
+            val bx = snap(banner.x + 0.28f); val by = snap(banner.y - 0.95f)
+            // Stange
+            for (k in 0 until 11) pixel(c, bx, by + k * P, 0xFF5A4030.toInt())
+            // Fahne, leicht wehend
+            val wave = if (sin(time * 4f + b.number) > 0f) P else 0f
+            for (yy in 0 until 5) for (xx in 1 until 7) pixel(c, bx + xx * P, by + yy * P + (if (xx > 3) wave else 0f), if (yy == 0 || yy == 4) Renderer.withAlpha(fc, 255) else fc)
+            // Pips: ein Punkt je Einheit, gold bei vollem Bataillon
+            for (k in 0 until b.size) pixel(c, bx + (1 + k % 4) * P + P * 0.5f, by + (1 + k / 4) * P * 1.5f, if (b.full) Pal.GOLD else 0xFFFFFFFF.toInt())
+            val act = b.active.keys.firstOrNull() ?: continue
+            for (id in b.members) {
+                val m = g.creatures.firstOrNull { it.id == id && it.state == CreatureState.AKTIV } ?: continue
+                val a = time * 3f + id
+                pixel(c, m.x + cos(a) * 0.35f, m.y + 0.2f + sin(a) * 0.18f, act.color, 2)
+            }
+        }
     }
 
     // =====================================================================
