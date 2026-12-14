@@ -628,6 +628,7 @@ kTUTTTTTTTTTTUTk
                 val bottom = (h - 1 downTo 0).first { y -> g[y].any { it != '.' } }
                 Array(h) { y -> if (y >= bottom - 2) g[y].copyOf() else CharArray(w) { x -> g[y].getOrElse(x - 1) { '.' } } }
             }
+            t.length >= 2 && t[0] == 'g' && t.drop(1).all { it in GEAR } -> gear(g, t.drop(1))
             t.startsWith("d") -> {
                 val lvl = t.drop(1).toInt() * 2
                 Array(h) { y -> CharArray(w) { x -> if (BAYER4[(y and 3) * 4 + (x and 3)] < lvl) '.' else g[y][x] } }
@@ -655,6 +656,54 @@ kTUTTTTTTTTTTUTk
             else -> g
         }
     }
+
+    /**
+     * Ausrüstung auf die Silhouette stempeln: H Hörner, C Krone, F Federbusch, M Helm, S Schild, P Rückenstacheln.
+     * Mehrere Teile in einem Stempel („gHC“) messen den Kopf nur einmal, damit die Krone nicht auf den Hörnern sitzt.
+     * Neu gesetzte Pixel bekommen einen schwarzen Umriss, wo sie an leere Fläche grenzen.
+     */
+    private fun gear(src: Array<CharArray>, codes: String): Array<CharArray> {
+        val g = Array(src.size) { src[it].copyOf() }
+        val h = g.size; val w = g[0].size
+        val top = g.indices.first { y -> g[y].any { it != '.' } }
+        val bot = g.indices.last { y -> g[y].any { it != '.' } }
+        var l = g[top].indexOfFirst { it != '.' }; var r = g[top].indexOfLast { it != '.' }
+        val mid = (l + r) / 2
+        val painted = ArrayList<Int>()
+        fun put(x: Int, y: Int, c: Char) { if (x in 0 until w && y in 0 until h) { g[y][x] = c; painted += y * w + x } }
+        val leftOf = IntArray(h) { y -> g[y].indexOfFirst { it != '.' } }
+        fun left(y: Int) = leftOf[y]
+        val l0 = l; val r0 = r
+        for (code in GEAR.filter { it in codes }) { l = l0; r = r0; when (code) {
+            'H' -> { put(l, top - 1, 'w'); put(l - 1, top - 2, 'w'); put(r, top - 1, 'w'); put(r + 1, top - 2, 'w') }
+            'C' -> {
+                if (r - l < 2) { l = mid - 1; r = mid + 1 }
+                val band = maxOf(top - 1, 1)
+                for (x in l..r) put(x, band, 'U')
+                for (x in intArrayOf(l, mid, r)) put(x, band - 1, 'v')
+            }
+            'F' -> { val x = maxOf(l, mid - 1); for (y in top - 3 until top) put(x, y, 'R'); put(x - 1, top - 3, 'R'); put(x - 1, top - 4, 'R') }
+            'M' -> for ((y, c) in listOf(top + 1 to 'M', top + 2 to 'm')) if (y < h) for (x in 0 until w) if (g[y][x] !in ".kyW") g[y][x] = c
+            'S' -> {
+                val ym = top + (bot - top) * 55 / 100
+                val lx = left(ym)
+                for (y in ym - 2..ym + 2) for (x in lx - 1..lx + 2) {
+                    val edge = y == ym - 2 || y == ym + 2 || x == lx - 1 || x == lx + 2
+                    put(x, y, if (edge) 'k' else if (x == lx) 'M' else 'T')
+                }
+                put(lx, ym, 'U'); put(lx + 1, ym, 'U')
+            }
+            'P' -> { var y = top + 2; while (y < bot - 2) { put(left(y) - 1, y, 'w'); y += 2 } }
+        } }
+        for (p in painted) {
+            val x = p % w; val y = p / w
+            for ((dx, dy) in NEIGH) { val nx = x + dx; val ny = y + dy; if (nx in 0 until w && ny in 0 until h && g[ny][nx] == '.') g[ny][nx] = 'k' }
+        }
+        return g
+    }
+    private val NEIGH = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
+    /** Stempelreihenfolge: erst Rumpf (Helm, Schild, Stacheln), dann Kopfschmuck von unten nach oben. */
+    private const val GEAR = "MSPHFC"
 
     /** Oberste Inhaltszeile und letzte Kopfzeile (gutes oberes Drittel der Figur). */
     private fun headSpan(g: Array<CharArray>): Pair<Int, Int> {

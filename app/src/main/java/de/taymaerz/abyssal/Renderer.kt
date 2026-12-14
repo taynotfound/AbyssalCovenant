@@ -1550,7 +1550,9 @@ class Renderer {
         }
     }
 
-    fun drawCreature(c: Canvas, cr: Creature, x: Float, y: Float, scale: Float, time: Float, held: Boolean = false) {
+    fun drawCreature(c: Canvas, cr: Creature, x: Float, y: Float, s0: Float, time: Float, held: Boolean = false) {
+        // Stufe 3 steht ein Stück größer da (18 statt 16 Kunstpixel), Belagerungsgerät ausgenommen
+        val scale = if (cr.body.tier == 3 && cr.body.stats.role != de.taymaerz.abyssal.core.Role.BELAGERER) s0 * 1.125f else s0
         val base = creatureSprite(cr)
         // Blödsinn im Leerlauf: alle paar Sekunden schaut die Kreatur zur anderen Seite.
         val idle = cr.path.isEmpty() && cr.attackAnim <= 0.06f && !held
@@ -1745,6 +1747,13 @@ class Renderer {
         cr.craft?.let { drawCraftBack(c, it, ox, oy, flip, scale, time + cr.id, k, base, gm) }
         val bmp = if (flip) Sprites.getFlipped(frame) else Sprites.get(frame)
         blit(c, bmp, ox, oy, scale)
+        // Rangabzeichen: Stufe 2 zwei silberne, Stufe 3 drei goldene Punkte unter den Füßen
+        if (cr.body.tier in 2..3) {
+            val n = cr.body.tier; val pc = if (n == 3) Pal.GOLD else Sprites.PALETTE['A']!!
+            val x0 = 8 - n
+            dot(c, ox, oy, x0 - 1, 15, k, n * 2 + 1, 3, scale = scale)
+            for (i in 0 until n) dot(c, ox, oy, x0 + i * 2, 16, pc, scale = scale)
+        }
         head?.let { hn ->
             val hf = flip != headFlip
             blit(c, if (hf) Sprites.getFlipped(hn) else Sprites.get(hn), ox + headDx * P * scale, oy + headDy * P * scale, scale)
@@ -2429,6 +2438,17 @@ class Renderer {
  * über die Palette ihrer Fraktion eingefärbt (Spielerfarbe): Bund natürlich, Asche hell, Stille dunkel.
  */
 internal fun bodySpriteName(b: Body): String {
+    val plain = plainSpriteName(b)
+    if (b.tier !in 1..3 || b in FIXED_LOOKS) return Bestiary.mergeGear(plain)
+    val gear = Bestiary.gearOf(b) { if (it in FIXED_LOOKS) "fixed:${it.name}" else plainSpriteName(it) }
+    return Bestiary.mergeGear(if (gear.isEmpty()) plain else "$plain#$gear")
+}
+
+/** Einheiten mit festem Bild (Goblins des Bundes, Überläufer, Vorbote …) bekommen keine Zusatzausrüstung. */
+private val FIXED_LOOKS = setOf(Body.ROTZAHN, Body.MOOSSPAEHER, Body.SCHLACKENHAND, Body.UEBERLAEUFER, Body.UNTOT_SKELETT, Body.VORBOTE)
+
+/** Einheiten-Bild ohne Ausrüstung. */
+internal fun plainSpriteName(b: Body): String {
         val base = when (b) {
         Body.ROTZAHN -> "rotzahn"
         Body.MOOSSPAEHER -> "moos"
@@ -2445,7 +2465,7 @@ internal fun bodySpriteName(b: Body): String {
             de.taymaerz.abyssal.core.Role.FERN -> "moos"
             de.taymaerz.abyssal.core.Role.STUETZE -> "schlacke"
             else -> "rotzahn"
-        }
+        }.let { return it + b.faction.tint + Bestiary.goblinMark(b.faction) }
     }
     return base + b.faction.tint
 }

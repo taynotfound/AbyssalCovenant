@@ -652,12 +652,49 @@ weitere Körperformen:
 - Robe
 - Krieger und Schütze
 
-Jede Einheit bekommt ihre Form nach ihrem Wesen. Hühner und Tauben sind Vögel, Golems und Riesen Hünen, Gargoyles
-steinerne Teufel, und jedes Belagerungsgerät ist ein Geschütz. Die Grundfarbe richtet sich nach dem Volk: Menschen
+Jede Einheit bekommt ihre Form nach ihrem Wesen. Tauben sind Vögel, Riesen Hünen, Dämonen Teufel, und jedes Belagerungsgerät ist ein Geschütz. Die Grundfarbe richtet sich nach dem Volk: Menschen
 blau, Dämonen rot, Zwerge braun, die Stille steingrau. Lauf- und Angriffsbilder entstehen aus den Formen selbst (die
 Füße gehen im Schritt auseinander, beim Zuschlagen rückt der Oberkörper nach vorn). Die mittlere Reihe läuft:
 
 ![Körperformen der Völker](docs/gags/bestiarium.gif)
+
+### Jede Einheit sieht anders aus
+
+Dazu kommen zehn Körper für einzelne Völker:
+- Gnome mit Zipfelmütze und Rauschebart: Schraubenschlüssel, Blasrohr oder Trank
+- Zwerge mit Helm und Bart: Axt, Armbrust oder Runenhammer
+- Golem (mit Leuchtkern)
+- Huhn mit Kamm
+- Gargoyle
+- Drachling
+- Lindwurm
+
+Teilen sich zwei Einheiten eines Volkes dieselbe Form, bekommen sie Ausrüstung aufgestempelt:
+- Hörner
+- Helm
+- Schild
+- Rückenstacheln
+- Federbusch
+- Krone
+- hellere oder dunklere Farbe
+
+Die Ausrüstung richtet sich nach der Stufe:
+- **Stufe 1** bleibt schlicht.
+- **Stufe 2** trägt Schild, Helm oder Hörner und zwei silberne Rangpunkte unter den Füßen.
+- **Stufe 3** trägt eine Krone oder einen Helmbusch und drei goldene Rangpunkte. Sie steht außerdem ein Stück größer da.
+
+Golems unterscheiden sich im Stoff: Lehm, Kristall, Runenstein, Obsidian, Eisen und Gold. Auch einige Völker haben ein
+eigenes Zeichen:
+- Nordleute tragen Hörnerhelme.
+- Elfen tragen Federbüsche.
+- Orks tragen Eisenhelme.
+- Gremlins haben Stachelrücken.
+
+Ein Test (`LooksTest`) prüft, dass innerhalb eines Volkes keine zwei Einheiten gleich aussehen.
+
+| Gnome, Zwerge, Menschen, Golems | Drachen, Hühner, Gargoyles, Tauben | Orks, Elfen, Bund, Gremlins |
+|---|---|---|
+| <img src="docs/screenshots/features/voelker-a.png" width="260"> | <img src="docs/screenshots/features/voelker-b.png" width="260"> | <img src="docs/screenshots/features/voelker-c.png" width="260"> |
 
 Gebastelte Kreaturen tragen den Körper ihres Rumpf-Urwesens. Der Helm sitzt über den Augen. Weitere Köpfe wachsen
 auf eigenen Hälsen und nicken jeder im eigenen Takt, und der Umhang weht hinter dem Rücken.

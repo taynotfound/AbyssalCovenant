@@ -196,6 +196,25 @@ class FeatureShotsTest {
             shoot(v, File(out, "bestiary.png"), 12.3f, 28f, 0.5f)
         }
 
+        // 2c. Fraktionsaufstellungen: alle sieben Einheiten je Volk nebeneinander, Stufe 1 bis 3
+        val lineups = listOf(
+            "voelker-a" to listOf(Faction.GNOME, Faction.ZWERGE, Faction.MENSCHEN, Faction.GOLEMS),
+            "voelker-b" to listOf(Faction.DRACHEN, Faction.HUEHNER, Faction.GARGOYLE, Faction.TAUBEN),
+            "voelker-c" to listOf(Faction.ORKS, Faction.ELFEN, Faction.BUND, Faction.GREMLINS),
+        )
+        for ((shot, factions) in lineups) attempt(shot) {
+            val g = waterBase()
+            g.creatures.clear(); g.imps.clear(); g.heroes.clear()
+            factions.forEachIndexed { r, f ->
+                Body.entries.filter { it.faction == f && it.tier in 1..3 }.sortedWith(compareBy({ it.tier }, { it.ordinal })).take(8).forEachIndexed { i, b ->
+                    val c = g.spawnCreature(b); c.x = 8.3f + i * 1.15f; c.y = 26.3f + r * 1.25f; c.facing = 1f
+                }
+            }
+            g.mapVersion++
+            val v = view(ctx, g, w, (h * 0.6f).toInt())
+            shoot(v, File(out, "$shot.png"), 12.3f, 28.2f, 0.5f)
+        }
+
         // 3. Menüs über die echte Activity
         attempt("menus") {
             val a = Robolectric.buildActivity(MainActivity::class.java).setup().get()
