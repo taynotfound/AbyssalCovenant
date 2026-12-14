@@ -266,14 +266,14 @@ class FeatureShotsTest {
             val g = waterBase()
             g.creatures.clear(); g.imps.clear(); g.heroes.clear()
             val food = RoomType.entries.first { it.faction == f }
-            for (y in 26..29) for (x in 7..10) g.room[g.idx(x, y)] = food.ordinal
+            for (y in 27..29) for (x in 8..11) g.room[g.idx(x, y)] = food.ordinal
             val def = BuildingType.entries.first { it.faction == f && it.defense != null }
-            for ((n, x) in listOf(12, 14).withIndex()) { g.building[g.idx(x, 26 + n)] = def.ordinal }
+            for (x in listOf(13, 15)) g.building[g.idx(x, 28)] = def.ordinal
             val trap = TrapType.entries.first { it.faction == f }
-            for (x in 12..16) { val i = g.idx(x, 30); g.trap[i] = trap.ordinal; g.trapUses[i] = trap.uses }
+            for (x in 9..15) { val i = g.idx(x, 30); g.trap[i] = trap.ordinal; g.trapUses[i] = trap.uses }
             g.structureHp.fill(999f)
             Body.entries.filter { it.faction == f && it.tier in 1..3 }.sortedWith(compareBy({ it.tier }, { it.ordinal })).forEachIndexed { i, b ->
-                val c = g.spawnCreature(b); c.x = 7.6f + i * 1.15f; c.y = 31.9f; c.facing = 1f
+                val c = g.spawnCreature(b); c.x = 8.4f + i * 1.1f; c.y = 31.9f; c.facing = 1f
             }
             g.mapVersion++
             val v = view(ctx, g, w, (h * 0.62f).toInt())
