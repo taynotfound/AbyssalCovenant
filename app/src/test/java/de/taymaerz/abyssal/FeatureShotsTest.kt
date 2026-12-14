@@ -1,0 +1,228 @@
+package de.taymaerz.abyssal
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import de.taymaerz.abyssal.core.Body
+import de.taymaerz.abyssal.core.BuildingType
+import de.taymaerz.abyssal.core.CreatureDesign
+import de.taymaerz.abyssal.core.Crafted
+import de.taymaerz.abyssal.core.Faction
+import de.taymaerz.abyssal.core.Game
+import de.taymaerz.abyssal.core.Hero
+import de.taymaerz.abyssal.core.HeroType
+import de.taymaerz.abyssal.core.Imp
+import de.taymaerz.abyssal.core.Item
+import de.taymaerz.abyssal.core.Lang
+import de.taymaerz.abyssal.core.PartSlot
+import de.taymaerz.abyssal.core.RoomType
+import de.taymaerz.abyssal.core.ShipType
+import de.taymaerz.abyssal.core.Species
+import de.taymaerz.abyssal.core.Tech
+import de.taymaerz.abyssal.core.Tile
+import de.taymaerz.abyssal.core.equip
+import de.taymaerz.abyssal.core.regroupBattalions
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+import java.io.File
+import java.io.FileOutputStream
+
+/**
+ * Bilder der neueren Systeme, mit dem echten Renderer und den echten Menüs:
+ * Bauten am Wasser mit Schiffen, Bataillon, gebastelte Kreatur, Labor, Inventar, Werks-Menüs –
+ * und Einzelbilder aller Leerlauf-Gags (daraus werden die GIFs im README).
+ *
+ * Aufruf: `./gradlew :app:testDebugUnitTest --tests '*FeatureShots*'`
+ * Ausgabe: PNGs in `docs/screenshots/features` und Einzelbilder in `app/build/gag-frames`.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class FeatureShotsTest {
+
+    private class ShotHost(override val game: Game, private val height: Int) : GameView.Host {
+        override fun onFrame(dt: Float) {}
+        override fun toast(msg: String) {}
+        override fun viewportTop(): Float = 0f
+        override fun viewportBottom(): Float = height.toFloat()
+        override fun highlightTiles(): List<Int> = emptyList()
+    }
+
+    private val out = File("../docs/screenshots/features").apply { mkdirs() }
+    private val problems = mutableListOf<String>()
+
+    private fun attempt(name: String, block: () -> Unit) {
+        try { block() } catch (t: Throwable) { problems += "$name: ${t::class.simpleName}: ${t.message}"; t.printStackTrace() }
+    }
+
+    private fun save(bmp: Bitmap, file: File) {
+        file.parentFile?.mkdirs()
+        FileOutputStream(file).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun view(ctx: Context, g: Game, w: Int, h: Int): GameView {
+        val v = GameView(ctx, ShotHost(g, h))
+        v.paused = true
+        v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        v.layout(0, 0, w, h)
+        return v
+    }
+
+    private fun shoot(v: GameView, file: File, fx: Float, fy: Float, time: Float = 1f) {
+        v.fixedTime = time
+        v.focus(fx, fy)
+        val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+        v.draw(Canvas(bmp))
+        save(bmp, file)
+        bmp.recycle()
+    }
+
+    /** Eine Basis am Wasser (Startwert 7: Herz bei 13,35, See links bei x 1–4). */
+    private fun waterBase(): Game {
+        val g = Game(7)
+        g.chooseFaction(Faction.BUND)
+        g.basalt = 4000f; g.gold = 4000f; g.food = 500f; g.essence = 200f
+        g.techs += Tech.SPITZHACKE; g.techs += Tech.STOLLENBAU
+        g.biome.fill(0)
+        for (y in 24..34) for (x in 5..23) { val i = g.idx(x, y); if (g.tiles[i] == Tile.ROCK || g.tiles[i] == Tile.GOLD) g.tiles[i] = Tile.FLOOR }
+        g.mapVersion++
+        return g
+    }
+
+    @Test
+    fun renderFeatures() {
+        val ctx = RuntimeEnvironment.getApplication()
+        Settings.load(ctx.getSharedPreferences("abyssal-features", Context.MODE_PRIVATE))
+        Music.enabled = false; Sfx.enabled = false; Lang.english = false
+        Pal.init(ctx)
+        val dm = ctx.resources.displayMetrics
+        val w = dm.widthPixels; val h = (dm.heightPixels * 0.72f).toInt()
+
+        // 1. Bauten am Wasser, Schiffe, Straße, Bataillon, gebastelte Kreatur
+        attempt("works") {
+            val g = waterBase()
+            val errs = listOf(
+                "Werft" to g.placeBuilding(5, 30, BuildingType.WERFT),
+                "Wasserbrut" to g.placeBuilding(5, 32, BuildingType.WASSERBRUT),
+                "Markt" to g.placeBuilding(8, 26, BuildingType.MARKT),
+                "Taverne" to g.placeBuilding(11, 26, BuildingType.TAVERNE),
+                "Gilde" to g.placeBuilding(17, 26, BuildingType.SOELDNERGILDE),
+                "Straße" to g.placeBuilding(10, 30, BuildingType.STRASSE),
+                "Brücke" to g.placeBuilding(4, 29, BuildingType.BRUECKE),
+            ).filter { it.second != null }
+            errs.forEach { println("Bau: ${it.first}: ${it.second}") }
+            g.structureHp.fill(999f)
+            g.ships[ShipType.FISCHERBOOT] = 1; g.ships[ShipType.HANDELSSCHIFF] = 1; g.ships[ShipType.GALEERE] = 1
+            g.creatures.clear()
+            repeat(9) { val c = g.spawnCreature(Body.ROTZAHN); c.x = 16.5f + it % 3; c.y = 29.6f + it / 3 }
+            g.regroupBattalions()
+            val d = CreatureDesign("t", "Hydrakrake", Faction.BUND, Species.HYDRA, Species.KRAKE, setOf(PartSlot.ARME, PartSlot.BEINE))
+            g.spawnCreature(d.look).apply {
+                craft = Crafted(d); hp = maxHp; x = 21.5f; y = 30.6f
+                craft!!.inv.bag[0] = Item.EISENHELM; g.equip(this, 0)
+                craft!!.inv.bag[0] = Item.EISENSCHWERT; g.equip(this, 0)
+                craft!!.inv.bag[0] = Item.DRACHENCAPE; g.equip(this, 0)
+            }
+            g.spawnCreature(Body.UNTOT_SKELETT).apply { x = 13.5f; y = 31.6f }
+            g.mapVersion++
+            val v = view(ctx, g, w, h)
+            shoot(v, File(out, "works.png"), 10.5f, 29.5f)
+            shoot(v, File(out, "battalion.png"), 18f, 30.5f, 2.3f)
+        }
+
+        // 2. Einzelbilder der Gags: je Reihe sechs Figuren, jede mit erzwungenem Gag
+        attempt("gags") {
+            val rows = linkedMapOf(
+                "skelett" to listOf("KOPFWURF", "KOPFLOS", "DRIBBELN", "JUBEL", "ZITTERN", "KRUEMEL"),
+                "kreaturen" to listOf("PIROUETTE", "HINFALLEN", "TANZ", "EINSCHLAFEN", "NIESEN", "FURZ"),
+                "lage" to listOf("JUBEL", "ZITTERN", "MAGEN", "SCHMOLLEN", "HEULEN", "SCHWITZEN"),
+                "wichtel" to listOf("JONGLIEREN", "SELBSTTREFFER", "NICKERCHEN", "VERSTECKEN", "NAGEN", "JUBEL"),
+                "helden" to listOf("KAEMMEN", "POSE", "STOLPERN", "SCHLOTTERN", "NASE", "NASE"),
+            )
+            val looks = mapOf("skelett" to Body.UNTOT_SKELETT, "kreaturen" to Body.ROTZAHN, "lage" to Body.MOOSSPAEHER)
+            for ((row, gags) in rows) {
+                val g = waterBase()
+                g.creatures.clear(); g.imps.clear(); g.heroes.clear()
+                val v = view(ctx, g, w, (h * 0.4f).toInt())
+                val y = 29.6f
+                gags.forEachIndexed { i, gag ->
+                    val x = 7.5f + i * 2f
+                    when (row) {
+                        "wichtel" -> { val imp = Imp(x, y); g.imps += imp; v.renderer.forceGags[System.identityHashCode(imp)] = gag }
+                        "helden" -> {
+                            val hero = Hero(listOf(HeroType.KNAPPE, HeroType.BOGEN, HeroType.SCHILDRITTER, HeroType.PRIESTERIN, HeroType.KNAPPE, HeroType.PALADIN)[i], x, y)
+                            if (gag == "SCHLOTTERN") hero.hp = hero.maxHp * 0.3f
+                            g.heroes += hero; v.renderer.forceGags[System.identityHashCode(hero)] = gag
+                        }
+                        else -> { val c = g.spawnCreature(looks.getValue(row)); c.x = x; c.y = y; v.renderer.forceGags[c.id] = gag }
+                    }
+                }
+                // Neben dem zweiten Naserümpfer lässt ein Goblin eine fahren
+                if (row == "helden") { val c = g.spawnCreature(Body.ROTZAHN); c.x = 7.5f + 5 * 2f - 1.1f; c.y = y; v.renderer.forceGags[c.id] = "FURZ" }
+                g.mapVersion++
+                val frames = 48
+                for (f in 0 until frames) shoot(v, File("build/gag-frames/$row/%02d.png".format(f)), 12.5f, y - 0.3f, f / 12f)
+            }
+        }
+
+        // 3. Menüs über die echte Activity
+        attempt("menus") {
+            val a = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+            Lang.english = false
+            fun snap(name: String) {
+                ShadowLooper.idleMainLooper()
+                val root = a.root
+                root.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2000, View.MeasureSpec.EXACTLY))
+                root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+                val bmp = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+                root.draw(Canvas(bmp))
+                save(bmp, File(out, "$name.png"))
+                bmp.recycle()
+            }
+            fun step(name: String, block: () -> Unit) = attempt(name) { block(); snap(name) }
+
+            step("title") { a.showTitle() }
+            step("lab") { a.screens.creatureLab() }
+            val d = CreatureDesign("t", "Hydrakrake", Faction.BUND, Species.HYDRA, Species.KRAKE, setOf(PartSlot.ARME, PartSlot.BEINE))
+            step("lab-parts") { a.screens.creatureEditor(d, 0) }
+            step("lab-gifts") { a.screens.creatureEditor(d, 1) }
+            step("lab-done") { a.screens.creatureEditor(d, 2) }
+
+            val g = waterBase()
+            g.placeBuilding(5, 30, BuildingType.WERFT); g.placeBuilding(5, 32, BuildingType.WASSERBRUT)
+            g.placeBuilding(8, 26, BuildingType.MARKT); g.placeBuilding(11, 26, BuildingType.TAVERNE); g.placeBuilding(17, 26, BuildingType.SOELDNERGILDE)
+            g.structureHp.fill(999f)
+            g.guild.tier = 2
+            for (y in 27..29) for (x in 18..20) g.paintRoom(x, y, RoomType.ALTAR)
+            g.designs += d
+            repeat(9) { val c = g.spawnCreature(Body.ROTZAHN); c.x = 16.5f + it % 3; c.y = 30.6f + it / 3 }
+            g.regroupBattalions()
+            val crafted = g.spawnCreature(d.look).apply { craft = Crafted(d); hp = maxHp; x = 21.5f; y = 30.6f }
+            crafted.craft!!.inv.bag[0] = Item.EISENHELM; g.equip(crafted, 0)
+            crafted.craft!!.inv.bag[0] = Item.EISENSCHWERT; g.equip(crafted, 0)
+            crafted.craft!!.inv.bag[3] = Item.DRACHENCAPE; crafted.craft!!.inv.bag[5] = Item.KRIEGSAXT
+            g.cards.clear()
+            a.game = g
+            a.enterGame()
+            ShadowLooper.idleMainLooper()
+            step("ingame") { }
+            step("creatures") { a.screens.creatures() }
+            step("inventory") { a.screens.inventory(crafted) }
+            for (b in listOf(BuildingType.WERFT, BuildingType.WASSERBRUT, BuildingType.MARKT, BuildingType.TAVERNE, BuildingType.SOELDNERGILDE))
+                step("works-${b.name.lowercase()}") { a.screens.works(b) }
+            step("build") { a.screens.build() }
+            step("handbook") { a.screens.handbook() }
+        }
+
+        println("Probleme: " + problems.ifEmpty { listOf("keine") }.joinToString("\n  "))
+        assertTrue("Fehler beim Rendern:\n" + problems.joinToString("\n"), problems.isEmpty())
+    }
+}

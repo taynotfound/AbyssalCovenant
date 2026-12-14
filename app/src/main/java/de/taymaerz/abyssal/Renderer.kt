@@ -1182,6 +1182,7 @@ class Renderer {
         val impId = System.identityHashCode(imp)
         val gw = world
         val gag = when {
+            impId in forceGags -> forced(impId, time)
             !idle -> null
             gw != null && celebrate > 0f -> looping(Gag.JUBEL, time, impId)
             gw != null && !gw.waveActive && gw.secondsToWave in 0f..10f -> looping(Gag.VERSTECKEN, time, impId)
@@ -1367,7 +1368,21 @@ class Renderer {
      * Blödsinn je nach Lage: Jubel nach Siegen, Zittern vor der Welle; bei Hunger, schlechter Stimmung,
      * Blutmond oder im Biom (Eis, Hölle, Moos) werden die passenden Gags häufiger.
      */
+    /**
+     * Für Animationsbilder (Tests): erzwingt einen Gag je Figur. Schlüssel ist die Kreatur-ID bzw. für Wichtel und
+     * Helden der identityHashCode, Wert der Name des Gags. Der Gag läuft dann in Schleife mit kurzer Pause.
+     */
+    internal val forceGags = HashMap<Int, String>()
+    private fun forced(key: Int, time: Float): GagNow? {
+        val name = forceGags[key] ?: return null
+        val kind = Gag.valueOf(name)
+        val len = if (kind.len > 10f) 3f else kind.len
+        val t = time % (len + 0.6f)
+        return if (t < len) GagNow(kind, t) else null
+    }
+
     private fun creatureGag(cr: Creature, time: Float, bony: Boolean): GagNow? {
+        if (cr.id in forceGags) return forced(cr.id, time)
         val g = world
         if (g != null) {
             if (celebrate > 0f || cr.id in cheers) return looping(Gag.JUBEL, time, cr.id)
@@ -1812,6 +1827,7 @@ class Renderer {
         if (farts.isNotEmpty()) farts.removeAll { time - it[2] > 0.25f || it[2] > time }
         val stink = farts.firstOrNull { abs(it[0] - h.x) + abs(it[1] - h.y) < 1.6f }
         val gag = when {
+            hid in forceGags -> forced(hid, time)
             !calm -> null
             stink != null -> looping(Gag.NASE, time, hid)
             h.hp < h.maxHp * 0.35f -> looping(Gag.SCHLOTTERN, time, hid)

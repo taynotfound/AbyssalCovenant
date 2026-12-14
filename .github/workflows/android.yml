@@ -54,3 +54,31 @@ jobs:
             versionCode: ${{ steps.vc.outputs.code }}
             APK auf dem Handy herunterladen und installieren (Installation aus unbekannten Quellen erlauben).
             Die App erkennt die Zeile „versionCode“ und bietet den neuen Build selbst zum Herunterladen an.
+
+  # App-Tests mit Robolectric: Spielansicht, Menüs und Einzelbilder der Animationen, ohne Gerät gerendert.
+  # Läuft neben dem APK-Build und hält ihn nicht auf; die Bilder liegen danach im Artefakt „herzstein-screens“.
+  screens:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: App-Tests und Bildschirmfotos
+        run: ./gradlew :app:testDebugUnitTest --continue
+        continue-on-error: true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: herzstein-screens
+          path: |
+            docs/screenshots
+            app/build/gag-frames
+            app/build/reports/tests
+            app/build/test-results

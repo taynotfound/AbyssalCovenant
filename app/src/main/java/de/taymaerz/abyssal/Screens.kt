@@ -1613,7 +1613,7 @@ class Screens(private val a: MainActivity) {
         }
     }
 
-    private fun creatureEditor(start: CreatureDesign, step: Int) {
+    internal fun creatureEditor(start: CreatureDesign, step: Int) {
         var d = start
         open(null) { s ->
             fun set(n: CreatureDesign) { d = n.pruned(); creatureEditor(d, step) }

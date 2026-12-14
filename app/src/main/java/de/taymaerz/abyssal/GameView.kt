@@ -94,6 +94,9 @@ class GameView(context: Context, private val host: Host) : View(context) {
 
     // ---------------------------------------------------------------- Zeichnen
 
+    /** Für Bildschirmfotos und Animationsbilder: feste Uhrzeit statt der laufenden. */
+    internal var fixedTime: Float? = null
+
     private var low: android.graphics.Bitmap? = null
     private var lowCanvas: Canvas? = null
     private val lowDst = RectF()
@@ -108,7 +111,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
         val simDt = if (paused) 0f else dt * speed
         g.update(simDt, System.currentTimeMillis())
         host.onFrame(dt)
-        val time = (nowNs - start) / 1e9f
+        val time = fixedTime ?: ((nowNs - start) / 1e9f)
         // Pixelgrafik: Welt in Kunstpixeln (16 je Feld) zeichnen und um ganze Faktoren ohne Filter vergrößern.
         val px = tile / Renderer.TP
         val lw = (width / px).toInt() + 3; val lh = (height / px).toInt() + 3
