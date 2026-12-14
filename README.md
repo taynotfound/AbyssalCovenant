@@ -660,7 +660,11 @@ Füße gehen im Schritt auseinander, beim Zuschlagen rückt der Oberkörper nach
 
 ### Jede Einheit sieht anders aus
 
-Dazu kommen zehn Körper für einzelne Völker:
+Dazu kommen zwanzig Körper für einzelne Völker:
+- Menschen: Landsknecht mit Barett und Hellebarde, Armbrustschütze mit Eisenhut, Feldpriester mit Tonsur
+- Elfen mit silbernem Langhaar und spitzen Ohren: Klingentänzer, Waldläufer mit Kapuze, Sternensänger
+- Nordleute mit rotem Bart und Fell: Berserker mit Rundschild und Axt, Bogenschütze, Runenskalde, Walküre
+  mit Flügelhelm
 - Gnome mit Zipfelmütze und Rauschebart: Schraubenschlüssel, Blasrohr oder Trank
 - Zwerge mit Helm und Bart: Axt, Armbrust oder Runenhammer
 - Golem (mit Leuchtkern)
@@ -685,8 +689,6 @@ Die Ausrüstung richtet sich nach der Stufe:
 
 Golems unterscheiden sich im Stoff: Lehm, Kristall, Runenstein, Obsidian, Eisen und Gold. Auch einige Völker haben ein
 eigenes Zeichen:
-- Nordleute tragen Hörnerhelme.
-- Elfen tragen Federbüsche.
 - Orks tragen Eisenhelme.
 - Gremlins haben Stachelrücken.
 

@@ -443,6 +443,186 @@ kk...kgkkgk.....
 ..khhhhhk.kk....
 ...kkkkk........
 """,
+        "mensch" to """
+................
+.kwkkkkkkk...k..
+kwwkhHHhhhk.kMk.
+.kwhhhhhhhhkkMkk
+..kkkkkkkkkkkMMk
+...ktnnnnkNkkMMk
+...ktnnnnnNkkTkk
+....kttttttkkTk.
+..khRhHhhhRhnnk.
+.knRhhhhhhRkkTk.
+.kkkhhhhhhhk.kTk
+...khUUUUUhk.kTk
+...kRgkkkgRk.kTk
+....kKk.kKk..kTk
+....kkk.kkk...k.
+................
+""",
+        "mensch_f" to """
+................
+.....kkkkk......
+....kMWMMMk.....
+..kkMMMMMMmkk...
+..kmmmmmmmmmk...
+...kkkkkkkkk....
+....ktnnnkNkkMk.
+....ktnnnnNk.kMk
+...kkhhhhhkkkkMk
+..knhHhhhnTTTTMk
+..kkhhhhhkkkkkMk
+....khUUUhk..kMk
+....kKKkKKk.kMk.
+....kKk.kKk..k..
+....kkk.kkk.....
+................
+""",
+        "mensch_s" to """
+................
+......kkkk......
+.....knFFnk.....
+....kttttttk....
+....ktnnnknk....
+....ktnnnnNk....
+...khkknnNkk....
+..khhhkkkkhhk...
+..khHhhhUhhhnnk.
+..khhhhUUUhkkMk.
+.knhhhhhUhhkUvUk
+..khhhhhhhhkuUuk
+..kgggggggggkkk.
+...kKk..kKk.....
+...kkk..kkk.....
+................
+""",
+        "elf" to """
+................
+................
+.....kkkkk...k..
+....kwwwwwk.kWk.
+..k.kwwwnnnkkWk.
+..knkwAnnknkkMk.
+...knwAnnnNk.kMk
+...kwAkknnkkkMk.
+...kwkhHhhknkk..
+...kwkhhhhhkk.k.
+....knhhMhhkkkWk
+....kkkhMhhnMMWk
+....kggkgghkkkk.
+.....kKk.kKk....
+.....kkk.kkk....
+................
+""",
+        "elf_f" to """
+................
+.............k..
+......kkkk...kTk
+.....khHHhk..kAk
+....khHhhhhk.kAT
+...khhhwnnnk.kAT
+...khhwnnknk.kAT
+...khhwnnnNk.kAT
+...khhhkkkk..kAT
+..khHhhhhhkknnTk
+..khhhhhhhhk.kAT
+...khhhMhhhk.kAT
+...khhgggghk.kAT
+....kKkkKkk..kTk
+....kkk.kkk...k.
+................
+""",
+        "elf_s" to """
+............k...
+...........kyk..
+.....kkkkkkyvyk.
+....kwwwwwkkyk..
+..k.kwwwnnnkMk..
+..knkwAnnknkMk..
+...knwAnnnNkMk..
+...kwAkknnkkMk..
+...kwkhHhhhnnk..
+...kwhhHhhkkMk..
+...khhhMhhhkMk..
+..khhhhMhhhhkMk.
+..kggggMggggkMk.
+....kKk.kKk..k..
+....kkk.kkk.....
+................
+""",
+        "nord" to """
+................
+...........kkk..
+.....kkkkk.kMMk.
+....kOOOOOkkMMMk
+...kOOOnnnkkkTMk
+...kOOnnknk.kTkk
+...koOnnnNk.kTk.
+..kkkOOOOOkkkTk.
+.kTTkoOOOolnnTk.
+kTThTklOolLkkTk.
+kThUhTkllLLk.kTk
+kTThTkhhhhhk.kTk
+.kTTkgUUUgk..kTk
+..kk.kKkkKk..kTk
+.....kkk.kkk..k.
+................
+""",
+        "nord_f" to """
+................
+................
+.....kkkkk......
+....kllllLk...k.
+...kwwwwwwwk.kTk
+...kOnnnknk.kkTk
+...kOnnnnNk.kAkT
+...kOOnnOOk.kAkT
+...kOOOOOOkkkAkT
+..kllOOOOlnnnTkT
+..kLlhHhhLkkkAkT
+...kLhhhhhk..AkT
+...khUUUUhk.kAkT
+....kKkkKk...kTk
+....kkk.kkk...k.
+................
+""",
+        "nord_s" to """
+................
+.....kkkkk...kk.
+....kOOOOOk.kyTk
+...kOOnnnnk.kTyk
+...kOnnnknk.kyTk
+...kwnnnnNk.kTk.
+...kwwwwwwk.kTk.
+..kllwwwwwlknnk.
+..kLhwwAwwhkkTk.
+..khhwwwAwhk.kTk
+..khhhwAwhhk.kTk
+..khhhhhhhhk.kTk
+..kgggggggggkkTk
+...kKk..kKk...k.
+...kkk..kkk.....
+................
+""",
+        "walkuere" to """
+.............k..
+.kk.........kMk.
+kwwk.kkkkk.kMWMk
+kWwwkMWMMMk.kTk.
+.kwAkMMMMMmkkTk.
+..kkkmmmmmmkkTk.
+...kOOnnnknkkTk.
+..kOOnnnnnNkkTk.
+..kOkhhhhkk.knnk
+..kOhHhhhhhkkTk.
+..kOkhhhhhk..kTk
+...kkhUUUhk..kTk
+....kgggggk..kTk
+....kKk.kKk..kTk
+....kkk.kkk...k.
+................
+""",
     )
 
     /** Grundfarbe je Fraktion; G = natürliches Grün. */
@@ -483,7 +663,11 @@ kk...kgkkgk.....
         "GOLEM_LEHM" to "golem", "GOLEM_KRISTALL" to "golem", "GOLEM_RUNEN" to "golem", "GOLEM_OBSIDIAN" to "golem",
         "DRACH_BRUT" to "drachling", "DRACH_SCHUPPENHUETER" to "drachling", "DRACH_LINDWURM" to "wyrm",
         "GARG_WAECHTER" to "gargoyle", "GARG_STEINWERFER" to "gargoyle", "GARG_WASSERSPEIER" to "gargoyle",
+        "NORD_WALKYRIE" to "walkuere", "NORD_EISRIESE" to "hune", "NORD_FENRISWOLF" to "bestie",
     )
+
+    /** Völker mit eigenen Menschenfiguren; die Rolle wählt Waffe und Kleidung (…, …_f Fernkampf, …_s Stütze). */
+    private val FOLK = mapOf(Faction.GNOME to "gnom", Faction.ZWERGE to "zwerg", Faction.MENSCHEN to "mensch", Faction.ELFEN to "elf", Faction.NORDEN to "nord")
 
     /** Eigene Farbe einzelner Einheiten: Golems aus Lehm, Kristall, Runenstein, Obsidian, Eisen und Gold. */
     private val SKIN = mapOf(
@@ -498,9 +682,9 @@ kk...kgkkgk.....
         val shape = SPECIAL[n] ?: when {
             n.startsWith("HUHN_") -> if (siege) "geschuetz" else "huhn"
             n.startsWith("TAUBE_") -> if (siege) "geschuetz" else "vogel"
-            // Gnome mit Zipfelmütze, Zwerge mit Bart und Helm; die Rolle wählt das Werkzeug
-            (b.faction == Faction.GNOME || b.faction == Faction.ZWERGE) && !siege -> {
-                val k = if (b.faction == Faction.GNOME) "gnom" else "zwerg"
+            // Gnome mit Zipfelmütze, Zwerge mit Bart und Helm, Landsknechte, Elfen, Nordleute
+            b.faction in FOLK && !siege -> {
+                val k = FOLK.getValue(b.faction)
                 when (b.stats.role) { Role.FERN -> "${k}_f"; Role.STUETZE -> "${k}_s"; else -> k }
             }
             else -> SHAPES.firstOrNull { (_, keys) -> keys.any { it in n } }?.first
@@ -522,8 +706,8 @@ kk...kgkkgk.....
     /** Goblin-Völker unterscheiden sich vom Bund: Orks dunkler mit Eisenhelm, Gremlins mit Stachelrücken. */
     fun goblinMark(f: Faction): String = when (f) { Faction.ORKS -> "#cool#gM"; Faction.GREMLINS -> "#gP"; else -> "" }
 
-    /** Volkszeichen für Menschenartige: Nordleute tragen Hörnerhelme, Elfen Federbüsche. */
-    private val MARK = mapOf(Faction.NORDEN to "gH", Faction.ELFEN to "gF")
+    /** Volkszeichen für Menschenartige ohne eigene Figuren (derzeit keine: Menschen, Elfen und Nordleute haben eigene). */
+    private val MARK = mapOf<Faction, String>()
 
     private enum class Kind { HUMANOID, BEAST, GHOST, MACHINE }
     private fun kindOf(shape: String) = when (shape) {
