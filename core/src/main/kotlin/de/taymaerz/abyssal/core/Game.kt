@@ -1819,9 +1819,10 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         val creatureCap = 2 + brut / 3
         if (brut >= MIN_ROOM_TILES && creatures.count { !it.isHerald } < creatureCap) {
             hatchTimer += 1f
-            if (hatchTimer >= Balance.HATCH_SECONDS && food >= Balance.HATCH_FOOD) {
+            if (hatchTimer >= BalancePoints.hatchSeconds(broodBody) && food >= BalancePoints.hatchFood(broodBody) && gold >= BalancePoints.hatchGold(broodBody)) {
                 hatchTimer = 0f
-                food -= Balance.HATCH_FOOD
+                food -= BalancePoints.hatchFood(broodBody)
+                gold -= BalancePoints.hatchGold(broodBody)
                 val c = spawnCreature(broodBody)
                 val br = room.indexOfFirst { it == RoomType.BRUT.ordinal }
                 if (br >= 0) { c.x = br % W + 0.5f; c.y = br / W + 0.5f }

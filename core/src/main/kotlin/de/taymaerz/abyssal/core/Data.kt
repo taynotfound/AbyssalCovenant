@@ -707,8 +707,6 @@ object Balance {
     const val WOUNDED_SECONDS = 30f
     const val FUSION_SECONDS_PER_ASPECT = 45f
     const val ESSENCE_PER_ASPECT = 15f
-    const val HATCH_SECONDS = 15f
-    const val HATCH_FOOD = 10f
     const val BASE_STORAGE = 300f
     const val STORAGE_PER_TREASURY_TILE = 60f
     const val OFFLINE_RATE = 0.5f

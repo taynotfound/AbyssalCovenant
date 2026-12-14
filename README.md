@@ -800,6 +800,87 @@ Schatzkammer, Tempel, Brutkammer) und gibt Tageswerte aus. Eine Partie hat 8 Wel
 | ein typischer Raubzug bringt dir | 7 Gold | 106 Gold (und 105 in die Gildenkasse) |
 | Held anheuern / abwerben | 4000 / 2000 Gold | 3000 / 1500 Gold |
 
+### Balancepunkte (BP)
+
+Jede Einheit bekommt eine Zahl für ihre Kampfkraft, die **Balancepunkte**. Daraus folgen ihre Brutkosten und ihre
+Brutzeit: Wer stärker ist, kostet mehr und braucht länger. Die Rechnung steht in `core/.../BalancePoints.kt`.
+
+**1. Kern aus den Werten**
+
+    Kern-BP = K · √(wirksamer Schaden je s · wirksames Leben) · Reichweitenfaktor · Tempofaktor
+
+- **Wirksamer Schaden je s** = Angriff ÷ Schlagpause × Schadensfaktor. Der Schadensfaktor ist der Mittelwert der
+  Schadenstabelle über alle Helden aller Wellen, gewichtet nach ihrem Leben: Hieb 0,80, Feuer 1,18, Dunkel 1,00.
+- **Wirksames Leben** = Leben ÷ Rüstungsfaktor. Der Rüstungsfaktor ist der Mittelwert des Heldenschadens gegen diese
+  Rüstung, gewichtet nach ihrem Schaden je Sekunde: Leicht 1,23, Schwer 0,79, Geist 0,52.
+- **Reichweite:** +8 % je Feld über Nahkampf (1,1), höchstens +35 %.
+- **Tempo:** 0,8 + 0,2 × Tempo, also Tempo 0,5 → 0,9 und Tempo 1,6 → 1,12.
+- Die Wurzel kommt aus dem Lanchester-Gesetz. Doppelt so viel Leben **oder** doppelt so viel Schaden ist √2-mal so
+  viel wert, beides zusammen doppelt so viel.
+- **K** ist so gewählt, dass ein nackter Rotzahn genau **20 BP** hat.
+
+**2. Fähigkeiten in BP.** Jede Fähigkeit, die im Spiel wirklich wirkt, wird in dieselbe Währung umgerechnet.
+Heilung zählt als zusätzliches Leben für einen Verbündeten in einem Gefecht von 20 s. Schadens- und Schutzwirkungen
+zählen über den Kern. Der Wert in der Tabelle gilt für eine typische Trägerin der Fähigkeit.
+
+| Fähigkeit | Wer | Regel | BP |
+|---|---|---|---|
+| Heilen | alle Unterstützer | 4 Leben/s an den schwächsten Verbündeten im Umkreis 2,5 | 11,4 |
+| Flächenschaden | alle Belagerer | halber Schaden an alles im Umkreis 1,2 (im Schnitt 0,8 weitere Helden) | 5,2 (Steinschleuder) |
+| Abstand halten | Fernkämpfer ab Reichweite 3 | weichen Nahkämpfern aus, etwa ein Viertel weniger Treffer | 2,1 (Moosspäher) |
+| Genügsam | Schlackenhand | halber Nahrungsunterhalt, spart 4,5 Nahrung am Tag | 3 |
+| Bekehren | Bekehrer | dreht geschwächte Helden auf die eigene Seite | 15 |
+| Heilende Aura | Einhorn | 9 Leben/s an alle Verletzten im Umkreis 3,5 | 76,9 |
+| Essenzquell | Dschinn | 0,35 Essenz/s | 30 |
+| Auferstehung | Phönix | steht einmal mit 60 % Leben wieder auf | 60,5 |
+
+Zusätze, auf einen Rotzahn gerechnet:
+
+| Aspekt | BP | Eigenschaft | BP | Bataillonsfähigkeit (je Einheit) | BP |
+|---|---|---|---|---|---|
+| Hornschädel | 9,1 | Wahnsinns-Blick | 2,4 | Schildwall | 1,2 |
+| Flammenmaul | 14,1 | Doppelschlag | 8,3 | Sturmangriff | 0,6 |
+| Klauen | 6,5 | Schüchtern | −3,3 | Salve | 0,6 |
+| Kettenfäuste | 8,1 | Hungrig | −3 | Schnellfeuer | 0,7 |
+| Aschenschwingen | 4,8 | | | Sammeln | 2,2 |
+| Glutpanzer | 3,4 | | | Kriegstrommel | 0,6 |
+| | | | | Bombardement | 0,4 |
+| | | | | Stellung beziehen | 0,9 |
+| | | | | Unerschütterlich | 1,0 |
+
+Bataillonsfähigkeiten sind je Einheit wenig wert, weil sie selten wirken (Dauer ÷ Abklingzeit). In einem vollen
+Bataillon mit 9 Einheiten sind es 9-mal so viel.
+
+**3. Kosten aus BP**
+
+| | Formel | Rotzahn (20 BP) | Bund-Unterstützer (26 BP) | Stufe 3 vorne (~55 BP) |
+|---|---|---|---|---|
+| Nahrung | 0,5 je BP | 10 | 13 | 27 |
+| Gold | 1,5 je BP über 25, auf 5 gerundet | 0 | 0 | 45 |
+| Brutzeit | 0,75 s je BP | 15 s | 20 s | 41 s |
+
+Der Rotzahn kostet so viel wie vorher (10 Nahrung, 15 s). Das Brutmenü zeigt bei jeder Einheit BP, Nahrung, Gold
+und Brutzeit. `BALANCE=1 ./gradlew :core:test --tests '*BalancePointsTest*'` schreibt die Tabelle aller 204
+Einheiten nach `core/build/balance-points.md`.
+
+**Was die Rechnung aufgedeckt hat:**
+
+| Stufe und Rolle | BP im Schnitt | Spanne |
+|---|---|---|
+| Stufe 1 vorne | 23 | 20 (Rotzahn) – 29 |
+| Stufe 1 fern | 21 | 19,5 – 24,4 |
+| Stufe 1 Unterstützer | 36 | 26,4 (Schlackenhand) – 37,1 |
+| Stufe 2 vorne | 39 | **18,4 (Grubenhund)** – 50,4 |
+| Stufe 2 fern | 28 | 23,4 – 30,7 |
+| Stufe 3 vorne | 55 | **36,4 (Kettenbrecher)** – 62,6 |
+| Stufe 3 Belagerer | 45 | 37,1 (Steinschleuder) – 50 |
+
+- Die Bund-Einheiten der Stufen 2 und 3 sind viel schwächer als die der anderen Fraktionen. Der Grubenhund ist sogar
+  schwächer als der Rotzahn. Er kostet jetzt entsprechend wenig (9 Nahrung, 14 s).
+- Auch Grabspinne (unter dem Gruftwächter) und Brandstifter (unter dem Rauchwind) sind schwächer als die Einheit
+  eine Stufe darunter.
+- Unterstützer sind dank Heilen die teuerste Rolle der Stufe 1.
+
 ## Der Vorbote und die Heldenschmiede
 
 Ein Held des Bundes kämpft von Anfang an mit: der **Vorbote**. Wer er ist, bestimmst du in der **Heldenschmiede**

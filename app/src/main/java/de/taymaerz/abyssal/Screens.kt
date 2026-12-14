@@ -618,12 +618,16 @@ class Screens(private val a: MainActivity) {
 
     private fun brood(s: Sheet) {
         val n = g.roomTiles(RoomType.BRUT)
-        s.para(if (n >= MIN_ROOM_TILES) tr("Die Brutkammer ($n Felder) lässt regelmäßig einen Goblin schlüpfen. Jeder kostet 10 Nahrung. Wähle, welcher Körper als Nächstes kommt.", "The brood chamber ($n tiles) hatches a goblin now and then. Each costs 10 food. Choose which body comes next.")
+        s.para(if (n >= MIN_ROOM_TILES) tr("Die Brutkammer ($n Felder) lässt regelmäßig eine Einheit schlüpfen. Was sie kostet und wie lange sie braucht, richtet sich nach ihren Balancepunkten (BP): je stärker, desto teurer. Wähle, welcher Körper als Nächstes kommt.", "The brood chamber ($n tiles) hatches a unit now and then. Its cost and time follow its balance points (BP): the stronger, the dearer. Choose which body comes next.")
         else tr("Baue eine Brutkammer mit mindestens $MIN_ROOM_TILES Feldern. Dann schlüpfen hier Goblins.", "Build a brood chamber of at least $MIN_ROOM_TILES tiles. Goblins will hatch here."), if (n >= MIN_ROOM_TILES) Pal.DIM else Pal.EMBER)
         for (b in g.roster()) {
             val st = b.stats
             val unlocked = g.unitUnlocked(b)
-            s.add(Ui.card(a, bodyPreview(b), b.label, tr("${b.info}\n${st.role.label} · Leben ${st.hp.toInt()} · Angriff ${st.attack.toInt()} · ${st.damageType.label}", "${b.info}\n${st.role.label} · health ${st.hp.toInt()} · attack ${st.attack.toInt()} · ${st.damageType.label}") +
+            val bp = de.taymaerz.abyssal.core.BalancePoints
+            val gold = bp.hatchGold(b).toInt()
+            val cost = tr("${bp.of(b).toInt()} BP · ${bp.hatchFood(b).toInt()} Nahrung${if (gold > 0) " · $gold Gold" else ""} · ${bp.hatchSeconds(b).toInt()} s",
+                "${bp.of(b).toInt()} BP · ${bp.hatchFood(b).toInt()} food${if (gold > 0) " · $gold gold" else ""} · ${bp.hatchSeconds(b).toInt()} s")
+            s.add(Ui.card(a, bodyPreview(b), b.label, tr("${b.info}\n${st.role.label} · Leben ${st.hp.toInt()} · Angriff ${st.attack.toInt()} · ${st.damageType.label}\n$cost", "${b.info}\n${st.role.label} · health ${st.hp.toInt()} · attack ${st.attack.toInt()} · ${st.damageType.label}\n$cost") +
                 if (unlocked) "" else tr("\nGesperrt: ${g.tierName(b.tier)} · Forschung ${b.requires?.label ?: "—"}", "\nLocked: ${g.tierName(b.tier)} · research ${b.requires?.label ?: "—"}"),
                 state = when {
                     g.broodBody == b -> stateChip(tr("gewählt", "chosen"), Pal.GOLD, fill = true)
