@@ -10,6 +10,20 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import de.taymaerz.abyssal.core.Artifact
+import de.taymaerz.abyssal.core.CreatureDesign
+import de.taymaerz.abyssal.core.Crafted
+import de.taymaerz.abyssal.core.Species
+import de.taymaerz.abyssal.core.PartSlot
+import de.taymaerz.abyssal.core.Item
+import de.taymaerz.abyssal.core.ItemSlot
+import de.taymaerz.abyssal.core.Inventory
+import de.taymaerz.abyssal.core.hatchDesign
+import de.taymaerz.abyssal.core.equip
+import de.taymaerz.abyssal.core.unequip
+import de.taymaerz.abyssal.core.buyItem
+import de.taymaerz.abyssal.core.sellItem
+import de.taymaerz.abyssal.core.dropItem
+import de.taymaerz.abyssal.core.itemPrice
 import de.taymaerz.abyssal.core.shipCap
 import de.taymaerz.abyssal.core.shipCount
 import de.taymaerz.abyssal.core.buildShip
@@ -440,6 +454,7 @@ class Screens(private val a: MainActivity) {
     }
 
     private fun creatureList(s: Sheet) {
+        labSection(s)
         battalionSection(s)
         dwellerSection(s)
         val altar = g.roomWorks(RoomType.ALTAR)
@@ -1552,6 +1567,229 @@ class Screens(private val a: MainActivity) {
     }
 
     /** Alles, was sich einstellen lässt. Erreichbar aus dem Menü und vom Titelbild. */
+    // =====================================================================
+    // Kreaturenlabor (Hauptmenü): bis zu drei eigene Kreaturen basteln
+    // =====================================================================
+
+    fun labDesigns(): List<CreatureDesign> = CreatureDesign.listFromJson(a.prefs.getString("creatureDesigns", null))
+    private fun saveLabDesigns(list: List<CreatureDesign>) {
+        a.prefs.edit().putString("creatureDesigns", CreatureDesign.listToJson(list)).apply()
+        a.syncDesigns()
+    }
+
+    private fun craftedPreview(d: CreatureDesign) = creaturePreview(Creature(0, d.look).apply { craft = Crafted(d); hp = maxHp })
+
+    private fun craftSummary(d: CreatureDesign): String {
+        val st = d.stats
+        val s = st.stats
+        return tr("${d.a.label} × ${d.b.label} · ${d.faction.label}\nLeben ${s.hp.toInt()} · Angriff ${s.attack.toInt()} · Tempo ${"%.1f".format(s.speed)} · Reichweite ${"%.1f".format(s.range)} · ${s.armor.label}\n" +
+            "${st.heads} Kopf · ${st.hands} Hände" + (if (st.tail) " · Schwanz" else "") + (if (st.wings) " · Flügel" else "") +
+            (if (d.chosen.isNotEmpty()) "\nGaben: " + d.chosen.joinToString(", ") { it.label } else ""),
+            "${d.a.label} × ${d.b.label} · ${d.faction.label}\nHealth ${s.hp.toInt()} · attack ${s.attack.toInt()} · speed ${"%.1f".format(s.speed)} · range ${"%.1f".format(s.range)} · ${s.armor.label}\n" +
+            "${st.heads} head · ${st.hands} hands" + (if (st.tail) " · tail" else "") + (if (st.wings) " · wings" else "") +
+            (if (d.chosen.isNotEmpty()) "\nGifts: " + d.chosen.joinToString(", ") { it.label } else ""))
+    }
+
+    fun creatureLab() {
+        open(null) { s ->
+            val list = labDesigns()
+            s.header(Icon.FUSION, tr("Kreaturenlabor", "Creature Lab"), tr("${list.size} von ${CreatureDesign.MAX_DESIGNS} Kreaturen", "${list.size} of ${CreatureDesign.MAX_DESIGNS} creatures"))
+            s.para(tr("Nimm zwei Urwesen und bestimme für jedes Körperteil, von welchem es stammt. Die Teile bestimmen Werte, Köpfe und greifende Hände – und damit, wie viele Helme und Waffen die Kreatur später tragen kann. Danach wählst du bis zu ${CreatureDesign.MAX_GIFTS} Gaben aus Körperteilen und Fraktion. Im Spiel brütest du sie am Fusionsaltar aus.",
+                "Take two primal beasts and choose for every body part which one it comes from. The parts set the stats, heads and grasping hands – and so how many helmets and weapons the creature can carry later. Then pick up to ${CreatureDesign.MAX_GIFTS} gifts from body parts and faction. In game you hatch them at the fusion altar."), Pal.DIM, 12.5f)
+            for (d in list) {
+                s.add(Ui.card(a, craftedPreview(d), d.name, craftSummary(d), onClick = { creatureEditor(d, 0) }))
+                s.add(buttons(
+                    Ui.button(a, tr("Bearbeiten", "Edit"), primary = false) { creatureEditor(d, 0) },
+                    Ui.button(a, tr("Löschen", "Delete"), primary = false) {
+                        confirm(tr("${d.name} löschen?", "Delete ${d.name}?"), tr("Der Entwurf geht verloren. Bereits ausgebrütete Kreaturen bleiben.", "The design is lost. Creatures already hatched remain."), tr("Löschen", "Delete")) {
+                            saveLabDesigns(labDesigns().filter { it.id != d.id }); creatureLab()
+                        }
+                    },
+                ), 2f)
+            }
+            if (list.size < CreatureDesign.MAX_DESIGNS) s.add(Ui.button(a, tr("Neue Kreatur basteln", "Craft a new creature")) {
+                creatureEditor(CreatureDesign.starter("lab-${System.currentTimeMillis()}", if (a.game.factionChosen) a.game.faction else Faction.BUND), 0)
+            }, 8f)
+        }
+    }
+
+    private fun creatureEditor(start: CreatureDesign, step: Int) {
+        var d = start
+        open(null) { s ->
+            fun set(n: CreatureDesign) { d = n.pruned(); creatureEditor(d, step) }
+            s.header(Icon.FUSION, if (step == 0) tr("Körper", "Body") else tr("Gaben", "Gifts"), d.name)
+            s.add(craftedPreview(d), 2f)
+            s.para(craftSummary(d), Pal.DIM, 12.5f)
+            if (step == 0) {
+                s.section(tr("Name", "Name"))
+                s.add(field(d.name, tr("Name", "Name"), 24, false) { d = d.copy(name = it) })
+                fun cycler(label: String, value: String, prev: () -> Unit, next: () -> Unit) {
+                    s.section(label)
+                    s.add(buttons(Ui.button(a, "◀", primary = false) { prev() }, Ui.text(a, value, 14f, Pal.TEXT, bold = true).apply { gravity = android.view.Gravity.CENTER }, Ui.button(a, "▶", primary = false) { next() }))
+                }
+                val sp = Species.entries; val fa = Faction.entries
+                cycler(tr("Fraktion (bestimmt eine Gabe)", "Faction (grants one gift)"), d.faction.label,
+                    { set(d.copy(faction = fa[(d.faction.ordinal - 1 + fa.size) % fa.size])) }, { set(d.copy(faction = fa[(d.faction.ordinal + 1) % fa.size])) })
+                cycler(tr("Urwesen A", "Beast A"), d.a.label, { set(d.copy(a = sp[(d.a.ordinal - 1 + sp.size) % sp.size])) }, { set(d.copy(a = sp[(d.a.ordinal + 1) % sp.size])) })
+                cycler(tr("Urwesen B", "Beast B"), d.b.label, { set(d.copy(b = sp[(d.b.ordinal - 1 + sp.size) % sp.size])) }, { set(d.copy(b = sp[(d.b.ordinal + 1) % sp.size])) })
+                s.section(tr("Körperteile", "Body parts"))
+                for (slot in PartSlot.entries) {
+                    val fromB = slot in d.fromB
+                    s.para(slot.label, Pal.GOLD, 12f)
+                    s.add(buttons(
+                        Ui.button(a, "A: " + d.a.partName(slot), primary = !fromB) { set(d.copy(fromB = d.fromB - slot)) },
+                        Ui.button(a, "B: " + d.b.partName(slot), primary = fromB) { set(d.copy(fromB = d.fromB + slot)) },
+                    ))
+                }
+                s.add(buttons(
+                    Ui.button(a, tr("Zurück", "Back"), primary = false) { creatureLab() },
+                    Ui.button(a, tr("Weiter: Gaben", "Next: gifts")) { creatureEditor(d, 1) },
+                ), 10f)
+            } else {
+                s.para(tr("Wähle bis zu ${CreatureDesign.MAX_GIFTS} Gaben. Zur Wahl stehen die Gaben der gewählten Körperteile und die deiner Fraktion.",
+                    "Choose up to ${CreatureDesign.MAX_GIFTS} gifts. You can pick from the gifts of the chosen body parts and of your faction."), Pal.DIM, 12.5f)
+                for (gf in d.available) {
+                    val on = gf.key in d.gifts
+                    val from = if (gf.key.startsWith("faction.")) d.faction.label else {
+                        val (sp, sl) = gf.key.split(".").let { Species.valueOf(it[0]) to PartSlot.valueOf(it[1]) }
+                        "${sl.label} · ${sp.label}"
+                    }
+                    s.add(Ui.card(a, iconPreview(Icon.STAR), gf.label, "$from\n${gf.kind.label}: ${gf.info}",
+                        state = stateChip(if (on) "✓" else "", if (on) Pal.GOOD else Pal.MUTED, fill = on), sound = false) {
+                        if (on) set(d.copy(gifts = d.gifts - gf.key))
+                        else if (d.gifts.size >= CreatureDesign.MAX_GIFTS) a.toast(tr("Höchstens ${CreatureDesign.MAX_GIFTS} Gaben.", "At most ${CreatureDesign.MAX_GIFTS} gifts."))
+                        else set(d.copy(gifts = d.gifts + gf.key))
+                    })
+                }
+                s.add(buttons(
+                    Ui.button(a, tr("Zurück", "Back"), primary = false) { creatureEditor(d, 0) },
+                    Ui.button(a, tr("Kreatur speichern", "Save creature")) {
+                        d.problem()?.let { a.toast(it); return@button }
+                        val list = labDesigns().toMutableList()
+                        val i = list.indexOfFirst { it.id == d.id }
+                        if (i >= 0) list[i] = d else if (list.size < CreatureDesign.MAX_DESIGNS) list += d else { a.toast(tr("Es passen nur ${CreatureDesign.MAX_DESIGNS} Kreaturen ins Labor.", "Only ${CreatureDesign.MAX_DESIGNS} creatures fit in the lab.")); return@button }
+                        saveLabDesigns(list)
+                        a.toast(tr("${d.name} gespeichert.", "${d.name} saved."))
+                        creatureLab()
+                    },
+                ), 10f)
+            }
+        }
+    }
+
+    /** Im Spiel: die Entwürfe ausbrüten und die gebastelten Kreaturen ausrüsten. */
+    private fun labSection(s: Sheet) {
+        val crafted = g.creatures.filter { it.craft != null }
+        if (g.designs.isEmpty() && crafted.isEmpty()) {
+            s.para(tr("Eigene Kreaturen bastelst du im Hauptmenü im Kreaturenlabor.", "Craft your own creatures in the Creature Lab in the main menu."), Pal.MUTED, 12f)
+            return
+        }
+        s.section(tr("Kreaturenlabor", "Creature Lab"))
+        for (d in g.designs) {
+            s.add(Ui.card(a, craftedPreview(d), d.name, craftSummary(d), costs(essence = d.essenceCost, food = d.foodCost),
+                state = stateChip(tr("Ausbrüten", "Hatch"), Pal.GOLD)) { act(g.hatchDesign(d), tr("${d.name} erwacht.", "${d.name} awakens.")) })
+        }
+        for (c in crafted) {
+            val cr = c.craft!!
+            s.add(Ui.card(a, creaturePreview(c), c.name, tr("${cr.design.name} · Leben ${c.hp.toInt()}/${c.maxHp.toInt()} · Angriff ${c.attack.toInt()} · ${cr.worn.size} Teile angelegt · Tasche ${Inventory.BAG - cr.inv.freeBag}/${Inventory.BAG}",
+                "${cr.design.name} · health ${c.hp.toInt()}/${c.maxHp.toInt()} · attack ${c.attack.toInt()} · ${cr.worn.size} items worn · bag ${Inventory.BAG - cr.inv.freeBag}/${Inventory.BAG}"),
+                state = stateChip(tr("Inventar", "Inventory"), Pal.GOLD, fill = true)) { inventory(c) })
+        }
+    }
+
+    private enum class BagMode { ANLEGEN, VERKAUFEN, WEGWERFEN }
+    private var bagMode = BagMode.ANLEGEN
+
+    /** Farbe nach Wert, wie Metallstufen: Bronze, Eisen, Gold, Runen. */
+    private fun itemColor(i: Item): Int = when {
+        i.gold < 50 -> Color.parseColor("#B07A48")
+        i.gold < 150 -> Color.parseColor("#B8C0C8")
+        i.gold < 300 -> Pal.GOLD
+        else -> Color.parseColor("#7FD0FF")
+    }
+
+    /** Ein Feld im Inventar: Symbol und Kurzname. */
+    private fun itemCell(item: Item?, empty: String, size: Float, onTap: (() -> Unit)?): View {
+        val box = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = Ui.panelBg(a, 8f, Color.parseColor("#3A2F26"), Color.parseColor("#2A221C"), if (item != null) itemColor(item) else Pal.BORDER, if (item != null) 1.6f else 1f)
+            setPadding(dp(2f), dp(2f), dp(2f), dp(2f))
+            if (onTap != null) setOnClickListener { onTap() }
+        }
+        box.addView(Ui.text(a, item?.slot?.glyph ?: empty, if (item != null) 20f else 16f, if (item != null) itemColor(item) else Pal.MUTED).apply { gravity = Gravity.CENTER; alpha = if (item != null) 1f else 0.35f })
+        box.addView(Ui.text(a, item?.label ?: "", 8.5f, Pal.DIM).apply { gravity = Gravity.CENTER; maxLines = 2 })
+        box.layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)).apply { setMargins(dp(3f), dp(3f), dp(3f), dp(3f)) }
+        return box
+    }
+
+    private fun spacerCell(size: Float) = View(a).apply { layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)).apply { setMargins(dp(3f), dp(3f), dp(3f), dp(3f)) } }
+
+    /** Inventar nach RuneScape: Ausrüstung, Werte, 28 Taschenplätze, Händler. */
+    fun inventory(c: Creature) {
+        val cr = c.craft ?: return
+        open(Dock.CREATURES) { s ->
+            s.header(Icon.SHIELD, c.name, tr("Leben ${c.hp.toInt()}/${c.maxHp.toInt()} · ${g.gold.toInt()} Gold", "Health ${c.hp.toInt()}/${c.maxHp.toInt()} · ${g.gold.toInt()} gold"))
+            // Ausrüstung: Anordnung wie in RuneScape, Plätze nur, wo der Körper sie hergibt
+            s.section(tr("Ausrüstung", "Worn equipment"))
+            val slots = cr.slots
+            val counts = slots.groupingBy { it.type }.eachCount()
+            fun cell(type: ItemSlot, index: Int = 0): View {
+                val es = slots.firstOrNull { it.type == type && it.index == index } ?: return spacerCell(62f)
+                val item = cr.inv.worn[es.key]
+                return itemCell(item, type.glyph, 62f) {
+                    if (item == null) a.toast(tr("${es.label(counts[type] ?: 1)}: leer. Lege etwas aus der Tasche an.", "${es.label(counts[type] ?: 1)}: empty. Equip something from the bag."))
+                    else act(g.unequip(c, es.key), tr("${item.label} abgelegt.", "${item.label} removed."))
+                }
+            }
+            fun row(vararg v: View) = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; v.forEach { addView(it) } }
+            s.add(row(spacerCell(62f), cell(ItemSlot.HELM), spacerCell(62f)))
+            s.add(row(cell(ItemSlot.UMHANG), cell(ItemSlot.AMULETT), cell(ItemSlot.SCHWANZ)))
+            s.add(row(cell(ItemSlot.HAND, 0), cell(ItemSlot.RUESTUNG), cell(ItemSlot.HAND, 1)))
+            s.add(row(spacerCell(62f), cell(ItemSlot.BEINSCHUTZ), spacerCell(62f)))
+            s.add(row(cell(ItemSlot.HANDSCHUHE), cell(ItemSlot.STIEFEL), cell(ItemSlot.RING)))
+            val extra = slots.filter { (it.type == ItemSlot.HELM || it.type == ItemSlot.HAND) && it.index > (if (it.type == ItemSlot.HAND) 1 else 0) }
+            if (extra.isNotEmpty()) {
+                s.para(tr("Weitere Köpfe und Hände", "More heads and hands"), Pal.MUTED, 11.5f)
+                extra.chunked(4).forEach { ch -> s.add(row(*ch.map { cell(it.type, it.index) }.toTypedArray())) }
+            }
+            // Werte wie im Ausrüstungsfenster
+            s.section(tr("Ausrüstungswerte", "Equipment stats"))
+            val gifts = cr.gifts.entries.filter { it.value > 0f }.joinToString("\n") { "• ${it.key.label}: ${it.key.describe(it.value)}" }
+            s.para(tr("Angriff ${c.attack.toInt()} (Gegenstände +${cr.itemAtk.toInt()}) · Abwehr −${(cr.guard * 100).toInt()} % · Leben ${c.maxHp.toInt()} · Tempo ${"%.2f".format(c.speed)} · Reichweite ${"%.1f".format(c.range)}",
+                "Attack ${c.attack.toInt()} (items +${cr.itemAtk.toInt()}) · defence −${(cr.guard * 100).toInt()} % · health ${c.maxHp.toInt()} · speed ${"%.2f".format(c.speed)} · range ${"%.1f".format(c.range)}") +
+                (if (gifts.isNotEmpty()) "\n$gifts" else ""), Pal.DIM, 12.5f)
+            // Tasche: 4 × 7
+            s.section(tr("Tasche (${Inventory.BAG - cr.inv.freeBag}/${Inventory.BAG})", "Bag (${Inventory.BAG - cr.inv.freeBag}/${Inventory.BAG})"))
+            s.add(buttons(
+                Ui.button(a, tr("Anlegen", "Wield"), primary = bagMode == BagMode.ANLEGEN) { bagMode = BagMode.ANLEGEN; refresh() },
+                Ui.button(a, tr("Verkaufen", "Sell"), primary = bagMode == BagMode.VERKAUFEN) { bagMode = BagMode.VERKAUFEN; refresh() },
+                Ui.button(a, tr("Wegwerfen", "Drop"), primary = bagMode == BagMode.WEGWERFEN) { bagMode = BagMode.WEGWERFEN; refresh() },
+            ))
+            for (r in 0 until 7) {
+                s.add(row(*(0 until 4).map { col ->
+                    val k = r * 4 + col
+                    val item = cr.inv.bag[k]
+                    itemCell(item, "", 62f, if (item == null) null else ({
+                        when (bagMode) {
+                            BagMode.ANLEGEN -> act(g.equip(c, k), tr("${item.label} angelegt.", "${item.label} equipped."))
+                            BagMode.VERKAUFEN -> act(g.sellItem(c, k), tr("${item.label} für ${(item.gold * de.taymaerz.abyssal.core.Lab.SELL_SHARE).toInt()} Gold verkauft.", "${item.label} sold for ${(item.gold * de.taymaerz.abyssal.core.Lab.SELL_SHARE).toInt()} gold."))
+                            BagMode.WEGWERFEN -> { g.dropItem(c, k); refresh() }
+                        }
+                    }))
+                }.toTypedArray()))
+            }
+            // Händler
+            s.section(tr("Händler", "Trader"))
+            if (g.buildingCount(BuildingType.MARKT) == 0) s.para(tr("Ausrüstung kaufst du auf dem Markt – baue einen. Erschlagene Helden lassen manchmal etwas fallen.", "Equipment is bought at the market – build one. Slain heroes sometimes drop something."), Pal.EMBER, 12f)
+            else for (item in Item.entries) {
+                val fits = slots.any { item.fits(it.type) }
+                s.add(Ui.card(a, itemCell(item, "", 44f, null), item.label, item.slot.label + " · " + item.info + (if (!fits) tr("\nPasst nicht an diesen Körper.", "\nDoes not fit this body.") else ""),
+                    costs(gold = g.itemPrice(item)), enabled = fits) { act(g.buyItem(c, item), tr("${item.label} gekauft.", "${item.label} bought.")) })
+            }
+        }
+    }
+
     // =====================================================================
     // Heldenschmiede (Hauptmenü)
     // =====================================================================

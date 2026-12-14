@@ -463,6 +463,54 @@ ein weiteres. Fällt ein Bataillon unter 3, löst es sich auf. Der Vorbote, sein
 | Stellung beziehen | Belagerer | 6 | 12 s unbeweglich, +40 % Schaden | 50 s |
 | Unerschütterlich | alle | 9 | 8 s fällt keine Einheit | 75 s |
 
+## Kreaturenlabor
+
+Im Hauptmenü bastelst du im **Kreaturenlabor** bis zu **drei eigene Kreaturen**. Dafür wählst du zwei Urwesen und
+bestimmst für jedes Körperteil (Kopf, Rumpf, Arme, Beine, Schwanz, Flügel), von welchem es stammt. Die Teile setzen
+die Werte zusammen:
+- Leben vor allem aus dem Rumpf.
+- Angriff aus Armen und Kopf.
+- Tempo aus den Beinen, Flügel geben +15 %.
+- Reichweite aus Kopf oder Armen.
+- Rüstungsklasse aus dem Rumpf.
+
+Außerdem legen die Teile fest, wie viele **Köpfe** und **greifende Hände** die Kreatur hat. Danach wählst du bis zu
+**drei Gaben**, entweder aus den Gaben der gewählten Körperteile oder die Gabe deiner Fraktion (jede der 28
+Fraktionen hat eine). Im Spiel brütest du die Entwürfe unter Kreaturen → Schar am Fusionsaltar aus (Essenz nach
+Stärke, 30 Nahrung, höchstens 6 zugleich). Unikate bilden keine Bataillone.
+
+| Urwesen | Leben | Angriff | Tempo | Köpfe | Hände | Kopf | Rumpf | Arme | Beine | Schwanz | Flügel |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Höhlenwolf | 60 | 9 | 1.4 | 1 | 0 | Reißzähne | Rudelfell | Pfotenhieb | Hetzläufe | Buschiger Schwanz | – |
+| Grottenbär | 120 | 11 | 0.8 | 1 | 2 | Brüllen | Dickes Fell | Prankenschlag | Bärenstand | – | – |
+| Grabspinne | 50 | 7 | 1.3 | 1 | 2 | Giftbiss | Spinndrüsen | Fangbeine | Achtbeinig | – | – |
+| Aschenskorpion | 70 | 9 | 1.0 | 1 | 2 | Facettenblick | Chitinpanzer | Scheren | Wüstenläufer | Giftstachel | – |
+| Riesenfledermaus | 35 | 6 | 1.6 | 1 | 0 | Echoortung | Leichtbau | Daumenkrallen | Kopfüber | – | Ledrige Schwingen |
+| Tiefenkrake | 80 | 8 | 0.8 | 1 | 4 | Tintenwolke | Schleimhaut | Saugnäpfe | Kriechen | – | – |
+| Glutechse | 65 | 8 | 1.1 | 1 | 2 | Glutzunge | Schuppen | Klauen | Echsenspurt | Nachwachsender Schwanz | – |
+| Höhlenaffe | 90 | 10 | 1.1 | 1 | 2 | Grimasse | Muskelberg | Werferarme | Kletterer | Greifschwanz | – |
+| Sichelmantis | 45 | 12 | 1.3 | 1 | 2 | Lauerblick | Grüner Leib | Sichelarme | Sprungbeine | – | Hautflügel |
+| Höhlengreif | 70 | 9 | 1.4 | 1 | 0 | Adlerauge | Federkleid | Fänge | Löwenpranken | Löwenschweif | Greifenschwingen |
+| Felsenpython | 55 | 8 | 1.2 | 1 | 0 | Giftzähne | Würgeleib | Umschlingen | Schlängeln | Rassel | – |
+| Schlundkröte | 60 | 6 | 0.9 | 1 | 0 | Klebzunge | Krötenhaut | Patschhände | Froschsprung | – | – |
+| Panzerkäfer | 90 | 8 | 0.8 | 1 | 2 | Geweihzangen | Panzerdecken | Grabbeine | Sechsbeinig | – | Deckflügel |
+| Höllenhund | 75 | 10 | 1.3 | 2 | 0 | Zwei Mäuler | Schwefelfell | Krallen | Höllenhatz | Flammenschweif | – |
+| Höhlenhydra | 110 | 9 | 0.8 | 3 | 0 | Drei Häupter | Schlangenleib | Stummel | Kriechen | Peitschenschwanz | – |
+| Steingolem | 150 | 10 | 0.6 | 1 | 2 | Runenauge | Steinleib | Felsfäuste | Säulenbeine | – | – |
+
+**Inventar nach RuneScape:** Jede gebastelte Kreatur hat eine Ausrüstung und eine Tasche mit 28 Plätzen (4 × 7).
+Welche Plätze die Ausrüstung hat, hängt vom Körper ab:
+- ein Helm je Kopf (die Hydra trägt drei);
+- eine Waffe oder ein Schild je greifender Hand (der Krake hat vier, Pfoten greifen nicht);
+- Beinschutz und Stiefel nur mit Beinen, Handschuhe nur mit Händen, eine Schwanzzier nur mit Schwanz;
+- dazu Amulett, Umhang, Rüstung und Ring.
+
+In der Tasche wählst du wie im Rechtsklickmenü **Anlegen**, **Verkaufen** oder **Wegwerfen**. Tippst du einen getragenen
+Gegenstand an, legst du ihn ab. Gegenstände kaufst du beim Händler, sobald ein Markt steht. Erschlagene Helden lassen mit
+8 % Chance etwas in die Tasche ihres Bezwingers fallen. 36 Gegenstände in Bronze-, Eisen-, Gold- und Runenfarben geben
+Angriff, Abwehr, Leben, Tempo, Reichweite oder eine Gabe (Gift, Betäubung, Lebensraub …). Helm, Waffen, Schilde,
+Rüstung und Umhang sieht man an der Kreatur, ebenso Flügel, Schwanz und weitere Köpfe.
+
 ## Wege, Wasser und Handel
 
 **Wege sind drei Felder breit.** Jede Grabmarkierung erfasst das Feld und seine acht Nachbarn, also ergibt eine

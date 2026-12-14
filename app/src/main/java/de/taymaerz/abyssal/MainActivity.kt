@@ -156,6 +156,8 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         return try {
             val (g, savedAt) = SaveGame.load(json)
             g.applyOffline(savedAt, System.currentTimeMillis())?.let { g.cards.addLast(it) }
+            // Die Entwürfe des Labors gelten immer in ihrer neuesten Fassung.
+            de.taymaerz.abyssal.core.CreatureDesign.listFromJson(prefs.getString("creatureDesigns", null)).takeIf { it.isNotEmpty() }?.let { g.designs.clear(); g.designs += it }
             g
         } catch (e: Exception) {
             null
@@ -324,9 +326,17 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
             "handbook" -> screens.handbook()
             "settings" -> screens.settings()
             "heroes" -> screens.heroForge()
+            "lab" -> screens.creatureLab()
             "villagewar" -> showVillageWar()
             "look" -> { titleView.visibility = View.GONE; inGame = true; refreshPause() }
         }
+    }
+
+    /** Die Entwürfe aus dem Kreaturenlabor gelten im laufenden Spiel. */
+    fun syncDesigns() {
+        if (!::game.isInitialized) return
+        game.designs.clear()
+        game.designs += screens.labDesigns()
     }
 
     fun startNewGame() {
@@ -334,6 +344,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         if (Pvp.active) leavePvp()
         game = Game()
         screens.chosenHero()?.let { game.adoptHero(it) }
+        syncDesigns()
         startTemplate = Game(game.layoutSeed)
         advisorQueue.clear()
         lastObjective = -1
@@ -680,6 +691,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         faction?.let { g.chooseFaction(it) }
         screens.chosenHero()?.let { g.adoptHero(it) }
         game = g
+        syncDesigns()
         startTemplate = Game(seed, players, seat)
         advisorQueue.clear()
         lastObjective = -1

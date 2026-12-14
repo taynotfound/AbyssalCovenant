@@ -159,7 +159,7 @@ internal fun Game.updateGuild(dt: Float) {
                     val d = dist(foe.x, foe.y, c.x, c.y)
                     if (d <= c.range + 0.2f) {
                         if (c.cooldown <= 0f) {
-                            c.cooldown = c.body.stats.cooldown
+                            c.cooldown = c.stats.cooldown
                             c.attackAnim = 0.25f
                             c.facing = if (foe.x > c.x) 1f else -1f
                             strikeHero(foe, c.attack, c.damageType, c)
@@ -206,7 +206,7 @@ private fun Game.sufferHeroes(c: Creature, dt: Float) {
     for (h in heroes) {
         if (dist(h.x, h.y, c.x, c.y) > h.type.stats.range + 0.3f) continue
         val dps = h.type.stats.attack / h.type.stats.cooldown
-        c.hp -= dps * dt * DamageTable.factor(h.type.stats.damageType, c.body.stats.armor) * (if (onRoad(c.x, c.y)) 0.95f else 1f)
+        c.hp -= dps * dt * DamageTable.factor(h.type.stats.damageType, c.armor) * (if (onRoad(c.x, c.y)) 0.95f else 1f)
     }
 }
 

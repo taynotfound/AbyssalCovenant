@@ -1146,6 +1146,79 @@ class Renderer {
         }
     }
 
+    // ---------- Gebastelte Kreaturen: Teile und Ausrüstung ----------
+
+    private fun itemTint(i: de.taymaerz.abyssal.core.Item): Int = when {
+        i.gold < 50 -> col(0xFFB07A48)
+        i.gold < 150 -> col(0xFFB8C0C8)
+        i.gold < 300 -> Pal.GOLD
+        else -> col(0xFF7FD0FF)
+    }
+
+    /** Hinter dem Körper: Flügel, Schwanz, weitere Köpfe. */
+    private fun drawCraftBack(c: Canvas, cr: de.taymaerz.abyssal.core.Crafted, ox: Float, oy: Float, flip: Boolean, scale: Float, time: Float, k: Int) {
+        val d = cr.design
+        val st = cr.base
+        if (st.wings) {
+            val src = d.source(de.taymaerz.abyssal.core.PartSlot.FLUEGEL)
+            val wing = col(src.look.color.toLong() and 0xFFFFFFFFL).let { scale(it, 0.6f) }; val edge = scale(wing, 1.4f)
+            val f = ((time * 8f).toInt()) % 3
+            for (side in 0..1) {
+                val fl = side == 1
+                dot(c, ox, oy, 0, 2 + f, k, 4, 6 - f, fl, scale); dot(c, ox, oy, 1, 3 + f, wing, 3, 4 - f, fl, scale)
+                dot(c, ox, oy, 1, 3 + f, edge, 3, 1, fl, scale)
+            }
+        }
+        if (st.tail) {
+            val src = d.source(de.taymaerz.abyssal.core.PartSlot.SCHWANZ)
+            val tc = scale(src.look.color, 0.8f)
+            val sway = if (sin(time * 3f) > 0f) 1 else 0
+            if (src == de.taymaerz.abyssal.core.Species.SKORPION) {
+                // Segmentierter Bogen mit Stachel über dem Rücken
+                val pts = listOf(1 to 12, 0 to 10, 0 to 8, 1 to 6, 2 to 4, 4 to 3)
+                pts.forEach { (px, py) -> dot(c, ox, oy, px + sway, py, k, 2, 2, flip, scale); dot(c, ox, oy, px + sway, py, tc, 1, 1, flip, scale) }
+                dot(c, ox, oy, 5 + sway, 4, Sprites.PALETTE['y']!!, 1, 1, flip, scale)
+            } else {
+                for (n in 0 until 4) dot(c, ox, oy, 3 - n + (if (n > 1) sway else 0), 12 - n / 2, tc, 1, 1, flip, scale)
+            }
+        }
+        // Mehr Köpfe: kleinere Häupter links und rechts vom ersten
+        if (st.heads > 1) {
+            val hc = scale(d.source(de.taymaerz.abyssal.core.PartSlot.KOPF).look.color, 0.9f)
+            val spots = listOf(1 to 2, 12 to 2)
+            for (h in 0 until (st.heads - 1).coerceAtMost(2)) {
+                val (hx, hy) = spots[h]
+                val bob = if (sin(time * 4f + h * 2f) > 0f) 1 else 0
+                dot(c, ox, oy, hx - 1, hy - 1 + bob, k, 5, 5, flip, scale); dot(c, ox, oy, hx, hy + bob, hc, 3, 3, flip, scale)
+                dot(c, ox, oy, hx + 1, hy + 1 + bob, Sprites.PALETTE['j']!!, 1, 1, flip, scale)
+            }
+        }
+    }
+
+    /** Vor dem Körper: Helm, Waffen und Schilde in den Händen. */
+    private fun drawCraftFront(c: Canvas, cr: de.taymaerz.abyssal.core.Crafted, ox: Float, oy: Float, flip: Boolean, scale: Float, time: Float, k: Int, gm: Geo, attacking: Boolean) {
+        val worn = cr.inv.worn
+        worn["HELM#0"]?.let { h ->
+            val t = itemTint(h)
+            dot(c, ox, oy, 4, 0, k, 8, 3, flip, scale); dot(c, ox, oy, 5, 1, t, 6, 1, flip, scale); dot(c, ox, oy, 5, 0, scale(t, 1.25f), 6, 1, flip, scale)
+            if (h == de.taymaerz.abyssal.core.Item.HOERNERHELM || h == de.taymaerz.abyssal.core.Item.KRONE) { dot(c, ox, oy, 4, -1, t, 1, 1, flip, scale); dot(c, ox, oy, 11, -1, t, 1, 1, flip, scale) }
+        }
+        for ((n, hx) in listOf(gm.handR, gm.handL).withIndex()) {
+            val item = worn["HAND#$n"] ?: continue
+            val t = itemTint(item)
+            if (item.slot == de.taymaerz.abyssal.core.ItemSlot.SCHILD) {
+                dot(c, ox, oy, hx - 1, gm.handY - 2, k, 4, 5, flip, scale); dot(c, ox, oy, hx, gm.handY - 1, t, 2, 3, flip, scale)
+            } else {
+                val up = if (attacking && n == 0) 2 else 0
+                dot(c, ox, oy, hx, gm.handY - 6 + up, k, 2, 7, flip, scale)
+                dot(c, ox, oy, hx, gm.handY - 6 + up, t, 1, 6, flip, scale)
+                dot(c, ox, oy, hx - 1, gm.handY - 1 + up, scale(t, 0.7f), 3, 1, flip, scale)
+            }
+        }
+        worn["RUESTUNG#0"]?.let { a -> dot(c, ox, oy, 6, gm.chestY, scale(itemTint(a), 0.85f), 4, 2, flip, scale) }
+        worn["UMHANG#0"]?.let { u -> if (sin(time * 2f) > -0.5f) dot(c, ox, oy, 3, gm.chestY, scale(itemTint(u), 0.6f), 1, 5, flip, scale) }
+    }
+
     private class Geo(val eyes: List<Pair<Int, Int>>, val mouthY: Int, val handL: Int, val handR: Int, val handY: Int, val chestY: Int)
     private val geo = mapOf(
         Body.ROTZAHN to Geo(listOf(5 to 6, 10 to 6), 8, 1, 14, 11, 10),
@@ -1234,8 +1307,10 @@ class Renderer {
                 if (st == 0) { dot(c, ox, oy, 0, 1, k, 2, 2, f, scale); dot(c, ox, oy, 1, 2, wing, 1, 1, f, scale) }
             }
         }
+        cr.craft?.let { drawCraftBack(c, it, ox, oy, flip, scale, time + cr.id, k) }
         val bmp = if (flip) Sprites.getFlipped(frame) else Sprites.get(frame)
         blit(c, bmp, ox, oy, scale)
+        cr.craft?.let { drawCraftFront(c, it, ox, oy, flip, scale, time + cr.id, k, gm, attacking) }
         cr.trait?.let { tr ->
             val eye = if (!tr.good) Sprites.PALETTE['j']!! else Sprites.PALETTE['W']!!
             for ((ex, ey) in gm.eyes) dot(c, ox, oy, ex, ey, eye, flip = flip, scale = scale)

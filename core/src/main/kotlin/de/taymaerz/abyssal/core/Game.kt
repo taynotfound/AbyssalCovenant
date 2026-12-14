@@ -223,6 +223,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     val pets = linkedSetOf<Animal>()
     /** Etappe 4: Schiffe, Brutplatz, Nebel des Krieges, Söldnergilde (siehe Works.kt, Guild.kt). */
     val ships = mutableMapOf<ShipType, Int>()
+    /** Die Entwürfe aus dem Kreaturenlabor, die in dieser Partie ausgebrütet werden können (höchstens drei). */
+    val designs = mutableListOf<CreatureDesign>()
     internal var worksTimer = 0f
     internal var waterHatchTimer = 0f
     var revealRect: PvpLayout.Rect? = null
@@ -2288,6 +2290,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
 
     private fun updateActiveCreature(c: Creature, dt: Float) {
         if (c.held) return
+        craftTick(c, dt)
         c.cooldown -= dt
         if (c.frenzy > 0) c.frenzy -= dt
         if (c.prodCooldown > 0) c.prodCooldown -= dt
@@ -2311,7 +2314,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             return
         }
         // Unterstützer heilen
-        if (c.body.stats.role == Role.STUETZE) {
+        if (c.stats.role == Role.STUETZE) {
             creatures.filter { it.fighting && it !== c && dist(it.x, it.y, c.x, c.y) < 2.5f }
                 .minByOrNull { it.hp / it.maxHp }?.let {
                     val healed = min(it.maxHp, it.hp + 4f * dt) - it.hp
@@ -2344,20 +2347,21 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             c.path = emptyList()
             c.facing = if (target.x >= c.x) 1f else -1f
             if (c.cooldown <= 0f) {
-                c.cooldown = c.body.stats.cooldown * (if (c.frenzy > 0) 0.75f else 1f) * (if (c.isHerald) herald.cooldownMult else 1f) * battalionCooldown(c)
+                c.cooldown = c.stats.cooldown * (if (c.frenzy > 0) 0.75f else 1f) * (if (c.isHerald) herald.cooldownMult else 1f) * battalionCooldown(c)
                 c.attackAnim = 0.25f
                 val ember = if (faction.systemKind == FactionSystem.EMBER) 1f + factionMeter * 0.0025f else 1f
                 val mult = (if (fanatic) 1.2f else 1f) * (1f + mods.creatureDamage + (if (hasBoon(Boon.BLUTDURST)) 0.15f else 0f)) *
                     (if (c.frenzy > 0) 1.3f else 1f) * ember * packBonus(c) * battalionMight(c) * aquaticMight(c)
                 val hits = if (c.trait == Trait.DOPPELSCHLAG) 2 else 1
                 repeat(hits) { damageHero(target, c.attack * mult, c.damageType, c) }
+                craftOnHit(c, target, c.attack * mult * hits)
                 // Wirbelhieb: zwei weitere Helden neben dem Ziel nehmen halben Schaden.
                 if (c.isHerald && herald.has(HeraldAbility.WIRBEL)) {
                     heroes.filter { it !== target && dist(it.x, it.y, target.x, target.y) < 1.6f }.take(2)
                         .forEach { damageHero(it, c.attack * mult * 0.5f, c.damageType, c) }
                 }
                 // Belagerer: der Treffer trifft auch alles um das Ziel herum
-                if (c.body.stats.role == Role.BELAGERER) {
+                if (c.stats.role == Role.BELAGERER) {
                     effects += Effect(EffectKind.SPELL, target.x, target.y, 0f, 0f, 0xFFFFA040.toInt(), 0.35f, 1.2f)
                     heroes.toList().filter { it !== target && dist(it.x, it.y, target.x, target.y) <= 1.2f }
                         .forEach { damageHero(it, c.attack * mult * 0.5f, c.damageType, c) }
@@ -2397,6 +2401,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             heroes.remove(h)
             heroesSlain++
             battalionKill(source)
+            craftLoot(source)
             if (source?.isHerald == true) { herald.kills++; if (herald.kills == 40 || herald.kills == 50) checkHeroGrowth() }
             val moon = if (bloodMoon) 2f else 1f
             val bounty = (if (h.boss) 150f else 8f) * moon
@@ -2422,7 +2427,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
 
     internal fun damageCreature(c: Creature, amount: Float, type: DamageType, source: Hero?) {
         if (rng.nextFloat() < c.dodge) return
-        val dmg = amount * DamageTable.factor(type, c.armor) * defenseShield(c.x, c.y) * biomeAt(c.x, c.y).damage(type) * strategistShield(c) * battalionGuard(c) * (if (onRoad(c.x, c.y)) 0.95f else 1f)
+        val dmg = amount * (1f - (c.craft?.guard ?: 0f)) * DamageTable.factor(type, c.armor) * defenseShield(c.x, c.y) * biomeAt(c.x, c.y).damage(type) * strategistShield(c) * battalionGuard(c) * (if (onRoad(c.x, c.y)) 0.95f else 1f)
         c.hp -= dmg
         if (c.hp <= 0f && battalionUnbreakable(c)) c.hp = 1f
         if (source != null) lichtwacht.recordDealt(source.type, dmg)

@@ -46,6 +46,11 @@ class Creature(val id: Int, val body: Body) {
     var convertTimer = 0f
     /** Ein Söldnerheld aus der Gilde trägt einen eigenen Namen. */
     var mercName: String? = null
+    /** Aus dem Kreaturenlabor: Entwurf, Inventar und Gaben. */
+    var craft: Crafted? = null
+    /** Grundwerte: die des Körpers oder die aus den gebastelten Teilen. */
+    val stats: UnitStats get() = craft?.base?.stats ?: body.stats
+    private fun gift(k: GiftKind): Float = craft?.gift(k) ?: 0f
     /** Kam als bekehrter Held in die Höhle (nur für Text und Karten). */
     var defected = false
     /** Zweiter Körper einer Verschmelzung (z. B. Zombie + Goblin). */
@@ -79,21 +84,25 @@ class Creature(val id: Int, val body: Body) {
         if (aspects.isNotEmpty()) append(tr(" mit ", " with ")).append(aspects.joinToString(", ") { it.label })
     }
 
-    val maxHp: Float get() = (body.stats.hp + (if (Aspect.HORNSCHAEDEL in aspects) 25f else 0f)) * levelMult * hpMult * upHp * hybridHp
-    val armor: ArmorClass get() = if (Aspect.HORNSCHAEDEL in aspects) ArmorClass.SCHWER else body.stats.armor
-    val speed: Float get() = (body.stats.speed + (if (Aspect.ASCHENSCHWINGEN in aspects) 0.6f else 0f)) * speedMult * upSpeed
+    val maxHp: Float get() = (stats.hp + (craft?.itemHp ?: 0f) + (if (Aspect.HORNSCHAEDEL in aspects) 25f else 0f)) * (1f + gift(GiftKind.LEBEN)) * levelMult * hpMult * upHp * hybridHp
+    val armor: ArmorClass get() = if (Aspect.HORNSCHAEDEL in aspects) ArmorClass.SCHWER else stats.armor
+    val speed: Float get() = (stats.speed + (if (Aspect.ASCHENSCHWINGEN in aspects) 0.6f else 0f)) * speedMult * upSpeed *
+        (1f + gift(GiftKind.FLINK) + (craft?.itemSpd ?: 0f)).coerceAtLeast(0.3f)
     val damageType: DamageType get() = when {
         Aspect.FLAMMENMAUL in aspects -> DamageType.FEUER
         Aspect.KETTENFAEUSTE in aspects -> DamageType.DUNKEL
-        else -> body.stats.damageType
+        gift(GiftKind.FEUER) > 0f -> DamageType.FEUER
+        gift(GiftKind.DUNKEL) > 0f -> DamageType.DUNKEL
+        else -> stats.damageType
     }
     val range: Float get() = maxOf(
-        body.stats.range,
+        stats.range + gift(GiftKind.REICHWEITE) + (craft?.itemRange ?: 0f),
         if (Aspect.FLAMMENMAUL in aspects) 3f else 0f,
         if (Aspect.KETTENFAEUSTE in aspects) 2f else 0f,
     ) + upRange
     val attack: Float get() {
-        var a = body.stats.attack
+        var a = stats.attack + (craft?.itemAtk ?: 0f)
+        a *= 1f + gift(GiftKind.WUCHT) + gift(GiftKind.FEUER) + gift(GiftKind.DUNKEL)
         if (Aspect.KLAUEN in aspects) a += 6f
         if (Aspect.FLAMMENMAUL in aspects) a += 4f
         if (Aspect.KETTENFAEUSTE in aspects) a += 3f
@@ -104,8 +113,8 @@ class Creature(val id: Int, val body: Body) {
         }
         return a * levelMult * upDamage * hybridDamage
     }
-    val dodge: Float get() = if (Aspect.ASCHENSCHWINGEN in aspects) 0.2f else 0f
-    val reflect: Float get() = if (Aspect.GLUTPANZER in aspects) 0.3f else 0f
+    val dodge: Float get() = (if (Aspect.ASCHENSCHWINGEN in aspects) 0.2f else 0f) + gift(GiftKind.AUSWEICHEN)
+    val reflect: Float get() = (if (Aspect.GLUTPANZER in aspects) 0.3f else 0f) + gift(GiftKind.DORNEN)
     val upkeepFood: Float get() = (if (body == Body.SCHLACKENHAND) 0.015f else 0.03f) * (if (trait == Trait.HUNGRIG) 2f else 1f)
     val power: Int get() = 1 + aspects.size + level / 2
     val instability: Int get() = aspects.sumOf { it.instability }
