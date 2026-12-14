@@ -225,6 +225,13 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     val ships = mutableMapOf<ShipType, Int>()
     /** Die Entwürfe aus dem Kreaturenlabor, die in dieser Partie ausgebrütet werden können (höchstens drei). */
     val designs = mutableListOf<CreatureDesign>()
+    /** PvP: was die Mitspieler über sich sagen, unsere Taten gegen sie und welche ihrer Taten wir schon kennen. */
+    val peers = mutableMapOf<Int, PeerInfo>()
+    val pvpOutbox = mutableListOf<PvpAct>()
+    internal var nextActId = 1
+    val pvpSeen = mutableSetOf<String>()
+    /** Im Niemandsland selbst gegrabene Felder (die Mitspieler übernehmen sie). */
+    val nmlDug = BooleanArray(W * H)
     internal var worksTimer = 0f
     internal var waterHatchTimer = 0f
     var revealRect: PvpLayout.Rect? = null
@@ -2155,6 +2162,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                     val t = imp.task
                     val was = tiles[t]
                     tiles[t] = Tile.FLOOR
+                    if (noMansLand(t)) nmlDug[t] = true
                     digMark[t] = false
                     tilesDug++
                     dwellerOnDig(t, rng)

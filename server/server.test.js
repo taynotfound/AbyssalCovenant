@@ -219,6 +219,16 @@ test('PvP: Lobby, Start, Gebiete austauschen', () => withServer(async (call) => 
   assert.deepEqual(v.states, [{ seat: 1, state: 'BBB' }], 'nur Neues');
   assert.equal(v.players[0].info.day, 2);
   assert.equal((await call('POST', `/pvp/${host.code}/state`, { token: mia.token, state: 'x'.repeat(40000) }))[0], 413);
+  // Taten gegen Mitspieler und Söldnerhelden reisen in der Info mit, bereinigt
+  [, v] = await call('POST', `/pvp/${host.code}/state`, { token: host.token, info: {
+    day: 3, pop: 40, guild: 9, rep: 300, mercs: ['Ardo', '', 'x'.repeat(99)],
+    acts: [{ id: 1, to: 1, kind: 'poach', name: 'Selka' }, { id: 2, to: 1, kind: 'nuke' }, { id: 3, to: 1, kind: 'raid', building: true, kills: 99 }],
+  } });
+  const hi = v.players[0].info;
+  assert.equal(hi.guild, 3); assert.equal(hi.rep, 100); assert.equal(hi.pop, 40);
+  assert.deepEqual(hi.mercs, ['Ardo', 'x'.repeat(40)]);
+  assert.equal(hi.acts.length, 2, 'unbekannte Taten fallen weg');
+  assert.equal(hi.acts[1].kills, 5);
 
   await call('POST', `/pvp/${host.code}/close`, { token: mia.token });
   [, v] = await call('GET', `/pvp/${host.code}`);

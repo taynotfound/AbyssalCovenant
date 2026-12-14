@@ -231,6 +231,8 @@ fun Game.poachTargets(): List<PoachTarget> = buildList {
     }
     if (rival.active) add(PoachTarget("rival", tr("Heerführer von ${rival.name}", "Warlord of ${rival.name}"), rival.name,
         rival.renown * 4 + rival.strength.toInt(), rivalGuildTier))
+    // Im PvP: die Söldnerhelden der Mitspieler.
+    for (p in livePeers) for (m in p.mercs) add(PoachTarget("seat:${p.seat}:$m", m, p.name, p.popularity, p.guildTier.coerceAtLeast(1)))
 }.filter { it.key !in guild.poached }
 
 private val Game.rivalGuildTier: Int get() = 1 + (if (rival.strength >= 40f) 1 else 0) + (if (rival.strength >= 80f) 1 else 0)
@@ -254,6 +256,7 @@ fun Game.poach(key: String): String? {
     when (key) {
         "npc" -> npc?.let { it.strength = max(0f, it.strength - 1f); it.garrison = max(0, it.garrison - 1) }
         "rival" -> { rival.strength *= 0.75f; rival.hostility = min(100f, rival.hostility + 20f) }
+        else -> if (key.startsWith("seat:")) key.split(":").getOrNull(1)?.toIntOrNull()?.let { sendAct(it, PvpAct.POACH, t.name) }
     }
     cards.addLast(Card(tr("Abgeworben!", "Poached!"),
         tr("${t.name} läuft von ${t.owner} zu dir über. ${t.owner} ist geschwächt – und wütend.", "${t.name} defects from ${t.owner} to you. ${t.owner} is weakened – and furious."), CardKind.MAJOR, "💰"))

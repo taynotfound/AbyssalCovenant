@@ -530,6 +530,12 @@ Bataillon (3×3) hindurch.
 **Schiffe:** Fischerboot (+1 Nahrung je 3 Wasserfelder am Morgen, höchstens 25), Handelsschiff (+30 Gold am Morgen),
 Galeere (beschießt Helden bis 3 Felder vom Ufer).
 
+**PvP-Abgleich:** Mitspieler sehen voneinander Gänge, Räume, Bauten, Brücken und Straßen. Was jemand im Niemandsland
+gräbt, ist für alle offen; ein gelöster Fundort und eine erschlagene Bestie sind für alle weg. Die Raubzüge der
+Prunkvollen und Großen Gilde gehen im PvP bevorzugt gegen einen Mitspieler: Bei Erfolg brennt bei ihm ein Bauwerk
+nieder oder bis zu fünf seiner Kreaturen werden niedergestreckt. Die Söldnerhelden der Mitspieler stehen in der Gilde
+zum Abwerben – nur wenn dein Vorbote beliebter ist; dann wechselt der Held beim nächsten Abgleich wirklich die Seite.
+
 **Nebel des Krieges (PvP):** Sichtbar ist nur das eigene Gebiet, der Umkreis eigener Gänge und was du im Niemandsland
 gegraben hast. Gerüchte aus der Taverne lüften ihn kurz.
 

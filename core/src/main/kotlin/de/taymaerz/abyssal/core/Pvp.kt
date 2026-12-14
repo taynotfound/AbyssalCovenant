@@ -215,6 +215,9 @@ class PvpLayout(val players: Int, val seat: Int = 0, seed: Long = 0L) {
             for (i in cs) sb.append(code(g.room[i]))
             sb.append('|')
             for (i in cs) sb.append(code(g.building[i]))
+            // Straßen und Niemandsland kamen später dazu: ältere Fassungen lesen nur die ersten drei Teile.
+            sb.append('|').append(g.packRoads(cs))
+            sb.append('|').append(g.packNoMansLand())
             return sb.toString()
         }
 
@@ -231,14 +234,17 @@ class PvpLayout(val players: Int, val seat: Int = 0, seed: Long = 0L) {
             if (s !in 0 until l.players || s == l.seat) return false
             val parts = packed.split('|')
             val cs = cells(l, l.territories[s])
-            if (parts.size != 3 || parts.any { it.length != cs.size }) return false
+            if (parts.size < 3 || parts.take(3).any { it.length != cs.size }) return false
+            val roads = parts.getOrNull(3)?.takeIf { it.length == cs.size }
             for ((j, i) in cs.withIndex()) {
                 val t = parts[0][j].digitToIntOrNull(36)?.let { Tile.entries.getOrNull(it) } ?: return false
                 // Ein Mitspieler kann sein Gebiet nicht zum Neutrum machen; der Stollen des Kults bleibt offen.
                 g.tiles[i] = if (g.npcDug[i]) Tile.FLOOR else if (t == Tile.NEUTRUM) Tile.HARD else t
                 g.rivalRoom[i] = decode(parts[1][j], RoomType.entries.size)
                 g.rivalBuilding[i] = decode(parts[2][j], BuildingType.entries.size)
+                if (roads != null) g.road[i] = roads[j] == '1'
             }
+            parts.getOrNull(4)?.let { g.unpackNoMansLand(it) }
             g.mapVersion++
             return true
         }

@@ -551,7 +551,17 @@ function pvpState(m, body) {
   }
   if (body.info && typeof body.info === 'object') {
     const n = (v) => Math.max(0, Math.min(1e6, Math.floor(Number(v) || 0)));
-    p.info = { day: n(body.info.day), wave: n(body.info.wave), heart: n(body.info.heart), renown: n(body.info.renown), over: !!body.info.over };
+    const i = body.info;
+    const str = (v, max) => String(v ?? '').replace(/[\u0000-\u001f]/g, '').slice(0, max);
+    const mercs = Array.isArray(i.mercs) ? i.mercs.slice(0, 12).map((m) => str(m, 40)).filter((m) => m.length > 0) : [];
+    const kinds = new Set(['poach', 'raid']);
+    const acts = Array.isArray(i.acts) ? i.acts.slice(-20).filter((a) => a && kinds.has(a.kind)).map((a) => ({
+      id: n(a.id), to: Math.min(PVP_MAX_PLAYERS - 1, n(a.to)), kind: a.kind, name: str(a.name, 40), building: !!a.building, kills: Math.min(5, n(a.kills)),
+    })) : [];
+    p.info = {
+      day: n(i.day), wave: n(i.wave), heart: n(i.heart), renown: n(i.renown), over: !!i.over,
+      pop: n(i.pop), guild: Math.min(3, n(i.guild)), rep: Math.min(100, n(i.rep)), mercs, acts,
+    };
   }
   return [200, pvpView(m, Number(body.since) || 0)];
 }

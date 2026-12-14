@@ -4,6 +4,8 @@ import android.os.Handler
 import android.os.Looper
 import de.taymaerz.abyssal.core.Game
 import de.taymaerz.abyssal.core.PvpLayout
+import de.taymaerz.abyssal.core.pvpInfo
+import de.taymaerz.abyssal.core.readPeer
 import de.taymaerz.abyssal.core.tr
 import org.json.JSONObject
 import java.util.concurrent.Executors
@@ -168,9 +170,7 @@ object Pvp {
 
     private fun sync(g: Game, notice: (String) -> Unit) {
         val l = g.pvp ?: return
-        val body = JSONObject().put("token", token).put("since", since).put("state", PvpLayout.pack(g)).put(
-            "info", JSONObject().put("day", g.day).put("wave", g.waveIndex).put("heart", g.heartHp.toInt()).put("renown", g.renown).put("over", g.gameOver || g.victory),
-        )
+        val body = JSONObject().put("token", token).put("since", since).put("state", PvpLayout.pack(g)).put("info", g.pvpInfo())
         val s = server; val c = code
         busy = true
         bg {
@@ -184,6 +184,10 @@ object Pvp {
                     players = readPlayers(o)
                     players.filter { it.left && it.seat !in before }.forEach { notice(tr("${it.name} hat das PvP-Spiel verlassen.", "${it.name} left the PvP game.")) }
                     if (o.optBoolean("closed")) notice(tr("Der Gastgeber hat das PvP-Spiel beendet.", "The host ended the PvP game."))
+                    // Was die Mitspieler über sich sagen und was sie uns antun (Abwerben, Raubzüge)
+                    o.optJSONArray("players")?.let { a ->
+                        for (k in 0 until a.length()) a.getJSONObject(k).let { p -> g.readPeer(p.optInt("seat"), p.optString("name"), p.optBoolean("left"), p.optJSONObject("info")) }
+                    }
                     since = maxOf(since, o.optLong("version"))
                     val states = o.optJSONArray("states")
                     if (states != null) for (k in 0 until states.length()) {

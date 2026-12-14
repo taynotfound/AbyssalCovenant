@@ -31,6 +31,8 @@ class Raid(val target: String) {
     /** Sicherung gegen festgefahrene Trupps. */
     var stuck = 0f
     var heroes: Int = 0
+    /** Ziel im PvP: Sitz des Mitspielers, sonst -1. */
+    var seat = -1
 
     val alive: List<Creature> get() = members.filter { it.hp > 0f }
     val done: Boolean get() = kills >= Raids.KILLS || buildings >= 1
@@ -38,7 +40,7 @@ class Raid(val target: String) {
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("target", target); put("phase", phase.name); put("kills", kills); put("buildings", buildings)
-        put("value", value.toDouble()); put("away", awayLeft.toDouble()); put("heroes", heroes)
+        put("value", value.toDouble()); put("away", awayLeft.toDouble()); put("heroes", heroes); put("seat", seat)
         put("members", JSONArray(members.filter { it.hp > 0f }.map { c ->
             JSONObject().apply {
                 put("body", c.body.name); put("x", c.x.toDouble()); put("y", c.y.toDouble()); put("hp", c.hp.toDouble()); put("xp", c.xp.toDouble())
@@ -51,7 +53,7 @@ class Raid(val target: String) {
         fun read(o: JSONObject): Raid {
             val r = Raid(o.optString("target", ""))
             r.phase = runCatching { RaidPhase.valueOf(o.getString("phase")) }.getOrDefault(RaidPhase.OUT)
-            r.kills = o.optInt("kills"); r.buildings = o.optInt("buildings"); r.heroes = o.optInt("heroes")
+            r.kills = o.optInt("kills"); r.buildings = o.optInt("buildings"); r.heroes = o.optInt("heroes"); r.seat = o.optInt("seat", -1)
             r.value = o.optDouble("value", 0.0).toFloat(); r.awayLeft = o.optDouble("away", 0.0).toFloat()
             val a = o.optJSONArray("members") ?: JSONArray()
             for (i in 0 until a.length()) {
@@ -77,11 +79,13 @@ object Raids {
     const val STUCK_SECONDS = 60f
 }
 
-/** Wohin der Raubzug geht und wie stark das Ziel ist. */
-internal fun Game.raidTarget(): Pair<String, Float> {
-    npc?.takeIf { !it.yours && it.state != Npc.State.VACANT }?.let { return it.name.ifBlank { tr("der Kult im Neutrum", "the cult in the Neutrum") } to (it.strength * 8f + it.garrison * 5f) }
-    if (rival.active) return rival.name to rival.strength
-    return tr("ein Vorposten der Lichtwacht", "an outpost of the Lightwatch") to (20f + waveIndex * 6f)
+/** Wohin der Raubzug geht und wie stark das Ziel ist; im PvP bevorzugt ein menschlicher Mitspieler (Sitz, sonst -1). */
+internal fun Game.raidTarget(seat: Int = -2): Triple<String, Float, Int> {
+    val peer = if (seat >= 0) peers[seat] else if (seat == -2) livePeers.randomOrNull(rng) else null
+    if (peer != null && !peer.left) return Triple(peer.name, 20f + peer.renown * 4f + peer.guildTier * 10f, peer.seat)
+    npc?.takeIf { !it.yours && it.state != Npc.State.VACANT }?.let { return Triple(it.name.ifBlank { tr("der Kult im Neutrum", "the cult in the Neutrum") }, it.strength * 8f + it.garrison * 5f, -1) }
+    if (rival.active) return Triple(rival.name, rival.strength, -1)
+    return Triple(tr("ein Vorposten der Lichtwacht", "an outpost of the Lightwatch"), 20f + waveIndex * 6f, -1)
 }
 
 /** Marktwert einer Einheit in Gold. */
@@ -100,8 +104,9 @@ internal fun Game.launchRaid() {
     val g = guild
     val grand = g.tier >= 3
     val n = (4 + rng.nextInt(3)) * (if (grand) 2 else 1)
-    val (target, _) = raidTarget()
+    val (target, _, seat) = raidTarget()
     val r = Raid(target)
+    r.seat = seat
     val home = guildTile
     fun place(c: Creature) {
         c.x = home % W + 0.2f + rng.nextFloat() * 0.6f; c.y = home / W + 0.2f + rng.nextFloat() * 0.6f
@@ -212,7 +217,7 @@ private fun Game.sufferHeroes(c: Creature, dt: Float) {
 
 /** Jenseits des Tors: der Kampf im Feindesland. */
 private fun Game.fightAbroad(r: Raid) {
-    val (_, strength) = raidTarget()
+    val (_, strength) = raidTarget(r.seat)
     val chance = (r.power / (r.power + strength)).coerceIn(0.2f, 0.92f)
     // Verluste: je schwächer der Trupp, desto mehr fallen.
     val losses = ((1f - chance) * r.members.size * 0.6f).toInt()
@@ -228,6 +233,7 @@ private fun Game.fightAbroad(r: Raid) {
             repeat(need) { r.value += marketValue(pool[rng.nextInt(pool.size)]); r.kills++ }
         }
         when {
+            r.seat >= 0 -> sendAct(r.seat, PvpAct.RAID, building = r.buildings > 0, kills = r.kills)
             npc?.let { !it.yours } == true -> npc!!.let { n -> if (r.buildings > 0) n.strength = max(0f, n.strength - 0.3f) else n.garrison = max(0, n.garrison - 1) }
             rival.active -> rival.strength = max(Rival.CRUSHED_AT - 1f, rival.strength - (if (r.buildings > 0) 3f else r.kills * 0.8f))
         }
