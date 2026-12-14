@@ -11,8 +11,8 @@ import kotlin.math.min
  * 1. **Söldnergilde:** drei zufällige Einheiten zum Anheuern, zu obszönen Preisen.
  * 2. **Prunkvolle Söldnergilde** (Ausbau): dreizehn zur Wahl. Dazu schickt die Gilde regelmäßig eigene Truppen
  *    ins Feindesland. Sie kämpfen, bis ein feindliches Bauwerk fällt oder fünf feindliche Einheiten tot sind, und
- *    kehren dann zurück. Ein Viertel des ursprünglichen Werts der Beute wird zu Gold (Marktwert); davon gehen
- *    30 % an dich und 70 % an die Gilde.
+ *    kehren dann zurück. [Guild.LOOT_SHARE] des Marktwerts der Beute wird zu Gold (ein Bauwerk zählt mit seinen
+ *    Vorräten [Guild.PLUNDER]-fach); davon geht die Hälfte an dich, der Rest in die Gildenkasse.
  * 3. **Große Söldnergilde** (nach [Guild.RUNS_TO_GRAND] erfolgreichen Raubzügen): doppelt so viele Truppen auf
  *    zufälligen Stufen und mindestens zwei Helden. Dazu: drei Stufe-3-Kreaturen dauerhaft zum Training (Wert × 10),
  *    einmal die Woche ein neuer Held zu absurden Preisen.
@@ -23,20 +23,22 @@ import kotlin.math.min
  */
 class Guild {
     companion object {
-        const val RUNS_TO_GRAND = 15
-        const val UPGRADE_GOLD = 1500
+        const val RUNS_TO_GRAND = 5
+        const val UPGRADE_GOLD = 1000
         /** Der Tresor der Gilde: so viel mehr Lager je Stufe (sonst wären ihre Preise unerreichbar). */
         const val VAULT_PER_TIER = 1500f
-        const val POACH_GOLD = 2000
-        const val HERO_GOLD = 4000
+        const val POACH_GOLD = 1500
+        const val HERO_GOLD = 3000
         /** Ab diesem Ruf gilt er als hoch (zum Abwerben). */
         const val HIGH_REPUTATION = 50
         const val RAID_SECONDS = 120f
-        const val RAID_EVERY_DAYS = 2
+        const val RAID_EVERY_DAYS = 1
         const val HIRE_MULT = 5f
         const val TRAIN_MULT = 10f
-        const val LOOT_SHARE = 0.25f
-        const val PLAYER_SHARE = 0.30f
+        const val LOOT_SHARE = 0.6f
+        const val PLAYER_SHARE = 0.5f
+        /** Ein niedergebranntes Bauwerk bringt mehr als seinen Bauwert: die Vorräte darin werden mitgeplündert. */
+        const val PLUNDER = 4f
 
         /** Namen für Söldnerhelden. */
         val HERO_NAMES = listOf(

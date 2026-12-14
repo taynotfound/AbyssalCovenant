@@ -226,7 +226,7 @@ private fun Game.fightAbroad(r: Raid) {
         if (rng.nextFloat() < 0.5f) {
             r.buildings++
             val b = BuildingType.entries.filter { it.faction == null && !it.overlay }.let { it[rng.nextInt(it.size)] }
-            r.value += marketValue(b)
+            r.value += marketValue(b) * Guild.PLUNDER
         } else {
             val need = Raids.KILLS - r.kills
             val pool = Body.entries.filter { it.tier in 1..2 && it != Body.VORBOTE }

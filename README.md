@@ -542,18 +542,19 @@ gegraben hast. Gerüchte aus der Taverne lüften ihn kurz.
 ### Söldnergilde
 
 - **Söldnergilde:** jeden Tag 3 zufällige Einheiten zu horrenden Preisen (Wert ×5).
-- **Prunkvolle Söldnergilde** (Ausbau 1500 Gold, die Gildenkasse zahlt mit): 13 zur Wahl, dazu alle zwei Tage ein
+- **Prunkvolle Söldnergilde** (Ausbau 1000 Gold, die Gildenkasse zahlt mit): 13 zur Wahl, dazu jeden Tag ein
   Raubzug. Die Söldner sind **echte Truppen auf der Karte** (mit goldener Münze über dem Kopf). Sie marschieren von der
   Gilde zum Tor und bekämpfen unterwegs jeden Helden in der Nähe. Jenseits des Tors kämpfen sie im Feindesland, dann
   rennen sie zurück zur Gilde. Sie kämpfen, bis ein feindliches Bauwerk fällt oder fünf feindliche Einheiten tot sind;
-  wer unterwegs fällt, ist fort. Die Beute wird erst bei der Heimkehr verteilt: 25 % des **Marktwerts** alles
-  Erschlagenen und Zerstörten (Bauwerke: Gold plus Basalt zum Marktpreis), davon 30 % für dich und 70 % für die Gilde.
+  wer unterwegs fällt, ist fort. Die Beute wird erst bei der Heimkehr verteilt: 60 % des **Marktwerts** alles
+  Erschlagenen und Zerstörten. Ein Bauwerk zählt samt geplünderten Vorräten vierfach (Gold plus Basalt zum Marktpreis).
+  Die Hälfte davon geht an dich, die andere Hälfte in die Gildenkasse.
 - **Tresor:** Jede Gildenstufe erweitert das Lager um 1500, damit ihre Preise überhaupt bezahlbar sind.
-- **Große Söldnergilde** (nach 15 erfolgreichen Raubzügen): doppelte Truppen auf zufälligen Stufen, mindestens zwei
+- **Große Söldnergilde** (nach 5 erfolgreichen Raubzügen): doppelte Truppen auf zufälligen Stufen, mindestens zwei
   Helden je Raubzug, dauerhaft Training von 3 zufälligen Stufe-3-Kreaturen (Wert ×10) und jede Woche ein Held zu
   absurden Preisen.
 - **Ruf** (Ansehen, Pakte, Beliebtheit des Vorboten) macht Söldner billiger.
-- **Helden abwerben** kostet 2000 Gold und braucht hohen Ruf (ab 50) und eine mindestens gleich große Gilde. Außerdem
+- **Helden abwerben** kostet 1500 Gold und braucht hohen Ruf (ab 50) und eine mindestens gleich große Gilde. Außerdem
   muss dein Vorbote **beliebter** sein als der Zielfeind. Feinde mit großer Gilde können deine Söldnerhelden auf
   dieselbe Weise abwerben.
 
@@ -611,6 +612,32 @@ Staubwolke und schauen sich um, ob es jemand gesehen hat.
 
 Der Skelettkrieger hat dafür einen eigenen Körper mit Lauf- und Angriffsbildern. Gebastelte Kreaturen aus dem Labor
 lassen die Kopf-Gags aus, sonst bliebe der Helm in der Luft hängen.
+
+## Balance-Messung
+
+`BALANCE=1 ./gradlew :core:test --tests '*BalanceSimTest*'` spielt eine typische Basis ohne Zauber durch (Farm,
+Schatzkammer, Tempel, Brutkammer) und gibt Tageswerte aus. Eine Partie hat 8 Wellen, also etwa 8 Tage. Messwerte
+(Stand jetzt):
+
+| Größe | Wert | Einordnung |
+|---|---|---|
+| Gold je Tag | 200–400 | eine Schatzkammer mit 9 Feldern (Lager 840) ist am 3. Tag voll |
+| Essenz je Tag | 18 ohne Tempel, 51 mit Tempel (9 Felder) | ein Labor-Entwurf kostet 43–126 Essenz, im Mittel 83, also etwa 1,6 Tage |
+| Handelsschiff | 80 Gold + 50 Basalt für +30 Gold je Tag | rechnet sich nach 3–4 Tagen |
+| Gegenstände | 20–420 Gold, im Mittel 120 | ein mittleres Teil kostet etwa einen halben Tag Gold |
+| Bataillon | 9 Rotzähne gegen Welle 4: mit Bataillon 6 Helden erschlagen, 1,5 verwundet; ohne 1 erschlagen, alle verwundet | das gemeinsame Ziel und der geschlossene Vormarsch machen den Unterschied, auch ohne Fähigkeiten (6 erschlagen, 3,8 verwundet) |
+
+**Angepasst nach der Messung:** Die Söldnergilde war für eine Partie von 8 Tagen zu träge. Die Große Gilde hätte
+30 Tage gebraucht, und ein Raubzug brachte 7 Gold.
+
+| | vorher | jetzt |
+|---|---|---|
+| Raubzug | alle 2 Tage | jeden Tag |
+| Große Gilde | nach 15 Raubzügen | nach 5 |
+| Ausbau zur Prunkvollen Gilde | 1500 Gold | 1000 Gold |
+| Beute | 25 % des Marktwerts, 30/70 | 60 %, halbe-halbe, ein Bauwerk samt Vorräten ×4 |
+| ein typischer Raubzug bringt dir | 7 Gold | 106 Gold (und 105 in die Gildenkasse) |
+| Held anheuern / abwerben | 4000 / 2000 Gold | 3000 / 1500 Gold |
 
 ## Der Vorbote und die Heldenschmiede
 

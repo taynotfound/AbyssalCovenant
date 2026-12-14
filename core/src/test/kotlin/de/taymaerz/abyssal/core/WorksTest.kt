@@ -264,7 +264,7 @@ class WorksTest {
     }
 
     @Test
-    fun lootIsAQuarterOfTheMarketValueSplitThirtySeventy() {
+    fun lootIsAShareOfTheMarketValueSplitBetweenPlayerAndGuild() {
         assertEquals(BuildingType.MARKT.gold + BuildingType.MARKT.basalt * Ware.BASALT.value, marketValue(BuildingType.MARKT), 0.01f)
         val g = Game(412)
         g.guild.tier = 2
@@ -276,7 +276,7 @@ class WorksTest {
         // Ohne Weg zur Gilde gilt der Trupp als angekommen.
         repeat(4) { g.update(0.25f, now) }
         assertNull(g.guild.raid)
-        assertEquals(400f * 0.25f * 0.3f, g.gold - gold0, 1f)
-        assertEquals(400f * 0.25f * 0.7f, g.guild.treasury - chest0, 0.5f)
+        assertEquals(400f * Guild.LOOT_SHARE * Guild.PLAYER_SHARE, g.gold - gold0, 1f)
+        assertEquals(400f * Guild.LOOT_SHARE * (1f - Guild.PLAYER_SHARE), g.guild.treasury - chest0, 0.5f)
     }
 }
