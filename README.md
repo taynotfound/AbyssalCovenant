@@ -83,6 +83,16 @@ Wegen gewinnen; der erste Weg, der sein Ziel erreicht, beendet ihn (auch mitten 
 Menü → **Siege** zeigt alle drei Fortschritte. Der Wirtschaftssieg zählt alles je eingenommene Gold, nicht nur den
 Lagerbestand – Ausgeben ist also kein Rückschritt. Wer vor dem Ziel fällt, verliert trotzdem.
 
+## Oberwelt entdecken
+
+Die Forschung nach allen Forschungen (Forschungsmenü, ganz unten). Freigeschaltet, sobald **Kult** (Kerzenwachs,
+Gesangskunst, Mahnmale), **Magie** (die drei Bindungen der Fusion) und **Diplomatie** (alle Pakte der
+Gesandtschaft) komplett sind. Der Start kostet absurd viel: **5000 Gold, 3000 Basalt, 1000 Essenz, 10 Relikte**
+(dafür braucht es große Schatzkammern und Tempel). Danach steigt der Fortschritt um **1 % je 1,9 Sekunden**.
+Alle **8 %** hält er an, bis du eine Welle von 1–5 Kreaturen nach oben schickst; sie kehrt nach 180 s mit Gold,
+Essenz und einem Bericht von oben zurück. Wie die Oberwelt aussieht, steht noch nicht fest – bei 100 % ist sie
+„entdeckt“.
+
 ## Multiplayer PvP
 
 Menü → **Multiplayer PvP**. Vorerst ein Abbild des normalen Spiels: Jeder Spieler führt seinen eigenen Bund in seinem

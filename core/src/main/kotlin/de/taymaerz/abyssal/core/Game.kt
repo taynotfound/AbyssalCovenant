@@ -49,6 +49,14 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     /** Der feindliche Kult im PvP (null im normalen Spiel). */
     var npc: Npc? = null
         private set
+    // ---------- Oberwelt entdecken (siehe Surface) ----------
+    var surfaceStarted = false
+    /** Fortschritt in Prozent (0…100). */
+    var surfaceProgress = 0f
+    /** Wie viele Wellen schon nach oben gegangen sind. */
+    var surfaceWaves = 0
+    val surfaceParties = mutableListOf<SurfaceParty>()
+
     /** Neutrum, das dir nach dem Sieg über den Kult gehört (übernommen oder behalten). */
     var annexed: PvpLayout.Rect? = null
 
@@ -1352,6 +1360,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         applyBoonStats()
         updateDay(dt)
         npc?.update(this, dt)
+        updateSurface(dt)
         imps.forEach { updateImp(it, dt) }
         updateCreatures(dt)
         legendaryPassives(dt)

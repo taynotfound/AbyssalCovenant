@@ -12,6 +12,8 @@ object SaveGame {
         o.put("version", VERSION)
         o.put("savedAt", nowMs)
         o.put("w", g.W); o.put("h", Game.H)
+        o.put("surfaceStarted", g.surfaceStarted); o.put("surfaceProgress", g.surfaceProgress.toDouble()); o.put("surfaceWaves", g.surfaceWaves)
+        o.put("surfaceParties", JSONArray(g.surfaceParties.map { p -> JSONObject().put("ids", JSONArray(p.ids)).put("remaining", p.remaining.toDouble()).put("power", p.power) }))
         g.pvp?.let { o.put("pvpPlayers", it.players); o.put("pvpSeat", it.seat) }
         o.put("tiles", g.tiles.joinToString("") { it.ordinal.toString() })
         o.put("room", JSONArray(g.room.toList()))
@@ -128,6 +130,16 @@ object SaveGame {
         if (legacy) {
             for (y in 1..dy) for (x in 1 until Game.TW - 1) if (g.tiles[g.idx(x, y)] == Tile.FLOOR) g.tiles[g.idx(x, y)] = Tile.ROCK
             for (y in 1..dy) g.tiles[g.idx(Game.GATE_X, y)] = Tile.FLOOR
+        }
+        g.surfaceStarted = o.optBoolean("surfaceStarted", false)
+        g.surfaceProgress = o.optDouble("surfaceProgress", 0.0).toFloat()
+        g.surfaceWaves = o.optInt("surfaceWaves", 0)
+        o.optJSONArray("surfaceParties")?.let { a ->
+            for (k in 0 until a.length()) {
+                val p = a.getJSONObject(k)
+                val ids = p.getJSONArray("ids").let { x -> List(x.length()) { x.getInt(it) } }
+                g.surfaceParties += SurfaceParty(ids, p.optDouble("remaining", 0.0).toFloat(), p.optInt("power", 1))
+            }
         }
         val t = o.getString("tiles")
         for (oi in t.indices) { val i = target(oi); if (i >= 0) g.tiles[i] = Tile.entries[t[oi].digitToInt()] }

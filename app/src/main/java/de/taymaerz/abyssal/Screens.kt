@@ -14,6 +14,11 @@ import de.taymaerz.abyssal.core.payRivalTribute
 import de.taymaerz.abyssal.core.raidRival
 import de.taymaerz.abyssal.core.rivalDefense
 import de.taymaerz.abyssal.core.rivalRaidChance
+import de.taymaerz.abyssal.core.surfaceMissing
+import de.taymaerz.abyssal.core.surfaceWaiting
+import de.taymaerz.abyssal.core.surfaceGate
+import de.taymaerz.abyssal.core.startSurface
+import de.taymaerz.abyssal.core.sendSurfaceWave
 import de.taymaerz.abyssal.core.npcAssaultChance
 import de.taymaerz.abyssal.core.assaultNpc
 import de.taymaerz.abyssal.core.annexNpc
@@ -521,7 +526,7 @@ class Screens(private val a: MainActivity) {
                 liveText({ tr("${g.research.toInt()} Forschungspunkte · +${String.format("%.1f", g.researchRate() * 60)}/min", "${g.research.toInt()} research points · +${String.format("%.1f", g.researchRate() * 60)}/min") }, 13.5f, Pal.TEXT, bold = true),
             ))
             s.add(TechTreeView(a, g, selectedTech) { selectedTech = it; refresh() }, 10f)
-            val t = selectedTech ?: run { s.para(tr("Alles erforscht. Der Bund weiß, was er wissen muss.", "Everything researched. The Covenant knows what it needs to know."), Pal.GOLD); return@open }
+            val t = selectedTech ?: run { s.para(tr("Alles erforscht. Der Bund weiß, was er wissen muss.", "Everything researched. The Covenant knows what it needs to know."), Pal.GOLD); surfaceSection(s); return@open }
             val panel = Ui.column(a).apply {
                 background = Ui.panelBg(a, 14f)
                 setPadding(dp(14f), dp(12f), dp(14f), dp(12f))
@@ -543,7 +548,52 @@ class Screens(private val a: MainActivity) {
             }
             s.add(panel, 10f)
             s.para(tr("Forschungspunkte kommen von Wichteln und vom Tempel.", "Research points come from imps and the temple."), Pal.MUTED, 12f)
+            surfaceSection(s)
         }
+    }
+
+    private val surfTeam = mutableSetOf<Int>()
+
+    /** „Oberwelt entdecken“: Voraussetzungen, Start, Fortschritt, Wellen nach oben. */
+    private fun surfaceSection(s: Sheet) {
+        val S = de.taymaerz.abyssal.core.Surface
+        s.section(tr("Oberwelt entdecken", "Discover the Surface"))
+        if (!g.surfaceStarted) {
+            val missing = g.surfaceMissing()
+            s.para(tr("Die Forschung nach allen Forschungen. 1 % dauert ${S.SECONDS_PER_PERCENT} s; alle ${S.STEP} % muss eine Welle eigener Kreaturen nach oben, bevor es weitergeht.",
+                "The research beyond all research. 1 % takes ${S.SECONDS_PER_PERCENT} s; every ${S.STEP} % a wave of your creatures must go up before it continues."), Pal.DIM, 12f)
+            s.para(tr("Kosten: ${S.COST_GOLD.toInt()} Gold · ${S.COST_BASALT.toInt()} Basalt · ${S.COST_ESSENCE.toInt()} Essenz · ${S.COST_RELICS} Relikte",
+                "Cost: ${S.COST_GOLD.toInt()} gold · ${S.COST_BASALT.toInt()} basalt · ${S.COST_ESSENCE.toInt()} essence · ${S.COST_RELICS} relics"), Pal.GOLD, 13f)
+            if (missing.isNotEmpty()) s.para(tr("Erst komplett: ", "Complete first: ") + missing.joinToString(" · "), Pal.EMBER, 12f)
+            s.add(Ui.button(a, tr("Oberwelt entdecken", "Discover the Surface"), enabled = missing.isEmpty()) { act(g.startSurface(), tr("Der Blick geht nach oben.", "Eyes turn upward.")) }, 4f)
+            return
+        }
+        s.add(liveText({
+            val p = g.surfaceProgress
+            when {
+                p >= 100f -> tr("100 % – die Oberwelt ist entdeckt.", "100 % – the surface is discovered.")
+                g.surfaceWaiting() -> tr("${p.toInt()} % – wartet auf eine Welle nach oben.", "${p.toInt()} % – waiting for a wave to go up.")
+                else -> tr("${String.format("%.1f", p)} % · nächster Halt bei ${g.surfaceGate()} %", "${String.format("%.1f", p)} % · next stop at ${g.surfaceGate()} %")
+            }
+        }, 14f, Pal.GOLD, bold = true))
+        for (p in g.surfaceParties) s.para(tr("Oben: ${p.ids.size} Kreaturen, zurück in ${p.remaining.toInt()} s", "Up there: ${p.ids.size} creatures, back in ${p.remaining.toInt()} s"), Pal.DIM, 12f)
+        if (!g.surfaceWaiting()) return
+        s.para(tr("Wähle 1–${S.MAX_PARTY} Kreaturen. Sie steigen durchs Tor hinauf und kehren nach ${S.PARTY_SECONDS.toInt()} s mit Beute und Bericht zurück.",
+            "Choose 1–${S.MAX_PARTY} creatures. They climb up through the gate and return after ${S.PARTY_SECONDS.toInt()} s with loot and a report."), Pal.DIM, 12f)
+        val avail = g.creatures.filter { it.available && !it.isHerald }
+        surfTeam.retainAll(avail.map { it.id }.toSet())
+        for (c in avail) {
+            val on = c.id in surfTeam
+            s.add(Ui.card(a, creaturePreview(c), c.name, tr("Stärke ${c.power}", "Strength ${c.power}"),
+                state = if (on) stateChip(tr("dabei", "in"), Pal.GOLD, fill = true) else null, highlighted = on) {
+                if (on) surfTeam.remove(c.id) else if (surfTeam.size < S.MAX_PARTY) surfTeam += c.id else a.toast(tr("Höchstens ${S.MAX_PARTY}.", "${S.MAX_PARTY} at most."))
+                refresh()
+            })
+        }
+        s.add(Ui.button(a, tr("Welle nach oben schicken", "Send a wave up"), enabled = surfTeam.isNotEmpty()) {
+            act(g.sendSurfaceWave(g.creatures.filter { it.id in surfTeam }), tr("Die Welle steigt hinauf.", "The wave climbs up."))
+            surfTeam.clear()
+        }, 4f)
     }
 
     // =====================================================================
