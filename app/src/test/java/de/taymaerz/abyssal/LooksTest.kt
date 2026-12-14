@@ -35,7 +35,7 @@ class LooksTest {
         assertTrue(missing.joinToString(), missing.isEmpty())
     }
 
-    @org.junit.Ignore("Bilder folgen") @Test fun animalsArtifactsAndMercenariesHaveOwnPictures() {
+    @Test fun animalsArtifactsAndMercenariesHaveOwnPictures() {
         for (an in de.taymaerz.abyssal.core.Animal.entries) assertTrue("Tier ${an.name}", animalSpriteName(an).startsWith("a_"))
         for (art in de.taymaerz.abyssal.core.Artifact.entries) assertNotNull("Artefakt ${art.name}", artifactSpriteName(art))
         for (n in de.taymaerz.abyssal.core.Guild.HERO_NAMES) for (half in n.split('|')) assertNotNull("Söldner $half", mercSpriteName(half))

@@ -801,6 +801,15 @@ eigenen Bilder hat.
 
 <img src="docs/screenshots/features/gegenstaende.png" width="720">
 
+**Tiere, Artefakte, Söldner:** Die 30 Tiere haben eigene Bilder statt eines geliehenen Einheitenkörpers: im Ereignis-Porträt und
+als Gefährte. Die 21 Markt-Artefakte zeigen ihr eigenes Bild im Schein ihrer Seltenheit statt des Relikt-Zeichens. Jeder der
+12 Söldnerhelden der Gilde (Ardo Schwarzhand … Lyss Funkenhand) hat ein festes Bild: im Angebot und im Kampf, gleich in welcher
+Sprache der Name gespeichert ist. Ein Test prüft, dass keines fehlt.
+
+<img src="docs/screenshots/features/tiere.png" width="620">
+<img src="docs/screenshots/features/artefakte.png" width="620">
+<img src="docs/screenshots/features/soeldner.png" width="620">
+
 Gebastelte Kreaturen tragen den Körper ihres Rumpf-Urwesens. Der Helm sitzt über den Augen. Weitere Köpfe wachsen
 auf eigenen Hälsen und nicken jeder im eigenen Takt, und der Umhang weht hinter dem Rücken.
 
