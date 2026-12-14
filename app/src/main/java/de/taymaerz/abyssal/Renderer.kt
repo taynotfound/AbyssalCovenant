@@ -610,6 +610,22 @@ class Renderer {
         else -> null
     }
 
+    /**
+     * Rissnetz: Abstand zur Grenze zwischen zwei Zellen eines verwackelten Gitters (Zellgröße [size]).
+     * Klein heißt: auf einem Riss. Ergibt zusammenhängende, unregelmäßige Schollen.
+     */
+    private fun crackDist(gx: Int, gy: Int, size: Int, salt: Int): Float {
+        val cx = Math.floorDiv(gx, size); val cy = Math.floorDiv(gy, size)
+        var d1 = 1e9f; var d2 = 1e9f
+        for (oy in -1..1) for (ox in -1..1) {
+            val hx = hash((cx + ox) * 92837111 xor (cy + oy) * 689287499, salt) and 0x7fffffff
+            val px = (cx + ox) * size + (hx % size); val py = (cy + oy) * size + ((hx / size) % size)
+            val d = kotlin.math.sqrt(((gx - px) * (gx - px) + (gy - py) * (gy - py)).toFloat())
+            if (d < d1) { d2 = d1; d1 = d } else if (d < d2) d2 = d
+        }
+        return d2 - d1
+    }
+
     /** Ein Bodenpixel im Muster [st]; [c] ist der eingefärbte Grundboden, gx/gy die Weltpixel. */
     private fun styledFloor(st: Floor, c: Int, px: Int, py: Int, gx: Int, gy: Int): Int {
         val pal = Sprites.PALETTE
@@ -655,15 +671,16 @@ class Renderer {
                 }
             }
             Floor.LAVA, Floor.SULFUR -> {
-                // Verkohlter Boden mit glühendem Rissnetz
-                val dark = scale(c, 0.55f)
-                val crack = (gx + gy * 2 + (gy / 7) * 3) % 11 == 0 || (gx * 3 - gy + (gx / 5)) % 13 == 0
+                // Verkohlte Schollen, dazwischen glühende Risse; die Glut ist in der Mitte der Risse am hellsten
+                val d = crackDist(gx, gy, 7, 21)
                 val glow = if (st == Floor.LAVA) pal['o']!! else pal['y']!!
                 val glowHi = if (st == Floor.LAVA) pal['O']!! else pal['v']!!
+                val dark = scale(c, 0.5f)
                 when {
-                    crack && h(gx / 3, gy / 3, 3) % 3 != 0 -> if (h(gx, gy, 4) % 4 == 0) glowHi else glow
-                    crack -> scale(c, 0.4f)
-                    h(gx, gy, 5) % 17 == 0 -> scale(c, 0.75f)
+                    d < 0.7f -> glowHi
+                    d < 1.5f -> glow
+                    d < 2.3f -> lerpColor(dark, glow, 0.25f)
+                    h(gx, gy, 5) % 13 == 0 -> scale(c, 0.68f)
                     else -> dark
                 }
             }
@@ -671,7 +688,7 @@ class Renderer {
                 val ice = lerpColor(c, pal['j']!!, 0.42f)
                 when {
                     (px - py + 32) % 9 == 0 && py < 12 -> lerpColor(ice, pal['W']!!, 0.55f) // Glanzstreifen
-                    (gx * 2 + gy) % 15 == 0 && h(gx / 4, gy / 4, 6) % 2 == 0 -> lerpColor(ice, pal['b']!!, 0.6f) // Riss
+                    crackDist(gx, gy, 11, 23) < 0.8f -> lerpColor(ice, pal['b']!!, 0.55f) // Riss im Eis
                     h(gx, gy, 7) % 13 == 0 -> scale(ice, 1.08f)
                     else -> ice
                 }
@@ -730,13 +747,13 @@ class Renderer {
                 }
             }
             Floor.MUD -> {
-                // Getrockneter Lehm mit Schollenrissen
-                val cell = h(gx / 5, gy / 4, 17)
-                val edge = gx % 5 == (cell % 2) || gy % 4 == 0 && h(gx / 3, gy, 18) % 3 != 0
+                // Getrockneter Lehm: Schollen mit dunklen Rissen und hellem Rand
+                val d = crackDist(gx, gy, 6, 22)
                 when {
-                    edge -> scale(c, 0.6f)
-                    gy % 4 == 1 -> scale(c, 1.1f)
-                    else -> scale(c, if (cell % 3 == 0) 0.94f else 1.02f)
+                    d < 1.0f -> scale(c, 0.55f)
+                    d < 1.8f -> scale(c, 1.12f)
+                    h(gx, gy, 18) % 11 == 0 -> scale(c, 0.9f)
+                    else -> c
                 }
             }
             Floor.WATER -> {
@@ -790,7 +807,7 @@ class Renderer {
             RoomType.TEMPEL -> col(0xFF6A2232) to 0.55f
             RoomType.ALTAR -> col(0xFF3A1420) to 0.5f
             RoomType.FARM -> col(0xFF4A3420) to 0.6f
-            else -> type.color to (if (floorStyle(type) != null) 0.34f else 0.24f)
+            else -> type.color to (if (floorStyle(type) != null) 0.58f else 0.24f)
         }
         fun same(nx: Int, ny: Int) = g.inside(nx, ny) && (if (rival) g.rivalRoom else g.room)[g.idx(nx, ny)] == type.ordinal
         val bT = !same(x, y - 1); val bB = !same(x, y + 1); val bL = !same(x - 1, y); val bR = !same(x + 1, y)
@@ -898,7 +915,7 @@ class Renderer {
     /** Reste eines zerstörten Raums: zertretener Schmuck in der Farbe des Raums und Schutt. */
     private fun drawRoomRuin(c: Canvas, x: Int, y: Int, type: RoomType) {
         val own = "r_" + type.name.lowercase()
-        if (Sprites.has(own) && hash(y * Game.TW + x, 63) % 2 == 0) blit(c, Sprites.get("$own#cool#ruin"), x.toFloat(), y.toFloat())
+        if (Sprites.has(own) && hash(y * Game.TW + x, 63) % 2 == 0) blit(c, Sprites.get("$own#rotR#cool"), x.toFloat(), y.toFloat() + 2 * P, paint = dimPaint)
         var h = (y * Game.TW + x) * 2654435761L
         val tint = scale(type.color, 0.55f)
         for (n in 0 until 7) {

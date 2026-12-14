@@ -707,25 +707,40 @@ kTUTTTTTTTTTTUTk
     /** Stempelreihenfolge: erst Rumpf (Helm, Schild, Stacheln), dann Kopfschmuck von unten nach oben. */
     private const val GEAR = "MSPHFC"
 
+    /** Gezackte Bruchkante einer Ruine, Spalte für Spalte (in Pixeln über bzw. unter der mittleren Höhe). */
+    private val JAG = intArrayOf(1, 0, 0, 1, 2, 2, 1, 0, -1, -1, 0, 1, 1, 0, 1, 2)
+
     private fun ruin(src: Array<CharArray>): Array<CharArray> {
         val h = src.size; val w = src[0].size
         val top = src.indices.first { y -> src[y].any { it != '.' } }
         val bot = src.indices.last { y -> src[y].any { it != '.' } }
-        val keep = maxOf(3, minOf(6, (bot - top + 1) * 2 / 5))
-        val g = Array(h) { y -> CharArray(w) { x ->
-            val cut = bot - keep + 1 + ((x * 7 + 3) % 3) - (if (x % 5 == 1) 1 else 0)
-            if (y < cut) '.' else (DARKER[src[y][x]] ?: src[y][x])
-        } }
-        // Bruchkante schließen: oberstes Pixel jeder Spalte wird Umriss, Glut in einzelnen Rissen
+        val keep = maxOf(5, minOf(8, (bot - top + 1) / 2))
+        val cut = IntArray(w) { x -> bot - keep + 1 + JAG[x % JAG.size] }
+        // Unterer Teil bleibt stehen, die zwei obersten Reihen sind verkohlt
+        val g = Array(h) { y -> CharArray(w) { x -> val c = src[y][x]; if (y < cut[x]) '.' else if (y < cut[x] + 2) (DARKER[c] ?: c) else c } }
+        // Abgebrochene Einzelpixel fallen weg
+        repeat(2) {
+            for (y in 0 until bot) for (x in 0 until w) {
+                if (g[y][x] == '.') continue
+                val n = NEIGH.count { (dx, dy) -> val nx = x + dx; val ny = y + dy; nx in 0 until w && ny in 0 until h && g[ny][nx] != '.' }
+                if (n <= 1) g[y][x] = '.'
+            }
+        }
+        // Bruchkante schließen: oberstes Pixel jeder Spalte wird Umriss, dazu dunkle Risse
         for (x in 0 until w) {
             val y = (0 until h).firstOrNull { g[it][x] != '.' } ?: continue
             g[y][x] = 'k'
             if (y + 1 < h && g[y + 1][x] != '.' && g[y + 1][x] != 'k' && x % 4 == 2) g[y + 1][x] = 'x'
         }
-        // Schutt: Steinbrocken links und rechts am Fuß
+        // Schutthaufen links und rechts am Fuß, mit Umriss
         val l = g[bot].indexOfFirst { it != '.' }; val r = g[bot].indexOfLast { it != '.' }
-        for ((x, c) in listOf(l - 2 to 'S', l - 1 to 's', r + 1 to 'L', r + 2 to 'S')) if (x in 0 until w && g[bot][x] == '.') {
-            g[bot][x] = c; if (bot - 1 >= 0 && g[bot - 1][x] == '.') g[bot - 1][x] = 'k'
+        if (l >= 0) for ((x, c) in listOf(l - 3 to 'S', l - 2 to 'L', r + 1 to 'S', r + 2 to 'L', r + 3 to 's')) if (x in 0 until w && g[bot][x] == '.') {
+            g[bot][x] = c
+            if (x % 2 == 0 && g[bot - 1][x] == '.') g[bot - 1][x] = if (c == 's') 'S' else c
+        }
+        for (y in bot - 1..bot) for (x in 0 until w) if (g[y][x] in "SLs") for ((dx, dy) in listOf(0 to -1, 1 to 0, -1 to 0)) {
+            val nx = x + dx; val ny = y + dy
+            if (nx in 0 until w && ny in 0 until h && g[ny][nx] == '.') g[ny][nx] = 'k'
         }
         return g
     }
