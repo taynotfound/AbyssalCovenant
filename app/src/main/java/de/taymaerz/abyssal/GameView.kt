@@ -304,7 +304,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
             is Mode.Build -> g.placeBuilding(tx, ty, m.type)
             is Mode.Trap -> g.placeTrap(tx, ty, m.type)
             is Mode.Cast -> g.castSpell(wx, wy, m.spell)
-            Mode.Demolish -> g.locked(tx, ty) ?: run { g.demolish(tx, ty); null }
+            Mode.Demolish -> g.locked(tx, ty) ?: (if (g.inside(tx, ty) && g.tiles[g.idx(tx, ty)] == de.taymaerz.abyssal.core.Tile.TREPPE) g.destroyStairs(tx, ty) else run { g.demolish(tx, ty); null })
             Mode.Hand -> { handTap(wx, wy, tx, ty); return }
             else -> null
         }
@@ -351,6 +351,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
             g.building[i] >= 0 -> host.toast(BuildingType.entries[g.building[i]].let { "${it.label}: ${it.info}" })
             g.trap[i] >= 0 -> host.toast(TrapType.entries[g.trap[i]].let { tr("${it.label}: ${it.info} · Ladungen ${g.trapUses[i]}", "${it.label}: ${it.info} · Charges ${g.trapUses[i]}") })
             g.tiles[i] == de.taymaerz.abyssal.core.Tile.HEART -> host.toast(tr("Der Herzstein: ${g.heartHp.toInt()} Leben. Fällt er, ist alles verloren. Basis: ${g.baseLives} Aufbauten übrig, Integrität ${g.baseIntegrity.toInt()} %.", "The Heartstone: ${g.heartHp.toInt()} health. If it falls, all is lost. Base: ${g.baseLives} rebuilds left, integrity ${g.baseIntegrity.toInt()} %."))
+            g.tiles[i] == de.taymaerz.abyssal.core.Tile.TREPPE -> host.toast(if (g.canDestroyStairs()) tr("Die Treppe. Hier steigen die Wellen herauf. Du hast alles erforscht: Mit Abreißen lässt sie sich zum Einsturz bringen.", "The stairs. The waves climb up here. You have researched everything: demolish to collapse them.") else tr("Die Treppe. Hier steigen die Wellen herauf. Unzerstörbar, bis alle Forschungen deiner Fraktionen erforscht sind.", "The stairs. The waves climb up here. Indestructible until every research of your factions is complete."))
             g.tiles[i] == de.taymaerz.abyssal.core.Tile.GATE -> host.toast(tr("Das Oberwelttor. Hier kommt die Lichtwacht herein.", "The surface gate. This is where the Lightwatch comes in."))
         }
     }

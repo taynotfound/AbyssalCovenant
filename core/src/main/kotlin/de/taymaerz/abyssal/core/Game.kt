@@ -765,6 +765,22 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         return null
     }
 
+    /** Fraktionen, die dir gehören. Später kommen eroberte dazu; jetzt ist es die eigene. */
+    fun ownedFactions(): List<Faction> = listOf(faction)
+
+    /** Die Treppe ist unzerstörbar – außer du hast alle Forschungen aller Fraktionen erforscht, die du besitzt. */
+    fun canDestroyStairs(): Boolean = ownedFactions().all { Tech.entries.all { t -> has(t) } }
+
+    /** Zerstört die eigene Treppe (nur mit [canDestroyStairs]). Danach kommen die Wellen wieder durchs Tor. */
+    fun destroyStairs(x: Int, y: Int): String? {
+        if (!own(x, y) || tiles[idx(x, y)] != Tile.TREPPE) return null
+        if (!canDestroyStairs()) return tr("Die Treppe ist unzerstörbar – erst wenn alle Forschungen deiner Fraktionen erforscht sind.", "The stairs are indestructible – until every research of your factions is complete.")
+        tiles[idx(x, y)] = Tile.FLOOR
+        mapVersion++
+        log(tr("Die Treppe ist eingestürzt. Die Lichtwacht muss wieder durchs Tor.", "The stairs have collapsed. The Lightwatch must use the gate again."))
+        return null
+    }
+
     fun demolish(x: Int, y: Int) {
         if (!own(x, y)) return
         val i = idx(x, y)
@@ -1663,7 +1679,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             if (waveQueue.isNotEmpty() && spawnTimer <= 0f) {
                 spawnTimer = 1.6f
                 // Im PvP kommen die Wellen aus der Treppe am Herzstein, sonst durchs Tor.
-                val h = if (pvp != null) Hero(waveQueue.removeAt(0), STAIR_X + 0.5f, STAIR_Y + 0.5f) else Hero(waveQueue.removeAt(0), GATE_X + 0.5f, 0.5f)
+                val h = if (pvp != null && tiles[idx(STAIR_X, STAIR_Y)] == Tile.TREPPE) Hero(waveQueue.removeAt(0), STAIR_X + 0.5f, STAIR_Y + 0.5f) else Hero(waveQueue.removeAt(0), GATE_X + 0.5f, 0.5f)
                 h.maxHp = h.type.stats.hp * (if (bloodMoon) 1.25f else 1f) * (if (h.boss && sealBroken) 1.3f else 1f)
                 h.hp = h.maxHp
                 if (h.boss) cards.addLast(Card(tr("Bruder Aldric betritt den Berg", "Brother Aldric Enters the Mountain"), tr("Der Anführer der Lichtwacht selbst. Sein Lichtstoß heilt die Helden um ihn und versengt deine Kreaturen. Fällt er unter die Hälfte, schwört er Rache.", "The leader of the Lightwatch himself. His holy pulse heals the heroes around him and scorches your creatures. Below half health he swears vengeance."), CardKind.BAD, "👑"))

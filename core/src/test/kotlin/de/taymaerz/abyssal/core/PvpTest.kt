@@ -158,4 +158,18 @@ class NpcTest {
         val h = g.heroes.first { !it.npc }
         assertTrue(kotlin.math.abs(h.x - (Game.STAIR_X + 0.5f)) < 1f && kotlin.math.abs(h.y - (Game.STAIR_Y + 0.5f)) < 1f, "${h.x},${h.y}")
     }
+
+    @Test
+    fun stairsStandUntilEverythingIsResearched() {
+        val g = Game(15, pvpPlayers = 2)
+        assertNotNull(g.destroyStairs(Game.STAIR_X, Game.STAIR_Y))
+        assertEquals(Tile.TREPPE, g.tiles[g.idx(Game.STAIR_X, Game.STAIR_Y)])
+        g.techs += Tech.entries
+        assertNull(g.destroyStairs(Game.STAIR_X, Game.STAIR_Y))
+        assertEquals(Tile.FLOOR, g.tiles[g.idx(Game.STAIR_X, Game.STAIR_Y)])
+        // Alles erforscht wäre ein Technologiesieg – für den Wellentest zurücksetzen.
+        g.techs.clear()
+        g.startWave(); g.update(0.1f, 0L)
+        assertTrue(g.heroes.first { !it.npc }.y < 2f, "ohne Treppe wieder durchs Tor")
+    }
 }
