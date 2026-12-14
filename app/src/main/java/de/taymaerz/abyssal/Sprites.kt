@@ -597,6 +597,7 @@ kTUTTTTTTTTTTUTk
         'T' to 't', 'S' to 's', 'L' to 'S', 'l' to 'L', 'n' to 'N', 'I' to 'v')
     private val PURPLE = mapOf('o' to 'p', 'O' to 'P', 'y' to 'c', 'r' to 'p', 'R' to 'P')
     private val CULT = mapOf('B' to 'P', 'b' to 'p', 'j' to 'c', 'i' to 'p')
+    private val RECOLOR_SRC = mapOf('h' to "roO", 'i' to "eEF", 'w' to "tTE")
     private val BAYER4 = intArrayOf(0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)
 
     private fun transform(g: Array<CharArray>, t: String): Array<CharArray> {
@@ -610,6 +611,13 @@ kTUTTTTTTTTTTUTk
             // 90° gekippt, Füße bleiben unten: liegende Figur
             t == "rotR" -> Array(w) { y -> CharArray(h) { x -> g[h - 1 - x][y] } }
             t == "rotL" -> Array(w) { y -> CharArray(h) { x -> g[x][w - 1 - y] } }
+            // Umfärben einer Farbreihe in die eines Volks: rp + Quelle (h Herzkristall, i Wichtel, w Holz) + Ziel-Haut
+            t.length == 4 && t.startsWith("rp") -> {
+                val src = RECOLOR_SRC[t[2]] ?: return g
+                val dst = Bestiary.ramp(t[3]) ?: return g
+                val m = src.indices.associate { src[it] to dst[it] }
+                Array(h) { y -> CharArray(w) { x -> m[g[y][x]] ?: g[y][x] } }
+            }
             t.startsWith("sk") -> { val m = Bestiary.skinMap(t[2]) ?: return g; Array(h) { y -> CharArray(w) { x -> m[g[y][x]] ?: g[y][x] } } }
             // Laufen: die zwei untersten Zeilen (Füße) gehen auseinander bzw. zusammen
             t == "step1" || t == "step2" -> {
@@ -714,7 +722,7 @@ kTUTTTTTTTTTTUTk
         val h = src.size; val w = src[0].size
         val top = src.indices.first { y -> src[y].any { it != '.' } }
         val bot = src.indices.last { y -> src[y].any { it != '.' } }
-        val keep = maxOf(5, minOf(8, (bot - top + 1) / 2))
+        val keep = maxOf(7, minOf(11, (bot - top + 1) * 2 / 3))
         val cut = IntArray(w) { x -> bot - keep + 1 + JAG[x % JAG.size] }
         // Unterer Teil bleibt stehen, die zwei obersten Reihen sind verkohlt
         val g = Array(h) { y -> CharArray(w) { x -> val c = src[y][x]; if (y < cut[x]) '.' else if (y < cut[x] + 2) (DARKER[c] ?: c) else c } }

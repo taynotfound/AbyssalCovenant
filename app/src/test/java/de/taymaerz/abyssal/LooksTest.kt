@@ -18,4 +18,11 @@ class LooksTest {
         val plain = Body.entries.filter { it.tier == 3 && it.stats.role != de.taymaerz.abyssal.core.Role.BELAGERER && "#g" !in bodySpriteName(it) }
         assertTrue(plain.joinToString { it.name + "=" + bodySpriteName(it) }, plain.isEmpty())
     }
+
+    @Test fun everyDwellerOfABiomeLooksDifferent() {
+        val clashes = de.taymaerz.abyssal.core.Dwellers.all.groupBy { it.biome }.flatMap { (b, list) ->
+            list.groupBy { dwellerSpriteName(it) to dwellerScale(it) }.filter { it.value.size > 1 }.map { (n, ds) -> "$b: $n = ${ds.joinToString { it.label }}" }
+        }
+        assertTrue(clashes.joinToString("\n"), clashes.isEmpty())
+    }
 }

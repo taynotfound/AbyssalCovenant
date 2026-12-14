@@ -1070,7 +1070,7 @@ class Renderer {
     }
 
     private fun drawGate(c: Canvas, g: Game) {
-        blit(c, Sprites.get(if (g.waveActive) "gate_open" else "gate"), g.gateX.toFloat(), g.gateY.toFloat())
+        blit(c, Sprites.get((if (g.waveActive) "gate_open" else "gate") + factionRecolor('w', g.faction)), g.gateX.toFloat(), g.gateY.toFloat())
         g.pvp?.let { l -> for (s in l.rivals) l.territories[s].let { t -> blit(c, Sprites.get("gate"), (t.x0 + g.gateX - g.ox).toFloat(), t.y0.toFloat()) } }
     }
 
@@ -1248,8 +1248,8 @@ class Renderer {
 
     /** Ein Bewohner: kleiner als eine Kreatur, mit Ring nach Wesen (gezähmt gold, feindselig rot). */
     private fun drawWild(c: Canvas, w: de.taymaerz.abyssal.core.Wild, time: Float) {
-        if (wildBodies.size > 64) wildBodies.keys.retainAll { it.alive }
-        val fake = wildBodies.getOrPut(w) { Creature(-1000 - wildBodies.size, w.kind.look) }
+        if (wildBodies.size > 64) { wildBodies.keys.retainAll { it.alive }; spriteOverride.keys.retainAll { it in wildBodies.values } }
+        val fake = wildBodies.getOrPut(w) { Creature(-1000 - wildBodies.size, w.kind.look).also { spriteOverride[it] = dwellerSpriteName(w.kind) } }
         fake.x = w.x; fake.y = w.y; fake.path = w.path
         val ring = when {
             w.tame -> Pal.GOLD
@@ -1260,7 +1260,7 @@ class Renderer {
         fill.color = (ring and 0x00FFFFFF) or 0x70000000
         rect.set(snap(w.x) - 5 * P, snap(w.y + 0.28f) - 2 * P, snap(w.x) + 5 * P, snap(w.y + 0.28f) + 2 * P)
         c.drawOval(rect, fill)
-        drawCreature(c, fake, w.x, w.y, 0.75f, time)
+        drawCreature(c, fake, w.x, w.y, dwellerScale(w.kind), time)
         if (w.kind.nature == de.taymaerz.abyssal.core.Nature.FEIND && w.hp < w.kind.hp) bar(c, w.x, w.y - 0.6f, 0.5f, w.hp / w.kind.hp, Pal.DANGER)
     }
 
@@ -1317,8 +1317,11 @@ class Renderer {
     private fun bodySprite(b: Body): String = bodySpriteName(b)
     /** Die Gestalt des Vorboten aus der Heldenschmiede (vom Spiel jedes Bild gesetzt). */
     var heraldLook: Body = Body.VORBOTE
-    private fun creatureSprite(cr: Creature): String =
-        if (cr.isHerald && heraldLook != Body.VORBOTE) bodySprite(heraldLook) else bodySprite(cr.body)
+    private fun creatureSprite(cr: Creature): String = spriteOverride[cr]
+        ?: if (cr.isHerald && heraldLook != Body.VORBOTE) bodySprite(heraldLook) else bodySprite(cr.body)
+
+    /** Eigenes Bild für Figuren, die einen Einheiten-Körper nur als Vorlage nehmen (Bewohner). */
+    internal val spriteOverride = HashMap<Creature, String>()
     /** Hängt eine Bildendung an den Namen, vor eventuellen Umwandlungen („knappe#cult“ → „knappe_a#cult“). */
     private fun suffix(base: String, s: String) = if ('#' in base) base.substringBefore('#') + s + "#" + base.substringAfter('#') else base + s
 
@@ -1470,7 +1473,8 @@ class Renderer {
         val walking = imp.path.isNotEmpty() || held
         val phase = imp.x * 3f + imp.y * 5f
         val flip = imp.facing < 0
-        val (name, lift) = if (held) cycle("imp", true, time, phase, 14f) else cycle("imp", walking, time, phase)
+        val (name0, lift) = if (held) cycle("imp", true, time, phase, 14f) else cycle("imp", walking, time, phase)
+        val name = name0 + (world?.let { factionRecolor('i', it.faction) } ?: "")
         if (!held) shadow(c, imp.x, imp.y + 0.36f * scale, 0.22f * scale)
         // Wichtel-Blödsinn: tanzt und hüpft, wenn gerade nichts zu tun ist – und ab und zu mehr.
         val idle = !working && !walking
@@ -1518,7 +1522,7 @@ class Renderer {
                     pickAt = Triple(if (flip) 3f else -3f, -3f + (if (sin(t * 40f) > 0f) 1f else 0f), "pick_mid")
                 }
                 Gag.NICKERCHEN -> when {
-                    t < 2.4f -> { body = "imp#${if (flip) "rotL" else "rotR"}"; sink = 3f; asleep = true; pickAt = Triple(if (flip) -6f else 6f, 2f, "pick_mid#rotR") }
+                    t < 2.4f -> { body = "imp#${if (flip) "rotL" else "rotR"}" + name.substringAfter(name0, ""); sink = 3f; asleep = true; pickAt = Triple(if (flip) -6f else 6f, 2f, "pick_mid#rotR") }
                     else -> hop = 3f
                 }
                 else -> {}
@@ -2344,7 +2348,7 @@ class Renderer {
     }
 
     private fun drawHeart(c: Canvas, g: Game, time: Float) {
-        drawHeartAt(c, time, g.heartX, g.heartY, (g.heartHp / Balance.HEART_HP).coerceIn(0f, 1f), "")
+        drawHeartAt(c, time, g.heartX, g.heartY, (g.heartHp / Balance.HEART_HP).coerceIn(0f, 1f), "", factionRecolor('h', g.faction))
         // PvP: die Herzsteine der Mitspieler und der kalt glimmende des feindlichen Kults.
         g.pvp?.let { l -> for (s in l.rivals) drawHeartAt(c, time, l.territories[s].x0 + Game.HEART_X, l.territories[s].y0 + Game.HEART_Y, 1f, "") }
         drawNoMansLand(c, g, time)
@@ -2377,7 +2381,7 @@ class Renderer {
         }
     }
 
-    private fun drawHeartAt(c: Canvas, time: Float, hx: Int, hy: Int, frac: Float, tint: String) {
+    private fun drawHeartAt(c: Canvas, time: Float, hx: Int, hy: Int, frac: Float, tint: String, recolor: String = "") {
         val cx = hx + 0.5f
         val beat = (time % 1.3f)
         for (k in 0 until 8) {
@@ -2386,7 +2390,7 @@ class Renderer {
         }
         shadow(c, cx, hy + 1.0f, 0.55f, 120)
         val bob = (if (sin(time * 1.6f) > 0.3f) -1 else if (sin(time * 1.6f) < -0.3f) 1 else 0) * P
-        val name = if (tint.isNotEmpty()) "heart$tint" else when { beat < 0.1f -> "heart#hot#hot"; beat < 0.22f -> "heart#hot"; frac < 0.25f && sin(time * 8f) > 0 -> "heart#cool"; else -> "heart" }
+        val name = "heart$recolor" + if (tint.isNotEmpty()) tint else when { beat < 0.1f -> "#hot#hot"; beat < 0.22f -> "#hot"; frac < 0.25f && sin(time * 8f) > 0 -> "#cool"; else -> "" }
         val heart = Sprites.get(name)
         val l = snap(cx - 1f); val t = snap(hy + 0.3f - 14 * P) + bob
         blit(c, heart, l, t)
@@ -2741,6 +2745,51 @@ internal fun bodySpriteName(b: Body): String {
     val gear = Bestiary.gearOf(b) { if (it in FIXED_LOOKS) "fixed:${it.name}" else plainSpriteName(it) }
     return Bestiary.mergeGear(if (gear.isEmpty()) plain else "$plain#$gear")
 }
+
+/**
+ * Bewohner der Biome: 20 je Biom auf 4 Körpervorlagen. Jeder bekommt die Hautfarben seines Bioms und eine
+ * eigene Abstufung (hell, dunkel, zweite Biomfarbe), dazu eine eigene Größe – so gleicht keiner dem anderen und
+ * keiner den Truppen einer Fraktion.
+ */
+/**
+ * Herzstein, Wichtel und Tor in den Farben des eigenen Volks: der Kristall in der Volksfarbe (Orange bleibt Orange),
+ * die Wichtel mit der Volkshaut (der Bund behält seine braunen Wichtel), das Torholz getönt (Holzvölker behalten es).
+ */
+internal fun factionRecolor(src: Char, f: de.taymaerz.abyssal.core.Faction): String {
+    val k = Bestiary.factionSkin(f)
+    val keep = when (src) { 'h' -> k == 'O'; 'i' -> f == de.taymaerz.abyssal.core.Faction.BUND; else -> k == 'T' || k == 'G' }
+    return if (keep) "" else "#rp$src$k"
+}
+
+internal fun dwellerSpriteName(k: de.taymaerz.abyssal.core.Dweller): String {
+    val v = dwellerVariant(k)
+    val skins = BIOME_SKINS[k.biome] ?: "WSD"
+    val tone = when (v % 3) { 1 -> "#hot"; 2 -> "#cool"; else -> "" }
+    return "${dwellerShape(k)}#sk${skins[(v / 3) % 3]}$tone"
+}
+
+internal fun dwellerScale(k: de.taymaerz.abyssal.core.Dweller): Float = 0.62f + 0.03f * dwellerVariant(k)
+
+private fun dwellerShape(k: de.taymaerz.abyssal.core.Dweller) = plainSpriteName(k.look).replace(Regex("#sk."), "")
+
+/** Laufende Nummer unter den Bewohnern des Bioms, die dieselbe Körperform haben. */
+private fun dwellerVariant(k: de.taymaerz.abyssal.core.Dweller): Int {
+    val shape = dwellerShape(k)
+    val same = de.taymaerz.abyssal.core.Dwellers.all.filter { it.biome == k.biome && dwellerShape(it) == shape }
+    return same.indexOf(k).coerceAtLeast(0)
+}
+
+/** Drei Hautfarben je Biom. */
+private val BIOME_SKINS = mapOf(
+    de.taymaerz.abyssal.core.Biome.SANDSTEIN to "YNO",
+    de.taymaerz.abyssal.core.Biome.HOELLE to "RDP",
+    de.taymaerz.abyssal.core.Biome.KERN to "OYS",
+    de.taymaerz.abyssal.core.Biome.TROPFSTEIN to "SWP",
+    de.taymaerz.abyssal.core.Biome.SEE to "BTS",
+    de.taymaerz.abyssal.core.Biome.TUEMPEL to "TBG",
+    de.taymaerz.abyssal.core.Biome.MOOS to "GTY",
+    de.taymaerz.abyssal.core.Biome.EIS to "WBS",
+)
 
 /** Einheiten mit festem Bild (Goblins des Bundes, Überläufer, Vorbote …) bekommen keine Zusatzausrüstung. */
 private val FIXED_LOOKS = setOf(Body.ROTZAHN, Body.MOOSSPAEHER, Body.SCHLACKENHAND, Body.UEBERLAEUFER, Body.UNTOT_SKELETT, Body.VORBOTE)

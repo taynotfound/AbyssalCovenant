@@ -508,7 +508,7 @@ class Screens(private val a: MainActivity) {
                 k.nature == de.taymaerz.abyssal.core.Nature.SCHEU -> Ui.button(a, tr("Studieren", "Study")) { act(g.studyWild(w), tr("Studiert.", "Studied.")) }
                 else -> null
             }
-            s.add(Ui.card(a, bodyPreview(k.look), k.label, "${k.biome.label} · ${k.nature.label}\n${k.info}\n$what", state = btn, onClick = null))
+            s.add(Ui.card(a, creaturePreview(Creature(0, k.look).also { pr.spriteOverride[it] = dwellerSpriteName(k) }), k.label, "${k.biome.label} · ${k.nature.label}\n${k.info}\n$what", state = btn, onClick = null))
         }
         for (p in g.pets) s.add(Ui.card(a, bodyPreview(p.look), p.label, tr("Gefährte · ${p.perk}", "Companion · ${p.perk}"),
             state = stateChip(tr("Gefährte", "companion"), Pal.GOLD, fill = true), onClick = null))

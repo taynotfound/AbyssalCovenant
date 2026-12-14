@@ -626,6 +626,7 @@ kWwwkMWMMMk.kTk.
     )
 
     /** Grundfarbe je Fraktion; G = natürliches Grün. */
+    fun factionSkin(f: Faction): Char = skin(f)
     private fun skin(f: Faction): Char = when (f) {
         Faction.BUND, Faction.ELFEN, Faction.IRLAND, Faction.VIETNAM, Faction.GREMLINS, Faction.ORKS -> 'G'
         Faction.ASCHE, Faction.DRACHEN -> 'O'
@@ -776,5 +777,7 @@ kWwwkMWMMMk.kTk.
 
     /** Umfärben der Grundfarbe: g/h/H auf eine andere Farbreihe. */
     private val RAMPS = mapOf('R' to "rRO", 'P' to "pPc", 'B' to "bBj", 'T' to "tTE", 'S' to "mMA", 'N' to "NnF", 'Y' to "uUv", 'D' to "dsS", 'O' to "eoO", 'W' to "Llw")
+    /** Drei Töne (dunkel, mittel, hell) einer Haut; G = Grün. */
+    fun ramp(k: Char): String? = if (k == 'G') "ghH" else RAMPS[k]
     fun skinMap(k: Char): Map<Char, Char>? = RAMPS[k]?.let { r -> mapOf('g' to r[0], 'h' to r[1], 'H' to r[2], 'G' to 'k') }
 }

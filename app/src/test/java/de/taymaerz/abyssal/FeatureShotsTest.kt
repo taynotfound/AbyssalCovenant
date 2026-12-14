@@ -235,6 +235,24 @@ class FeatureShotsTest {
             shoot(v, File(out, "$shot.png"), 12.3f, 29.6f, 0.5f)
         }
 
+        // 2e. Bewohner der Biome (je eigenes Bild) und Herzstein, Wichtel und Tor in Volksfarben
+        attempt("bewohner") {
+            val r = Renderer()
+            val all = de.taymaerz.abyssal.core.Dwellers.all
+            for ((n, part) in all.chunked(80).withIndex()) gallery(File(out, "bewohner-${n + 1}.png"), part.map { k ->
+                val cr = de.taymaerz.abyssal.core.Creature(0, k.look).also { r.spriteOverride[it] = dwellerSpriteName(k); it.facing = 1f }
+                k.label to { c: Canvas -> r.drawCreature(c, cr, 0.5f, 0.6f, dwellerScale(k) * 1.3f, 0.4f) }
+            }, 10)
+            val bp = android.graphics.Paint()
+            fun spr(c: Canvas, name: String, l: Float, t: Float, size: Float, wide: Float = 1f) =
+                c.drawBitmap(Sprites.get(name), null, android.graphics.RectF(l, t, l + size * wide, t + size), bp)
+            gallery(File(out, "volksfarben.png"), Faction.entries.map { f -> f.label to { c: Canvas ->
+                spr(c, "gate" + factionRecolor('w', f), 0.0f, 0.0f, 0.42f)
+                spr(c, "heart" + factionRecolor('h', f), 0.18f, 0.12f, 0.64f, 2f / 2f)
+                spr(c, "imp" + factionRecolor('i', f), 0.58f, 0.58f, 0.42f)
+            } }, 7)
+        }
+
         // 2d. Eigene Bilder der Völker: Verteidigungsbauten, Fallen (ruhend und ausgelöst), Raumschmuck, Hydra
         attempt("voelker-art") {
             val r = Renderer()
