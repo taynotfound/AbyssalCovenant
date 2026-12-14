@@ -72,6 +72,9 @@ object SaveGame {
         o.put("heartHp", g.heartHp.toDouble()); o.put("gameOver", g.gameOver); o.put("victory", g.victory)
         o.put("baseIntegrity", g.baseIntegrity.toDouble()); o.put("baseLives", g.baseLives)
         o.put("structureLost", g.structureLost.joinToString("") { if (it) "1" else "0" })
+        // Was an zerstörten Stellen stand: „Feld:Bauwerk“ bzw. „Feld:Raum“ als Namen, damit neue Einträge nichts verschieben
+        o.put("lostBuildings", (0 until g.W * g.H).filter { g.lostBuilding[it] >= 0 }.joinToString(",") { "$it:${BuildingType.entries[g.lostBuilding[it]].name}" })
+        o.put("lostRooms", (0 until g.W * g.H).filter { g.lostRoom[it] >= 0 }.joinToString(",") { "$it:${RoomType.entries[g.lostRoom[it]].name}" })
         o.put("goldEarned", g.goldEarned.toDouble())
         o.put("winKind", g.winKind?.name ?: "")
         o.put("testExpeditions", g.testExpeditions)
@@ -174,6 +177,14 @@ object SaveGame {
         g.baseLives = o.optInt("baseLives", Balance.BASE_LIVES)
         val lost = o.optString("structureLost", "")
         if (lost.length == ow * oh) for (oi in lost.indices) { val i = target(oi); if (i >= 0) g.structureLost[i] = lost[oi] == '1' }
+        for (e in o.optString("lostBuildings", "").split(',').filter { ':' in it }) {
+            val i = e.substringBefore(':').toIntOrNull()?.let { target(it) } ?: continue
+            if (i >= 0) runCatching { BuildingType.valueOf(e.substringAfter(':')) }.getOrNull()?.let { g.lostBuilding[i] = it.ordinal }
+        }
+        for (e in o.optString("lostRooms", "").split(',').filter { ':' in it }) {
+            val i = e.substringBefore(':').toIntOrNull()?.let { target(it) } ?: continue
+            if (i >= 0) runCatching { RoomType.valueOf(e.substringAfter(':')) }.getOrNull()?.let { g.lostRoom[i] = it.ordinal }
+        }
         g.goldEarned = o.optDouble("goldEarned", 0.0).toFloat()
         g.winKind = o.optString("winKind", "").takeIf { it.isNotEmpty() }?.let { runCatching { WinKind.valueOf(it) }.getOrNull() }
         g.gold = o.getDouble("gold").toFloat(); g.basalt = o.getDouble("basalt").toFloat(); g.food = o.getDouble("food").toFloat()

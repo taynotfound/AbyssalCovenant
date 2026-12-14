@@ -36,6 +36,22 @@ class BaseAttackTest {
     }
 
     @Test
+    fun aRuinRemembersWhatStoodThereAcrossSaves() {
+        val g = withBuilding(92)
+        assertNull(g.placeBuilding(12, 3, BuildingType.WACHTURM))
+        val i = g.idx(12, 3)
+        g.damageStructure(i, 9999f, null)
+        assertEquals(BuildingType.WACHTURM.ordinal, g.lostBuilding[i], "die Ruine weiß, was dort stand")
+        val (l, _) = SaveGame.load(SaveGame.save(g, now))
+        assertEquals(BuildingType.WACHTURM.ordinal, l!!.lostBuilding[i], "auch nach dem Laden")
+        assertTrue(l.structureLost[i])
+        // Wiederaufbau räumt die Ruine weg
+        l.basalt = 900f; l.gold = 900f
+        assertNull(l.placeBuilding(12, 3, BuildingType.MAHNMAL))
+        assertEquals(-1, l.lostBuilding[i])
+    }
+
+    @Test
     fun roomTilesShrinkWhenAttacked() {
         val g = withBuilding(91)
         g.room[g.idx(12, 4)] = RoomType.FARM.ordinal

@@ -585,13 +585,212 @@ class Renderer {
         }
     }
 
+    /** Bodenmuster der Nahrungsräume: jedes Volk legt seinen Boden anders aus. */
+    private enum class Floor { PLANKS, FURROWS, TATAMI, MOSAIC, LAVA, SULFUR, ICE, MOSS, GRASS, STRAW, COBBLE, PLATES, MUD, WATER, CARPET, GRAVE, GINGER, GLOW }
+
+    private fun floorStyle(t: RoomType): Floor? = when (t) {
+        RoomType.GLUTGARTEN, RoomType.GLUTNEST -> Floor.LAVA
+        RoomType.SCHWEFELBEET -> Floor.SULFUR
+        RoomType.GRUFTMOOS, RoomType.WALDBEET -> Floor.MOSS
+        RoomType.GRABGARTEN -> Floor.GRAVE
+        RoomType.WURZELGRUBE, RoomType.KORNFELD, RoomType.WURZELGARTEN, RoomType.MAISFELD -> Floor.FURROWS
+        RoomType.STERNENHAIN, RoomType.KLEEANGER -> Floor.GRASS
+        RoomType.FROSTBEET -> Floor.ICE
+        RoomType.SOMAHAIN -> Floor.MOSAIC
+        RoomType.REISTERRASSE -> Floor.WATER
+        RoomType.REISFELD -> Floor.TATAMI
+        RoomType.PFEFFERKUCHENHAUS -> Floor.GINGER
+        RoomType.TIEFENBEET -> Floor.GLOW
+        RoomType.PILZKELLER, RoomType.BREZNSTUBE -> Floor.PLANKS
+        RoomType.BEERENGEHEGE, RoomType.KORNSTREU -> Floor.STRAW
+        RoomType.SCHROTTBEET -> Floor.PLATES
+        RoomType.STEINMOOSBANK, RoomType.KRUEMELPLATZ -> Floor.COBBLE
+        RoomType.LEHMGRUBE -> Floor.MUD
+        RoomType.NEKTARGARTEN -> Floor.CARPET
+        else -> null
+    }
+
+    /** Ein Bodenpixel im Muster [st]; [c] ist der eingefärbte Grundboden, gx/gy die Weltpixel. */
+    private fun styledFloor(st: Floor, c: Int, px: Int, py: Int, gx: Int, gy: Int): Int {
+        val pal = Sprites.PALETTE
+        fun h(a: Int, b: Int, salt: Int) = hash(a * 73856093 xor b * 19349663, salt) and 0x7fffffff
+        return when (st) {
+            Floor.PLANKS -> {
+                // Dielen, vier Pixel breit, versetzte Stöße, Nagelköpfe
+                val board = gy / 4
+                val shade = if (h(board, gx / 16, 1) % 2 == 0) 1.06f else 0.94f
+                val joint = (gx + board * 7) % 16 == 0
+                when {
+                    gy % 4 == 3 -> scale(c, 0.62f)
+                    joint -> scale(c, 0.7f)
+                    (gx + board * 7) % 16 == 1 && gy % 4 == 1 -> pal['L']!!
+                    (gx * 3 + board) % 11 == 0 -> scale(c, shade * 0.9f) // Maserung
+                    else -> scale(c, shade)
+                }
+            }
+            Floor.FURROWS -> when ((gy + (gx / 8) % 2) % 4) {
+                // Ackerfurchen: Kamm, Hang, Rinne
+                0 -> scale(c, 1.16f); 1 -> c; 2 -> scale(c, 0.72f)
+                else -> if (h(gx, gy, 2) % 9 == 0) scale(c, 1.05f) else scale(c, 0.88f)
+            }
+            Floor.TATAMI -> {
+                // Matten von 8 × 16, im Wechsel quer und längs, dunkler Rand und Strohlinien
+                val horiz = ((gx / 16) + (gy / 16)) % 2 == 0
+                val mx = if (horiz) gx % 16 else gx % 8; val my = if (horiz) gy % 8 else gy % 16
+                val mw = if (horiz) 16 else 8; val mh = if (horiz) 8 else 16
+                val straw = lerpColor(c, col(0xFFC8B878), 0.45f)
+                when {
+                    mx == 0 || my == 0 || mx == mw - 1 || my == mh - 1 -> lerpColor(col(0xFF2E3A22), c, 0.3f)
+                    (if (horiz) my else mx) % 2 == 0 -> scale(straw, 1.06f)
+                    else -> straw
+                }
+            }
+            Floor.MOSAIC -> {
+                // Fliesen von 4 × 4 mit goldenen Fugen, zwei Farbtöne im Wechsel, Blüte je Feld
+                when {
+                    gx % 4 == 0 || gy % 4 == 0 -> lerpColor(c, pal['U']!!, 0.45f)
+                    abs(px - 8) + abs(py - 8) == 2 -> lerpColor(c, pal['R']!!, 0.4f)
+                    ((gx / 4) + (gy / 4)) % 2 == 0 -> scale(c, 1.12f)
+                    else -> lerpColor(c, pal['b']!!, 0.18f)
+                }
+            }
+            Floor.LAVA, Floor.SULFUR -> {
+                // Verkohlter Boden mit glühendem Rissnetz
+                val dark = scale(c, 0.55f)
+                val crack = (gx + gy * 2 + (gy / 7) * 3) % 11 == 0 || (gx * 3 - gy + (gx / 5)) % 13 == 0
+                val glow = if (st == Floor.LAVA) pal['o']!! else pal['y']!!
+                val glowHi = if (st == Floor.LAVA) pal['O']!! else pal['v']!!
+                when {
+                    crack && h(gx / 3, gy / 3, 3) % 3 != 0 -> if (h(gx, gy, 4) % 4 == 0) glowHi else glow
+                    crack -> scale(c, 0.4f)
+                    h(gx, gy, 5) % 17 == 0 -> scale(c, 0.75f)
+                    else -> dark
+                }
+            }
+            Floor.ICE -> {
+                val ice = lerpColor(c, pal['j']!!, 0.42f)
+                when {
+                    (px - py + 32) % 9 == 0 && py < 12 -> lerpColor(ice, pal['W']!!, 0.55f) // Glanzstreifen
+                    (gx * 2 + gy) % 15 == 0 && h(gx / 4, gy / 4, 6) % 2 == 0 -> lerpColor(ice, pal['b']!!, 0.6f) // Riss
+                    h(gx, gy, 7) % 13 == 0 -> scale(ice, 1.08f)
+                    else -> ice
+                }
+            }
+            Floor.MOSS, Floor.GRASS -> {
+                // Moospolster in Flecken bzw. Grashalme mit hellen Spitzen
+                val blob = h(gx / 3, gy / 3, 8) % 5
+                val green = lerpColor(c, if (st == Floor.MOSS) pal['z']!! else pal['h']!!, if (blob < 3) 0.5f else 0.25f)
+                when {
+                    st == Floor.GRASS && h(gx, gy, 9) % 6 == 0 -> lerpColor(green, pal['q']!!, 0.6f)
+                    st == Floor.GRASS && h(gx, gy - 1, 9) % 6 == 0 -> scale(green, 0.75f)
+                    st == Floor.MOSS && blob == 0 && h(gx, gy, 10) % 4 == 0 -> lerpColor(green, pal['Z']!!, 0.5f)
+                    blob == 4 -> scale(green, 0.82f)
+                    else -> green
+                }
+            }
+            Floor.GLOW -> {
+                // Tiefseeboden: dunkel, mit leuchtenden Sporen
+                val deep = lerpColor(scale(c, 0.6f), pal['i']!!, 0.35f)
+                when (h(gx, gy, 11) % 29) {
+                    0 -> pal['j']!!
+                    1 -> lerpColor(deep, pal['c']!!, 0.6f)
+                    2, 3 -> scale(deep, 1.25f)
+                    else -> if (h(gx / 4, gy / 4, 12) % 3 == 0) scale(deep, 0.85f) else deep
+                }
+            }
+            Floor.STRAW -> {
+                val straw = lerpColor(c, pal['U']!!, 0.28f)
+                when {
+                    h(gx, gy, 13) % 7 == 0 || h(gx - 1, gy + 1, 13) % 7 == 0 -> lerpColor(straw, pal['v']!!, 0.5f)
+                    h(gx, gy, 14) % 9 == 0 -> scale(straw, 0.78f)
+                    else -> straw
+                }
+            }
+            Floor.COBBLE -> {
+                // Pflaster: Steine von 6 × 5, versetzt, Fugen dunkel, Glanz oben links
+                val row = gy / 5; val sx = (gx + (row % 2) * 3) % 6; val sy = gy % 5
+                when {
+                    sy == 4 || sx == 5 -> scale(c, 0.55f)
+                    sx == 0 && sy == 0 -> scale(c, 1.25f)
+                    sy == 0 || sx == 0 -> scale(c, 1.1f)
+                    h((gx + (row % 2) * 3) / 6, row, 15) % 3 == 0 -> scale(c, 0.92f)
+                    else -> c
+                }
+            }
+            Floor.PLATES -> {
+                // Blechplatten 8 × 8 mit Nieten und Rostflecken
+                val mx = gx % 8; val my = gy % 8
+                val metal = lerpColor(c, pal['m']!!, 0.45f)
+                when {
+                    mx == 7 || my == 7 -> scale(metal, 0.55f)
+                    (mx == 1 || mx == 5) && (my == 1 || my == 5) -> pal['M']!!
+                    my == 0 -> scale(metal, 1.18f)
+                    h(gx / 2, gy / 2, 16) % 11 == 0 -> lerpColor(metal, pal['e']!!, 0.55f)
+                    else -> metal
+                }
+            }
+            Floor.MUD -> {
+                // Getrockneter Lehm mit Schollenrissen
+                val cell = h(gx / 5, gy / 4, 17)
+                val edge = gx % 5 == (cell % 2) || gy % 4 == 0 && h(gx / 3, gy, 18) % 3 != 0
+                when {
+                    edge -> scale(c, 0.6f)
+                    gy % 4 == 1 -> scale(c, 1.1f)
+                    else -> scale(c, if (cell % 3 == 0) 0.94f else 1.02f)
+                }
+            }
+            Floor.WATER -> {
+                // Überfluteter Reisboden: Wasser mit wandernden Wellenstrichen
+                val w = lerpColor(c, pal['b']!!, 0.48f)
+                when {
+                    gy % 4 == 0 && (gx + gy * 3) % 8 < 2 -> lerpColor(w, pal['j']!!, 0.6f)
+                    gy % 4 == 2 && (gx + gy * 3 + 4) % 8 < 1 -> scale(w, 1.15f)
+                    h(gx, gy, 19) % 21 == 0 -> scale(w, 0.8f)
+                    else -> w
+                }
+            }
+            Floor.CARPET -> {
+                // Teppich mit Rautenmuster und Goldfaden
+                val d = abs(px - 8) + abs(py - 8)
+                val base = lerpColor(c, pal['r']!!, 0.35f)
+                when {
+                    d == 7 || d == 3 -> lerpColor(base, pal['U']!!, 0.6f)
+                    d == 5 -> lerpColor(base, pal['n']!!, 0.45f)
+                    d < 2 -> pal['R']!!
+                    else -> base
+                }
+            }
+            Floor.GRAVE -> {
+                // Dunkle Graberde mit Knochensplittern
+                val earth = lerpColor(scale(c, 0.7f), pal['t']!!, 0.3f)
+                when (h(gx, gy, 20) % 31) {
+                    0 -> pal['w']!!; 1 -> pal['l']!!
+                    2, 3, 4 -> scale(earth, 0.8f)
+                    else -> earth
+                }
+            }
+            Floor.GINGER -> {
+                // Lebkuchenplatten mit Zuckergussrand und Perlen
+                val mx = gx % 8; val my = gy % 8
+                val dough = lerpColor(c, pal['e']!!, 0.5f)
+                when {
+                    mx == 0 || my == 0 -> if ((gx + gy) % 2 == 0) pal['W']!! else pal['w']!!
+                    mx == 4 && my == 4 -> pal['R']!!
+                    (mx == 2 || mx == 6) && (my == 2 || my == 6) -> scale(dough, 0.8f)
+                    my == 1 -> scale(dough, 1.12f)
+                    else -> dough
+                }
+            }
+        }
+    }
+
     private fun roomTile(g: Game, x: Int, y: Int, i: Int, type: RoomType, rival: Boolean = false) {
         val works = rival || g.roomWorks(type)
         val (tint, k) = when (type) {
             RoomType.TEMPEL -> col(0xFF6A2232) to 0.55f
             RoomType.ALTAR -> col(0xFF3A1420) to 0.5f
             RoomType.FARM -> col(0xFF4A3420) to 0.6f
-            else -> type.color to 0.24f
+            else -> type.color to (if (floorStyle(type) != null) 0.34f else 0.24f)
         }
         fun same(nx: Int, ny: Int) = g.inside(nx, ny) && (if (rival) g.rivalRoom else g.room)[g.idx(nx, ny)] == type.ordinal
         val bT = !same(x, y - 1); val bB = !same(x, y + 1); val bL = !same(x - 1, y); val bR = !same(x + 1, y)
@@ -602,6 +801,7 @@ class Renderer {
             val idx = gy * mw + gx
             var c = lerpColor(pix[idx], tint, k)
             if (type == RoomType.FARM && hash(gx * 17 + gy, 5) % 3 == 0) c = scale(c, 0.85f)
+            floorStyle(type)?.let { st -> c = styledFloor(st, c, px, py, gx, gy) }
             if (type == RoomType.TEMPEL && (abs(px - 8) + abs(py - 8) == 5)) c = col(0xFF9A7432)
             val edge = (bT && py == 1) || (bB && py == TP - 2) || (bL && px == 1) || (bR && px == TP - 2)
             val outer = (bT && py == 0) || (bB && py == TP - 1) || (bL && px == 0) || (bR && px == TP - 1)
@@ -678,6 +878,35 @@ class Renderer {
         }
     }
 
+    /** Ruine eines zerstörten Bauwerks: der untere Teil seines eigenen Bildes, verkohlt, mit Schutt und Rauch. */
+    private fun drawRuin(c: Canvas, x: Int, y: Int, b: BuildingType, time: Float) {
+        val name = buildingSprite(b, 0f) + "#ruin"
+        shadow(c, x + 0.5f, y + 0.91f, 0.34f)
+        val (ox, oy) = unit(c, name, x + 0.5f, y + 0.97f, false)
+        // Zwei Rauchfäden steigen aus dem Schutt und verwehen
+        val top = Sprites.top(name)
+        for (n in 0 until 2) {
+            val k = (time * 0.45f + n * 0.5f + rnd(y * Game.TW + x) ) % 1f
+            val sx = 5 + n * 5 + (if (sin(time * 2f + n * 3f) > 0f) 1 else 0) + (k * 2).toInt()
+            val sy = top - 1 - (k * 9).toInt()
+            if (k < 0.85f) dot(c, ox, oy, sx, sy, if (k < 0.35f) Sprites.PALETTE['L']!! else if (k < 0.6f) Sprites.PALETTE['S']!! else Sprites.PALETTE['s']!!, if (k < 0.5f) 1 else 2, 1)
+        }
+        // Glut im Schutt glimmt nach
+        if (sin(time * 3f + x * 1.7f + y) > 0.4f) dot(c, ox, oy, 6 + (x + y) % 4, 13, Sprites.PALETTE['o']!!)
+    }
+
+    /** Reste eines zerstörten Raums: zertretener Schmuck in der Farbe des Raums und Schutt. */
+    private fun drawRoomRuin(c: Canvas, x: Int, y: Int, type: RoomType) {
+        val own = "r_" + type.name.lowercase()
+        if (Sprites.has(own) && hash(y * Game.TW + x, 63) % 2 == 0) blit(c, Sprites.get("$own#cool#ruin"), x.toFloat(), y.toFloat())
+        var h = (y * Game.TW + x) * 2654435761L
+        val tint = scale(type.color, 0.55f)
+        for (n in 0 until 7) {
+            h = h * 6364136223846793005L + 1442695040888963407L
+            dot(c, x.toFloat(), y.toFloat(), 3 + ((h ushr 9) % 10).toInt(), 9 + ((h ushr 21) % 5).toInt(), if (n % 2 == 0) tint else Pal.BG0)
+        }
+    }
+
     /** Trümmer, wo ein Bau oder Raum zerstört wurde – bleibt bis zum Wiederaufbau sichtbar. */
     private fun drawRubble(c: Canvas, x: Int, y: Int) {
         var h = (y * Game.TW + x) * 2654435761L
@@ -692,10 +921,11 @@ class Renderer {
     private fun ownBuilding(b: BuildingType) = "b_" + b.name.lowercase()
 
     /** Ein Gebäude, unten mittig bei (cx, cy + 0.45). Auch für Vorschauen im Baumenü. */
-    fun drawBuilding(c: Canvas, cx: Float, cy: Float, b: BuildingType, time: Float = 0f) {
+    /** Bildname eines Bauwerks zur Zeit [time] (mit Animationsbild). */
+    private fun buildingSprite(b: BuildingType, time: Float): String {
         val own = ownBuilding(b)
         // Eigenes Bild (b_…) mit zweitem Bild als Schleife, sonst die älteren Bauwerke
-        val name = if (Sprites.has(own)) {
+        return if (Sprites.has(own)) {
             if (Sprites.has(own + "2") && (time * 1.6f + b.ordinal * 0.37f) % 2f < 0.9f) own + "2" else own
         } else when (b) {
             BuildingType.SCHENKE -> "schenke"
@@ -726,6 +956,10 @@ class Renderer {
                 null -> "mahnmal"
             }
         }
+    }
+
+    fun drawBuilding(c: Canvas, cx: Float, cy: Float, b: BuildingType, time: Float = 0f) {
+        val name = buildingSprite(b, time)
         shadow(c, cx, cy + 0.36f, 0.38f)
         val bob = if (b == BuildingType.WACHTURM && sin(time * 1.5f) > 0f) P else 0f
         val (ox, oy) = unit(c, name, cx, cy + 0.42f, false)
@@ -926,7 +1160,14 @@ class Renderer {
             if (g.building[i] >= 0 && g.structureHp[i] < Balance.STRUCTURE_HP_BUILDING * 0.6f) {
                 drawCracks(c, x, y, g.structureHp[i] < Balance.STRUCTURE_HP_BUILDING * 0.3f)
             }
-            if (g.building[i] < 0 && g.room[i] < 0 && g.structureLost[i]) drawRubble(c, x, y)
+            if (g.building[i] < 0 && g.room[i] < 0 && g.structureLost[i]) {
+                val lb = g.lostBuilding[i]; val lr = g.lostRoom[i]
+                when {
+                    lb >= 0 -> drawRuin(c, x, y, BuildingType.entries[lb], time)
+                    lr >= 0 -> drawRoomRuin(c, x, y, RoomType.entries[lr])
+                    else -> drawRubble(c, x, y)
+                }
+            }
         }
         c.restore()
 

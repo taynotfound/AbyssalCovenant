@@ -282,6 +282,31 @@ class FeatureShotsTest {
             shoot(v, File(out, "heim-${f.name.lowercase()}.png"), 11.5f, 29.4f, 1.3f)
         }
 
+        // 2f. Die Böden der Nahrungsräume, je neun Räume von 3 × 3 Feldern im echten Spielbild
+        val foods = RoomType.entries.filter { it.faction != null && it != RoomType.FARM }
+        for ((n, part) in foods.chunked(9).withIndex()) attempt("boeden-$n") {
+            val g = waterBase()
+            g.creatures.clear(); g.imps.clear(); g.heroes.clear()
+            part.forEachIndexed { k, t -> for (dy in 0..2) for (dx in 0..2) g.room[g.idx(8 + (k % 3) * 3 + dx, 25 + (k / 3) * 3 + dy)] = t.ordinal }
+            g.mapVersion++
+            val v = view(ctx, g, w, (h * 0.66f).toInt())
+            shoot(v, File(out, "boeden-${n + 1}.png"), 12.5f, 29.3f, 0.7f)
+        }
+
+        // 2g. Ruinen: zerstörte Bauwerke behalten den Fuß ihres Bildes, verkohlt und rauchend
+        attempt("ruinen") {
+            val g = waterBase()
+            g.creatures.clear(); g.imps.clear(); g.heroes.clear()
+            val lost = listOf(BuildingType.MAIBAUM, BuildingType.SCHREIN_DER_STILLE, BuildingType.WAHNSINNSTURM, BuildingType.STEINWALL, BuildingType.ZAHNRADTURM, BuildingType.MUSTERUNG, BuildingType.GLUTWALL)
+            lost.forEachIndexed { k, b -> val i = g.idx(9 + k, 27); g.structureLost[i] = true; g.lostBuilding[i] = b.ordinal }
+            lost.forEachIndexed { k, b -> g.building[g.idx(9 + k, 29)] = b.ordinal }
+            g.structureHp.fill(999f)
+            for (y in 31..32) for (x in 9..15) { val i = g.idx(x, y); g.structureLost[i] = true; g.lostRoom[i] = (if (x < 12) RoomType.BREZNSTUBE else RoomType.KORNFELD).ordinal }
+            g.mapVersion++
+            val v = view(ctx, g, w, (h * 0.62f).toInt())
+            shoot(v, File(out, "ruinen.png"), 12.3f, 29.6f, 1.7f)
+        }
+
         // 3. Menüs über die echte Activity
         attempt("menus") {
             val a = Robolectric.buildActivity(MainActivity::class.java).setup().get()

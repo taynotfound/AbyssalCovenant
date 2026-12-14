@@ -172,6 +172,9 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     val structureHp = FloatArray(W * H)
     /** Feld, dessen Bau oder Raum zerstört wurde: nur hier bringt Wiederaufbau Integrität zurück. */
     val structureLost = BooleanArray(W * H)
+    /** Was an einer zerstörten Stelle stand (Bauwerk bzw. Raum, sonst -1): für die Ruine im Bild. */
+    val lostBuilding = IntArray(W * H) { -1 }
+    val lostRoom = IntArray(W * H) { -1 }
     /** Wie viel die Basis noch aushält; fällt sie auf 0, geht ein Aufbau verloren. */
     var baseIntegrity = Balance.BASE_INTEGRITY
     /** Verbleibende Aufbauten. Bei 0 ist der Berg verloren. */
@@ -889,7 +892,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         structureHp[i] = Balance.STRUCTURE_HP_ROOM
         roomEvents++
         // Wiederaufbau auf zerstörtem Grund bessert die Basis aus.
-        if (structureLost[i]) { structureLost[i] = false; repairBase(Balance.BASE_DAMAGE_ROOM) }
+        if (structureLost[i]) { structureLost[i] = false; lostBuilding[i] = -1; lostRoom[i] = -1; repairBase(Balance.BASE_DAMAGE_ROOM) }
         mapVersion++
         return null
     }
@@ -912,7 +915,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         structureHp[i] = Balance.STRUCTURE_HP_BUILDING
         // Wiederaufbau auf zerstörtem Grund bessert die Basis aus.
         if (structureLost[i]) {
-            structureLost[i] = false
+            structureLost[i] = false; lostBuilding[i] = -1; lostRoom[i] = -1
             repairBase(Balance.BASE_DAMAGE_BUILDING)
             log(tr("${type.label} wieder aufgebaut: Basis +${Balance.BASE_DAMAGE_BUILDING.toInt()} Integrität.", "${type.label} rebuilt: base +${Balance.BASE_DAMAGE_BUILDING.toInt()} integrity."))
         }
@@ -1618,10 +1621,12 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         val x = i % W + 0.5f; val y = i / W + 0.5f
         if (building[i] >= 0) {
             val b = BuildingType.entries[building[i]]
+            lostBuilding[i] = building[i]
             building[i] = -1
             baseIntegrity = (baseIntegrity - Balance.BASE_DAMAGE_BUILDING).coerceAtLeast(0f)
             log(tr("${b.label} zerstört!", "${b.label} destroyed!"))
         } else {
+            lostRoom[i] = room[i]
             room[i] = -1
             baseIntegrity = (baseIntegrity - Balance.BASE_DAMAGE_ROOM).coerceAtLeast(0f)
         }

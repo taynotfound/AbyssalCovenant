@@ -629,6 +629,8 @@ kTUTTTTTTTTTTUTk
                 Array(h) { y -> if (y >= bottom - 2) g[y].copyOf() else CharArray(w) { x -> g[y].getOrElse(x - 1) { '.' } } }
             }
             t.length >= 2 && t[0] == 'g' && t.drop(1).all { it in GEAR } -> gear(g, t.drop(1))
+            // Ruine: nur der untere Teil bleibt stehen, mit gezackter Bruchkante, verkohlt, Schutt daneben
+            t == "ruin" -> ruin(g)
             t.startsWith("d") -> {
                 val lvl = t.drop(1).toInt() * 2
                 Array(h) { y -> CharArray(w) { x -> if (BAYER4[(y and 3) * 4 + (x and 3)] < lvl) '.' else g[y][x] } }
@@ -704,6 +706,29 @@ kTUTTTTTTTTTTUTk
     private val NEIGH = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
     /** Stempelreihenfolge: erst Rumpf (Helm, Schild, Stacheln), dann Kopfschmuck von unten nach oben. */
     private const val GEAR = "MSPHFC"
+
+    private fun ruin(src: Array<CharArray>): Array<CharArray> {
+        val h = src.size; val w = src[0].size
+        val top = src.indices.first { y -> src[y].any { it != '.' } }
+        val bot = src.indices.last { y -> src[y].any { it != '.' } }
+        val keep = maxOf(3, minOf(6, (bot - top + 1) * 2 / 5))
+        val g = Array(h) { y -> CharArray(w) { x ->
+            val cut = bot - keep + 1 + ((x * 7 + 3) % 3) - (if (x % 5 == 1) 1 else 0)
+            if (y < cut) '.' else (DARKER[src[y][x]] ?: src[y][x])
+        } }
+        // Bruchkante schließen: oberstes Pixel jeder Spalte wird Umriss, Glut in einzelnen Rissen
+        for (x in 0 until w) {
+            val y = (0 until h).firstOrNull { g[it][x] != '.' } ?: continue
+            g[y][x] = 'k'
+            if (y + 1 < h && g[y + 1][x] != '.' && g[y + 1][x] != 'k' && x % 4 == 2) g[y + 1][x] = 'x'
+        }
+        // Schutt: Steinbrocken links und rechts am Fuß
+        val l = g[bot].indexOfFirst { it != '.' }; val r = g[bot].indexOfLast { it != '.' }
+        for ((x, c) in listOf(l - 2 to 'S', l - 1 to 's', r + 1 to 'L', r + 2 to 'S')) if (x in 0 until w && g[bot][x] == '.') {
+            g[bot][x] = c; if (bot - 1 >= 0 && g[bot - 1][x] == '.') g[bot - 1][x] = 'k'
+        }
+        return g
+    }
 
     /** Oberste Inhaltszeile und letzte Kopfzeile (gutes oberes Drittel der Figur). */
     private fun headSpan(g: Array<CharArray>): Pair<Int, Int> {

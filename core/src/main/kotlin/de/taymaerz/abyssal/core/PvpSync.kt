@@ -77,7 +77,7 @@ private fun Game.applyAct(from: Int, who: String, act: PvpAct) {
                 val own = (0 until W * H).filter { building[it] >= 0 && own(it % W, it / W) && BuildingType.entries[building[it]] != BuildingType.SOELDNERGILDE }
                 own.randomOrNull(rng)?.let { i ->
                     val b = BuildingType.entries[building[i]]
-                    building[i] = -1; structureLost[i] = true; mapVersion++
+                    lostBuilding[i] = building[i]; building[i] = -1; structureLost[i] = true; mapVersion++
                     tr("${b.label} niedergebrannt", "burned down your ${b.label}")
                 } ?: tr("nichts gefunden, was brennt", "found nothing that burns")
             } else {
