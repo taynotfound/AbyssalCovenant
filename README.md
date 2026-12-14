@@ -785,6 +785,18 @@ der Überläufer haben eigene Bilder statt umgefärbter Einheiten.
 
 <img src="docs/screenshots/features/sagenwesen.png" width="720">
 
+**Grundräume:** Jedes Volk schmückt die sechs Grundräume (Brutkammer, Pilzfarm, Schatzkammer, Werkstatt, Tempel
+und Fusionsaltar) auf seine Art, zusammen 162 Bilder. Ein paar Beispiele:
+- Bei den Dämonen brütet ein Lavaei in Ketten, bei den Bayern eine Wiege mit Rautenkissen und bei den Gnomen ein Bettchen.
+- Die Japaner bewahren ihr Gold bei einer Winkekatze auf, die Iren unter einem Koboldhut.
+- Zur Andacht stehen bei den Hühnern ein Hahn auf der Stange, bei den Elfen ein Sternkelch und in Lateinamerika ein
+  Zuckerschädel.
+
+Der Bund behält Ei, Pilz, Gold, Amboss, Kerzen und Siegel. Ein Test prüft, dass jedes andere Volk alle sechs
+eigenen Bilder hat.
+
+<img src="docs/screenshots/features/grundraeume-2.png" width="620">
+
 **Gegenstände:** Alle 36 Gegenstände im Inventar haben ein eigenes Pixelbild statt eines Zeichens je Platz.
 
 <img src="docs/screenshots/features/gegenstaende.png" width="720">

@@ -28,7 +28,6 @@ class LooksTest {
         assertTrue(clashes.joinToString("\n"), clashes.isEmpty())
     }
 
-    @org.junit.Ignore("Bilder der Grundräume werden gerade gezeichnet")
     @Test fun everyFactionDecoratesItsBaseRooms() {
         val rooms = listOf(RoomType.BRUT, RoomType.FARM, RoomType.SCHATZ, RoomType.WERKSTATT, RoomType.TEMPEL, RoomType.ALTAR)
         val missing = Faction.entries.filter { it != Faction.BUND }.flatMap { f -> rooms.filter { baseProp(f, it).startsWith("f_").not() }.map { "$f $it" } }
