@@ -239,6 +239,8 @@ class FeatureShotsTest {
         attempt("voelker-art") {
             val r = Renderer()
             val defs = BuildingType.entries.filter { it.defense != null }
+            val general = BuildingType.entries.filter { it.defense == null && Sprites.has("b_" + it.name.lowercase()) }
+            gallery(File(out, "bauten-allgemein.png"), general.map { b -> b.label to { c: Canvas -> r.drawBuilding(c, 0.5f, 0.5f, b, 0.2f) } }, 7)
             for ((n, t) in listOf(0.2f, 1.1f).withIndex()) gallery(File(out, "voelker-bauten${if (n == 0) "" else "2"}.png"), defs.map { b -> b.label to { c: Canvas -> r.drawBuilding(c, 0.5f, 0.5f, b, t) } }, 7)
             val traps = TrapType.entries.filter { it.faction != null }
             for ((n, t) in listOf(0.05f, 2.2f).withIndex()) gallery(File(out, "voelker-fallen${if (n == 0) "" else "2"}.png"), traps.map { tt -> tt.label to { c: Canvas -> r.drawTrapPreview(c, tt, t) } }, 7)
