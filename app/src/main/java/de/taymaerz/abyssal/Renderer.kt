@@ -1276,12 +1276,31 @@ class Renderer {
     /** Neue Körper (Asche, Stille) nutzen dieselben Ankerpunkte wie die Goblins. */
     private val defaultGeo = Geo(listOf(6 to 6, 9 to 6), 8, 2, 13, 11, 10)
 
+    private enum class Gag(val len: Float) { KOPFWURF(1.6f), KOPFLOS(2.6f), PIROUETTE(0.9f), HINFALLEN(1.8f), TANZ(1.2f) }
+    private class GagNow(val kind: Gag, val t: Float)
+    private val bonyGags = arrayOf(Gag.KOPFWURF, Gag.KOPFLOS, Gag.KOPFLOS, Gag.PIROUETTE, Gag.TANZ)
+    private val plainGags = arrayOf(Gag.PIROUETTE, Gag.HINFALLEN, Gag.TANZ)
+
+    /** Etwa alle 20 s macht eine untätige Kreatur Blödsinn; welchen, hängt von Runde und Kreatur ab. */
+    private fun gagOf(id: Int, time: Float, bony: Boolean): GagNow? {
+        val period = 9f + (id and 3) * 1.5f
+        val local = time + id * 2.3f
+        val n = floor(local / period).toInt()
+        if (((n * 13 + id) and 1) == 1) return null
+        val pool = if (bony) bonyGags else plainGags
+        val kind = pool[((n * 7919 + id * 31) and 0x7fffffff) % pool.size]
+        val t = local - n * period
+        return if (t < kind.len) GagNow(kind, t) else null
+    }
+
     fun drawCreature(c: Canvas, cr: Creature, x: Float, y: Float, scale: Float, time: Float, held: Boolean = false) {
         val base = creatureSprite(cr)
         // Blödsinn im Leerlauf: alle paar Sekunden schaut die Kreatur zur anderen Seite.
         val idle = cr.path.isEmpty() && cr.attackAnim <= 0.06f && !held
-        val lookAround = idle && ((time * 0.31f + cr.id * 0.37f) % 3.4f) < 0.5f
-        val flip = if (lookAround) cr.facing >= 0 else cr.facing < 0
+        val bony = base.startsWith("skelett") || cr.body.faction == de.taymaerz.abyssal.core.Faction.UNTOTE || cr.body.faction == de.taymaerz.abyssal.core.Faction.GRAB
+        val gag = if (idle && cr.craft == null && cr.state != CreatureState.VERWUNDET) gagOf(cr.id, time, bony) else null
+        val lookAround = gag == null && idle && ((time * 0.31f + cr.id * 0.37f) % 3.4f) < 0.5f
+        var flip = if (lookAround) cr.facing >= 0 else cr.facing < 0
         val seen = seenCreatures[cr]
         if (cr.state == CreatureState.VERWUNDET) {
             // Niedergestreckt: liegt auf der Seite, dunkel, schnarcht
@@ -1295,10 +1314,55 @@ class Renderer {
         val gm = geo[cr.body] ?: defaultGeo
         val moving = cr.path.isNotEmpty() || held
         val attacking = cr.attackAnim > 0.06f
-        val (frame, lift) = when {
+        var (frame, lift) = when {
             attacking -> (if (cr.body == Body.SCHLACKENHAND || (cr.body == Body.VORBOTE && heraldLook == Body.VORBOTE)) "schlacke#hot" else suffix(base, "_a")) to 0f
             held -> cycle(base, true, time, cr.id.toFloat(), 14f)
             else -> cycle(base, moving, time, cr.id * 1.7f)
+        }
+        // Blödsinn: Kopf werfen, Kopf verlieren, Pirouette, Hinfallen, Tanzen
+        var head: String? = null; var headDx = 0f; var headDy = 0f; var headFlip = false
+        var gagHop = 0f; var gagDy = 0f; var dizzy = false
+        val dir = if (cr.facing < 0) -1f else 1f
+        if (gag != null) {
+            val t = gag.t
+            frame = base; lift = 0f
+            when (gag.kind) {
+                Gag.KOPFWURF -> {
+                    // Den Schädel hochwerfen, er dreht sich in der Luft und landet wieder auf dem Hals
+                    frame = "$base#nohead"; head = "$base#headonly"
+                    val u = ((t - 0.15f) / 1.1f).coerceIn(0f, 1f)
+                    headDy = -4f * 13f * u * (1f - u) - (if (t < 0.15f) 1f else 0f)
+                    headDx = sin(u * PI.toFloat()) * 2f * dir
+                    headFlip = u in 0.01f..0.99f && ((t * 9f).toInt() and 1) == 1
+                    if (t in 1.25f..1.4f) gagDy = 1f // Plumps
+                }
+                Gag.KOPFLOS -> {
+                    // Der Kopf fällt ab, rollt weg, der Körper sucht ihn und setzt ihn wieder auf
+                    frame = "$base#nohead"; head = "$base#headonly"
+                    val drop = Sprites.headDrop(base).toFloat()
+                    when {
+                        t < 0.45f -> { val u = t / 0.45f; headDy = drop * u * u; headDx = 3f * u * dir; headFlip = ((t * 12f).toInt() and 1) == 1 }
+                        t < 0.65f -> { val u = (t - 0.45f) / 0.2f; headDy = drop - 4f * 2f * u * (1f - u); headDx = (3f + u) * dir }
+                        t < 1.8f -> { headDy = drop; headDx = 4f * dir; flip = ((t * 2.8f).toInt() and 1) == 1 }
+                        t < 2.25f -> { val u = (t - 1.8f) / 0.45f; headDy = drop * (1f - u) - 4f * 7f * u * (1f - u); headDx = 4f * (1f - u) * dir; headFlip = ((t * 10f).toInt() and 1) == 1 }
+                        else -> { gagHop = if (t < 2.4f) 2f else 0f }
+                    }
+                }
+                Gag.PIROUETTE -> {
+                    flip = ((t * 10f).toInt() and 1) == 1
+                    if (t > 0.65f) gagHop = sin((t - 0.65f) / 0.25f * PI.toFloat()).coerceAtLeast(0f) * 3f
+                }
+                Gag.HINFALLEN -> when {
+                    // Stolpern, längs hinschlagen, Sternchen sehen, aufrappeln
+                    t < 0.15f -> { gagDy = 0f; headDx = 0f; frame = base; gagHop = 1f }
+                    t < 1.3f -> { frame = "$base#${if (cr.facing < 0) "rotL" else "rotR"}"; gagDy = 3f; dizzy = t > 0.35f }
+                    t < 1.55f -> gagHop = sin((t - 1.3f) / 0.25f * PI.toFloat()).coerceAtLeast(0f) * 3f
+                }
+                Gag.TANZ -> {
+                    gagHop = abs(sin(t * PI.toFloat() * 2.5f)) * 3f
+                    flip = ((t * 2.5f).toInt() and 1) == 1
+                }
+            }
         }
         val lunge = if (attacking) (cr.facing * 2 * P) else 0f
         val legendary = cr.body.tier == 4
@@ -1327,18 +1391,18 @@ class Renderer {
             c.drawOval(rect, fill)
         }
         // Hüpfchen: wer nichts zu tun hat, hüpft alle paar Sekunden einmal kurz auf.
-        val hop = if (idle) {
+        val hop = if (gag != null) gagHop else if (idle) {
             val h = (time + cr.id * 1.7f) % 4.7f
             if (h < 0.24f) (1f - h / 0.24f) * 2.5f else 0f
         } else 0f
-        val feet = y + 0.4f * scale - lift * scale - hop * P * scale
+        val feet = y + 0.4f * scale - lift * scale - hop * P * scale + gagDy * P * scale
         if (cr.frenzy > 0f || Aspect.GLUTPANZER in cr.aspects) {
             val on = sin(time * 8f + cr.id) > 0f
             fill.color = if (cr.frenzy > 0f) Color.argb(if (on) 130 else 80, 255, 60, 30) else Color.argb(if (on) 100 else 60, 255, 122, 47)
             rect.set(snap(x) - 7 * P * scale, snap(y + 0.36f * scale) - 3 * P, snap(x) + 7 * P * scale, snap(y + 0.36f * scale) + 3 * P); c.drawOval(rect, fill)
         }
         // Unruhiges Wackeln: ein Kunstpixel hin und her, wenn sie ungeduldig dasteht.
-        val wobble = if (idle && sin(time * 3.1f + cr.id) > 0.75f) P else 0f
+        val wobble = if (gag == null && idle && sin(time * 3.1f + cr.id) > 0.75f) P else 0f
         val ox = snap(x + lunge + wobble - 8 * P * scale); val oy = snap(feet - 15 * P * scale)
         val k = Sprites.PALETTE['k']!!
         if (Aspect.ASCHENSCHWINGEN in cr.aspects) {
@@ -1356,6 +1420,17 @@ class Renderer {
         cr.craft?.let { drawCraftBack(c, it, ox, oy, flip, scale, time + cr.id, k) }
         val bmp = if (flip) Sprites.getFlipped(frame) else Sprites.get(frame)
         blit(c, bmp, ox, oy, scale)
+        head?.let { hn ->
+            val hf = flip != headFlip
+            blit(c, if (hf) Sprites.getFlipped(hn) else Sprites.get(hn), ox + headDx * P * scale, oy + headDy * P * scale, scale)
+        }
+        if (dizzy) {
+            // Sternchen kreisen über dem Kopf
+            for (n in 0 until 3) {
+                val a = time * 6f + n * 2.1f
+                pixel(c, x + cos(a) * 0.22f * scale, oy + 8 * P * scale + sin(a) * 0.08f * scale, if (n == 1) Pal.GOLD else Sprites.PALETTE['y']!!)
+            }
+        }
         cr.craft?.let { drawCraftFront(c, it, ox, oy, flip, scale, time + cr.id, k, gm, attacking) }
         cr.trait?.let { tr ->
             val eye = if (!tr.good) Sprites.PALETTE['j']!! else Sprites.PALETTE['W']!!
@@ -1956,6 +2031,7 @@ internal fun bodySpriteName(b: Body): String {
         Body.MOOSSPAEHER -> "moos"
         Body.SCHLACKENHAND -> "schlacke"
         Body.UEBERLAEUFER -> "knappe#cult"
+        Body.UNTOT_SKELETT -> "skelett"
         Body.VORBOTE -> "schlacke#hot"
         // Sagenhafte Wesen strahlen in Gold und Silber.
         Body.LEG_EINHORN -> "moos#hot"

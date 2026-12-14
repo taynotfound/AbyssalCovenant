@@ -557,6 +557,16 @@ gegraben hast. Gerüchte aus der Taverne lüften ihn kurz.
   muss dein Vorbote **beliebter** sein als der Zielfeind. Feinde mit großer Gilde können deine Söldnerhelden auf
   dieselbe Weise abwerben.
 
+## Blödsinn im Leerlauf
+
+Untätige Kreaturen stehen nicht steif herum. Sie atmen mit Nachschwingen: Erst hebt sich der Rumpf, der Kopf folgt
+einen Takt später. Etwa alle 20 Sekunden macht jede Unsinn:
+- **Skelettkrieger** und andere Knochige (Untote, Grabwächter) werfen ihren Schädel hoch und fangen ihn wieder auf. Oder
+  der Kopf fällt ab, rollt weg, der Körper sucht ihn und setzt ihn wieder auf.
+- Alle anderen drehen eine Pirouette, tanzen oder schlagen der Länge nach hin und sehen Sternchen.
+
+Der Skelettkrieger hat dafür einen eigenen Körper mit Lauf- und Angriffsbild.
+
 ## Der Vorbote und die Heldenschmiede
 
 Ein Held des Bundes kämpft von Anfang an mit: der **Vorbote**. Wer er ist, bestimmst du in der **Heldenschmiede**
