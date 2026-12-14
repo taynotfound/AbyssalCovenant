@@ -1170,7 +1170,9 @@ class Renderer {
         drawHeartAt(c, time, Game.HEART_X, Game.HEART_Y, (g.heartHp / Balance.HEART_HP).coerceIn(0f, 1f), "")
         // PvP: die Herzsteine der Mitspieler und der kalt glimmende des feindlichen Kults.
         g.pvp?.let { l -> for (k in 1 until l.players) drawHeartAt(c, time, l.territoryX(k) + Game.HEART_X, Game.HEART_Y, 1f, "") }
-        g.npc?.let { drawHeartAt(c, time, it.heartX, it.heartY, 1f, "#cool") }
+        g.npc?.takeIf { g.tiles[g.idx(it.heartX, it.heartY)] == de.taymaerz.abyssal.core.Tile.HEART }?.let {
+            drawHeartAt(c, time, it.heartX, it.heartY, 1f, if (it.state == de.taymaerz.abyssal.core.Npc.State.PUPPET) "" else "#cool")
+        }
     }
 
     private fun drawHeartAt(c: Canvas, time: Float, hx: Int, hy: Int, frac: Float, tint: String) {
@@ -1478,7 +1480,7 @@ class Renderer {
         val pulse = 0.92f + 0.08f * sin(time * 2f)
         lightAt(Game.HEART_X + 0.5f, Game.HEART_Y + 0.3f, 5.5f * pulse, Pal.EMBER, 1f)
         lightAt(g.gateX + 0.5f, 0.6f, 3.2f, col(0xFFFFF4C8), 0.9f)
-        g.npc?.let { lightAt(it.heartX + 0.5f, it.heartY + 0.3f, 4.5f * pulse, Pal.VIOLET, 0.9f) }
+        g.npc?.takeIf { g.tiles[g.idx(it.heartX, it.heartY)] == de.taymaerz.abyssal.core.Tile.HEART }?.let { lightAt(it.heartX + 0.5f, it.heartY + 0.3f, 4.5f * pulse, Pal.VIOLET, 0.9f) }
         for (i in g.tiles.indices) {
             val x = i % g.W; val y = i / g.W
             when {

@@ -25,6 +25,8 @@ import de.taymaerz.abyssal.core.annexNpc
 import de.taymaerz.abyssal.core.puppetNpc
 import de.taymaerz.abyssal.core.destroyNpc
 import de.taymaerz.abyssal.core.allowNpcHeart
+import de.taymaerz.abyssal.core.occupyNpcHeart
+import de.taymaerz.abyssal.core.giftNpc
 import de.taymaerz.abyssal.core.Aspect
 import de.taymaerz.abyssal.core.Body
 import de.taymaerz.abyssal.core.Market
@@ -824,9 +826,36 @@ class Screens(private val a: MainActivity) {
                 s.add(Ui.button(a, tr("Nein", "No")) { act(g.allowNpcHeart(false), tr("Das Land gehört dir.", "The land is yours.")) }, 4f)
             }
             de.taymaerz.abyssal.core.Npc.State.ANNEXED -> s.para(tr("Übernommen: Sein Gebiet gehört dir, sein Volk gräbt dort, was du markierst (1,3× schnell).", "Annexed: its land is yours, its people dig what you mark there (1.3× fast)."), Pal.GOOD, 12f)
-            de.taymaerz.abyssal.core.Npc.State.PUPPET -> s.para(tr("Marionettenstaat unter ${n.ruler} · ${n.style?.label} · Loyalität ${n.loyalty} %", "Puppet state under ${n.ruler} · ${n.style?.label} · loyalty ${n.loyalty} %"), Pal.GOOD, 12f)
+            de.taymaerz.abyssal.core.Npc.State.PUPPET, de.taymaerz.abyssal.core.Npc.State.NEUTRAL -> {
+                val puppet = n.state == de.taymaerz.abyssal.core.Npc.State.PUPPET
+                val col = when { n.loyalty >= 50 -> Pal.GOOD; n.loyalty >= 0 -> Pal.GOLD; else -> Pal.DANGER }
+                s.add(Ui.card(a, iconPreview(if (puppet) Icon.STAR else Icon.CANDLE, null, col), n.name,
+                    (if (puppet) tr("Marionettenstaat unter ${n.ruler}", "Puppet state under ${n.ruler}") else tr("Neutral · gegründet von ${n.founder?.label} (${n.ruler})", "Neutral · founded by ${n.founder?.label} (${n.ruler})")) +
+                        tr("\n${n.style?.label}: ${n.style?.info}\nLoyalität ${n.loyalty} %", "\n${n.style?.label}: ${n.style?.info}\nLoyalty ${n.loyalty} %"),
+                    state = stateChip("${n.loyalty} %", col)) {})
+                s.para(if (puppet) tr("Seine Treue folgt deiner Hingabe (über 50 steigt sie, darunter sinkt sie). Tribut und Verbündete hängen an ihr. Fällt sie unter 0, sagt er sich los.",
+                        "Its loyalty follows your devotion (above 50 it rises, below it falls). Tribute and allies depend on it. Below 0 it breaks away.")
+                    else tr("Allen gegenüber neutral. Ab ${de.taymaerz.abyssal.core.Npc.JOIN_LOYALTY} % Loyalität schließt sie sich dir als Marionettenstaat an. Ihre Treue folgt deiner Hingabe.",
+                        "Neutral to everyone. At ${de.taymaerz.abyssal.core.Npc.JOIN_LOYALTY} % loyalty it joins you as a puppet state. Its loyalty follows your devotion."), Pal.MUTED, 12f)
+                s.add(Ui.button(a, tr("Geschenk: ${de.taymaerz.abyssal.core.Npc.GIFT_GOLD.toInt()} Gold → +${de.taymaerz.abyssal.core.Npc.GIFT_LOYALTY} % Loyalität", "Gift: ${de.taymaerz.abyssal.core.Npc.GIFT_GOLD.toInt()} gold → +${de.taymaerz.abyssal.core.Npc.GIFT_LOYALTY} % loyalty"),
+                    primary = false, enabled = n.giftDay != g.day && g.gold >= de.taymaerz.abyssal.core.Npc.GIFT_GOLD) {
+                    act(g.giftNpc(), tr("Das Geschenk kommt an.", "The gift arrives."))
+                }, 4f)
+            }
             de.taymaerz.abyssal.core.Npc.State.YOURS -> s.para(tr("Das Gebiet gehört dir. Markiere Fels, das alte Kultvolk gräbt ihn frei.", "The land is yours. Mark rock and the old cult folk dig it out."), Pal.GOOD, 12f)
-            de.taymaerz.abyssal.core.Npc.State.VACANT -> s.para(tr("Ein leerer Herzstein wartet auf einen Helden.", "An empty Heartstone waits for a hero."), Pal.DIM, 12f)
+            de.taymaerz.abyssal.core.Npc.State.VACANT -> {
+                s.para(tr("Ein leerer Herzstein wartet auf einen Helden. Jeden Tag kann ihn ein fremder Held besetzen (${(de.taymaerz.abyssal.core.Npc.CLAIM_CHANCE * 100).toInt()} %) und eine neutrale Freistatt gründen.",
+                    "An empty Heartstone waits for a hero. Each day a foreign hero may claim it (${(de.taymaerz.abyssal.core.Npc.CLAIM_CHANCE * 100).toInt()} %) and found a neutral free hold."), Pal.DIM, 12f)
+                val hero = g.champion
+                val start = de.taymaerz.abyssal.core.Npc.startLoyalty(de.taymaerz.abyssal.core.Npc.Founder.PLAYER, g.devotion)
+                s.add(Ui.card(a, iconPreview(Icon.STAR, null, Pal.GOLD), tr("Deinen Helden einsetzen", "Install your hero"),
+                    if (hero != null) tr("${hero.name} besetzt den Herzstein: ein Marionettenstaat (${de.taymaerz.abyssal.core.Npc.styleOf(g.herald).label}). Loyalität −30 % + Beliebtheit = $start %.",
+                        "${hero.name} claims the Heartstone: a puppet state (${de.taymaerz.abyssal.core.Npc.styleOf(g.herald).label}). Loyalty −30 % + popularity = $start %.")
+                    else tr("Bedingung: ein Held – dein Vorbote fehlt.", "Requires a hero – your herald is missing."),
+                    enabled = hero != null) {
+                    act(g.occupyNpcHeart(), tr("Der Herzstein ist besetzt.", "The Heartstone is claimed."), close = true)
+                })
+            }
         }
     }
 

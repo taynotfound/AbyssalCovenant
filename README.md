@@ -127,9 +127,26 @@ Halle und schlägt auf seinen Herzstein (300 Leben, heilt täglich etwas nach). 
 | **Marionettenstaat** | Braucht einen Helden als Herrscher (den Vorboten). Der Kult wird dir freundlich und deinen Feinden feindlich: Er schickt zu jeder Welle Verbündete. Die Fähigkeiten des Helden bestimmen den Spielstil – Heerschar, Bollwerk, Furcht, Heiler oder Händler. |
 | **Vernichtung** | Alle Bauten fallen. Jede seiner Einheiten wechselt mit 20 % die Seite, der Rest ist vernichtet. Du bekommst das 0,4-fache von allem Zerstörten. Danach: **Neuen Herzstein zulassen?** Nein → das Gebiet wird deins. Ja → ein leerer Herzstein wartet auf einen Helden. |
 
-Noch offen: das Besetzen eines leeren Herzsteins durch Helden (neue neutrale Fraktion, Marionettenstaat mit
-Loyalitätsverlust, Beliebtheit), Loyalität im Spielverlauf, und der NPC ist auf jedem Gerät eigenständig – was du
-mit ihm machst, sehen die anderen nicht.
+**Leerer Herzstein besetzen:** Ein freier Herzstein lockt Helden an. Wer ihn besetzt, gründet eine neue Fraktion
+mit den Boni des Helden. Die Startloyalität dir gegenüber ist ein Abzug je nach Herkunft plus deine aktuelle
+Beliebtheit (Hingabe):
+
+| Held | Ergebnis | Startloyalität |
+|---|---|---|
+| Dein Vorbote (Zellen-Menü, jederzeit) | Marionettenstaat für dich | −30 % + Beliebtheit |
+| Ein überlebender Krieger des Kults | neutrale Freistatt | −20 % + Beliebtheit |
+| Ein Held der Lichtwacht | neutrale Freistatt | −50 % + Beliebtheit |
+
+Fremde Helden kommen mit 35 % pro Tag, Kultkrieger vor Lichtwacht-Helden. Die Boni hängen am Heldentyp
+(Knappe → Heerschar, Schildritter/Paladin → Bollwerk, Bogenschütze → Furcht, Priesterin → Heiler).
+
+**Loyalität:** Sie folgt täglich deiner Hingabe (über 50 steigt sie, darunter sinkt sie, höchstens ±3 % pro Tag).
+Ein Geschenk (100 Gold, einmal pro Tag) gibt +10 %. Tribut und Verbündete eines Marionettenstaats hängen an der
+Loyalität. Fällt sie unter 0, sagt er sich los und wird neutral. Erreicht eine neutrale Freistatt 75 %, schließt sie
+sich dir als Marionettenstaat an.
+
+Noch offen: Der NPC ist auf jedem Gerät eigenständig – was du mit ihm machst, sehen die anderen nicht. Helden
+anderer Spieler können einen leeren Herzstein deshalb noch nicht besetzen.
 
 ## Koop-Kampagne
 

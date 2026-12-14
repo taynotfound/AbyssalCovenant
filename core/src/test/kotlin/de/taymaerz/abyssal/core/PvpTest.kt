@@ -216,6 +216,66 @@ class NpcTest {
         assertTrue(g.own(n.heartX, n.heartY))
     }
 
+    private fun vacant(seed: Long): Game {
+        val g = beaten(seed)
+        assertNull(g.destroyNpc())
+        assertNull(g.allowNpcHeart(true))
+        assertEquals(Npc.State.VACANT, g.npc!!.state)
+        return g
+    }
+
+    @Test
+    fun yourHeroMakesAPuppetWithLoyaltyMinusThirtyPlusPopularity() {
+        val g = vacant(31)
+        g.devotion = 60f
+        assertNull(g.occupyNpcHeart())
+        val n = g.npc!!
+        assertEquals(Npc.State.PUPPET, n.state)
+        assertEquals(Npc.Founder.PLAYER, n.founder)
+        assertEquals(30, n.loyalty)
+        assertEquals(Tile.HEART, g.tiles[g.idx(n.heartX, n.heartY)])
+        assertNotNull(g.occupyNpcHeart(), "nur einmal")
+    }
+
+    @Test
+    fun foreignHeroesClaimAnEmptyHeartAsNeutralHold() {
+        val g = vacant(32)
+        g.devotion = 50f
+        val n = g.npc!!
+        // Ein überlebender Krieger des Kults geht vor: −20 % + Beliebtheit.
+        g.heroes += Hero(HeroType.SCHILDRITTER, 5.5f, 5.5f).also { it.npc = true }
+        var days = 0
+        while (n.state == Npc.State.VACANT && days < 60) { g.devotion = 50f; g.newDay(); days++ }
+        assertEquals(Npc.State.NEUTRAL, n.state)
+        assertEquals(Npc.Founder.NPC, n.founder)
+        assertEquals(Npc.Style.BOLLWERK, n.style)
+        assertEquals(30, n.loyalty)
+        assertTrue(g.heroes.none { it.npc })
+        // Ohne Kultkrieger kommt einer der Lichtwacht: −50 % + Beliebtheit.
+        assertEquals(10, Npc.startLoyalty(Npc.Founder.WAVE, 60f))
+        assertEquals(40, Npc.startLoyalty(Npc.Founder.NPC, 60f))
+    }
+
+    @Test
+    fun loyaltyFollowsDevotionAndDecidesAllegiance() {
+        val g = vacant(33)
+        g.devotion = 40f
+        assertNull(g.occupyNpcHeart())
+        val n = g.npc!!
+        assertEquals(10, n.loyalty)
+        // Wenig Hingabe: Die Treue sinkt, bis der Marionettenstaat sich lossagt.
+        g.devotion = 10f
+        var days = 0
+        while (n.state == Npc.State.PUPPET && days < 30) { g.newDay(); g.devotion = 10f; days++ }
+        assertEquals(Npc.State.NEUTRAL, n.state)
+        assertTrue(n.loyalty < 0)
+        // Viel Hingabe und Geschenke holen ihn zurück.
+        days = 0
+        while (n.state == Npc.State.NEUTRAL && days < 60) { g.gold = 200f; assertNull(g.giftNpc()); assertNotNull(g.giftNpc(), "einmal pro Tag"); g.newDay(); g.devotion = 90f; days++ }
+        assertEquals(Npc.State.PUPPET, n.state)
+        assertTrue(n.loyalty >= Npc.JOIN_LOYALTY)
+    }
+
     @Test
     fun pvpWavesClimbOutOfTheStairs() {
         val g = Game(14, pvpPlayers = 2)

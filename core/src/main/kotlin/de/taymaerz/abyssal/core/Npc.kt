@@ -2,6 +2,7 @@ package de.taymaerz.abyssal.core
 
 import kotlin.math.abs
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.random.Random
 
 /**
@@ -34,6 +35,19 @@ class Npc(val home: PvpLayout.Rect, seed: Long) {
         YOURS,
         /** Vernichtet, leerer Herzstein wartet auf einen Helden. */
         VACANT,
+        /** Ein Held hat den leeren Herzstein besetzt und eine eigene Freistatt gegründet: allen gegenüber neutral. */
+        NEUTRAL,
+    }
+
+    /** Woher der Held kommt, der einen leeren Herzstein besetzt. */
+    enum class Founder(private val labelRaw: String) {
+        /** Dein eigener Held: Es entsteht ein Marionettenstaat, Loyalität −30 % + Beliebtheit. */
+        PLAYER("dein Held|your hero"),
+        /** Ein Held des Kults: neutrale Freistatt, Loyalität −20 % + Beliebtheit. */
+        NPC("ein Held des Kults|a cult hero"),
+        /** Ein Held aus den Wellen der Lichtwacht: neutrale Freistatt, Loyalität −50 % + Beliebtheit. */
+        WAVE("ein Held der Lichtwacht|a Lightwatch hero");
+        val label: String get() = bi(labelRaw)
     }
 
     /** Spielstil eines Marionettenstaats – bestimmt von den Fähigkeiten des Helden, der dort herrscht. */
@@ -48,7 +62,10 @@ class Npc(val home: PvpLayout.Rect, seed: Long) {
     }
 
     val faction: Faction = Faction.entries[Random(seed xor 0x46414354L).nextInt(Faction.entries.size)]
-    val name: String get() = tr("Kult der Tiefe (${faction.label})", "Cult of the Deep (${faction.label})")
+    /** Wer den leeren Herzstein besetzt hat – null, solange es der alte Kult ist. */
+    var founder: Founder? = null
+    val name: String get() = if (founder != null) tr("Freistatt von $ruler", "Free hold of $ruler")
+        else tr("Kult der Tiefe (${faction.label})", "Cult of the Deep (${faction.label})")
 
     val heartX = home.x0 + PvpLayout.NEUTRUM / 2
     val heartY = home.y1 - 6
@@ -68,8 +85,10 @@ class Npc(val home: PvpLayout.Rect, seed: Long) {
     var assaultDay = -1
     var style: Style? = null
     var ruler: String? = null
-    /** Loyalität eines Marionettenstaats in Prozent. */
+    /** Loyalität dir gegenüber in Prozent (−100 … 100). Marionettenstaat unter 0: sagt sich los; Freistatt ab [JOIN_LOYALTY]: schließt sich dir an. */
     var loyalty = 100
+    /** Tag des letzten Geschenks (eins pro Tag). */
+    var giftDay = -1
     private val plan = ArrayDeque<Int>()
     var hallDone = false
         private set
@@ -135,15 +154,68 @@ class Npc(val home: PvpLayout.Rect, seed: Long) {
         when (state) {
             State.HOSTILE -> { strength += 1f; garrison = min(MAX_GARRISON, garrison + 1); heartHp = min(HEART_HP, heartHp + 40f) }
             State.PUPPET -> {
+                // Was er abgibt, hängt an seiner Treue.
+                val share = loyalty.coerceIn(0, 100) / 100f
                 when (style) {
-                    Style.HANDEL -> g.gold += 25f + strength * 3f
-                    Style.FURCHT -> g.fear = min(100f, g.fear + 5f)
-                    Style.HEILER -> g.heartHp = min(Balance.HEART_HP, g.heartHp + 40f)
-                    else -> g.gold += 10f
+                    Style.HANDEL -> g.gold += (25f + strength * 3f) * share
+                    Style.FURCHT -> g.fear = min(100f, g.fear + 5f * share)
+                    Style.HEILER -> g.heartHp = min(Balance.HEART_HP, g.heartHp + 40f * share)
+                    else -> g.gold += 10f * share
+                }
+                driftLoyalty(g)
+                if (loyalty < 0) {
+                    state = State.NEUTRAL
+                    g.cards.addLast(Card(tr("Lossagung", "Secession"),
+                        tr("$name sagt sich von dir los (Loyalität $loyalty %). Ab jetzt ist es allen gegenüber neutral.",
+                            "$name breaks away from you (loyalty $loyalty %). From now on it is neutral to everyone."), CardKind.BAD, "🎭"))
                 }
             }
+            State.NEUTRAL -> {
+                strength += 0.5f
+                driftLoyalty(g)
+                if (loyalty >= JOIN_LOYALTY) {
+                    state = State.PUPPET
+                    g.cards.addLast(Card(tr("Neuer Verbündeter", "New ally"),
+                        tr("$name schließt sich dir an (Loyalität $loyalty %): ein Marionettenstaat – ${style?.label}: ${style?.info}",
+                            "$name joins you (loyalty $loyalty %): a puppet state – ${style?.label}: ${style?.info}"), CardKind.GOOD, "🎭"))
+                }
+            }
+            State.VACANT -> tryClaim(g)
             else -> {}
         }
+    }
+
+    /** Täglich: Die Treue folgt deiner Beliebtheit (Hingabe) – über 50 steigt sie, darunter sinkt sie. */
+    private fun driftLoyalty(g: Game) {
+        loyalty = (loyalty + ((g.devotion - 50f) / 10f).roundToInt().coerceIn(-3, 3)).coerceIn(-100, 100)
+    }
+
+    /** Ein leerer Herzstein lockt Helden an: täglich mit [CLAIM_CHANCE] besetzt ihn einer – zuerst ein Krieger des Kults, sonst einer der Lichtwacht. */
+    private fun tryClaim(g: Game) {
+        val r = Random(g.day * 6151L + dug + raids)
+        if (r.nextFloat() >= CLAIM_CHANCE) return
+        val cultist = g.heroes.firstOrNull { it.npc && it.hp > 0f }
+        val type = if (cultist != null) { g.heroes.remove(cultist); cultist.type }
+            else CLAIMANTS[r.nextInt(min(CLAIMANTS.size, 1 + g.day / 3))]
+        val founderKind = if (cultist != null) Founder.NPC else Founder.WAVE
+        val msg = occupy(g, founderKind, type.label, styleOf(type))
+        g.cards.addLast(Card(tr("Der Herzstein ist besetzt", "The Heartstone is claimed"), msg, CardKind.INFO, "💎"))
+    }
+
+    /** Ein Held besetzt den leeren Herzstein: Es entsteht eine neue Fraktion mit seinen Boni. */
+    internal fun occupy(g: Game, by: Founder, rulerName: String, st: Style): String {
+        founder = by
+        ruler = rulerName
+        style = st
+        loyalty = startLoyalty(by, g.devotion)
+        state = if (by == Founder.PLAYER) State.PUPPET else State.NEUTRAL
+        strength = 1f; garrison = 2; heartHp = HEART_HP
+        for (y in heartY - 1..heartY + 1) for (x in heartX - 1..heartX + 1) g.tiles[g.idx(x, y)] = Tile.HEART
+        g.mapVersion++
+        return if (by == Founder.PLAYER) tr("$rulerName besetzt den Herzstein: $name ist dein Marionettenstaat (${st.label} – ${st.info}). Loyalität $loyalty % (−30 % + Beliebtheit).",
+            "$rulerName claims the Heartstone: $name is your puppet state (${st.label} – ${st.info}). Loyalty $loyalty % (−30 % + popularity).")
+        else tr("${by.label.replaceFirstChar { it.uppercase() }} ($rulerName) besetzt den Herzstein und gründet $name – allen gegenüber neutral. Boni: ${st.label} – ${st.info} Loyalität dir gegenüber $loyalty %; ab $JOIN_LOYALTY % schließt sie sich dir an.",
+            "${by.label.replaceFirstChar { it.uppercase() }} ($rulerName) claims the Heartstone and founds $name – neutral to everyone. Boons: ${st.label} – ${st.info} Loyalty towards you $loyalty %; at $JOIN_LOYALTY % it joins you.")
     }
 
     private fun digNext(g: Game): Boolean {
@@ -247,7 +319,10 @@ class Npc(val home: PvpLayout.Rect, seed: Long) {
     internal fun sendAllies(g: Game) {
         if (state != State.PUPPET) return
         val body = rosterOf(faction).firstOrNull { it.tier == 1 } ?: rosterOf(faction).first()
-        val n = 1 + (strength / 4f).toInt().coerceAtMost(3) + if (style == Style.HEERSCHAR) 2 else 0
+        if (loyalty <= 0) return
+        val full = 1 + (strength / 4f).toInt().coerceAtMost(3) + if (style == Style.HEERSCHAR) 2 else 0
+        // Halbherzige Verbündete schicken weniger.
+        val n = if (loyalty >= 50) full else (full + 1) / 2
         repeat(n) {
             val c = g.spawnCreature(body)
             c.allied = true
@@ -318,6 +393,29 @@ class Npc(val home: PvpLayout.Rect, seed: Long) {
         const val TURN_CHANCE = 0.2f
         const val SALVAGE = 0.4f
         const val UNIT_GOLD = 30f
+        /** Chance pro Tag, dass ein fremder Held einen leeren Herzstein besetzt. */
+        const val CLAIM_CHANCE = 0.35f
+        /** Ab dieser Loyalität schließt sich eine neutrale Freistatt dir an. */
+        const val JOIN_LOYALTY = 75
+        const val GIFT_GOLD = 100f
+        const val GIFT_LOYALTY = 10
+        /** Wer aus den Wellen kommen kann – je später, desto stärker. */
+        private val CLAIMANTS = listOf(HeroType.KNAPPE, HeroType.BOGEN, HeroType.SCHILDRITTER, HeroType.PRIESTERIN, HeroType.PALADIN)
+
+        /** Startloyalität nach der Gründung: Abzug je nach Herkunft des Helden, dann kommt die aktuelle Beliebtheit dazu. */
+        fun startLoyalty(by: Founder, popularity: Float): Int = (when (by) {
+            Founder.PLAYER -> -30
+            Founder.NPC -> -20
+            Founder.WAVE -> -50
+        } + popularity.roundToInt()).coerceIn(-100, 100)
+
+        /** Die Boni eines Helden aus den Wellen oder vom Kult. */
+        fun styleOf(t: HeroType): Style = when (t) {
+            HeroType.KNAPPE, HeroType.ALDRIC -> Style.HEERSCHAR
+            HeroType.SCHILDRITTER, HeroType.PALADIN -> Style.BOLLWERK
+            HeroType.BOGEN -> Style.FURCHT
+            HeroType.PRIESTERIN -> Style.HEILER
+        }
 
         /** Welches Neutrum der NPC bezieht: gleich für alle Spieler, unabhängig von der Sicht. */
         fun homeOf(layout: PvpLayout, seed: Long): PvpLayout.Rect {
@@ -410,5 +508,27 @@ fun Game.allowNpcHeart(allow: Boolean): String? {
     val n = npc ?: return null
     if (n.state != Npc.State.RUINS) return tr("Darüber ist schon entschieden.", "That has already been decided.")
     cards.addLast(Card(if (allow) tr("Neuer Herzstein", "New Heartstone") else tr("Dein Land", "Your land"), n.decideHeart(this, allow), CardKind.INFO, "💎"))
+    return null
+}
+
+/** Nach „Ja“ zum neuen Herzstein: deinen Helden (den Vorboten) als Herrscher einsetzen – ein Marionettenstaat entsteht. */
+fun Game.occupyNpcHeart(): String? {
+    val n = npc ?: return null
+    if (n.state != Npc.State.VACANT) return tr("Hier wartet kein leerer Herzstein.", "No empty Heartstone waits here.")
+    val c = champion ?: return tr("Du brauchst einen Helden – dein Vorbote fehlt.", "You need a hero – your herald is missing.")
+    cards.addLast(Card(tr("Herzstein besetzt", "Heartstone claimed"), n.occupy(this, Npc.Founder.PLAYER, c.name, Npc.styleOf(herald)), CardKind.GOOD, "💎"))
+    return null
+}
+
+/** Ein Geschenk an einen Marionettenstaat oder eine Freistatt: Gold gegen Loyalität, einmal pro Tag. */
+fun Game.giftNpc(): String? {
+    val n = npc ?: return null
+    if (n.state != Npc.State.PUPPET && n.state != Npc.State.NEUTRAL) return tr("Dort ist niemand, der Geschenke annimmt.", "No one there accepts gifts.")
+    if (n.giftDay == day) return tr("Heute wurde schon ein Geschenk gebracht.", "A gift was already brought today.")
+    if (gold < Npc.GIFT_GOLD) return tr("Dafür fehlt Gold (${Npc.GIFT_GOLD.toInt()}).", "Not enough gold (${Npc.GIFT_GOLD.toInt()}).")
+    gold -= Npc.GIFT_GOLD
+    n.giftDay = day
+    n.loyalty = (n.loyalty + Npc.GIFT_LOYALTY).coerceAtMost(100)
+    log(tr("Geschenk an ${n.name}: Loyalität ${n.loyalty} %.", "Gift to ${n.name}: loyalty ${n.loyalty} %."))
     return null
 }
