@@ -560,10 +560,19 @@ gegraben hast. Gerüchte aus der Taverne lüften ihn kurz.
 ## Blödsinn im Leerlauf
 
 Untätige Kreaturen stehen nicht steif herum. Sie atmen mit Nachschwingen: Erst hebt sich der Rumpf, der Kopf folgt
-einen Takt später. Etwa alle 20 Sekunden macht jede Unsinn:
+einen Takt später. Etwa alle 20 Sekunden macht jede Figur Unsinn:
 - **Skelettkrieger** und andere Knochige (Untote, Grabwächter) werfen ihren Schädel hoch und fangen ihn wieder auf. Oder
   der Kopf fällt ab, rollt weg, der Körper sucht ihn und setzt ihn wieder auf.
+  Oder sie prellen den eigenen Schädel wie einen Ball.
 - Alle anderen drehen eine Pirouette, tanzen oder schlagen der Länge nach hin und sehen Sternchen.
+- Alle Kreaturen können außerdem:
+  - einnicken, umkippen, schnarchen und mit Ausrufezeichen hochschrecken;
+  - kräftig nach vorn niesen;
+  - eine grüne Wolke fahren lassen, erschrocken hochhüpfen und zurückschauen.
+- **Wichtel** ohne Arbeit jonglieren mit ihrer Spitzhacke, hauen sie sich selbst auf den Kopf oder halten ein
+  Nickerchen neben der Hacke.
+- **Helden**, die gerade stehen, richten sich mit dem Kamm die Haare, posieren mit Glitzern, oder stolpern in einer
+  Staubwolke und schauen sich um, ob es jemand gesehen hat.
 
 Der Skelettkrieger hat dafür einen eigenen Körper mit Lauf- und Angriffsbild.
 

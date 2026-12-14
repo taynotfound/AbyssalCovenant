@@ -1160,14 +1160,45 @@ class Renderer {
         val flip = imp.facing < 0
         val (name, lift) = if (held) cycle("imp", true, time, phase, 14f) else cycle("imp", walking, time, phase)
         if (!held) shadow(c, imp.x, imp.y + 0.36f * scale, 0.22f * scale)
-        // Wichtel-Blödsinn: tanzt und hüpft, wenn gerade nichts zu tun ist.
+        // Wichtel-Blödsinn: tanzt und hüpft, wenn gerade nichts zu tun ist – und ab und zu mehr.
         val idle = !working && !walking
-        val dance = if (idle) sin(time * 6.2f + phase) * 0.7f else 0f
-        val hop = if (idle) {
+        val gag = if (idle) gagOf(System.identityHashCode(imp), time, impGags, 7f) else null
+        var dance = if (idle && gag == null) sin(time * 6.2f + phase) * 0.7f else 0f
+        var hop = if (idle && gag == null) {
             val h = (time * 0.9f + phase) % 4.1f
             if (h < 0.22f) (1f - h / 0.22f) * 2f else 0f
         } else 0f
-        val (ox, oy) = unit(c, name, imp.x + dance * P * scale, imp.y + 0.4f * scale - lift * scale - hop * P * scale, flip, scale)
+        var body = name; var sink = 0f
+        var pickAt: Triple<Float, Float, String>? = null // Hacke in der Luft: dx, dy (Kunstpixel), Bild
+        var dazed = false; var asleep = false
+        if (gag != null) {
+            val t = gag.t
+            when (gag.kind) {
+                Gag.JONGLIEREN -> {
+                    // Zwei Würfe: die Hacke wirbelt über dem Kopf
+                    val u = (t % 0.9f) / 0.9f
+                    val spin = arrayOf("pick_up", "pick_mid", "pick_down", "pick_mid#rotR")[((t * 12f).toInt()) and 3]
+                    pickAt = Triple((if (flip) -1f else 1f) * sin(u * PI.toFloat()) * 2f, -4f * 10f * u * (1f - u), spin)
+                    if (u < 0.12f || u > 0.9f) sink = 1f
+                }
+                Gag.SELBSTTREFFER -> when {
+                    t < 0.35f -> pickAt = Triple(0f, 0f, "pick_up")
+                    t < 0.45f -> pickAt = Triple(if (flip) 3f else -3f, -5f, "pick_down#rotL")
+                    else -> { sink = if (t < 0.6f) 2f else 1f; dazed = true; dance = sin(t * 9f) * 1f }
+                }
+                Gag.NICKERCHEN -> when {
+                    t < 2.4f -> { body = "imp#${if (flip) "rotL" else "rotR"}"; sink = 3f; asleep = true; pickAt = Triple(if (flip) -6f else 6f, 2f, "pick_mid#rotR") }
+                    else -> hop = 3f
+                }
+                else -> {}
+            }
+        }
+        val (ox, oy) = unit(c, body, imp.x + dance * P * scale, imp.y + 0.4f * scale - lift * scale - hop * P * scale + sink * P * scale, flip, scale)
+        if (dazed) stars(c, imp.x, oy + 3 * P * scale, time, 0.18f * scale)
+        if (asleep) snore(c, imp.x, oy + 8 * P * scale, time + phase, scale)
+        pickAt?.let { (dx, dy, img) ->
+            blit(c, if (flip) Sprites.getFlipped(img) else Sprites.get(img), ox + dx * P * scale, oy + dy * P * scale, scale)
+        }
         // Spitzhacke: ausholen, durchziehen, zuschlagen
         val pick = if (working) {
             val p = (time * 2.2f + phase) % 1f
@@ -1180,7 +1211,7 @@ class Renderer {
                 "pick_down"
             }
         } else "pick_mid"
-        blit(c, if (flip) Sprites.getFlipped(pick) else Sprites.get(pick), ox, oy, scale)
+        if (pickAt == null) blit(c, if (flip) Sprites.getFlipped(pick) else Sprites.get(pick), ox, oy, scale)
         if (imp.boost > 0f) {
             val k = ((time * 6f).toInt()) % 4
             val gold = Pal.GOLD
@@ -1276,21 +1307,52 @@ class Renderer {
     /** Neue Körper (Asche, Stille) nutzen dieselben Ankerpunkte wie die Goblins. */
     private val defaultGeo = Geo(listOf(6 to 6, 9 to 6), 8, 2, 13, 11, 10)
 
-    private enum class Gag(val len: Float) { KOPFWURF(1.6f), KOPFLOS(2.6f), PIROUETTE(0.9f), HINFALLEN(1.8f), TANZ(1.2f) }
+    private enum class Gag(val len: Float) {
+        // Kreaturen
+        KOPFWURF(1.6f), KOPFLOS(2.6f), DRIBBELN(3.0f), PIROUETTE(0.9f), HINFALLEN(1.8f), TANZ(1.2f), EINSCHLAFEN(3.2f), NIESEN(1.3f), FURZ(1.6f),
+        // Wichtel
+        JONGLIEREN(1.8f), SELBSTTREFFER(1.6f), NICKERCHEN(3.0f),
+        // Helden
+        KAEMMEN(1.6f), POSE(1.0f), STOLPERN(1.2f),
+    }
     private class GagNow(val kind: Gag, val t: Float)
-    private val bonyGags = arrayOf(Gag.KOPFWURF, Gag.KOPFLOS, Gag.KOPFLOS, Gag.PIROUETTE, Gag.TANZ)
-    private val plainGags = arrayOf(Gag.PIROUETTE, Gag.HINFALLEN, Gag.TANZ)
+    private val bonyGags = arrayOf(Gag.KOPFWURF, Gag.KOPFLOS, Gag.KOPFLOS, Gag.DRIBBELN, Gag.PIROUETTE, Gag.TANZ, Gag.EINSCHLAFEN, Gag.FURZ)
+    private val plainGags = arrayOf(Gag.PIROUETTE, Gag.HINFALLEN, Gag.TANZ, Gag.EINSCHLAFEN, Gag.NIESEN, Gag.FURZ)
+    private val impGags = arrayOf(Gag.JONGLIEREN, Gag.SELBSTTREFFER, Gag.NICKERCHEN)
+    private val heroGags = arrayOf(Gag.KAEMMEN, Gag.POSE, Gag.STOLPERN)
+    private fun bonyPool(bony: Boolean) = if (bony) bonyGags else plainGags
 
-    /** Etwa alle 20 s macht eine untätige Kreatur Blödsinn; welchen, hängt von Runde und Kreatur ab. */
-    private fun gagOf(id: Int, time: Float, bony: Boolean): GagNow? {
-        val period = 9f + (id and 3) * 1.5f
-        val local = time + id * 2.3f
+    /** Etwa alle 20 s macht eine Figur Blödsinn; welchen, hängt von Runde und Figur ab. */
+    private fun gagOf(id: Int, time: Float, pool: Array<Gag>, every: Float = 9f): GagNow? {
+        val period = every + (id and 3) * 1.5f
+        val local = time + (id and 0xFFFF) * 2.3f
         val n = floor(local / period).toInt()
         if (((n * 13 + id) and 1) == 1) return null
-        val pool = if (bony) bonyGags else plainGags
         val kind = pool[((n * 7919 + id * 31) and 0x7fffffff) % pool.size]
         val t = local - n * period
         return if (t < kind.len) GagNow(kind, t) else null
+    }
+
+    /** Sternchen kreisen über einem Kopf. */
+    private fun stars(c: Canvas, x: Float, y: Float, time: Float, r: Float = 0.22f) {
+        for (n in 0 until 3) {
+            val a = time * 6f + n * 2.1f
+            pixel(c, x + cos(a) * r, y + sin(a) * 0.08f, if (n == 1) Pal.GOLD else Sprites.PALETTE['y']!!)
+        }
+    }
+
+    /** Schnarch-Zs steigen auf. */
+    private fun snore(c: Canvas, x: Float, y: Float, time: Float, scale: Float = 1f) {
+        val k = time * 1.2f % 1f
+        blit(c, Sprites.get("zz"), x + 0.1f + (if (k > 0.5f) P else 0f), y - 0.35f - k * 0.3f, scale, alpha = if (k < 0.8f) 255 else 120)
+    }
+
+    /** Ein Glitzerstern (Bling). */
+    private fun bling(c: Canvas, x: Float, y: Float, big: Boolean) {
+        val w = Sprites.PALETTE['W']!!; val g = Pal.GOLD
+        pixel(c, x, y, w)
+        pixel(c, x - P, y, g); pixel(c, x + P, y, g); pixel(c, x, y - P, g); pixel(c, x, y + P, g)
+        if (big) { pixel(c, x - 2 * P, y, w); pixel(c, x + 2 * P, y, w); pixel(c, x, y - 2 * P, w); pixel(c, x, y + 2 * P, w) }
     }
 
     fun drawCreature(c: Canvas, cr: Creature, x: Float, y: Float, scale: Float, time: Float, held: Boolean = false) {
@@ -1298,7 +1360,7 @@ class Renderer {
         // Blödsinn im Leerlauf: alle paar Sekunden schaut die Kreatur zur anderen Seite.
         val idle = cr.path.isEmpty() && cr.attackAnim <= 0.06f && !held
         val bony = base.startsWith("skelett") || cr.body.faction == de.taymaerz.abyssal.core.Faction.UNTOTE || cr.body.faction == de.taymaerz.abyssal.core.Faction.GRAB
-        val gag = if (idle && cr.craft == null && cr.state != CreatureState.VERWUNDET) gagOf(cr.id, time, bony) else null
+        val gag = if (idle && cr.craft == null && cr.state != CreatureState.VERWUNDET) gagOf(cr.id, time, bonyPool(bony)) else null
         val lookAround = gag == null && idle && ((time * 0.31f + cr.id * 0.37f) % 3.4f) < 0.5f
         var flip = if (lookAround) cr.facing >= 0 else cr.facing < 0
         val seen = seenCreatures[cr]
@@ -1321,7 +1383,8 @@ class Renderer {
         }
         // Blödsinn: Kopf werfen, Kopf verlieren, Pirouette, Hinfallen, Tanzen
         var head: String? = null; var headDx = 0f; var headDy = 0f; var headFlip = false
-        var gagHop = 0f; var gagDy = 0f; var dizzy = false
+        var gagHop = 0f; var gagDy = 0f; var gagDx = 0f; var dizzy = false; var zz = false; var alarm = false
+        var sneeze = -1f; var fart = -1f
         val dir = if (cr.facing < 0) -1f else 1f
         if (gag != null) {
             val t = gag.t
@@ -1362,6 +1425,44 @@ class Renderer {
                     gagHop = abs(sin(t * PI.toFloat() * 2.5f)) * 3f
                     flip = ((t * 2.5f).toInt() and 1) == 1
                 }
+                Gag.DRIBBELN -> {
+                    // Den eigenen Schädel wie einen Ball prellen
+                    frame = "$base#nohead"; head = "$base#headonly"
+                    val drop = Sprites.headDrop(base).toFloat()
+                    when {
+                        t < 0.4f -> { val u = t / 0.4f; headDy = drop * u * u; headDx = 3f * u * dir }
+                        t < 2.2f -> {
+                            val u = (t - 0.4f) / 0.6f; val b = u.toInt(); val f = u - b
+                            val hgt = floatArrayOf(7f, 5f, 3f).getOrElse(b) { 0f }
+                            headDy = drop - 4f * hgt * f * (1f - f); headDx = 3f * dir
+                            if (f < 0.12f) gagDy = 1f // Arm drückt nach
+                            headFlip = (b and 1) == 1
+                        }
+                        t < 2.7f -> { val u = (t - 2.2f) / 0.5f; headDy = drop * (1f - u) - 4f * 6f * u * (1f - u); headDx = 3f * (1f - u) * dir }
+                        else -> gagHop = 1f
+                    }
+                }
+                Gag.EINSCHLAFEN -> when {
+                    // Einnicken, umkippen, schnarchen, hochschrecken, verlegen umsehen
+                    t < 0.8f -> frame = if (t % 0.4f < 0.2f) "$base#breath" else "$base#settle"
+                    t < 2.4f -> { frame = "$base#${if (cr.facing < 0) "rotL" else "rotR"}"; gagDy = 3f; zz = true }
+                    t < 2.6f -> { gagHop = 4f; alarm = true }
+                    else -> flip = ((t * 7f).toInt() and 1) == 1
+                }
+                Gag.NIESEN -> when {
+                    t < 0.6f -> { frame = "$base#breath"; gagDx = -dir * (if (t > 0.3f) 2f else 1f) }
+                    t < 0.75f -> { gagDx = 2f * dir; gagHop = 1f; sneeze = t - 0.6f }
+                    t < 1.1f -> { sneeze = t - 0.6f }
+                    else -> flip = ((t * 8f).toInt() and 1) == 1
+                }
+                Gag.FURZ -> {
+                    if (t < 0.3f) frame = "$base#breath"
+                    if (t >= 0.3f) fart = t - 0.3f
+                    if (t in 0.3f..0.55f) gagHop = 3f
+                    if (t in 0.55f..1.1f) flip = !flip // erschrocken zurückschauen
+                    if (t > 1.1f) gagDx = (if (sin(t * 30f) > 0f) 1f else 0f) * dir // wedelt weg
+                }
+                else -> {}
             }
         }
         val lunge = if (attacking) (cr.facing * 2 * P) else 0f
@@ -1403,7 +1504,7 @@ class Renderer {
         }
         // Unruhiges Wackeln: ein Kunstpixel hin und her, wenn sie ungeduldig dasteht.
         val wobble = if (gag == null && idle && sin(time * 3.1f + cr.id) > 0.75f) P else 0f
-        val ox = snap(x + lunge + wobble - 8 * P * scale); val oy = snap(feet - 15 * P * scale)
+        val ox = snap(x + lunge + wobble + gagDx * P * scale - 8 * P * scale); val oy = snap(feet - 15 * P * scale)
         val k = Sprites.PALETTE['k']!!
         if (Aspect.ASCHENSCHWINGEN in cr.aspects) {
             // Flügel schlagen: drei Stellungen
@@ -1424,11 +1525,28 @@ class Renderer {
             val hf = flip != headFlip
             blit(c, if (hf) Sprites.getFlipped(hn) else Sprites.get(hn), ox + headDx * P * scale, oy + headDy * P * scale, scale)
         }
-        if (dizzy) {
-            // Sternchen kreisen über dem Kopf
-            for (n in 0 until 3) {
-                val a = time * 6f + n * 2.1f
-                pixel(c, x + cos(a) * 0.22f * scale, oy + 8 * P * scale + sin(a) * 0.08f * scale, if (n == 1) Pal.GOLD else Sprites.PALETTE['y']!!)
+        if (dizzy) stars(c, x, oy + 8 * P * scale, time, 0.22f * scale)
+        if (zz) snore(c, x, oy + 10 * P * scale, time + cr.id, scale)
+        if (alarm) {
+            // Ausrufezeichen über dem Kopf
+            val ty = Sprites.top(base) - 5
+            dot(c, ox, oy, 8, ty, Sprites.PALETTE['k']!!, 3, 6, scale = scale)
+            dot(c, ox, oy, 9, ty + 1, Sprites.PALETTE['y']!!, 1, 2, scale = scale); dot(c, ox, oy, 9, ty + 4, Sprites.PALETTE['y']!!, 1, 1, scale = scale)
+        }
+        if (sneeze >= 0f) {
+            // Sprühnebel nach vorn
+            for (n in 0 until 6) {
+                val d = 0.18f + sneeze * (1.1f + n * 0.25f)
+                pixel(c, x + dir * d * scale, oy + (5 + (n % 3)) * P * scale + (n - 2) * sneeze * 0.12f * scale, if (n % 2 == 0) Sprites.PALETTE['j']!! else Sprites.PALETTE['W']!!)
+            }
+        }
+        if (fart >= 0f) {
+            // Grüne Wolke hinter dem Hintern, wird größer und steigt auf
+            val r = 0.06f + fart * 0.22f
+            val bx = x - dir * (0.25f + fart * 0.1f) * scale; val by = oy + 11 * P * scale - fart * 0.2f * scale
+            for (n in 0 until 6) {
+                val a = n * 1.05f + fart * 2f
+                pixel(c, bx + cos(a) * r * scale, by + sin(a) * r * 0.7f * scale, if (n % 3 == 0) Sprites.PALETTE['q']!! else if (n % 3 == 1) Sprites.PALETTE['Z']!! else Sprites.PALETTE['z']!!, if (fart < 0.5f) 2 else 1)
             }
         }
         cr.craft?.let { drawCraftFront(c, it, ox, oy, flip, scale, time + cr.id, k, gm, attacking) }
@@ -1524,12 +1642,31 @@ class Renderer {
         val seen = seenHeroes[h]
         val moving = (seen?.moving ?: false) && h.blind <= 0f && h.stun <= 0f
         val attacking = h.attackAnim > 0.06f
-        val (frame, lift) = when {
+        var (frame, lift) = when {
             attacking -> (if (Sprites.has("${base}_a")) "${base}_a" else "$base#hot") to 0f
             else -> cycle(base, moving, time, h.x * 2f + h.y)
         }
         val lunge = if (attacking) h.facing * 2 * P else 0f
-        val flip = h.facing < 0
+        var flip = h.facing < 0
+        // Helden-Blödsinn im Stand: Haare richten, posieren, stolpern
+        val calm = !moving && !attacking && h.stun <= 0f && h.blind <= 0f && h.confused <= 0f && !h.boss
+        val gag = if (calm) gagOf(System.identityHashCode(h), time, heroGags, 6f) else null
+        var gHop = 0f; var gDy = 0f; var gDx = 0f; var comb = -1f; var shine = 0; var dust = -1f
+        if (gag != null) {
+            val t = gag.t; val dir = if (flip) -1f else 1f
+            frame = base; lift = 0f
+            when (gag.kind) {
+                Gag.KAEMMEN -> { comb = t; if (t in 1.0f..1.4f) shine = 1 }
+                Gag.POSE -> { if (t < 0.3f) gHop = sin(t / 0.3f * PI.toFloat()) * 2f; if (t in 0.3f..0.8f) shine = 2 }
+                Gag.STOLPERN -> when {
+                    t < 0.15f -> gDx = dir
+                    t < 0.6f -> { frame = "$base#${if (flip) "rotL" else "rotR"}"; gDy = 3f; gDx = 2f * dir; dust = t - 0.15f }
+                    t < 0.8f -> gHop = 2f
+                    else -> flip = ((t * 8f).toInt() and 1) == 1 // hat das wer gesehen?
+                }
+                else -> {}
+            }
+        }
         shadow(c, h.x, h.y + 0.36f, if (big) 0.36f else 0.3f)
         if (big) {
             // Heiliger Schein: pulsierender Pixelring
@@ -1543,8 +1680,19 @@ class Renderer {
             val tp = (time * 2.6f + h.x * 3f) % 1.6f
             if (tp < 0.3f) 1f - tp / 0.3f else 0f
         } else 0f
-        val (ox, oy) = unit(c, frame, h.x + lunge + sway, h.y + 0.4f - lift - tap * P, flip)
+        val (ox, oy) = unit(c, frame, h.x + lunge + sway + gDx * P, h.y + 0.4f - lift - (if (gag != null) gHop else tap) * P + gDy * P, flip)
         if ((seen?.flash ?: 0f) > 0f) flash(c, frame, flip, ox, oy)
+        if (comb >= 0f) {
+            // Ein Kamm fährt über den Scheitel, hin und her
+            val top = Sprites.top(base)
+            val cx = 5 + ((sin(comb * 9f) + 1f) * 2.5f).toInt()
+            dot(c, ox, oy, cx, top - 1, Sprites.PALETTE['k']!!, 4, 2, flip); dot(c, ox, oy, cx, top - 1, Sprites.PALETTE['T']!!, 4, 1, flip)
+        }
+        if (shine > 0) bling(c, ox + (if (flip) 4 else 11) * P, oy + (Sprites.top(base) + 2) * P, shine == 2)
+        if (dust >= 0f) for (n in 0 until 4) {
+            val d = dust * 0.6f
+            pixel(c, h.x + (n - 1.5f) * (0.08f + d * 0.4f), h.y + 0.38f - d * 0.15f - (n and 1) * P, if (n % 2 == 0) Pal.MUTED else Sprites.PALETTE['L']!!)
+        }
         when {
             h.stun > 0f -> for (k in 0 until 3) {
                 val a = time * 6f + k * 2.1f

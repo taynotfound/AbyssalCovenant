@@ -652,6 +652,10 @@ kTUTTTTTTTTTTUTk
     }
     private val drops = HashMap<String, Int>()
 
+    /** Oberste Zeile mit Inhalt, z. B. Scheitel einer Figur. */
+    fun top(name: String): Int = tops.getOrPut(name) { grid(name).let { g -> g.indices.first { y -> g[y].any { it != '.' } } } }
+    private val tops = HashMap<String, Int>()
+
     private fun toBitmap(g: Array<CharArray>, flip: Boolean): Bitmap {
         val h = g.size; val w = g.maxOf { it.size }
         val px = IntArray(w * h)
