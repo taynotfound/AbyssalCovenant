@@ -43,6 +43,7 @@ object SaveGame {
         o.put("wilds", g.wildsJson())
         o.put("pets", JSONArray(g.pets.map { it.name }))
         o.put("dwellersMet", JSONArray(g.dwellersMet.toList()))
+        o.put("works", g.worksJson())
         o.put("creatures", JSONArray(g.creatures.map { c ->
             JSONObject().apply {
                 put("id", c.id); put("body", c.body.name)
@@ -54,6 +55,7 @@ object SaveGame {
                 put("xp", c.xp.toDouble()); put("herald", c.herald)
                 put("hybrid", c.hybrid?.name ?: "")
                 put("hybridHp", c.hybridHp.toDouble()); put("hybridDamage", c.hybridDamage.toDouble())
+                c.mercName?.let { put("merc", it) }
             }
         }))
         o.put("expeditions", JSONArray(g.expeditions.map { e ->
@@ -210,6 +212,7 @@ object SaveGame {
                 c.injuredUntilMs = co.getLong("injuredUntil")
                 c.xp = co.optDouble("xp", 0.0).toFloat()
                 c.herald = co.optBoolean("herald", false)
+                c.mercName = co.optString("merc", "").ifEmpty { null }
                 c.hybrid = co.optString("hybrid", "").takeIf { it.isNotEmpty() }?.let { n -> runCatching { Body.valueOf(n) }.getOrNull() }
                 c.hybridHp = co.optDouble("hybridHp", 1.0).toFloat()
                 c.hybridDamage = co.optDouble("hybridDamage", 1.0).toFloat()
@@ -304,6 +307,7 @@ object SaveGame {
         g.applyUnitUpgrades()
         g.readBattalions(o.optJSONArray("battalions"))
         g.readWilds(o.optJSONArray("wilds"))
+        g.readWorks(o.optJSONObject("works"))
         g.pets.clear(); o.optJSONArray("pets")?.let { a -> for (i in 0 until a.length()) runCatching { g.pets += Animal.valueOf(a.getString(i)) } }
         g.dwellersMet.clear(); o.optJSONArray("dwellersMet")?.let { a -> for (i in 0 until a.length()) g.dwellersMet += a.getString(i) }
         g.applyBoonStats()

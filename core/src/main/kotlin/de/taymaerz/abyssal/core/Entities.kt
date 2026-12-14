@@ -44,6 +44,8 @@ class Creature(val id: Int, val body: Body) {
     var revived = false
     /** Pause bis zum nächsten Bekehrungsversuch dieses Bekehrers. */
     var convertTimer = 0f
+    /** Ein Söldnerheld aus der Gilde trägt einen eigenen Namen. */
+    var mercName: String? = null
     /** Kam als bekehrter Held in die Höhle (nur für Text und Karten). */
     var defected = false
     /** Zweiter Körper einer Verschmelzung (z. B. Zombie + Goblin). */
@@ -71,6 +73,7 @@ class Creature(val id: Int, val body: Body) {
     private val levelMult: Float get() = 1f + 0.12f * level
 
     val name: String get() = buildString {
+        mercName?.let { append(it).append(" · "); }
         if (level > 0) append(rankName).append(' ')
         append(displayLabel)
         if (aspects.isNotEmpty()) append(tr(" mit ", " with ")).append(aspects.joinToString(", ") { it.label })

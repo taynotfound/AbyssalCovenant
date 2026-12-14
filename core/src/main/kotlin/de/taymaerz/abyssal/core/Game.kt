@@ -58,6 +58,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     val room = IntArray(W * H) { -1 }
     val building = IntArray(W * H) { -1 }
     val trap = IntArray(W * H) { -1 }
+    /** Straßen: eigene Einheiten laufen schneller und stehen fester. */
+    val road = BooleanArray(W * H)
     val trapUses = IntArray(W * H)
     val digMark = BooleanArray(W * H)
     /** Räume und Bauten der Mitspieler (nur PvP, nur zum Anzeigen – sie zählen nicht fürs eigene Spiel). */
@@ -219,6 +221,15 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     var dwellerEvents = 0
     /** Gezähmte Tiere aus den Tier-Ereignissen. */
     val pets = linkedSetOf<Animal>()
+    /** Etappe 4: Schiffe, Brutplatz, Nebel des Krieges, Söldnergilde (siehe Works.kt, Guild.kt). */
+    val ships = mutableMapOf<ShipType, Int>()
+    internal var worksTimer = 0f
+    internal var waterHatchTimer = 0f
+    var revealRect: PvpLayout.Rect? = null
+    var revealLeft = 0f
+    internal val sight = BooleanArray(W * H)
+    internal var sightVersion = -1
+    val guild = Guild()
     /** Der Vorbote ist aufgestiegen und hat Punkte zu vergeben (für einen Hinweis in der Oberfläche). */
     var heraldPointsHint = false
     var baseHitEvents = 0
@@ -510,7 +521,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     // Abgeleitete Werte
     // =====================================================================
 
-    fun walkable(i: Int): Boolean = tiles[i] == Tile.FLOOR || tiles[i] == Tile.GATE || tiles[i] == Tile.TREPPE
+    fun walkable(i: Int): Boolean = tiles[i] == Tile.FLOOR || tiles[i] == Tile.GATE || tiles[i] == Tile.TREPPE || tiles[i] == Tile.BRUECKE
     fun walkable(x: Int, y: Int) = inside(x, y) && walkable(idx(x, y))
 
     fun roomTiles(type: RoomType): Int = room.count { it == type.ordinal }
@@ -870,6 +881,10 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         locked(x, y)?.let { return it }
         type.faction?.let { if (it !in ownedFactions()) return tr("${type.label} gehört zum ${it.label}.", "${type.label} belongs to the ${it.label}.") }
         val i = idx(x, y)
+        if (type.overlay) return placeOverlay(x, y, type)
+        if (type.needsWater && neighbors(x, y).none { (nx, ny) -> tiles[idx(nx, ny)] == Tile.WASSER })
+            return tr("${type.label} muss direkt am tiefen Wasser stehen.", "${type.label} must stand right by deep water.")
+        if (type == BuildingType.SOELDNERGILDE && buildingCount(type) > 0) return tr("Es gibt nur eine Söldnergilde.", "There is only one mercenary guild.")
         if (tiles[i] != Tile.FLOOR || room[i] >= 0 || building[i] >= 0 || trap[i] >= 0) return tr("Braucht ein freies Gangfeld.", "Needs a free corridor tile.")
         type.requires?.let { if (!has(it)) return tr("Braucht Forschung: ${it.label}.", "Needs research: ${it.label}.") }
         val cost = type.basalt * biomeAt(i).build * herald.buildMult
@@ -888,6 +903,28 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         log(tr("${type.label} errichtet.", "${type.label} built."))
         return null
     }
+
+    /** Brücke (verwandelt Wasser) und Straße (liegt über Gang oder Brücke). */
+    private fun placeOverlay(x: Int, y: Int, type: BuildingType): String? {
+        val i = idx(x, y)
+        val cost = type.basalt * herald.buildMult
+        if (type == BuildingType.BRUECKE) {
+            if (tiles[i] != Tile.WASSER) return tr("Eine Brücke gehört auf tiefes Wasser.", "A bridge belongs on deep water.")
+            if (neighbors(x, y).none { (nx, ny) -> walkable(nx, ny) }) return tr("Die Brücke braucht festen Boden oder eine Brücke daneben.", "The bridge needs solid ground or another bridge beside it.")
+        } else {
+            if (tiles[i] != Tile.FLOOR && tiles[i] != Tile.BRUECKE) return tr("Straßen gehören auf Gänge oder Brücken.", "Roads belong on corridors or bridges.")
+            if (road[i]) return tr("Hier liegt schon eine Straße.", "There is already a road here.")
+        }
+        if (basalt < cost || gold < type.gold) return tr("Nicht genug Basalt oder Gold.", "Not enough basalt or gold.")
+        basalt -= cost; gold -= type.gold
+        if (type == BuildingType.BRUECKE) tiles[i] = Tile.BRUECKE else road[i] = true
+        mapVersion++
+        buildEvents++
+        return null
+    }
+
+    /** Straßen: +20 % Tempo und +5 % Verteidigung für eigene Einheiten. */
+    internal fun onRoad(x: Float, y: Float): Boolean = road[tileOf(x, y)]
 
     fun placeTrap(x: Int, y: Int, type: TrapType): String? {
         if (!inside(x, y)) return null
@@ -1502,6 +1539,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         updateHeroSheet(dt)
         updateBattalions(dt)
         updateDwellers(dt)
+        updateWorks(dt)
+        updateGuild(dt)
         updateDefenses(dt)
         updateHeroes(dt)
         updateTowers(dt)
@@ -1945,6 +1984,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         NoMansLand.newDay(this)
         heroNewDay()
         dwellersNewDay()
+        worksNewDay()
         day++
         dayEvents++
         dayTime = 0f
@@ -2287,7 +2327,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                 c.attackAnim = 0.25f
                 val ember = if (faction.systemKind == FactionSystem.EMBER) 1f + factionMeter * 0.0025f else 1f
                 val mult = (if (fanatic) 1.2f else 1f) * (1f + mods.creatureDamage + (if (hasBoon(Boon.BLUTDURST)) 0.15f else 0f)) *
-                    (if (c.frenzy > 0) 1.3f else 1f) * ember * packBonus(c) * battalionMight(c)
+                    (if (c.frenzy > 0) 1.3f else 1f) * ember * packBonus(c) * battalionMight(c) * aquaticMight(c)
                 val hits = if (c.trait == Trait.DOPPELSCHLAG) 2 else 1
                 repeat(hits) { damageHero(target, c.attack * mult, c.damageType, c) }
                 // Wirbelhieb: zwei weitere Helden neben dem Ziel nehmen halben Schaden.
@@ -2308,7 +2348,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                 c.repath = 0.5f
                 c.path = bfsPath(idx(c.x.toInt(), c.y.toInt()), idx(target.x.toInt().coerceIn(0, W - 1), target.y.toInt().coerceIn(0, H - 1)))
             }
-            val sp = c.speed * (if (c.frenzy > 0) 1.3f else 1f) * battalionSpeed(c)
+            val sp = c.speed * (if (c.frenzy > 0) 1.3f else 1f) * battalionSpeed(c) * (if (onRoad(c.x, c.y)) 1.2f else 1f)
             if (c.path.isNotEmpty() && moveAlong(c.path.first(), sp, dt, c.x, c.y) { x, y -> if (x != c.x) c.facing = if (x > c.x) 1f else -1f; c.x = x; c.y = y }) {
                 c.path = c.path.drop(1)
             }
@@ -2361,7 +2401,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
 
     internal fun damageCreature(c: Creature, amount: Float, type: DamageType, source: Hero?) {
         if (rng.nextFloat() < c.dodge) return
-        val dmg = amount * DamageTable.factor(type, c.armor) * defenseShield(c.x, c.y) * biomeAt(c.x, c.y).damage(type) * strategistShield(c) * battalionGuard(c)
+        val dmg = amount * DamageTable.factor(type, c.armor) * defenseShield(c.x, c.y) * biomeAt(c.x, c.y).damage(type) * strategistShield(c) * battalionGuard(c) * (if (onRoad(c.x, c.y)) 0.95f else 1f)
         c.hp -= dmg
         if (c.hp <= 0f && battalionUnbreakable(c)) c.hp = 1f
         if (source != null) lichtwacht.recordDealt(source.type, dmg)

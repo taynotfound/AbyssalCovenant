@@ -30,7 +30,9 @@ enum class Tile { HARD, ROCK, FLOOR, GATE, HEART, GOLD, CRYSTAL, NEUTRUM, TREPPE
     /** Tiefes Wasser eines Höhlensees: weder begehbar noch grabbar. */
     WASSER,
     /** Grenzgestein im Niemandsland: weder zu graben noch zu durchschreiten. */
-    GRENZE }
+    GRENZE,
+    /** Eine Brücke über tiefes Wasser: begehbar, Straßen dürfen darauf. */
+    BRUECKE }
 
 /** Fels, den Wichtel graben können (auch Adern). */
 val Tile.diggable: Boolean get() = this == Tile.ROCK || this == Tile.GOLD || this == Tile.CRYSTAL
@@ -155,10 +157,26 @@ enum class BuildingType(
     SCHWARMTURM("Schwarmturm|Flock Tower", "🕊", 55, 35, 0f, 0.02f, null, "Flügelrauschen verwirrt Helden|Wingbeats confuse heroes", Faction.TAUBEN, DefenseKind.DREAD),
     SEHNSUCHTSTURM("Sehnsuchtsturm|Tower of Longing", "💗", 55, 35, 0f, 0.02f, null, "Sehnsucht verwirrt Helden|Longing confuses heroes", Faction.LIEBESWESEN, DefenseKind.DREAD),
     OBSIDIANSCHREIN("Obsidianschrein|Obsidian Shrine", "🗡", 55, 35, 0f, 0.02f, null, "Obsidiansplitter beschießen Helden|Obsidian shards shoot heroes", Faction.LATEINAMERIKA, DefenseKind.VOLLEY),
-    MAIBAUM("Maibaum|Maypole", "🎋", 55, 35, 0f, 0.02f, null, "Der Maibaum dreht Helden den Kopf|The maypole turns heroes' heads", Faction.BAYERN, DefenseKind.DREAD);
+    MAIBAUM("Maibaum|Maypole", "🎋", 55, 35, 0f, 0.02f, null, "Der Maibaum dreht Helden den Kopf|The maypole turns heroes' heads", Faction.BAYERN, DefenseKind.DREAD),
+
+    // ---------- Bauten für alle Fraktionen (Etappe 4) ----------
+    WERFT("Werft|Shipyard", "⚓", 60, 60, 0f, 0f, null, "Am Wasser: baut Fischerboote, Handelsschiffe und Galeeren|By the water: builds fishing boats, merchant ships and galleys"),
+    WASSERBRUT("Wasserbrutplatz|Water Hatchery", "🐟", 50, 40, 0f, 0f, null, "Am Wasser: hier schlüpfen Wassergeschöpfe|By the water: water creatures hatch here"),
+    BRUECKE("Brücke|Bridge", "🌉", 30, 10, 0f, 0f, null, "Auf tiefem Wasser: macht es begehbar|On deep water: makes it walkable"),
+    STRASSE("Straße|Road", "▦", 4, 0, 0f, 0f, null, "Auf Gang oder Brücke: eigene Einheiten +20 % Tempo, +5 % Verteidigung|On corridor or bridge: own units +20 % speed, +5 % defence"),
+    MARKT("Markt|Market", "⚖", 50, 60, 0.01f, 0f, null, "Kauft und verkauft alle Rohstoffe|Buys and sells all resources"),
+    TAVERNE("Taverne|Tavern", "🍻", 45, 50, 0.03f, 0f, null, "Verkauft Gerüchte: Fundorte, Feindesland, kommende Wellen|Sells rumours: sites, enemy land, coming waves"),
+    SOELDNERGILDE("Söldnergilde|Mercenary Guild", "💰", 90, 150, 0f, 0.02f, null, "Söldner, Raubzüge, Helden zum Anheuern und Abwerben|Mercenaries, raids, heroes to hire and poach");
     val label: String get() = bi(labelRaw)
     val info: String get() = bi(infoRaw)
+    /** Wird nicht als Bauwerk auf ein Feld gesetzt, sondern verändert das Feld (Brücke) oder legt sich darüber (Straße). */
+    val overlay: Boolean get() = this == BRUECKE || this == STRASSE
+    /** Muss an tiefem Wasser stehen. */
+    val needsWater: Boolean get() = this == WERFT || this == WASSERBRUT
 }
+
+/** Der Gegenwert einer Einheit in Gold (für Söldnerpreise und Beute). */
+val Body.goldValue: Int get() = when (tier) { 1 -> 40; 2 -> 100; 3 -> 220; else -> 600 }
 
 /** Die Wirkung einer Falle. Alle Fraktions-Fallen nutzen eine dieser sechs Wirkungen. */
 enum class TrapEffect { SPIKES, SPARK, MIST, CHAIN, BURN, SNARE }

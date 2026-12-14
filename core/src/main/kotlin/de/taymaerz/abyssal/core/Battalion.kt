@@ -113,7 +113,7 @@ class Battalion(val number: Int, val body: Body) {
 
 /** Kann diese Kreatur in einem Bataillon dienen? */
 internal fun Creature.battalionFit(): Boolean =
-    !isHerald && !herald && !allied && hybrid == null && body.tier in 1..3 && state != CreatureState.FUSION
+    !isHerald && !herald && !allied && hybrid == null && mercName == null && body.tier in 1..3 && state != CreatureState.FUSION
 
 /**
  * Ordnet die Kreaturen neu: Ungültige Mitglieder gehen, zu kleine Bataillone lösen sich auf,
