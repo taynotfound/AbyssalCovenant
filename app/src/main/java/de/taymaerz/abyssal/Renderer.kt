@@ -25,6 +25,7 @@ import de.taymaerz.abyssal.core.Hero
 import de.taymaerz.abyssal.core.HeroType
 import de.taymaerz.abyssal.core.Imp
 import de.taymaerz.abyssal.core.RoomType
+import de.taymaerz.abyssal.core.ShipType
 import de.taymaerz.abyssal.core.Tile
 import de.taymaerz.abyssal.core.DefenseKind
 import de.taymaerz.abyssal.core.TrapEffect
@@ -675,11 +676,11 @@ class Renderer {
             BuildingType.BELAGERUNGSWERK -> "anvil#hot"
             BuildingType.GESANDTSCHAFT -> if (sin(time * 2f) > 0.5f) "gesang#cool" else "gesang"
             BuildingType.SCHREIBSTUBE -> "mahnmal#cool"
-            BuildingType.WERFT -> "anvil#cool"
-            BuildingType.WASSERBRUT -> if (sin(time * 2f) > 0.6f) "brunnen#cool" else "brunnen"
-            BuildingType.MARKT -> "glocke#hot"
-            BuildingType.TAVERNE -> "schenke#hot"
-            BuildingType.SOELDNERGILDE -> if (sin(time * 1.6f) > 0.4f) "turm#cool" else "turm"
+            BuildingType.WERFT -> "werft"
+            BuildingType.WASSERBRUT -> if (sin(time * 2f) > 0.6f) "wasserbrut#hot" else "wasserbrut"
+            BuildingType.MARKT -> "markt"
+            BuildingType.TAVERNE -> if (sin(time * 1.3f) > 0.7f) "taverne#hot" else "taverne"
+            BuildingType.SOELDNERGILDE -> "soeldnergilde"
             BuildingType.BRUECKE, BuildingType.STRASSE -> "mahnmal#cool"
             // Fraktionseigene Verteidigung: vorhandene Bauwerke, je Wirkung anders gefärbt
             else -> when (b.defense) {
@@ -701,12 +702,44 @@ class Renderer {
             val k = (time * 1.1f) % 1f
             dot(c, ox, oy, 7 + (if (k > 0.5f) 1 else 0), 5 + (k * 3).toInt(), Sprites.PALETTE['R']!!)
         }
-        if (b == BuildingType.SCHENKE) {
+        if (b == BuildingType.SOELDNERGILDE && sin(time * 2.5f) > 0f) {
+            // Das Banner flattert
+            dot(c, ox, oy, 11, 2, Sprites.PALETTE['R']!!)
+        }
+        if (b == BuildingType.WASSERBRUT) {
+            // Blasen steigen aus dem Becken
+            val k = (time * 0.9f) % 1f
+            if (k < 0.7f) dot(c, ox, oy, 5 + (time.toInt() % 6), 9 - (k * 4).toInt(), Sprites.PALETTE['j']!!)
+        }
+        if (b == BuildingType.SCHENKE || b == BuildingType.TAVERNE) {
+            val chimney = b == BuildingType.TAVERNE
             // Dampf über dem Krug
             for (n in 0 until 3) {
                 val k = ((time * 0.8f + n / 3f) % 1f)
-                val sx = 13 + (if (sin(time * 3f + n * 2f) > 0f) 1 else 0); val sy = 5 - (k * 6).toInt()
+                val sx = (if (chimney) 7 else 13) + (if (sin(time * 3f + n * 2f) > 0f) 1 else 0); val sy = (if (chimney) 1 else 5) - (k * 6).toInt()
                 if (k < 0.85f) dot(c, ox, oy, sx, sy, if (k < 0.4f) Sprites.PALETTE['w']!! else Sprites.PALETTE['A']!!)
+            }
+        }
+    }
+
+    /** Die Flotte liegt auf dem Wasser rund um jede eigene Werft und schaukelt in den Wellen. */
+    private fun drawShips(c: Canvas, g: Game, time: Float, x0: Int, y0: Int, x1: Int, y1: Int) {
+        if (g.ships.values.sum() <= 0) return
+        val fleet = ShipType.entries.flatMap { t -> List(minOf(g.ships[t] ?: 0, 4)) { t } }
+        for (y in y0..y1) for (x in x0..x1) {
+            if (g.building[g.idx(x, y)] != BuildingType.WERFT.ordinal) continue
+            val berths = mutableListOf<Int>()
+            for (r in 1..3) for (dy in -r..r) for (dx in -r..r) {
+                if (maxOf(kotlin.math.abs(dx), kotlin.math.abs(dy)) != r) continue
+                val nx = x + dx; val ny = y + dy
+                if (g.inside(nx, ny) && g.tiles[g.idx(nx, ny)] == Tile.WASSER) berths += g.idx(nx, ny)
+            }
+            for ((n, ship) in fleet.withIndex()) {
+                val at = berths.getOrNull(n * 2) ?: berths.getOrNull(n) ?: break
+                val sx = at % g.W; val sy = at / g.W
+                val bob = if (sin(time * 1.7f + n * 1.3f) > 0f) P else 0f
+                val name = when (ship) { ShipType.FISCHERBOOT -> "boot"; ShipType.HANDELSSCHIFF -> "schiff"; ShipType.GALEERE -> "galeere" }
+                unit(c, name, sx + 0.5f, sy + 0.8f + bob, sin(time * 0.2f + n) > 0f)
             }
         }
     }
@@ -851,6 +884,7 @@ class Renderer {
             if (g.building[i] >= 0) drawBuilding(c, x + 0.5f, y + 0.55f, BuildingType.entries[g.building[i]], time + i)
             else if (g.rivalBuilding[i] >= 0 && g.visible(x, y)) drawBuilding(c, x + 0.5f, y + 0.55f, BuildingType.entries[g.rivalBuilding[i]], time + i)
         }
+        drawShips(c, g, time, tx0, ty0, tx1, ty1)
         // Belagerungsspuren: Risse an beschädigten Bauten, Trümmer an zerstörten Stellen.
         for (y in ty0..ty1) for (x in tx0..tx1) {
             val i = g.idx(x, y)
