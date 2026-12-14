@@ -92,7 +92,7 @@ object Coop {
         fun fl(n: Int) = a.getOrNull(n)?.toFloatOrNull()
         return runCatching {
             when (kind) {
-                "dig" -> { val x = i(0)!!; val y = i(1)!!; if (!g.inside(x, y)) return false; g.setDigMark(x, y, i(2) == 1); true }
+                "dig" -> { val x = i(0)!!; val y = i(1)!!; if (!g.inside(x, y)) return false; g.markPath(x, y, i(2) == 1); true }
                 "room" -> g.paintRoom(i(0)!!, i(1)!!, a[2].takeIf { it != "-" }?.let { RoomType.valueOf(it) }) == null
                 "build" -> g.placeBuilding(i(0)!!, i(1)!!, BuildingType.valueOf(a[2])) == null
                 "trap" -> g.placeTrap(i(0)!!, i(1)!!, TrapType.valueOf(a[2])) == null

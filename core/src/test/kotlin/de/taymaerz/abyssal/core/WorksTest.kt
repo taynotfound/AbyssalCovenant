@@ -64,13 +64,27 @@ class WorksTest {
         assertEquals(Tile.BRUECKE, g.tiles[g.idx(x + 1, y)])
         assertTrue(g.walkable(x + 1, y))
         assertNull(g.placeBuilding(x + 1, y, BuildingType.STRASSE), "Straße auf der Brücke")
-        assertNull(g.placeBuilding(x, y, BuildingType.STRASSE))
-        assertNotNull(g.placeBuilding(x, y, BuildingType.STRASSE), "keine zweite Straße")
+        assertTrue(g.road[g.idx(x + 1, y)])
+        assertTrue(g.road[g.idx(x, y)], "Straßen sind drei Felder breit: das Ufer daneben gehört dazu")
+        assertNotNull(g.placeBuilding(x + 1, y, BuildingType.STRASSE), "keine zweite Straße")
         assertTrue(g.onRoad(x + 0.5f, y + 0.5f))
         // Straße und Brücke überleben das Speichern.
         val back = SaveGame.load(SaveGame.save(g, now)).first
         assertTrue(back.road[back.idx(x, y)])
         assertEquals(Tile.BRUECKE, back.tiles[back.idx(x + 1, y)])
+    }
+
+    @Test
+    fun pathsAreThreeTilesWide() {
+        val g = Game(409)
+        val x = g.heartX - 4; val y = g.heartY - 3
+        for (yy in y - 1..y + 1) for (xx in x - 1..x + 1) g.tiles[g.idx(xx, yy)] = Tile.ROCK
+        g.markPath(x, y, true)
+        var n = 0
+        for (yy in y - 1..y + 1) for (xx in x - 1..x + 1) if (g.digMark[g.idx(xx, yy)]) n++
+        assertEquals(9, n, "eine Markierung, ein 3×3-Block")
+        g.markPath(x, y, false)
+        assertFalse(g.digMark[g.idx(x + 1, y + 1)])
     }
 
     @Test

@@ -19,6 +19,7 @@ import de.taymaerz.abyssal.core.CreatureState
 import de.taymaerz.abyssal.core.Effect
 import de.taymaerz.abyssal.core.EffectKind
 import de.taymaerz.abyssal.core.Game
+import de.taymaerz.abyssal.core.visible
 import de.taymaerz.abyssal.core.bannerOf
 import de.taymaerz.abyssal.core.Hero
 import de.taymaerz.abyssal.core.HeroType
@@ -145,7 +146,7 @@ class Renderer {
     private fun open(g: Game, x: Int, y: Int): Boolean {
         if (!g.inside(x, y)) return false
         val t = g.tiles[g.idx(x, y)]
-        return t == Tile.FLOOR || t == Tile.GATE || t == Tile.HEART || t == Tile.TREPPE
+        return t == Tile.FLOOR || t == Tile.GATE || t == Tile.HEART || t == Tile.TREPPE || t == Tile.BRUECKE
     }
 
     // =====================================================================
@@ -178,7 +179,8 @@ class Renderer {
     /** Was ein Feld im statischen Bild ausmacht – ändert es sich, wird das Feld (samt Nachbarn) neu gezeichnet. */
     private var sig = IntArray(0)
     private fun sigOf(g: Game, i: Int): Int =
-        g.tiles[i].ordinal + 32 * (g.room[i] + 1) + 32 * 128 * (g.rivalRoom[i] + 1) + (if (g.own(i % g.W, i / g.W)) 1 shl 30 else 0)
+        g.tiles[i].ordinal + 32 * (g.room[i] + 1) + 32 * 128 * (g.rivalRoom[i] + 1) + (if (g.own(i % g.W, i / g.W)) 1 shl 30 else 0) +
+            (if (g.road[i]) 1 shl 29 else 0) + (if (g.pvp != null && !g.visible(i % g.W, i / g.W)) 1 shl 28 else 0)
 
     private fun rebuild(g: Game) {
         // Die Karte ist im PvP größer als im normalen Spiel: Puffer und Bild wachsen mit.
@@ -226,6 +228,7 @@ class Renderer {
                 Tile.NEUTRUM -> neutrumTile(x, y)
                 Tile.TREPPE -> { floorTile(g, x, y, i); stairTile(x, y) }
                 Tile.WASSER -> waterTile(g, x, y, i)
+                Tile.BRUECKE -> { waterTile(g, x, y, i); bridgeTile(g, x, y) }
                 Tile.GRENZE -> borderStoneTile(x, y, i)
                 else -> floorTile(g, x, y, i)
             }
@@ -236,6 +239,7 @@ class Renderer {
             if (g.room[i] >= 0 && open(g, x, y)) roomTile(g, x, y, i, RoomType.entries[g.room[i]])
             else if (g.rivalRoom[i] >= 0 && open(g, x, y)) roomTile(g, x, y, i, RoomType.entries[g.rivalRoom[i]], rival = true)
         }
+        each { x, y, i -> if (g.road[i]) roadTile(g, x, y) }
         // Fremde Gebiete leicht abgedunkelt, Niemandsland fahl und rötlich: sichtbar, aber nicht deins.
         g.pvp?.let { l ->
             each { x, y, _ ->
@@ -250,7 +254,42 @@ class Renderer {
                 }
             }
         }
+        // Nebel des Krieges (PvP): Was du nicht siehst, liegt im Dunkeln.
+        if (g.pvp != null) each { x, y, _ ->
+            if (!g.visible(x, y)) for (py in 0 until TP) for (px in 0 until TP) {
+                val k = (y * TP + py) * mw + x * TP + px
+                pix[k] = scale(pix[k], 0.32f)
+            }
+        }
         if (g.heartX + 2 >= x0 && g.heartX - 2 <= x1 && g.heartY + 2 >= y0 && g.heartY - 2 <= y1) dais(g)
+    }
+
+    /** Brücke: Holzplanken quer über das Wasser, mit dunklen Fugen und Geländer an den Wasserseiten. */
+    private fun bridgeTile(g: Game, x: Int, y: Int) {
+        val plank = intArrayOf(col(0xFF6A4A2C), col(0xFF7A5634), col(0xFF5E4026)); val gap = col(0xFF2A1A10); val rail = col(0xFF3E2A18)
+        fun water(xx: Int, yy: Int) = g.inside(xx, yy) && g.tiles[g.idx(xx, yy)] == Tile.WASSER
+        val vertical = water(x - 1, y) || water(x + 1, y)
+        for (py in 1 until TP - 1) for (px in 1 until TP - 1) {
+            val along = if (vertical) py else px
+            val across = if (vertical) px else py
+            val c = when {
+                across <= 1 || across >= TP - 2 -> rail
+                along % 4 == 0 -> gap
+                else -> plank[(along / 4 + x * 3 + y) % 3]
+            }
+            put(x * TP + px, y * TP + py, c)
+        }
+    }
+
+    /** Straße: gepflasterte Steine über Gang oder Brücke. */
+    private fun roadTile(g: Game, x: Int, y: Int) {
+        val stone = intArrayOf(col(0xFF8A7F70), col(0xFF7A7064), col(0xFF958A7A)); val seam = col(0xFF3A332C)
+        for (py in 2 until TP - 2) for (px in 2 until TP - 2) {
+            val row = py / 4
+            val off = if (row % 2 == 0) 0 else 3
+            val c = if (py % 4 == 0 || (px + off) % 6 == 0) seam else stone[((px + off) / 6 + row + x + y * 5) % 3]
+            put(x * TP + px, y * TP + py, c)
+        }
     }
 
     private fun put(gx: Int, gy: Int, c: Int) { if (gx in 0 until mw && gy in 0 until mh) pix[gy * mw + gx] = c }
@@ -387,7 +426,7 @@ class Renderer {
         val tr = FloatArray(n); val tg = FloatArray(n); val tb = FloatArray(n); val ta = FloatArray(n)
         for (i in 0 until n) {
             val c = g.biomeAt(i).tint
-            val a = if (c == 0 || g.tiles[i] == Tile.NEUTRUM || g.tiles[i] == Tile.WASSER) 0f else 1f
+            val a = if (c == 0 || g.tiles[i] == Tile.NEUTRUM || g.tiles[i] == Tile.WASSER || g.tiles[i] == Tile.BRUECKE) 0f else 1f
             tr[i] = Color.red(c) * a; tg[i] = Color.green(c) * a; tb[i] = Color.blue(c) * a; ta[i] = a
         }
         for (gy in ry0 * TP until (ry1 + 1) * TP) {
@@ -402,7 +441,7 @@ class Renderer {
                 val a = lerp(ta)
                 if (a <= 0.01f) continue
                 val tile = g.tiles[(gy / TP) * g.W + gx / TP]
-                if (tile == Tile.NEUTRUM || tile == Tile.WASSER) continue
+                if (tile == Tile.NEUTRUM || tile == Tile.WASSER || tile == Tile.BRUECKE) continue
                 val strength = a * (if (tile == Tile.FLOOR || tile == Tile.TREPPE) 0.2f else 0.32f)
                 val p = pix[gy * mw + gx]
                 val r = lerp(tr) / a; val gg = lerp(tg) / a; val bb = lerp(tb) / a
@@ -490,7 +529,7 @@ class Renderer {
     /** Tiefes Wasser eines Höhlensees: dunkles Blau mit hellen Wellenstrichen, Ufer heller. */
     private fun waterTile(g: Game, x: Int, y: Int, i: Int) {
         val deep = col(0xFF0E2A4A); val mid = col(0xFF16406A); val crest = col(0xFF4A86B8); val shore = col(0xFF2A5A80)
-        fun water(xx: Int, yy: Int) = g.inside(xx, yy) && g.tiles[g.idx(xx, yy)] == Tile.WASSER
+        fun water(xx: Int, yy: Int) = g.inside(xx, yy) && g.tiles[g.idx(xx, yy)].let { it == Tile.WASSER || it == Tile.BRUECKE }
         val nT = !water(x, y - 1); val nB = !water(x, y + 1); val nL = !water(x - 1, y); val nR = !water(x + 1, y)
         for (py in 0 until TP) for (px in 0 until TP) {
             val gx = x * TP + px; val gy = y * TP + py
@@ -636,6 +675,12 @@ class Renderer {
             BuildingType.BELAGERUNGSWERK -> "anvil#hot"
             BuildingType.GESANDTSCHAFT -> if (sin(time * 2f) > 0.5f) "gesang#cool" else "gesang"
             BuildingType.SCHREIBSTUBE -> "mahnmal#cool"
+            BuildingType.WERFT -> "anvil#cool"
+            BuildingType.WASSERBRUT -> if (sin(time * 2f) > 0.6f) "brunnen#cool" else "brunnen"
+            BuildingType.MARKT -> "glocke#hot"
+            BuildingType.TAVERNE -> "schenke#hot"
+            BuildingType.SOELDNERGILDE -> if (sin(time * 1.6f) > 0.4f) "turm#cool" else "turm"
+            BuildingType.BRUECKE, BuildingType.STRASSE -> "mahnmal#cool"
             // Fraktionseigene Verteidigung: vorhandene Bauwerke, je Wirkung anders gefärbt
             else -> when (b.defense) {
                 DefenseKind.THORNS -> "mahnmal#hot"
@@ -804,7 +849,7 @@ class Renderer {
         for (y in ty0..ty1) for (x in tx0..tx1) {
             val i = g.idx(x, y)
             if (g.building[i] >= 0) drawBuilding(c, x + 0.5f, y + 0.55f, BuildingType.entries[g.building[i]], time + i)
-            else if (g.rivalBuilding[i] >= 0) drawBuilding(c, x + 0.5f, y + 0.55f, BuildingType.entries[g.rivalBuilding[i]], time + i)
+            else if (g.rivalBuilding[i] >= 0 && g.visible(x, y)) drawBuilding(c, x + 0.5f, y + 0.55f, BuildingType.entries[g.rivalBuilding[i]], time + i)
         }
         // Belagerungsspuren: Risse an beschädigten Bauten, Trümmer an zerstörten Stellen.
         for (y in ty0..ty1) for (x in tx0..tx1) {

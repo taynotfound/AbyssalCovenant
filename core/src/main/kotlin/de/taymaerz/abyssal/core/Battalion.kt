@@ -19,19 +19,19 @@ enum class BattalionAbility(
     val color: Int,
 ) {
     SCHILDWALL("Schildwall|Shield Wall", "10 s lang −40 % Schaden, aber 40 % langsamer.|For 10 s −40 % damage taken, but 40 % slower.",
-        Role.FRONT, 4, 10f, 40f, 0xFF80B0FF.toInt()),
+        Role.FRONT, 3, 10f, 40f, 0xFF80B0FF.toInt()),
     STURMANGRIFF("Sturmangriff|Charge", "6 s lang +60 % Tempo und +30 % Schaden.|For 6 s +60 % speed and +30 % damage.",
         Role.FRONT, 6, 6f, 45f, 0xFFFF7040.toInt()),
     SALVE("Salve|Volley", "Jede Einheit feuert sofort einen Schuss mit anderthalbfacher Wucht.|Every unit fires one shot at once with one and a half times the force.",
-        Role.FERN, 4, 0f, 30f, 0xFFFFE080.toInt()),
+        Role.FERN, 3, 0f, 30f, 0xFFFFE080.toInt()),
     SCHNELLFEUER("Schnellfeuer|Rapid Fire", "10 s lang schießen alle ein Drittel schneller.|For 10 s everyone shoots a third faster.",
         Role.FERN, 6, 10f, 50f, 0xFFFFB040.toInt()),
     SAMMELN("Sammeln|Rally", "Alle Einheiten des Bataillons und ihre Nachbarn heilen 25 % ihres Lebens.|All units of the battalion and their neighbours heal 25 % of their health.",
-        Role.STUETZE, 4, 0f, 45f, 0xFF60E080.toInt()),
+        Role.STUETZE, 3, 0f, 45f, 0xFF60E080.toInt()),
     KRIEGSTROMMEL("Kriegstrommel|War Drum", "10 s lang schlagen alle Kreaturen nahe dem Bataillon 15 % härter.|For 10 s all creatures near the battalion strike 15 % harder.",
         Role.STUETZE, 6, 10f, 50f, 0xFFE06060.toInt()),
     BOMBARDEMENT("Bombardement|Bombardment", "Jede Einheit beschießt den nächsten Helden und alles um ihn herum.|Every unit shells the nearest hero and everything around him.",
-        Role.BELAGERER, 4, 0f, 40f, 0xFFFFA040.toInt()),
+        Role.BELAGERER, 3, 0f, 40f, 0xFFFFA040.toInt()),
     STELLUNG("Stellung beziehen|Dig In", "12 s lang stehen sie still und schlagen 40 % härter.|For 12 s they stand still and strike 40 % harder.",
         Role.BELAGERER, 6, 12f, 50f, 0xFFC0A080.toInt()),
     UNERSCHUETTERLICH("Unerschütterlich|Unbreakable", "Nur volle Bataillone: 8 s lang fällt keine Einheit.|Full battalions only: for 8 s no unit falls.",
@@ -49,8 +49,8 @@ enum class BattalionAbility(
  */
 class Battalion(val number: Int, val body: Body) {
     companion object {
-        const val MIN = 4
-        const val MAX = 8
+        const val MIN = 3
+        const val MAX = 9
         /** So nah müssen zwei weitere Kameraden stehen, damit die Formation hält. */
         const val FORMATION = 3f
     }

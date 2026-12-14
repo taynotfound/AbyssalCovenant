@@ -569,6 +569,11 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     // =====================================================================
 
     override fun toast(msg: String) = overlay.toast(msg)
+    override fun openBuilding(b: de.taymaerz.abyssal.core.BuildingType): Boolean {
+        if (!screens.hasWorksMenu(b)) return false
+        screens.works(b)
+        return true
+    }
     override fun viewportTop(): Float = if (overlay.hudBottom > 0) overlay.hudBottom else insetTop + dpf(150f)
     override fun viewportBottom(): Float = if (overlay.dockTop > 0) overlay.dockTop else gameView.height - insetBottom - dpf(70f)
     override fun highlightTiles(): List<Int> {

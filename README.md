@@ -438,12 +438,12 @@ einem dauerhaften Vorteil. Du kannst es auch **jagen** (sofortige Beute) oder **
 
 ## Bataillone
 
-Ab **4 Einheiten des gleichen Typs** schließen sie sich zu einem **Bataillon** zusammen, mit **8** ist es voll.
-Kommen mehr dazu, füllen sie zuerst bestehende Bataillone; ab 4 freien entsteht ein weiteres. Fällt ein Bataillon
-unter 4, löst es sich auf. Der Vorbote, sein Gefolge, Leihgaben und verschmolzene Einheiten bleiben außen vor.
+Ab **3 Einheiten des gleichen Typs** schließen sie sich zu einem **Bataillon** zusammen, mit **9** ist es voll (ein 3×3-Block,
+der genau in einen 3 Felder breiten Weg passt). Kommen mehr dazu, füllen sie zuerst bestehende Bataillone; ab 3 freien entsteht
+ein weiteres. Fällt ein Bataillon unter 3, löst es sich auf. Der Vorbote, sein Gefolge, Leihgaben und verschmolzene Einheiten bleiben außen vor.
 
 - **Formation:** Stehen zwei Kameraden in der Nähe, nimmt jede Einheit 2 % weniger Schaden und teilt 1,5 % mehr aus,
-  jeweils je Einheit im Bataillon (voll: −16 % / +12 %).
+  jeweils je Einheit im Bataillon (voll: −18 % / +13,5 %).
 - **Banner:** Außerhalb der Kämpfe sammeln sich alle um den Bannerträger. Im Kampf nehmen sie sein Ziel, wenn es in
   Reichweite ist. Über ihm weht eine Fahne mit einem Punkt je Einheit, die bei vollem Bataillon golden sind.
 - **Ehrentitel:** Nach 20, 50 und 100 erschlagenen Helden heißt es „die Bewährten“, „die Eisernen“ und
@@ -453,15 +453,51 @@ unter 4, löst es sich auf. Der Vorbote, sein Gefolge, Leihgaben und verschmolze
 
 | Fähigkeit | Rolle | ab | Wirkung | Abklingzeit |
 |---|---|---|---|---|
-| Schildwall | Front | 4 | 10 s −40 % Schaden, 40 % langsamer | 40 s |
+| Schildwall | Front | 3 | 10 s −40 % Schaden, 40 % langsamer | 40 s |
 | Sturmangriff | Front | 6 | 6 s +60 % Tempo, +30 % Schaden | 45 s |
-| Salve | Fern | 4 | sofort ein Schuss jeder Einheit mit 150 % | 30 s |
+| Salve | Fern | 3 | sofort ein Schuss jeder Einheit mit 150 % | 30 s |
 | Schnellfeuer | Fern | 6 | 10 s ein Drittel schneller | 50 s |
-| Sammeln | Unterstützer | 4 | Bataillon und Nachbarn heilen 25 % | 45 s |
+| Sammeln | Unterstützer | 3 | Bataillon und Nachbarn heilen 25 % | 45 s |
 | Kriegstrommel | Unterstützer | 6 | 10 s alle Kreaturen in der Nähe +15 % Schaden | 50 s |
-| Bombardement | Belagerer | 4 | jede Einheit beschießt einen Helden samt Umgebung | 40 s |
+| Bombardement | Belagerer | 3 | jede Einheit beschießt einen Helden samt Umgebung | 40 s |
 | Stellung beziehen | Belagerer | 6 | 12 s unbeweglich, +40 % Schaden | 50 s |
-| Unerschütterlich | alle | 8 | 8 s fällt keine Einheit | 75 s |
+| Unerschütterlich | alle | 9 | 8 s fällt keine Einheit | 75 s |
+
+## Wege, Wasser und Handel
+
+**Wege sind drei Felder breit.** Jede Grabmarkierung erfasst das Feld und seine acht Nachbarn, also ergibt eine
+gezogene Linie einen Gang von drei Feldern Breite. Brücken und Straßen werden ebenso breit gelegt. So passt ein volles
+Bataillon (3×3) hindurch.
+
+| Bau | Kosten | Wirkung |
+|---|---|---|
+| Werft | 60 Basalt, 60 Gold | direkt am Wasser; Hafen für 3 Schiffe je Werft |
+| Wasserbrutplatz | 50 Basalt, 40 Gold | direkt am Wasser; alle 90 s schlüpft ein Wassergeschöpf (15 Nahrung), höchstens 2 je Brutplatz. Wassergeschöpfe kämpfen am Ufer mit +30 % Wucht |
+| Brücke | 30 Basalt, 10 Gold | auf tiefem Wasser neben festem Boden: macht es begehbar |
+| Straße | 4 Basalt | auf Gang oder Brücke: eigene Einheiten +20 % Tempo, +5 % Verteidigung |
+| Markt | 50 Basalt, 60 Gold | kauft und verkauft Basalt, Nahrung, Essenz, Forschung und Relikte (Aufschlag 25 %, Abschlag 20 %, Feilschen hilft) |
+| Taverne | 45 Basalt, 50 Gold | Gerüchte: ein Fundort im Niemandsland, 10 s freie Sicht auf ein Feindesgebiet, oder wer in der nächsten Welle kommt |
+| Söldnergilde | 90 Basalt, 150 Gold | nur eine; siehe unten |
+
+**Schiffe:** Fischerboot (+1 Nahrung je 3 Wasserfelder am Morgen, höchstens 25), Handelsschiff (+30 Gold am Morgen),
+Galeere (beschießt Helden bis 3 Felder vom Ufer).
+
+**Nebel des Krieges (PvP):** Sichtbar ist nur das eigene Gebiet, der Umkreis eigener Gänge und was du im Niemandsland
+gegraben hast. Gerüchte aus der Taverne lüften ihn kurz.
+
+### Söldnergilde
+
+- **Söldnergilde:** jeden Tag 3 zufällige Einheiten zu horrenden Preisen (Wert ×5).
+- **Prunkvolle Söldnergilde** (Ausbau 1500 Gold, die Gildenkasse zahlt mit): 13 zur Wahl, dazu alle zwei Tage ein
+  Raubzug ins Feindesland. Die Söldner kämpfen, bis ein feindliches Bauwerk fällt oder fünf feindliche Einheiten tot
+  sind. Die Beute ist 25 % des Werts in Gold: 30 % davon bekommst du, 70 % die Gilde.
+- **Große Söldnergilde** (nach 15 erfolgreichen Raubzügen): doppelte Truppen auf zufälligen Stufen, mindestens zwei
+  Helden je Raubzug, dauerhaft Training von 3 zufälligen Stufe-3-Kreaturen (Wert ×10) und jede Woche ein Held zu
+  absurden Preisen.
+- **Ruf** (Ansehen, Pakte, Beliebtheit des Vorboten) macht Söldner billiger.
+- **Helden abwerben** kostet 2000 Gold und braucht hohen Ruf (ab 50) und eine mindestens gleich große Gilde. Außerdem
+  muss dein Vorbote **beliebter** sein als der Zielfeind. Feinde mit großer Gilde können deine Söldnerhelden auf
+  dieselbe Weise abwerben.
 
 ## Der Vorbote und die Heldenschmiede
 

@@ -41,6 +41,8 @@ class GameView(context: Context, private val host: Host) : View(context) {
         fun viewportTop(): Float
         fun viewportBottom(): Float
         fun highlightTiles(): List<Int>
+        /** Öffnet das Menü eines Hauses (Werft, Markt, …); false, wenn es keins hat. */
+        fun openBuilding(b: BuildingType): Boolean = false
     }
 
     var mode: Mode = Mode.Hand
@@ -265,7 +267,10 @@ class GameView(context: Context, private val host: Host) : View(context) {
         val free = g.walkable(i) && g.room[i] < 0 && g.building[i] < 0 && g.trap[i] < 0 && g.tiles[i] == de.taymaerz.abyssal.core.Tile.FLOOR
         cursor = when (val m = mode) {
             is Mode.Cast -> Renderer.Cursor(tx, ty, g.essence >= m.spell.essence, m.spell.radius)
-            Mode.Demolish -> Renderer.Cursor(tx, ty, g.building[i] >= 0 || g.trap[i] >= 0 || g.room[i] >= 0)
+            Mode.Demolish -> Renderer.Cursor(tx, ty, g.building[i] >= 0 || g.trap[i] >= 0 || g.room[i] >= 0 || g.road[i])
+            is Mode.Build -> if (m.type == BuildingType.BRUECKE) Renderer.Cursor(tx, ty, g.tiles[i] == de.taymaerz.abyssal.core.Tile.WASSER)
+                else if (m.type == BuildingType.STRASSE) Renderer.Cursor(tx, ty, !g.road[i] && (g.tiles[i] == de.taymaerz.abyssal.core.Tile.FLOOR || g.tiles[i] == de.taymaerz.abyssal.core.Tile.BRUECKE))
+                else Renderer.Cursor(tx, ty, free)
             else -> Renderer.Cursor(tx, ty, free)
         }
     }
@@ -282,7 +287,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
         if (i == lastPaint) return
         lastPaint = i
         when (val m = mode) {
-            Mode.Dig -> { if (!g.noMansLand(tx, ty)) g.locked(tx, ty)?.let { error(it); return }; g.setDigMark(tx, ty, digValue); Coop.send(Coop.dig(tx, ty, digValue)); buzz(HapticFeedbackConstants.CLOCK_TICK); Sfx.play(Sfx.S.MARK, 35) }
+            Mode.Dig -> { if (!g.noMansLand(tx, ty)) g.locked(tx, ty)?.let { error(it); return }; g.markPath(tx, ty, digValue); Coop.send(Coop.dig(tx, ty, digValue)); buzz(HapticFeedbackConstants.CLOCK_TICK); Sfx.play(Sfx.S.MARK, 35) }
             is Mode.Room -> {
                 val err = g.paintRoom(tx, ty, m.type)
                 if (err != null) error(err) else { Coop.send(Coop.room(tx, ty, m.type)); buzz(HapticFeedbackConstants.CLOCK_TICK); Sfx.play(Sfx.S.MARK, 35) }
@@ -361,11 +366,13 @@ class GameView(context: Context, private val host: Host) : View(context) {
                 val n = g.roomTiles(type)
                 host.toast(tr("${type.label}: $n Felder", "${type.label}: $n tiles") + if (n < de.taymaerz.abyssal.core.MIN_ROOM_TILES) tr(" – zu klein, braucht 9", " – too small, needs 9") else " – ${type.info}")
             }
-            g.building[i] >= 0 -> host.toast(BuildingType.entries[g.building[i]].let { "${it.label}: ${it.info}" })
+            g.building[i] >= 0 -> BuildingType.entries[g.building[i]].let { if (!host.openBuilding(it)) host.toast("${it.label}: ${it.info}") }
             g.trap[i] >= 0 -> host.toast(TrapType.entries[g.trap[i]].let { tr("${it.label}: ${it.info} · Ladungen ${g.trapUses[i]}", "${it.label}: ${it.info} · Charges ${g.trapUses[i]}") })
             g.tiles[i] == de.taymaerz.abyssal.core.Tile.HEART -> host.toast(tr("Der Herzstein: ${g.heartHp.toInt()} Leben. Fällt er, ist alles verloren. Basis: ${g.baseLives} Aufbauten übrig, Integrität ${g.baseIntegrity.toInt()} %.", "The Heartstone: ${g.heartHp.toInt()} health. If it falls, all is lost. Base: ${g.baseLives} rebuilds left, integrity ${g.baseIntegrity.toInt()} %."))
             g.tiles[i] == de.taymaerz.abyssal.core.Tile.TREPPE -> host.toast(if (g.canDestroyStairs()) tr("Die Treppe. Hier steigen die Wellen herauf. Du hast alles erforscht: Mit Abreißen lässt sie sich zum Einsturz bringen.", "The stairs. The waves climb up here. You have researched everything: demolish to collapse them.") else tr("Die Treppe. Hier steigen die Wellen herauf. Unzerstörbar, bis alle Forschungen deiner Fraktionen erforscht sind.", "The stairs. The waves climb up here. Indestructible until every research of your factions is complete."))
             g.tiles[i] == de.taymaerz.abyssal.core.Tile.GATE -> host.toast(tr("Das Oberwelttor. Hier kommt die Lichtwacht herein.", "The surface gate. This is where the Lightwatch comes in."))
+            g.tiles[i] == de.taymaerz.abyssal.core.Tile.BRUECKE -> host.toast(tr("Eine Brücke über den See." + (if (g.road[i]) " Mit Straße: +20 % Tempo, +5 % Verteidigung." else ""), "A bridge across the lake." + (if (g.road[i]) " With a road: +20 % speed, +5 % defence." else "")))
+            g.road[i] -> host.toast(tr("Straße: eigene Einheiten +20 % Tempo, +5 % Verteidigung.", "Road: own units +20 % speed, +5 % defence."))
             g.tiles[i] == de.taymaerz.abyssal.core.Tile.WASSER -> host.toast(tr("Tiefes Wasser eines Höhlensees: nicht begehbar und nicht zu graben.", "Deep water of a cave lake: cannot be walked or dug."))
             g.biomeAt(i) != de.taymaerz.abyssal.core.Biome.FELS -> g.biomeAt(i).let { host.toast("${it.label}: ${it.info}") }
         }

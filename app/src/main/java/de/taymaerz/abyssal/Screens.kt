@@ -10,6 +10,29 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import de.taymaerz.abyssal.core.Artifact
+import de.taymaerz.abyssal.core.shipCap
+import de.taymaerz.abyssal.core.shipCount
+import de.taymaerz.abyssal.core.buildShip
+import de.taymaerz.abyssal.core.buyPrice
+import de.taymaerz.abyssal.core.sellPrice
+import de.taymaerz.abyssal.core.trade
+import de.taymaerz.abyssal.core.rumourPrice
+import de.taymaerz.abyssal.core.buyRumour
+import de.taymaerz.abyssal.core.reputation
+import de.taymaerz.abyssal.core.guildPriceFactor
+import de.taymaerz.abyssal.core.upgradePrice
+import de.taymaerz.abyssal.core.guildOffers
+import de.taymaerz.abyssal.core.hirePrice
+import de.taymaerz.abyssal.core.hireMercenary
+import de.taymaerz.abyssal.core.trainElite
+import de.taymaerz.abyssal.core.trainPrice
+import de.taymaerz.abyssal.core.hireHero
+import de.taymaerz.abyssal.core.poachTargets
+import de.taymaerz.abyssal.core.poachProblem
+import de.taymaerz.abyssal.core.poach
+import de.taymaerz.abyssal.core.poachPrice
+import de.taymaerz.abyssal.core.upgradeGuild
+import de.taymaerz.abyssal.core.Guild
 import de.taymaerz.abyssal.core.payRivalTribute
 import de.taymaerz.abyssal.core.raidRival
 import de.taymaerz.abyssal.core.rivalDefense
@@ -243,7 +266,7 @@ class Screens(private val a: MainActivity) {
 
     private fun buildDig(s: Sheet) {
         val hl = g.objective?.hint == de.taymaerz.abyssal.core.Hint.DIG
-        s.add(Ui.card(a, iconPreview(Icon.PICK), tr("Graben", "Dig"), tr("Wische über Fels, um Felder zu markieren. Wichtel schlagen sie frei: +6 Basalt je Feld, ${String.format("%.1f", g.digSeconds())} s Arbeit.", "Swipe over rock to mark tiles. Imps break them free: +6 basalt per tile, ${String.format("%.1f", g.digSeconds())} s of work."),
+        s.add(Ui.card(a, iconPreview(Icon.PICK), tr("Graben", "Dig"), tr("Wische über Fels, um Felder zu markieren – Wege sind immer drei Felder breit. Wichtel schlagen sie frei: +6 Basalt je Feld, ${String.format("%.1f", g.digSeconds())} s Arbeit.", "Swipe over rock to mark tiles – paths are always three tiles wide. Imps break them free: +6 basalt per tile, ${String.format("%.1f", g.digSeconds())} s of work."),
             state = stateChip(tr("${g.imps.size} Wichtel", "${g.imps.size} imps"), Pal.GOLD), highlighted = hl) { pick(Mode.Dig, tr("Wische über Fels. Nochmal wischen hebt die Markierung auf.", "Swipe over rock. Swipe again to clear the mark.")) })
         s.add(Ui.card(a, impPreview(), tr("Grubenwichtel rufen", "Summon a pit imp"), tr("Mehr Wichtel graben, reparieren und forschen schneller.", "More imps dig, repair and research faster."),
             costs(gold = de.taymaerz.abyssal.core.Balance.IMP_COST_GOLD.toInt()), state = stateChip("${g.imps.size}/${de.taymaerz.abyssal.core.Balance.MAX_IMPS}", Pal.DIM)) {
@@ -288,10 +311,16 @@ class Screens(private val a: MainActivity) {
     private fun buildBuildings(s: Sheet) {
         lastForeign = null
         s.para(tr("Bauten stehen auf einem freien Gangfeld und wirken sofort: Unterhaltung hebt die Hingabe, Abschreckung die Furcht.", "Buildings stand on a free corridor tile and work at once: entertainment raises devotion, intimidation raises fear."))
+        val houses = worksTypes.filter { g.buildingCount(it) > 0 }
+        if (houses.isNotEmpty()) s.add(buttons(*houses.map { h -> Ui.button(a, h.label, primary = false) { works(h) } }.toTypedArray()))
         for (b in BuildingType.entries.filter { it.faction == null || it.faction in g.ownedFactions() }.sortedBy { if (it.faction == null || it.faction == g.faction) 0 else 1 }) {
             foreignHeader(s, b.faction)
             val locked = b.requires?.let { !g.has(it) } ?: false
-            val count = g.buildingCount(b)
+            val count = when (b) {
+                BuildingType.BRUECKE -> g.tiles.count { it == de.taymaerz.abyssal.core.Tile.BRUECKE }
+                BuildingType.STRASSE -> g.road.count { it }
+                else -> g.buildingCount(b)
+            }
             val effect = buildList {
                 if (b.devotion > 0) add(tr("+Hingabe", "+Devotion")); if (b.fear > 0) add(tr("+Furcht", "+Fear"))
             }.joinToString(" · ")
@@ -299,7 +328,12 @@ class Screens(private val a: MainActivity) {
                 costs(basalt = b.basalt, gold = b.gold),
                 state = if (locked) IconView(a, Icon.LOCK, Pal.MUTED).apply { layoutParams = LinearLayout.LayoutParams(dp(22f), dp(22f)) } else if (count > 0) stateChip("×$count", Pal.GOLD) else stateChip(effect, Pal.DIM),
                 enabled = !locked, highlighted = g.objectiveIndex == 7 && !locked && count == 0) {
-                if (locked) a.toast(tr("Erst erforschen: ${b.requires!!.label}.", "Research first: ${b.requires!!.label}.")) else pick(Mode.Build(b), tr("Tippe auf ein freies Gangfeld.", "Tap a free corridor tile."))
+                if (locked) a.toast(tr("Erst erforschen: ${b.requires!!.label}.", "Research first: ${b.requires!!.label}.")) else pick(Mode.Build(b), when {
+                    b == BuildingType.BRUECKE -> tr("Tippe auf tiefes Wasser neben festem Boden.", "Tap deep water next to solid ground.")
+                    b == BuildingType.STRASSE -> tr("Tippe auf einen Gang oder eine Brücke.", "Tap a corridor or a bridge.")
+                    b.needsWater -> tr("Tippe auf ein freies Gangfeld direkt am Wasser.", "Tap a free corridor tile right by the water.")
+                    else -> tr("Tippe auf ein freies Gangfeld.", "Tap a free corridor tile.")
+                })
             })
         }
     }
@@ -1026,6 +1060,143 @@ class Screens(private val a: MainActivity) {
             minHeight = dp(36f)
             setPadding(dp(10f), dp(6f), dp(10f), dp(6f))
         }
+
+    // =====================================================================
+    // Werke: Werft, Wasserbrutplatz, Markt, Taverne, Söldnergilde
+    // =====================================================================
+
+    private val worksTypes = listOf(BuildingType.WERFT, BuildingType.WASSERBRUT, BuildingType.MARKT, BuildingType.TAVERNE, BuildingType.SOELDNERGILDE)
+    fun hasWorksMenu(b: BuildingType) = b in worksTypes
+    private var lastRumour: String? = null
+
+    fun works(b: BuildingType) {
+        open(Dock.BUILD) { s ->
+            when (b) {
+                BuildingType.WERFT -> shipyard(s)
+                BuildingType.WASSERBRUT -> hatchery(s)
+                BuildingType.MARKT -> bazaar(s)
+                BuildingType.TAVERNE -> tavern(s)
+                BuildingType.SOELDNERGILDE -> guildSheet(s)
+                else -> s.para(b.info)
+            }
+            val others = worksTypes.filter { it != b && g.buildingCount(it) > 0 }
+            if (others.isNotEmpty()) {
+                s.section(tr("Weitere Häuser", "Other houses"))
+                for (o in others) s.add(Ui.card(a, buildingPreview(o), o.label, o.info, onClick = { works(o) }))
+            }
+        }
+    }
+
+    private fun shipyard(s: Sheet) {
+        s.header(Icon.ANVIL, BuildingType.WERFT.label, tr("Hafen: ${g.shipCount}/${g.shipCap} Schiffe", "Harbour: ${g.shipCount}/${g.shipCap} ships"))
+        s.para(tr("Jede Werft fasst ${de.taymaerz.abyssal.core.Works.SHIPS_PER_YARD} Schiffe. Fischer und Händler arbeiten jeden Morgen, Galeeren beschießen Helden am Ufer.",
+            "Each shipyard holds ${de.taymaerz.abyssal.core.Works.SHIPS_PER_YARD} ships. Fishers and traders work every morning, galleys shoot heroes by the shore."), Pal.DIM, 12.5f)
+        for (t in de.taymaerz.abyssal.core.ShipType.entries) {
+            val n = g.ships[t] ?: 0
+            s.add(Ui.card(a, iconPreview(if (t == de.taymaerz.abyssal.core.ShipType.GALEERE) Icon.SWORD else if (t == de.taymaerz.abyssal.core.ShipType.FISCHERBOOT) Icon.FOOD else Icon.GOLD), t.label, t.info,
+                costs(basalt = t.basalt, gold = t.gold), state = if (n > 0) stateChip("×$n", Pal.GOLD) else null, enabled = g.shipCount < g.shipCap) {
+                act(g.buildShip(t), tr("${t.label} läuft vom Stapel.", "${t.label} launched."))
+            })
+        }
+    }
+
+    private fun hatchery(s: Sheet) {
+        val yards = g.buildingCount(BuildingType.WASSERBRUT)
+        val water = g.creatures.count { it.body in de.taymaerz.abyssal.core.Works.AQUATIC }
+        s.header(Icon.EGG, BuildingType.WASSERBRUT.label, tr("Wassergeschöpfe: $water/${yards * de.taymaerz.abyssal.core.Works.WATER_PER_HATCHERY}", "Water creatures: $water/${yards * de.taymaerz.abyssal.core.Works.WATER_PER_HATCHERY}"))
+        s.para(tr("Alle ${de.taymaerz.abyssal.core.Works.HATCH_SECONDS.toInt()} Sekunden schlüpft hier ein Wassergeschöpf (${de.taymaerz.abyssal.core.Works.HATCH_FOOD.toInt()} Nahrung), höchstens ${de.taymaerz.abyssal.core.Works.WATER_PER_HATCHERY} je Brutplatz. Am Ufer kämpfen sie mit +30 % Wucht.",
+            "Every ${de.taymaerz.abyssal.core.Works.HATCH_SECONDS.toInt()} seconds a water creature hatches here (${de.taymaerz.abyssal.core.Works.HATCH_FOOD.toInt()} food), at most ${de.taymaerz.abyssal.core.Works.WATER_PER_HATCHERY} per hatchery. By the shore they fight with +30 % force."), Pal.DIM, 12.5f)
+        for (b in de.taymaerz.abyssal.core.Works.AQUATIC) s.add(Ui.card(a, bodyPreview(b), b.label, b.info, onClick = null))
+    }
+
+    private fun bazaar(s: Sheet) {
+        s.header(Icon.GOLD, BuildingType.MARKT.label, tr("${g.gold.toInt()} Gold", "${g.gold.toInt()} gold"))
+        s.para(tr("Kaufe und verkaufe jeden Rohstoff. Feilschen deines Vorboten drückt die Preise.", "Buy and sell every resource. Your herald's haggling improves the prices."), Pal.DIM, 12.5f)
+        for (w in de.taymaerz.abyssal.core.Ware.entries) {
+            val lot = if (w == de.taymaerz.abyssal.core.Ware.RELIKT) 1 else 10
+            val big = if (w == de.taymaerz.abyssal.core.Ware.RELIKT) 3 else 50
+            s.section(w.label)
+            s.para(tr("Kauf $lot: ${g.buyPrice(w, lot)} Gold · Verkauf $lot: ${g.sellPrice(w, lot)} Gold", "Buy $lot: ${g.buyPrice(w, lot)} gold · sell $lot: ${g.sellPrice(w, lot)} gold"), Pal.MUTED, 12f)
+            s.add(buttons(
+                Ui.button(a, "+$lot") { act(g.trade(w, lot, buy = true)) },
+                Ui.button(a, "+$big") { act(g.trade(w, big, buy = true)) },
+                Ui.button(a, "−$lot", primary = false) { act(g.trade(w, lot, buy = false)) },
+                Ui.button(a, "−$big", primary = false) { act(g.trade(w, big, buy = false)) },
+            ))
+        }
+    }
+
+    private fun tavern(s: Sheet) {
+        s.header(Icon.EYE, BuildingType.TAVERNE.label, tr("${g.gold.toInt()} Gold", "${g.gold.toInt()} gold"))
+        s.para(tr("Wer genug zahlt, hört, was man sich erzählt.", "Pay enough and you hear what people say."), Pal.DIM, 12.5f)
+        lastRumour?.let { s.para("„$it“", Pal.GOLD, 13.5f) }
+        for (r in de.taymaerz.abyssal.core.Rumour.entries) {
+            s.add(Ui.card(a, iconPreview(when (r) {
+                de.taymaerz.abyssal.core.Rumour.FUNDORT -> Icon.MAP
+                de.taymaerz.abyssal.core.Rumour.FEINDESLAND -> Icon.EYE
+                de.taymaerz.abyssal.core.Rumour.WELLE -> Icon.SUN
+            }), r.label, r.info, costs(gold = g.rumourPrice(r))) {
+                val (ok, text) = g.buyRumour(r)
+                if (ok) { lastRumour = text; refresh() } else a.toast(text)
+            })
+        }
+    }
+
+    private fun guildSheet(s: Sheet) {
+        val gd = g.guild
+        s.header(Icon.GOLD, gd.label, tr("Ruf ${g.reputation}/100 · Söldnerpreise ×${"%.2f".format(g.guildPriceFactor)} · Kasse ${gd.treasury.toInt()}",
+            "Reputation ${g.reputation}/100 · mercenary prices ×${"%.2f".format(g.guildPriceFactor)} · chest ${gd.treasury.toInt()}"))
+        if (gd.tier == 0) {
+            s.para(tr("Die Gilde öffnet morgen früh ihre Tore.", "The guild opens its gates tomorrow morning."), Pal.MUTED, 12.5f)
+            return
+        }
+        // Raubzug
+        if (gd.tier >= 2) {
+            s.section(tr("Raubzüge", "Raids"))
+            s.add(liveText({
+                val r = g.guild.raid
+                if (r != null) tr("Unterwegs gegen ${r.target}: ${r.troops.size} Söldner" + (if (r.heroes > 0) ", ${r.heroes} Helden" else "") + " · zurück in ${r.left.toInt()} s",
+                    "Out against ${r.target}: ${r.troops.size} mercenaries" + (if (r.heroes > 0) ", ${r.heroes} heroes" else "") + " · back in ${r.left.toInt()} s")
+                else tr("Nächster Raubzug an Tag ${g.guild.nextRaidDay}.", "Next raid on day ${g.guild.nextRaidDay}.")
+            }))
+            s.para(tr("Erfolgreich: ${gd.runs}" + (if (gd.tier == 2) " von ${Guild.RUNS_TO_GRAND} bis zur Großen Gilde" else "") + ". Beute: ${(Guild.LOOT_SHARE * 100).toInt()} % des Werts, davon ${(Guild.PLAYER_SHARE * 100).toInt()} % für dich.",
+                "Successful: ${gd.runs}" + (if (gd.tier == 2) " of ${Guild.RUNS_TO_GRAND} to the Grand Guild" else "") + ". Spoils: ${(Guild.LOOT_SHARE * 100).toInt()} % of the value, ${(Guild.PLAYER_SHARE * 100).toInt()} % of that for you."), Pal.MUTED, 12f)
+        } else {
+            s.add(Ui.card(a, buildingPreview(BuildingType.SOELDNERGILDE), tr("Prunkvoll ausbauen", "Make it splendid"),
+                tr("13 Söldner zur Wahl und regelmäßige Raubzüge ins Feindesland. Die Gildenkasse zahlt mit.", "13 mercenaries to choose from and regular raids into enemy land. The guild chest chips in."),
+                costs(gold = g.upgradePrice)) { act(g.upgradeGuild(), tr("Die Gilde glänzt.", "The guild gleams.")) })
+        }
+        s.section(tr("Söldner zum Anheuern", "Mercenaries for hire"))
+        val offers = g.guildOffers()
+        if (offers.isEmpty()) s.para(tr("Alle angeheuert. Morgen kommen neue.", "All hired. New ones come tomorrow."), Pal.MUTED, 12f)
+        for (b in offers.distinct()) {
+            val n = offers.count { it == b }
+            s.add(Ui.card(a, bodyPreview(b), b.label, tr("Stufe ${b.tier} · ${b.info}", "Tier ${b.tier} · ${b.info}"), costs(gold = g.hirePrice(b)),
+                state = if (n > 1) stateChip("×$n", Pal.GOLD) else null) { act(g.hireMercenary(b), tr("${b.label} angeheuert.", "${b.label} hired.")) })
+        }
+        if (gd.tier >= 3) {
+            s.section(tr("Elitetraining", "Elite training"))
+            for (b in gd.elite.distinct()) s.add(Ui.card(a, bodyPreview(b), b.label, tr("Ausgebildet, erfahren, sofort kampfbereit.", "Trained, seasoned, ready to fight."), costs(gold = g.trainPrice(b))) {
+                act(g.trainElite(b), tr("${b.label} ausgebildet.", "${b.label} trained."))
+            })
+            gd.heroOffer?.let { h ->
+                s.section(tr("Held der Woche", "Hero of the week"))
+                s.add(Ui.card(a, bodyPreview(h.look), h.name, tr("Ein Söldnerheld: 3,5-faches Leben, 2,8-facher Schaden.", "A mercenary hero: 3.5× health, 2.8× damage."), costs(gold = h.price)) {
+                    act(g.hireHero(), tr("${h.name} schließt sich an.", "${h.name} joins."))
+                })
+            }
+        }
+        val targets = g.poachTargets()
+        s.section(tr("Helden abwerben", "Poach heroes"))
+        s.para(tr("Braucht Ruf ab ${Guild.HIGH_REPUTATION}, eine mindestens gleich große Gilde, ${g.poachPrice} Gold – und ${g.herald.name} muss beliebter sein als das Ziel (Beliebtheit ${g.herald.popularity}).",
+            "Needs reputation ${Guild.HIGH_REPUTATION}+, a guild at least as large, ${g.poachPrice} gold – and ${g.herald.name} must be more popular than the target (popularity ${g.herald.popularity})."), Pal.MUTED, 12f)
+        if (targets.isEmpty()) s.para(tr("Gerade kein feindlicher Held in Reichweite.", "No enemy hero within reach right now."), Pal.MUTED, 12f)
+        for (t in targets) {
+            val problem = g.poachProblem(t)
+            s.add(Ui.card(a, iconPreview(Icon.SWORD), t.name, tr("Dient ${t.owner} · Beliebtheit ${t.popularity} · Gildenstufe ${t.guildTier}", "Serves ${t.owner} · popularity ${t.popularity} · guild tier ${t.guildTier}") + (problem?.let { "\n$it" } ?: ""),
+                costs(gold = g.poachPrice), enabled = problem == null) { act(g.poach(t.key)) })
+        }
+    }
 
     fun market() {
         g.ensureMarket()

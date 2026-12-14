@@ -843,6 +843,15 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     // Befehle der Darstellung
     // =====================================================================
 
+    /**
+     * Wege sind drei Felder breit: Eine Grabmarkierung erfasst das Feld und seine acht Nachbarn – so passt ein
+     * volles Bataillon (3×3) hindurch. Gezogene Linien ergeben Gänge von drei Feldern Breite.
+     */
+    fun markPath(x: Int, y: Int, mark: Boolean) {
+        val r = Balance.PATH_WIDTH / 2
+        for (yy in y - r..y + r) for (xx in x - r..x + r) if (inside(xx, yy) && locked(xx, yy).let { it == null || noMansLand(xx, yy) }) setDigMark(xx, yy, mark)
+    }
+
     fun setDigMark(x: Int, y: Int, mark: Boolean) {
         if (!own(x, y) && !noMansLand(x, y)) return
         val i = idx(x, y)
@@ -905,7 +914,17 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     }
 
     /** Brücke (verwandelt Wasser) und Straße (liegt über Gang oder Brücke). */
+    /** Brücken und Straßen werden wie alle Wege drei Felder breit gelegt: die Mitte zuerst, dann was ringsum passt. */
     private fun placeOverlay(x: Int, y: Int, type: BuildingType): String? {
+        placeOverlayTile(x, y, type)?.let { return it }
+        val r = Balance.PATH_WIDTH / 2
+        repeat(2) {
+            for (yy in y - r..y + r) for (xx in x - r..x + r) if ((xx != x || yy != y) && inside(xx, yy) && own(xx, yy)) placeOverlayTile(xx, yy, type)
+        }
+        return null
+    }
+
+    private fun placeOverlayTile(x: Int, y: Int, type: BuildingType): String? {
         val i = idx(x, y)
         val cost = type.basalt * herald.buildMult
         if (type == BuildingType.BRUECKE) {
@@ -964,6 +983,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (!own(x, y)) return
         val i = idx(x, y)
         if (building[i] >= 0 || trap[i] >= 0 || room[i] >= 0) mapVersion++
+        // Erst das Haus, dann die Straße darunter.
+        if (building[i] < 0 && trap[i] < 0 && room[i] < 0 && road[i]) { road[i] = false; mapVersion++ }
         building[i] = -1; trap[i] = -1; room[i] = -1
     }
 

@@ -690,6 +690,8 @@ object Lore {
 }
 
 object Balance {
+    /** Wege (Gänge, Brücken, Straßen) sind drei Felder breit. */
+    const val PATH_WIDTH = 3
     const val DAY_SECONDS = 300f
     const val WAVE_AT = 0.6f
     const val DIG_SECONDS = 2.5f
