@@ -696,6 +696,44 @@ Ein Test (`LooksTest`) prüft, dass innerhalb eines Volkes keine zwei Einheiten 
 |---|---|---|
 | <img src="docs/screenshots/features/voelker-a.png" width="260"> | <img src="docs/screenshots/features/voelker-b.png" width="260"> | <img src="docs/screenshots/features/voelker-c.png" width="260"> |
 
+### Bauten, Fallen und Räume der Völker
+
+Alle 28 Völker haben eigene Bilder für ihre Bauten, Fallen und Nahrungsräume. Früher waren das umgefärbte
+Standardbilder.
+
+- **Verteidigungsbauten:** Jedes Volk hat sein eigenes Bauwerk, zum Beispiel:
+  - die Pilzkuppel des Bundes
+  - das Torii Japans
+  - das Steintor der Zwerge mit Bartgesicht
+  - der Tentakelturm mit Auge der Lovecraft-Wesen
+  - der Hühnerstall mit krähendem Hahn
+  - der weiß-blaue Maibaum Bayerns
+
+  Ein zweites Bild läuft als kleine Schleife: Fahne weht, Runen leuchten auf, Auge öffnet sich, Zeiger tickt,
+  Bänder flattern.
+- **Fallen:** Jede Falle hat ein ruhendes, getarntes Bild und ein ausgelöstes, das die Wirkung zeigt:
+  - Knochenhand greift aus dem Grab
+  - Kobras schießen aus dem Korb
+  - Wolfseisen schnappt zu
+  - Blitze springen aus dem Kabelsalat
+  - Bierfass schwappt über
+
+  Im Baumenü zeigt jede Falle ihr echtes Bild statt eines Symbols.
+- **Nahrungsräume:** Auf jedem zweiten Feld steht Schmuck, der sich ab und zu regt:
+  - Ähren wiegen sich
+  - ein Funke springt vom Zahnrad
+  - ein Kirschblütenblatt fällt
+  - im Maßkrug steigen Bläschen
+
+| Verteidigungsbauten | Fallen (ausgelöst) | Nahrungsräume |
+|---|---|---|
+| <img src="docs/screenshots/features/voelker-bauten.png" width="260"> | <img src="docs/screenshots/features/voelker-fallen2.png" width="260"> | <img src="docs/screenshots/features/voelker-raeume.png" width="260"> |
+
+Mehrköpfige Bastelkreaturen tragen ihre weiteren Häupter auf geschuppten Hälsen. Die Häupter sind heller als der
+Körper und haben Horn, Auge, Zähne und eine Zunge, die ab und zu herausschnellt.
+
+<img src="docs/screenshots/features/hydra.png" width="520">
+
 Gebastelte Kreaturen tragen den Körper ihres Rumpf-Urwesens. Der Helm sitzt über den Augen. Weitere Köpfe wachsen
 auf eigenen Hälsen und nicken jeder im eigenen Takt, und der Umhang weht hinter dem Rücken.
 
