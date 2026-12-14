@@ -731,6 +731,19 @@ Standardbilder.
 |---|---|---|
 | <img src="docs/screenshots/features/voelker-bauten.png" width="260"> | <img src="docs/screenshots/features/voelker-fallen2.png" width="260"> | <img src="docs/screenshots/features/voelker-raeume.png" width="260"> |
 
+Auch die allgemeinen Bauten haben eigene Bilder: Musterhalle mit Waffenständer und Banner, Belagerungswerk mit Kran
+und Esse, Gesandtschaft mit gekreuzten Flaggen, Schreibstube mit Kerzenlicht, Bekehrungskanzel mit glühendem Auge.
+Brücke und Straße zeigen im Baumenü ein eigenes Bild.
+
+<img src="docs/screenshots/features/bauten-allgemein.png" width="520">
+
+So sieht ein Volk zu Hause aus: Nahrungsraum, zwei Verteidigungsbauten, eine Reihe Fallen im Gang und alle sieben
+Einheiten. Oben links Bayern (Breznstube, Maibaum, Bierfallen), oben rechts Japan (Reisfeld, Torii, Kettenklingen),
+unten links Lovecraft (Tiefenbeet, Wahnsinnsturm, Glyphennetz), unten rechts Zwerge (Pilzkeller, Steintor,
+Steinlawine).
+
+<img src="docs/screenshots/features/heim.png" width="620">
+
 Mehrköpfige Bastelkreaturen tragen ihre weiteren Häupter auf geschuppten Hälsen. Die Häupter sind heller als der
 Körper und haben Horn, Auge, Zähne und eine Zunge, die ab und zu herausschnellt.
 
