@@ -772,7 +772,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     }
     val settlementName: String get() = listOf(tr("Lager", "Camp"), tr("Halle", "Hall"), tr("Zitadelle", "Citadel"))[settlementLevel - 1]
 
-    val storage: Float get() = Balance.BASE_STORAGE + Balance.STORAGE_PER_TREASURY_TILE * roomTiles(RoomType.SCHATZ)
+    val storage: Float get() = Balance.BASE_STORAGE + Balance.STORAGE_PER_TREASURY_TILE * roomTiles(RoomType.SCHATZ) + guild.tier * Guild.VAULT_PER_TIER
     val essenceCap: Float get() = 200f + 5f * roomTiles(RoomType.TEMPEL)
     val followerCap: Int get() = max(5, 15 + roomTiles(RoomType.TEMPEL) + 3 * building.count { it >= 0 } + mods.followerCap)
     val maxAspects: Int get() = if (has(Tech.DRITTE_BINDUNG)) 3 else 2
@@ -2229,7 +2229,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         return if (d <= stepLen) { set(gx, gy); true } else { set(x + dx / d * stepLen, y + dy / d * stepLen); false }
     }
 
-    private fun bfsPath(from: Int, to: Int): List<Int> {
+    internal fun bfsPath(from: Int, to: Int): List<Int> {
         if (from == to) return emptyList()
         val prev = IntArray(W * H) { -2 }
         val queue = ArrayDeque<Int>()

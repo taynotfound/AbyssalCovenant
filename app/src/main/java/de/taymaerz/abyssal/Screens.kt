@@ -1155,8 +1155,16 @@ class Screens(private val a: MainActivity) {
             s.section(tr("Raubzüge", "Raids"))
             s.add(liveText({
                 val r = g.guild.raid
-                if (r != null) tr("Unterwegs gegen ${r.target}: ${r.troops.size} Söldner" + (if (r.heroes > 0) ", ${r.heroes} Helden" else "") + " · zurück in ${r.left.toInt()} s",
-                    "Out against ${r.target}: ${r.troops.size} mercenaries" + (if (r.heroes > 0) ", ${r.heroes} heroes" else "") + " · back in ${r.left.toInt()} s")
+                if (r != null) {
+                    val n = r.alive.size
+                    val where = when (r.phase) {
+                        de.taymaerz.abyssal.core.RaidPhase.OUT -> tr("ziehen zum Tor", "marching to the gate")
+                        de.taymaerz.abyssal.core.RaidPhase.AWAY -> tr("kämpfen im Feindesland (${r.awayLeft.toInt()} s)", "fighting in enemy land (${r.awayLeft.toInt()} s)")
+                        de.taymaerz.abyssal.core.RaidPhase.HOME -> tr("rennen heim", "running home")
+                    }
+                    tr("Gegen ${r.target}: $n Söldner $where · ${r.kills}/${de.taymaerz.abyssal.core.Raids.KILLS} erschlagen, ${r.buildings} Bauwerke · Marktwert ${r.value.toInt()} Gold",
+                        "Against ${r.target}: $n mercenaries $where · ${r.kills}/${de.taymaerz.abyssal.core.Raids.KILLS} slain, ${r.buildings} buildings · market value ${r.value.toInt()} gold")
+                }
                 else tr("Nächster Raubzug an Tag ${g.guild.nextRaidDay}.", "Next raid on day ${g.guild.nextRaidDay}.")
             }))
             s.para(tr("Erfolgreich: ${gd.runs}" + (if (gd.tier == 2) " von ${Guild.RUNS_TO_GRAND} bis zur Großen Gilde" else "") + ". Beute: ${(Guild.LOOT_SHARE * 100).toInt()} % des Werts, davon ${(Guild.PLAYER_SHARE * 100).toInt()} % für dich.",

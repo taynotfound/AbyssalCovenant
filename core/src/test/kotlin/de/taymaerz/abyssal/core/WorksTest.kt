@@ -147,10 +147,9 @@ class WorksTest {
         // Fünfzehn erfolgreiche Raubzüge machen sie groß.
         g.guild.runs = Guild.RUNS_TO_GRAND - 1
         var guard = 0
-        while (g.guild.tier < 3 && guard++ < 400) {
-            g.guild.raid = g.guild.raid ?: Raid(List(40) { Body.entries.first { it.tier == 3 } }, List(40) { 3 }, 3, "Test")
-            g.guild.raid!!.left = 0f
-            g.update(1.1f, now)
+        while (g.guild.tier < 3 && guard++ < 20) {
+            if (g.guild.raid == null) { g.guild.nextRaidDay = 0; g.newDay() }
+            runRaid(g)
         }
         assertEquals(3, g.guild.tier)
         assertTrue(g.guild.treasury > 0f, "die Gilde behält ihren Anteil")
@@ -193,13 +192,91 @@ class WorksTest {
         val g = Game(408)
         g.ships[ShipType.GALEERE] = 2
         g.guild.tier = 2; g.guild.runs = 7; g.guild.treasury = 123f
-        g.guild.raid = Raid(listOf(Body.entries.first { it.tier == 1 }), listOf(0), 0, "X")
+        g.guild.raid = Raid("X").also { r -> r.members += Creature(-1, Body.entries.first { it.tier == 1 }).also { it.x = 3.5f; it.y = 4.5f }; r.phase = RaidPhase.HOME; r.kills = 2 }
         val back = SaveGame.load(SaveGame.save(g, now)).first
         assertEquals(2, back.ships[ShipType.GALEERE])
         assertEquals(2, back.guild.tier)
         assertEquals(7, back.guild.runs)
         assertEquals(123f, back.guild.treasury, 0.5f)
-        assertNotNull(back.guild.raid)
+        val r = assertNotNull(back.guild.raid)
+        assertEquals(RaidPhase.HOME, r.phase)
+        assertEquals(2, r.kills)
+        assertEquals(1, r.members.size)
+        assertEquals(3.5f, r.members[0].x, 0.01f)
         assertTrue(SaveGame.save(g, now).contains("works"))
+    }
+
+    /** Lässt den laufenden Raubzug bis zur Heimkehr laufen; gibt die durchlaufenen Abschnitte zurück. */
+    private fun runRaid(g: Game): List<RaidPhase> {
+        val seen = mutableListOf<RaidPhase>()
+        var t = 0f
+        while (g.guild.raid != null && t < 900f) {
+            g.guild.raid?.phase?.let { if (seen.lastOrNull() != it) seen += it }
+            g.heroes.clear()
+            g.update(0.25f, now); t += 0.25f
+        }
+        return seen
+    }
+
+    @Test
+    fun raidersMarchOutFightAbroadAndComeHome() {
+        val g = Game(410)
+        g.gold = 5000f; g.basalt = 2000f
+        val (x, y) = freeFloor(g)
+        assertNull(g.placeBuilding(x, y, BuildingType.SOELDNERGILDE))
+        g.newDay()
+        g.gold = 5000f
+        assertNull(g.upgradeGuild())
+        g.newDay()
+        val r = assertNotNull(g.guild.raid)
+        assertTrue(r.members.size >= 4, "echte Truppen")
+        assertTrue(r.members.none { it in g.creatures }, "Söldner gehören der Gilde, nicht dir")
+        val sx = r.members[0].x; val sy = r.members[0].y
+        g.update(0.25f, now); g.update(0.25f, now); g.update(0.25f, now); g.update(0.25f, now)
+        assertTrue(r.members[0].x != sx || r.members[0].y != sy || r.phase != RaidPhase.OUT, "sie marschieren")
+        val before = g.gold + g.guild.treasury
+        val phases = runRaid(g)
+        assertNull(g.guild.raid, "der Raubzug ist vorbei")
+        if (r.members.any { it.hp > 0f }) {
+            assertEquals(listOf(RaidPhase.OUT, RaidPhase.AWAY, RaidPhase.HOME), phases)
+            if (r.done) assertTrue(g.gold + g.guild.treasury > before, "Beute verteilt")
+        }
+    }
+
+    @Test
+    fun raidersFightHeroesOnTheWay() {
+        val g = Game(411)
+        g.guild.tier = 2
+        g.gold = 0f
+        g.creatures.clear()
+        val r = Raid("Test")
+        val c = Creature(-1, Body.entries.first { it.tier == 3 && it.stats.role == Role.FRONT })
+        c.x = g.heartX + 0.5f; c.y = g.heartY - 1.5f; c.hp = c.maxHp; c.xp = 600f
+        r.members += c
+        g.guild.raid = r
+        val h = Hero(HeroType.KNAPPE, c.x + 0.6f, c.y)
+        h.hp = 1f
+        g.heroes += h
+        repeat(20) { g.update(0.1f, now) }
+        assertTrue(h !in g.heroes, "der Held fällt")
+        assertEquals(1, r.kills)
+        assertTrue(r.value > 0f, "sein Marktwert zählt zur Beute")
+    }
+
+    @Test
+    fun lootIsAQuarterOfTheMarketValueSplitThirtySeventy() {
+        assertEquals(BuildingType.MARKT.gold + BuildingType.MARKT.basalt * Ware.BASALT.value, marketValue(BuildingType.MARKT), 0.01f)
+        val g = Game(412)
+        g.guild.tier = 2
+        val r = Raid("Test")
+        r.members += Creature(-1, Body.ROTZAHN).also { it.x = 1f; it.y = 1f }
+        r.kills = Raids.KILLS; r.value = 400f; r.phase = RaidPhase.HOME
+        g.guild.raid = r
+        val gold0 = g.gold; val chest0 = g.guild.treasury
+        // Ohne Weg zur Gilde gilt der Trupp als angekommen.
+        repeat(4) { g.update(0.25f, now) }
+        assertNull(g.guild.raid)
+        assertEquals(400f * 0.25f * 0.3f, g.gold - gold0, 1f)
+        assertEquals(400f * 0.25f * 0.7f, g.guild.treasury - chest0, 0.5f)
     }
 }

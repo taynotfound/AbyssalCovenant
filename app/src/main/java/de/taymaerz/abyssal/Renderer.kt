@@ -879,6 +879,15 @@ class Renderer {
         for (imp in g.imps) if (!imp.held) drawables += imp.y to { drawImp(c, imp, time, 1f) }
         for (cr in g.creatures) if (!cr.held && cr.state != CreatureState.EXPEDITION && !(cr.state == CreatureState.VERWUNDET && cr.injuredUntilMs > 0))
             drawables += cr.y to { drawCreature(c, cr, cr.x, cr.y, 1f, time) }
+        // Söldner auf Raubzug: echte Truppen der Gilde, mit einer goldenen Münze über dem Kopf
+        g.guild.raid?.takeIf { it.phase != de.taymaerz.abyssal.core.RaidPhase.AWAY }?.members?.forEach { m ->
+            if (m.hp > 0f) drawables += m.y to {
+                drawCreature(c, m, m.x, m.y, 1f, time)
+                val bob = if (sin(time * 5f + m.id) > 0f) P else 0f
+                for (k in 0 until 3) pixel(c, snap(m.x - P + k * P), snap(m.y - 1.05f) + bob, Pal.GOLD)
+                pixel(c, snap(m.x), snap(m.y - 1.05f - P) + bob, Pal.GOLD)
+            }
+        }
         for (hero in g.heroes) drawables += hero.y to { drawHero(c, hero, time) }
         for (w in g.wilds) if (w.alive) drawables += w.y to { drawWild(c, w, time) }
         for (cp in corpses) drawables += cp.y to { drawCorpse(c, cp) }

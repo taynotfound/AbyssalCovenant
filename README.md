@@ -489,8 +489,12 @@ gegraben hast. Gerüchte aus der Taverne lüften ihn kurz.
 
 - **Söldnergilde:** jeden Tag 3 zufällige Einheiten zu horrenden Preisen (Wert ×5).
 - **Prunkvolle Söldnergilde** (Ausbau 1500 Gold, die Gildenkasse zahlt mit): 13 zur Wahl, dazu alle zwei Tage ein
-  Raubzug ins Feindesland. Die Söldner kämpfen, bis ein feindliches Bauwerk fällt oder fünf feindliche Einheiten tot
-  sind. Die Beute ist 25 % des Werts in Gold: 30 % davon bekommst du, 70 % die Gilde.
+  Raubzug. Die Söldner sind **echte Truppen auf der Karte** (mit goldener Münze über dem Kopf). Sie marschieren von der
+  Gilde zum Tor und bekämpfen unterwegs jeden Helden in der Nähe. Jenseits des Tors kämpfen sie im Feindesland, dann
+  rennen sie zurück zur Gilde. Sie kämpfen, bis ein feindliches Bauwerk fällt oder fünf feindliche Einheiten tot sind;
+  wer unterwegs fällt, ist fort. Die Beute wird erst bei der Heimkehr verteilt: 25 % des **Marktwerts** alles
+  Erschlagenen und Zerstörten (Bauwerke: Gold plus Basalt zum Marktpreis), davon 30 % für dich und 70 % für die Gilde.
+- **Tresor:** Jede Gildenstufe erweitert das Lager um 1500, damit ihre Preise überhaupt bezahlbar sind.
 - **Große Söldnergilde** (nach 15 erfolgreichen Raubzügen): doppelte Truppen auf zufälligen Stufen, mindestens zwei
   Helden je Raubzug, dauerhaft Training von 3 zufälligen Stufe-3-Kreaturen (Wert ×10) und jede Woche ein Held zu
   absurden Preisen.

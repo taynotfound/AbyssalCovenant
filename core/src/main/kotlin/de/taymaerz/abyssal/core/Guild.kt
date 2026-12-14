@@ -25,6 +25,8 @@ class Guild {
     companion object {
         const val RUNS_TO_GRAND = 15
         const val UPGRADE_GOLD = 1500
+        /** Der Tresor der Gilde: so viel mehr Lager je Stufe (sonst wären ihre Preise unerreichbar). */
+        const val VAULT_PER_TIER = 1500f
         const val POACH_GOLD = 2000
         const val HERO_GOLD = 4000
         /** Ab diesem Ruf gilt er als hoch (zum Abwerben). */
@@ -69,7 +71,7 @@ class Guild {
         put("tier", tier); put("offers", JSONArray(offers.map { it.name })); put("offerDay", offerDay)
         put("elite", JSONArray(elite.map { it.name })); put("runs", runs); put("treasury", treasury.toDouble())
         put("nextRaid", nextRaidDay); put("heroDay", heroOfferDay); put("poached", JSONArray(poached.toList()))
-        raid?.let { r -> put("raid", JSONObject().apply { put("troops", JSONArray(r.troops.map { it.name })); put("levels", JSONArray(r.levels)); put("heroes", r.heroes); put("left", r.left.toDouble()); put("target", r.target) }) }
+        raid?.let { put("raid", it.toJson()) }
         heroOffer?.let { h -> put("hero", JSONObject().apply { put("name", h.name); put("look", h.look.name); put("price", h.price) }) }
     }
 
@@ -81,20 +83,9 @@ class Guild {
         runs = o.optInt("runs"); treasury = o.optDouble("treasury", 0.0).toFloat()
         nextRaidDay = o.optInt("nextRaid"); heroOfferDay = o.optInt("heroDay", -100)
         poached.clear(); o.optJSONArray("poached")?.let { a -> for (i in 0 until a.length()) poached += a.getString(i) }
-        raid = o.optJSONObject("raid")?.let { r ->
-            val t = r.getJSONArray("troops"); val l = r.getJSONArray("levels")
-            Raid((0 until t.length()).mapNotNull { runCatching { Body.valueOf(t.getString(it)) }.getOrNull() }, (0 until l.length()).map { l.getInt(it) },
-                r.optInt("heroes"), r.optString("target", "")).also { it.left = r.optDouble("left", 0.0).toFloat() }
-        }
+        raid = o.optJSONObject("raid")?.let { runCatching { Raid.read(it) }.getOrNull() }
         heroOffer = o.optJSONObject("hero")?.let { h -> runCatching { HeroOffer(h.getString("name"), Body.valueOf(h.getString("look")), h.getInt("price")) }.getOrNull() }
     }
-}
-
-/** Ein laufender Raubzug der Gilde. */
-class Raid(val troops: List<Body>, val levels: List<Int>, val heroes: Int, val target: String) {
-    var left = Guild.RAID_SECONDS
-    val power: Float
-        get() = troops.indices.sumOf { (troops[it].goldValue / 20f * (1f + levels[it] * 0.2f)).toDouble() }.toFloat() + heroes * 15f
 }
 
 class HeroOffer(val name: String, val look: Body, val price: Int)
@@ -190,72 +181,6 @@ fun Game.upgradeGuild(): String? {
         tr("Marmor, Gold und dreizehn Söldner zur Wahl. Ab jetzt zieht die Gilde regelmäßig auf Raubzug ins Feindesland. Nach ${Guild.RUNS_TO_GRAND} erfolgreichen Raubzügen wird sie zur Großen Söldnergilde.",
             "Marble, gold and thirteen mercenaries to choose from. From now on the guild regularly raids enemy land. After ${Guild.RUNS_TO_GRAND} successful raids it becomes the Grand Mercenary Guild."), CardKind.GOOD, "💰"))
     return null
-}
-
-/** Wohin der Raubzug geht und wie stark das Ziel ist. */
-private fun Game.raidTarget(): Pair<String, Float> {
-    npc?.takeIf { !it.yours && it.state != Npc.State.VACANT }?.let { return it.name.ifBlank { tr("der Kult im Neutrum", "the cult in the Neutrum") } to (it.strength * 8f + it.garrison * 5f) }
-    if (rival.active) return rival.name to rival.strength
-    return tr("ein Vorposten der Lichtwacht", "an outpost of the Lightwatch") to (20f + waveIndex * 6f)
-}
-
-private fun Game.launchRaid() {
-    val g = guild
-    val grand = g.tier >= 3
-    val n = (4 + rng.nextInt(3)) * (if (grand) 2 else 1)
-    val troops = List(n) { randomUnit(1..3) }
-    val levels = List(n) { if (grand) rng.nextInt(4) else 0 }
-    val heroes = if (grand) 2 + rng.nextInt(2) else 0
-    val (target, _) = raidTarget()
-    g.raid = Raid(troops, levels, heroes, target)
-    g.nextRaidDay = day + Guild.RAID_EVERY_DAYS
-    log(tr("Die Gilde zieht auf Raubzug: $n Söldner" + (if (heroes > 0) " und $heroes Helden" else "") + " gegen $target.",
-        "The guild sets out on a raid: $n mercenaries" + (if (heroes > 0) " and $heroes heroes" else "") + " against $target."))
-}
-
-/** Jede Sekunde: der Raubzug läuft. */
-internal fun Game.updateGuild(dt: Float) {
-    val r = guild.raid ?: return
-    r.left -= dt
-    if (r.left > 0f) return
-    guild.raid = null
-    resolveRaid(r)
-}
-
-private fun Game.resolveRaid(r: Raid) {
-    val g = guild
-    val (_, strength) = raidTarget()
-    val chance = (r.power / (r.power + strength)).coerceIn(0.2f, 0.9f)
-    if (rng.nextFloat() >= chance) {
-        cards.addLast(Card(tr("Raubzug gescheitert", "Raid failed"),
-            tr("Die Söldner kehren nicht zurück. ${r.target} war zu stark.", "The mercenaries do not return. ${r.target} was too strong."), CardKind.BAD, "💰"))
-        return
-    }
-    // Sie kämpfen, bis ein Bauwerk fällt oder fünf feindliche Einheiten tot sind.
-    val building = rng.nextFloat() < 0.5f
-    val kills = if (building) 0 else min(5, max(1, ceil(r.power / 12f).toInt()))
-    val value = if (building) 150f else kills * 70f
-    val pool = value * Guild.LOOT_SHARE
-    val mine = pool * Guild.PLAYER_SHARE
-    gold += mine
-    g.treasury += pool - mine
-    g.runs++
-    when {
-        npc?.let { !it.yours } == true -> npc!!.let { n -> if (building) n.strength = max(0f, n.strength - 0.3f) else n.garrison = max(0, n.garrison - 1) }
-        rival.active -> rival.strength = max(Rival.CRUSHED_AT - 1f, rival.strength - (if (building) 3f else kills * 0.8f))
-    }
-    val what = if (building) tr("ein feindliches Bauwerk niedergebrannt", "burned down an enemy building") else tr("$kills feindliche Einheiten erschlagen", "slain $kills enemy units")
-    cards.addLast(Card(tr("Raubzug zurück", "Raid returns"),
-        tr("Die Söldner haben bei ${r.target} $what. Beute ${pool.toInt()} Gold: ${mine.toInt()} für dich, ${(pool - mine).toInt()} für die Gilde. Erfolgreiche Raubzüge: ${g.runs}.",
-            "The mercenaries $what at ${r.target}. Spoils ${pool.toInt()} gold: ${mine.toInt()} for you, ${(pool - mine).toInt()} for the guild. Successful raids: ${g.runs}."), CardKind.GOOD, "💰"))
-    if (g.tier == 2 && g.runs >= Guild.RUNS_TO_GRAND) {
-        g.tier = 3
-        g.offerDay = -1
-        cards.addLast(Card(tr("Große Söldnergilde", "Grand Mercenary Guild"),
-            tr("Nach ${Guild.RUNS_TO_GRAND} erfolgreichen Raubzügen ist deine Gilde die größte im Berg: doppelte Truppen auf zufälligen Stufen, mindestens zwei Helden je Raubzug, Elitetraining und jede Woche ein neuer Held.",
-                "After ${Guild.RUNS_TO_GRAND} successful raids your guild is the greatest in the mountain: twice the troops on random levels, at least two heroes per raid, elite training and a new hero every week."), CardKind.MAJOR, "💰"))
-        guildNewDay()
-    }
 }
 
 /** Große Gilde: eine Stufe-3-Kreatur für ihren Wert × 10 trainieren. */
