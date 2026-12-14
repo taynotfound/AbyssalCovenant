@@ -353,6 +353,8 @@ class GameView(context: Context, private val host: Host) : View(context) {
             g.tiles[i] == de.taymaerz.abyssal.core.Tile.HEART -> host.toast(tr("Der Herzstein: ${g.heartHp.toInt()} Leben. Fällt er, ist alles verloren. Basis: ${g.baseLives} Aufbauten übrig, Integrität ${g.baseIntegrity.toInt()} %.", "The Heartstone: ${g.heartHp.toInt()} health. If it falls, all is lost. Base: ${g.baseLives} rebuilds left, integrity ${g.baseIntegrity.toInt()} %."))
             g.tiles[i] == de.taymaerz.abyssal.core.Tile.TREPPE -> host.toast(if (g.canDestroyStairs()) tr("Die Treppe. Hier steigen die Wellen herauf. Du hast alles erforscht: Mit Abreißen lässt sie sich zum Einsturz bringen.", "The stairs. The waves climb up here. You have researched everything: demolish to collapse them.") else tr("Die Treppe. Hier steigen die Wellen herauf. Unzerstörbar, bis alle Forschungen deiner Fraktionen erforscht sind.", "The stairs. The waves climb up here. Indestructible until every research of your factions is complete."))
             g.tiles[i] == de.taymaerz.abyssal.core.Tile.GATE -> host.toast(tr("Das Oberwelttor. Hier kommt die Lichtwacht herein.", "The surface gate. This is where the Lightwatch comes in."))
+            g.tiles[i] == de.taymaerz.abyssal.core.Tile.WASSER -> host.toast(tr("Tiefes Wasser eines Höhlensees: nicht begehbar und nicht zu graben.", "Deep water of a cave lake: cannot be walked or dug."))
+            g.biomeAt(i) != de.taymaerz.abyssal.core.Biome.FELS -> g.biomeAt(i).let { host.toast("${it.label}: ${it.info}") }
         }
     }
 }

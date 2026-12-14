@@ -22,8 +22,10 @@ class MechanicsTest {
             val g = Game(seed)
             assertTrue(g.tiles.count { it == Tile.GOLD } >= 4, "Seed $seed: zu wenig Gold")
             assertTrue(g.tiles.any { it == Tile.CRYSTAL }, "Seed $seed: kein Kristall")
-            // Startgang bleibt unberührt
-            assertEquals(Tile.ROCK, g.tiles[g.idx(8, 20)])
+            // Keine Ader direkt am Startgang
+            for (i in g.tiles.indices) if (g.tiles[i] == Tile.GOLD || g.tiles[i] == Tile.CRYSTAL) {
+                assertTrue(listOf(i - 1, i + 1, i - g.W, i + g.W).none { it in g.tiles.indices && g.walkable(it) }, "Seed $seed: Ader am Gang")
+            }
         }
     }
 

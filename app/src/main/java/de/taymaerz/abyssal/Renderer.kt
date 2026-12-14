@@ -188,9 +188,12 @@ class Renderer {
                 Tile.ROCK, Tile.HARD, Tile.GOLD, Tile.CRYSTAL -> rockTile(g, x, y, i)
                 Tile.NEUTRUM -> neutrumTile(x, y)
                 Tile.TREPPE -> { floorTile(g, x, y, i); stairTile(x, y) }
+                Tile.WASSER -> waterTile(g, x, y, i)
                 else -> floorTile(g, x, y, i)
             }
         }
+        biomeTint(g)
+        for (y in 0 until Game.H) for (x in 0 until g.W) biomeDecor(g, x, y, g.idx(x, y))
         for (y in 0 until Game.H) for (x in 0 until g.W) {
             val i = g.idx(x, y)
             if (g.room[i] >= 0 && open(g, x, y)) roomTile(g, x, y, i, RoomType.entries[g.room[i]])
@@ -331,6 +334,116 @@ class Renderer {
             val m1 = col(0xFF3E5A30); val m2 = col(0xFF5E7A3A)
             val cx = x * TP + 3 + (hash(i, 8) and 7); val cy = y * TP + 4 + (hash(i, 9) and 7)
             put(cx, cy, m1); put(cx + 1, cy, m2); put(cx - 1, cy + 1, m1); put(cx, cy + 1, m1); put(cx + 2, cy + 1, m1)
+        }
+    }
+
+    /**
+     * Biome färben Fels und Boden. Die Farbe wird zwischen den Feldmitten weich verlaufen gelassen,
+     * so gehen die Biome natürlich ineinander über statt an harten Kanten.
+     */
+    private fun biomeTint(g: Game) {
+        val n = g.W * Game.H
+        val tr = FloatArray(n); val tg = FloatArray(n); val tb = FloatArray(n); val ta = FloatArray(n)
+        for (i in 0 until n) {
+            val c = g.biomeAt(i).tint
+            val a = if (c == 0 || g.tiles[i] == Tile.NEUTRUM || g.tiles[i] == Tile.WASSER) 0f else 1f
+            tr[i] = Color.red(c) * a; tg[i] = Color.green(c) * a; tb[i] = Color.blue(c) * a; ta[i] = a
+        }
+        for (gy in 0 until mh) {
+            val fy = (gy + 0.5f) / TP - 0.5f
+            val y0 = floor(fy).toInt().coerceIn(0, Game.H - 1); val y1 = (y0 + 1).coerceAtMost(Game.H - 1); val wy = (fy - y0).coerceIn(0f, 1f)
+            for (gx in 0 until mw) {
+                val fx = (gx + 0.5f) / TP - 0.5f
+                val x0 = floor(fx).toInt().coerceIn(0, g.W - 1); val x1 = (x0 + 1).coerceAtMost(g.W - 1); val wx = (fx - x0).coerceIn(0f, 1f)
+                val i00 = y0 * g.W + x0; val i10 = y0 * g.W + x1; val i01 = y1 * g.W + x0; val i11 = y1 * g.W + x1
+                fun lerp(v: FloatArray) = (v[i00] * (1 - wx) + v[i10] * wx) * (1 - wy) + (v[i01] * (1 - wx) + v[i11] * wx) * wy
+                val a = lerp(ta)
+                if (a <= 0.01f) continue
+                val tile = g.tiles[(gy / TP) * g.W + gx / TP]
+                if (tile == Tile.NEUTRUM || tile == Tile.WASSER) continue
+                val strength = a * (if (tile == Tile.FLOOR || tile == Tile.TREPPE) 0.2f else 0.32f)
+                val p = pix[gy * mw + gx]
+                val r = lerp(tr) / a; val gg = lerp(tg) / a; val bb = lerp(tb) / a
+                // Farbstich: Helligkeit des Pixels bleibt, Farbe zieht zum Biom.
+                val lum = (Color.red(p) * 0.3f + Color.green(p) * 0.59f + Color.blue(p) * 0.11f) / 255f
+                val tintR = r * lum * 1.6f; val tintG = gg * lum * 1.6f; val tintB = bb * lum * 1.6f
+                pix[gy * mw + gx] = Color.rgb(
+                    (Color.red(p) + (tintR - Color.red(p)) * strength).toInt().coerceIn(0, 255),
+                    (Color.green(p) + (tintG - Color.green(p)) * strength).toInt().coerceIn(0, 255),
+                    (Color.blue(p) + (tintB - Color.blue(p)) * strength).toInt().coerceIn(0, 255))
+            }
+        }
+    }
+
+    /** Kleine Kennzeichen je Biom: Moospolster, Eisglanz, Glutrisse, Tropfsteinzapfen, Pfützen, Sandkörner. */
+    private fun biomeDecor(g: Game, x: Int, y: Int, i: Int) {
+        val t = g.tiles[i]
+        val floor = t == Tile.FLOOR
+        val rock = t == Tile.ROCK || t == Tile.HARD
+        if (!floor && !rock) return
+        if (g.room[i] >= 0 || g.building[i] >= 0) return
+        val bx = x * TP; val by = y * TP
+        when (g.biomeAt(i)) {
+            de.taymaerz.abyssal.core.Biome.MOOS -> if (hash(i, 201) % 2 == 0) {
+                val m1 = col(0xFF3E7A30); val m2 = col(0xFF6EA040)
+                repeat(3) { k ->
+                    val cx = bx + 2 + (hash(i, 202 + k) and 11); val cy = by + 3 + (hash(i, 205 + k) and 9)
+                    put(cx, cy, m2); put(cx + 1, cy, m1); put(cx, cy + 1, m1)
+                }
+            }
+            de.taymaerz.abyssal.core.Biome.EIS -> if (hash(i, 211) % 3 == 0) {
+                val w = col(0xFFE8F8FF); val b = col(0xFF9AD0F0)
+                val cx = bx + 3 + (hash(i, 212) and 9); val cy = by + 3 + (hash(i, 213) and 9)
+                put(cx, cy, w); put(cx + 1, cy + 1, b); put(cx - 1, cy + 1, b); put(cx, cy + 2, b)
+            }
+            de.taymaerz.abyssal.core.Biome.HOELLE -> if (hash(i, 221) % 3 == 0) {
+                val e = col(0xFFFF7020); val d = col(0xFFB02810)
+                var cx = bx + 2 + (hash(i, 222) and 7); var cy = by + 4 + (hash(i, 223) and 7)
+                repeat(5) { put(cx, cy, if (it % 2 == 0) e else d); cx += 1; cy += if (hash(i, 224 + it) % 2 == 0) 1 else -1 }
+            }
+            de.taymaerz.abyssal.core.Biome.TROPFSTEIN -> if (rock && open(g, x, y + 1) && hash(i, 231) % 2 == 0) {
+                // Zapfen hängen an der Felskante über dem Gang.
+                val c1 = col(0xFFD8D0C0); val c2 = col(0xFF8A8070)
+                val cx = bx + 3 + (hash(i, 232) and 7)
+                for (d in 0 until 4) { put(cx, by + TP - 1 + d, if (d == 0) c1 else c2); if (d < 2) put(cx + 1, by + TP - 1 + d, c2) }
+            } else if (floor && hash(i, 233) % 3 == 0) {
+                val c1 = col(0xFFC8C0B0); val c2 = col(0xFF7A7060)
+                val cx = bx + 4 + (hash(i, 234) and 7); val base = by + 12
+                for (d in 0 until 3) { put(cx, base - d, if (d == 2) c1 else c2) }
+            }
+            de.taymaerz.abyssal.core.Biome.TUEMPEL -> if (floor && hash(i, 241) % 2 == 0) {
+                val w1 = col(0xFF2A5A70); val w2 = col(0xFF5A9AB0)
+                val cx = bx + 3 + (hash(i, 242) and 7); val cy = by + 4 + (hash(i, 243) and 7)
+                for (dx in 0 until 5) { put(cx + dx, cy, w1); if (dx in 1..3) put(cx + dx, cy + 1, w1) }
+                put(cx + 1, cy, w2)
+            }
+            de.taymaerz.abyssal.core.Biome.SANDSTEIN -> if (hash(i, 251) % 2 == 0) {
+                val s1 = col(0xFFE0C080); val s2 = col(0xFFA08050)
+                repeat(4) { k -> put(bx + 2 + (hash(i, 252 + k) and 11), by + 2 + (hash(i, 256 + k) and 11), if (k % 2 == 0) s1 else s2) }
+            }
+            de.taymaerz.abyssal.core.Biome.KERN -> if (rock && hash(i, 261) % 4 == 0) {
+                val v = col(0xFFC060A0)
+                val cx = bx + 3 + (hash(i, 262) and 9); val cy = by + 3 + (hash(i, 263) and 9)
+                put(cx, cy, v); put(cx + 1, cy, v)
+            }
+            de.taymaerz.abyssal.core.Biome.SEE -> if (floor && hash(i, 271) % 4 == 0) {
+                put(bx + 4 + (hash(i, 272) and 7), by + 6 + (hash(i, 273) and 5), col(0xFF4A8AC0))
+            }
+            else -> {}
+        }
+    }
+
+    /** Tiefes Wasser eines Höhlensees: dunkles Blau mit hellen Wellenstrichen, Ufer heller. */
+    private fun waterTile(g: Game, x: Int, y: Int, i: Int) {
+        val deep = col(0xFF0E2A4A); val mid = col(0xFF16406A); val crest = col(0xFF4A86B8); val shore = col(0xFF2A5A80)
+        fun water(xx: Int, yy: Int) = g.inside(xx, yy) && g.tiles[g.idx(xx, yy)] == Tile.WASSER
+        val nT = !water(x, y - 1); val nB = !water(x, y + 1); val nL = !water(x - 1, y); val nR = !water(x + 1, y)
+        for (py in 0 until TP) for (px in 0 until TP) {
+            val gx = x * TP + px; val gy = y * TP + py
+            var c = if (noise(gx, gy, 6, 5) > 0.55f) mid else deep
+            if ((gx + gy * 3) % 11 == 0 && (gy % 4 == 1)) c = crest
+            if ((nT && py < 2) || (nB && py > TP - 3) || (nL && px < 2) || (nR && px > TP - 3)) c = shore
+            put(gx, gy, c)
         }
     }
 

@@ -62,7 +62,8 @@ class PvpTest {
         assertNotNull(g.placeBuilding(rx, 3, BuildingType.entries.first()))
         g.setDigMark(rx - 3, 3, true); assertTrue(!g.digMark[g.idx(rx - 3, 3)])
         // Das eigene Gebiet geht wie im normalen Spiel.
-        g.setDigMark(5, 5, true); assertTrue(g.digMark[g.idx(5, 5)])
+        val rock = (0 until g.W * Game.H).first { g.tiles[it] == Tile.ROCK && it % g.W < Game.TW }
+        g.setDigMark(rock % g.W, rock / g.W, true); assertTrue(g.digMark[rock])
         repeat(600) { g.update(0.1f, 0L) }
     }
 

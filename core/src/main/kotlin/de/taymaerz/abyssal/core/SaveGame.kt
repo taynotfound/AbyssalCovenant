@@ -15,7 +15,8 @@ object SaveGame {
         o.put("surfaceStarted", g.surfaceStarted); o.put("surfaceProgress", g.surfaceProgress.toDouble()); o.put("surfaceWaves", g.surfaceWaves)
         o.put("surfaceParties", JSONArray(g.surfaceParties.map { p -> JSONObject().put("ids", JSONArray(p.ids)).put("remaining", p.remaining.toDouble()).put("power", p.power) }))
         g.pvp?.let { o.put("pvpPlayers", it.players); o.put("pvpSeat", it.seat) }
-        o.put("tiles", g.tiles.joinToString("") { it.ordinal.toString() })
+        o.put("tiles", g.tiles.joinToString("") { it.ordinal.toString(36) })
+        o.put("biome", g.biome.joinToString("") { it.toInt().toString(36) })
         o.put("room", JSONArray(g.room.toList()))
         o.put("building", JSONArray(g.building.toList()))
         o.put("trap", JSONArray(g.trap.toList()))
@@ -144,7 +145,10 @@ object SaveGame {
             }
         }
         val t = o.getString("tiles")
-        for (oi in t.indices) { val i = target(oi); if (i >= 0) g.tiles[i] = Tile.entries[t[oi].digitToInt()] }
+        for (oi in t.indices) { val i = target(oi); if (i >= 0) g.tiles[i] = Tile.entries[t[oi].digitToInt(36)] }
+        // Biome: ältere Stände haben keine – dort bleibt überall Fels.
+        val bs = o.optString("biome", "")
+        if (bs.isEmpty()) g.biome.fill(0) else for (oi in bs.indices) { val i = target(oi); if (i >= 0) g.biome[i] = bs[oi].digitToInt(36).toByte() }
         fun ints(key: String, into: IntArray) { val a = o.getJSONArray(key); for (oi in 0 until a.length()) { val i = target(oi); if (i >= 0) into[i] = a.getInt(oi) } }
         ints("room", g.room); ints("building", g.building); ints("trap", g.trap); ints("trapUses", g.trapUses)
         // Das Tor liegt, wo es im Stand liegt (ältere Stände: Mitte oben).

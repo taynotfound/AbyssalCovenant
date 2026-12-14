@@ -4,6 +4,9 @@ import kotlin.test.Test
 class PacingTest {
     @Test fun openingIsBrisk() {
         val g = Game(7)
+        // Das Tempo des Einstiegs wird auf gewöhnlichem Fels gemessen; Biome verschieben es bewusst.
+        g.biome.fill(0)
+        for (i in g.tiles.indices) if (g.tiles[i] == Tile.WASSER) g.tiles[i] = Tile.ROCK
         var t = 0f
         fun run(cond: () -> Boolean, max: Float = 900f): Float { while (!cond() && t < max) { g.update(0.1f, 0L); t += 0.1f }; return t }
         for (x in 6..9) for (y in 33..35) g.setDigMark(x, y, true)

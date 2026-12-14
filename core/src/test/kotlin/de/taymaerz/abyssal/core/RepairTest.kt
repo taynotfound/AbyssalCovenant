@@ -10,6 +10,7 @@ import kotlin.test.assertTrue
 class RepairTest {
     private fun game(seed: Long, workshop: Boolean = true): Game {
         val g = Game(seed)
+        g.biome.fill(0) // gewöhnlicher Fels: keine Biom-Einflüsse auf die Haltbarkeit
         g.chooseFaction(Faction.BUND)
         g.basalt = 900f; g.gold = 900f
         for (y in 3..7) g.tiles[g.idx(12, y)] = Tile.FLOOR

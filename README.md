@@ -83,6 +83,23 @@ Wegen gewinnen; der erste Weg, der sein Ziel erreicht, beendet ihn (auch mitten 
 Menü → **Siege** zeigt alle drei Fortschritte. Der Wirtschaftssieg zählt alles je eingenommene Gold, nicht nur den
 Lagerbestand – Ausgeben ist also kein Rückschritt. Wer vor dem Ziel fällt, verliert trotzdem.
 
+## Biome
+
+Jede Karte ist in Biome aufgeteilt, zufällig je Partie. An den Grenzen mischen sich die Biome feldweise und die
+Farben verlaufen weich ineinander. Rund um jeden Herzstein bleibt gewöhnlicher Fels, damit jeder Start fair ist.
+Tippe auf ein Feld, um sein Biom zu sehen.
+
+| Biom | Gehen | Graben | Bauen | Kampf | Ertrag |
+|---|---|---|---|---|---|
+| Sandstein | −10 % | 40 % schneller | 20 % billiger, hält 20 % weniger | – | – |
+| Höllengehöhl | – | 30 % langsamer | – | Feuer +35 % | Nahrung −20 %, Glutgarten/Schwefelbeet ×1,5 |
+| Erdmittelpunktgestein | – | 2,5× so lang | 30 % teurer, hält 50 % mehr | 15 % weniger Schaden | reiche Gold- und Kristalladern |
+| Tropfsteinhöhle | −15 % | 20 % langsamer | – | Deckung: 10 % weniger Schaden | Tempel +20 % Essenz |
+| Höhlensee | −5 % | 10 % schneller | – | Feuer −30 % | Nahrung +25 %, Reis ×1,5; tiefes Wasser ist unpassierbar |
+| Höhlentümpel | −40 % (Waten) | 20 % schneller | – | Feuer −20 % | Nahrung +15 %, Reis ×1,5 |
+| Höhlenmoos | – | 20 % schneller | – | Feuer +25 % (Moos brennt) | Nahrung +40 %, Pilzfarm/Gruftmoos/Waldbeet ×1,5 |
+| Höhleneis | +20 % (Rutschen) | 40 % langsamer | hält 20 % mehr | Hiebe −10 %, Feuer +15 % | Nahrung −30 %, Frostbeet ×1,5 |
+
 ## Oberwelt entdecken
 
 Die Forschung nach allen Forschungen (Forschungsmenü, ganz unten). Freigeschaltet, sobald **Kult** (Kerzenwachs,

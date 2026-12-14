@@ -53,6 +53,19 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     val rivalBuilding = IntArray(W * H) { -1 }
     /** Felder, die der feindliche Kult gegraben hat (PvP) – Abgleiche mit Mitspielern schütten sie nicht zu. */
     val npcDug = BooleanArray(W * H)
+    /** Biom jedes Felds ([Biome.ordinal]). */
+    val biome = ByteArray(W * H)
+    fun biomeAt(i: Int): Biome = Biome.entries[biome[i].toInt()]
+    fun biomeAt(x: Float, y: Float): Biome {
+        val tx = x.toInt().coerceIn(0, W - 1); val ty = y.toInt().coerceIn(0, H - 1)
+        return Biome.entries[biome[ty * W + tx].toInt()]
+    }
+    /** Ertrag aller Felder eines Raumtyps, gewichtet nach Biom. */
+    fun roomYield(type: RoomType): Float {
+        var sum = 0f
+        for (i in room.indices) if (room[i] == type.ordinal) sum += biomeAt(i).roomYield(type)
+        return sum
+    }
     /** Der feindliche Kult im PvP (null im normalen Spiel). */
     var npc: Npc? = null
         private set
@@ -251,6 +264,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     private fun newMap() {
         for (y in 0 until H) for (x in 0 until W) tiles[idx(x, y)] = Tile.HARD
         territory(0)
+        layBiomes()
         placeVeins(Random(veinSeed))
         pvp?.let { l ->
             // Im PvP steigen die Wellen aus einer Treppe neben dem Herzstein.
@@ -301,9 +315,24 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         for (y in HEART_Y - 1..HEART_Y + 1) for (x in HEART_X - 1..HEART_X + 1) tiles[idx(ox + x, y)] = Tile.HEART
     }
 
+    /** Biome über die ganze Karte; Fels um jeden Herzstein. Tiefe Seen werden zu Wasser. */
+    private fun layBiomes() {
+        val homes = mutableListOf(HEART_X to HEART_Y)
+        pvp?.let { l ->
+            for (k in 1 until l.players) homes += l.territoryX(k) + HEART_X to HEART_Y
+            val h = Npc.homeOf(l, startSeed)
+            homes += h.x0 + PvpLayout.NEUTRUM / 2 to h.y1 - 6
+        }
+        Biome.generate(W, H, layoutSeed, homes).copyInto(biome)
+        for (y in 1 until H - 1) for (x in 1 until TW - 1) {
+            val i = idx(x, y)
+            if (tiles[i] == Tile.ROCK && Biome.deepLake(biome, W, H, x, y)) tiles[i] = Tile.WASSER
+        }
+    }
+
     /** Gold- und Seelenkristall-Adern im Fels, nicht direkt am Startgang. */
     private fun placeVeins(r: Random, gold: Int = 12, crystal: Int = 7) {
-        fun nearOpen(x: Int, y: Int) = (-2..2).any { dy -> (-2..2).any { dx -> inside(x + dx, y + dy) && tiles[idx(x + dx, y + dy)] != Tile.ROCK && tiles[idx(x + dx, y + dy)] != Tile.HARD } }
+        fun nearOpen(x: Int, y: Int) = (-2..2).any { dy -> (-2..2).any { dx -> inside(x + dx, y + dy) && tiles[idx(x + dx, y + dy)] != Tile.ROCK && tiles[idx(x + dx, y + dy)] != Tile.HARD && tiles[idx(x + dx, y + dy)] != Tile.WASSER } }
         fun vein(kind: Tile, clusters: Int, size: Int) {
             var placed = 0; var tries = 0
             while (placed < clusters && tries++ < 400) {
@@ -319,6 +348,14 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         vein(Tile.GOLD, gold, 4)
         vein(Tile.CRYSTAL, crystal, 2)
         mapVersion++
+        // Erdmittelpunktgestein ist reich: zusätzliche Adern.
+        for (y in 2 until H - 2) for (x in 2 until TW - 2) {
+            val k = idx(x, y)
+            if (tiles[k] == Tile.ROCK && biomeAt(k) == Biome.KERN && !nearOpen(x, y)) {
+                val roll = r.nextFloat()
+                if (roll < 0.04f) tiles[k] = Tile.GOLD else if (roll < 0.055f) tiles[k] = Tile.CRYSTAL
+            }
+        }
     }
 
     fun spawnCreature(body: Body): Creature {
@@ -698,8 +735,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         else max(0f, waveTime - dayTime)
 
     // Produktionsraten pro Sekunde (auch für die Offline-Berechnung)
-    fun foodRate() = roomTiles(foodRoomOf(faction)) * 0.05f * workMultiplier * (1f + mods.food) * (if (hasBoon(Boon.PILZTRAUM)) 1.25f else 1f)
-    fun essenceRate() = roomTiles(RoomType.TEMPEL) * 0.012f * (if (has(Tech.KERZENWACHS)) 1.5f else 1f) * workMultiplier * (1f + mods.essence)
+    fun foodRate() = roomYield(foodRoomOf(faction)) * 0.05f * workMultiplier * (1f + mods.food) * (if (hasBoon(Boon.PILZTRAUM)) 1.25f else 1f)
+    fun essenceRate() = roomYield(RoomType.TEMPEL) * 0.012f * (if (has(Tech.KERZENWACHS)) 1.5f else 1f) * workMultiplier * (1f + mods.essence)
     fun goldRate() = followers * tithe.goldPerFollower * workMultiplier *
         (if (has(Tech.GESANGSKUNST)) 1.1f else 1f) * (if (fanatic) 1.2f else 1f) * (1f + mods.gold) *
         (if (hasBoon(Boon.GOLDREGEN)) 1.2f else 1f) * (1f + 0.08f * buildingCount(BuildingType.SCHREIBSTUBE))
@@ -740,8 +777,9 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (type.needsHall && settlementLevel < 2) return tr("${type.label} braucht Siedlungsstufe Halle (Stollenbau).", "${type.label} needs settlement tier Hall (Tunnelling).")
         if (type.faction != null && type.faction !in ownedFactions()) return tr("${type.label} gehört zum ${type.faction.label}.", "${type.label} belongs to the ${type.faction.label}.")
         if (building[i] >= 0 || trap[i] >= 0) return tr("Hier steht schon etwas.", "Something is already here.")
-        if (basalt < type.basaltPerTile || gold < type.goldPerTile) return tr("Nicht genug Basalt oder Gold.", "Not enough basalt or gold.")
-        basalt -= type.basaltPerTile
+        val cost = type.basaltPerTile * biomeAt(i).build
+        if (basalt < cost || gold < type.goldPerTile) return tr("Nicht genug Basalt oder Gold.", "Not enough basalt or gold.")
+        basalt -= cost
         gold -= type.goldPerTile
         room[i] = type.ordinal
         structureHp[i] = Balance.STRUCTURE_HP_ROOM
@@ -759,8 +797,9 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         val i = idx(x, y)
         if (tiles[i] != Tile.FLOOR || room[i] >= 0 || building[i] >= 0 || trap[i] >= 0) return tr("Braucht ein freies Gangfeld.", "Needs a free corridor tile.")
         type.requires?.let { if (!has(it)) return tr("Braucht Forschung: ${it.label}.", "Needs research: ${it.label}.") }
-        if (basalt < type.basalt || gold < type.gold) return tr("Nicht genug Basalt oder Gold.", "Not enough basalt or gold.")
-        basalt -= type.basalt; gold -= type.gold
+        val cost = type.basalt * biomeAt(i).build
+        if (basalt < cost || gold < type.gold) return tr("Nicht genug Basalt oder Gold.", "Not enough basalt or gold.")
+        basalt -= cost; gold -= type.gold
         building[i] = type.ordinal
         structureHp[i] = Balance.STRUCTURE_HP_BUILDING
         // Wiederaufbau auf zerstörtem Grund bessert die Basis aus.
@@ -1423,7 +1462,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (i !in structureHp.indices) return
         if (building[i] < 0 && room[i] < 0) return
         if (structureHp[i] <= 0f) structureHp[i] = if (building[i] >= 0) Balance.STRUCTURE_HP_BUILDING else Balance.STRUCTURE_HP_ROOM
-        structureHp[i] -= amount
+        structureHp[i] -= amount / biomeAt(i).structure
         effects += Effect(EffectKind.HIT, i % W + 0.5f, i / W + 0.5f, 0f, 0f, 0xFFFFC040.toInt(), 0.25f)
         if (structureHp[i] > 0f) return
         structureHp[i] = 0f
@@ -1956,7 +1995,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                     imp.task = -1; imp.work = 0f
                 }
             } else {
-                val need = digSeconds() * (if (tiles[imp.task] != Tile.ROCK) 1.6f else 1f)
+                val need = digSeconds() * (if (tiles[imp.task] != Tile.ROCK) 1.6f else 1f) * biomeAt(imp.task).dig
                 imp.facing = if (imp.task % W + 0.5f > imp.x) 1f else if (imp.task % W + 0.5f < imp.x) -1f else imp.facing
                 if (imp.work >= need) {
                     val t = imp.task
@@ -2033,7 +2072,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         val gx = target % W + 0.5f; val gy = target / W + 0.5f
         val dx = gx - x; val dy = gy - y
         val d = hypot(dx, dy)
-        val stepLen = speed * dt
+        val stepLen = speed * biomeAt(x, y).walk * dt
         return if (d <= stepLen) { set(gx, gy); true } else { set(x + dx / d * stepLen, y + dy / d * stepLen); false }
     }
 
@@ -2176,7 +2215,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     }
 
     private fun damageHero(h: Hero, amount: Float, type: DamageType, source: Creature?) {
-        val dmg = amount * DamageTable.factor(type, h.type.stats.armor)
+        val dmg = amount * DamageTable.factor(type, h.type.stats.armor) * biomeAt(h.x, h.y).damage(type)
         h.hp -= dmg
         lichtwacht.recordHit(tileOf(h.x, h.y), dmg)
         val color = when (type) {
@@ -2216,7 +2255,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
 
     internal fun damageCreature(c: Creature, amount: Float, type: DamageType, source: Hero?) {
         if (rng.nextFloat() < c.dodge) return
-        val dmg = amount * DamageTable.factor(type, c.armor) * defenseShield(c.x, c.y)
+        val dmg = amount * DamageTable.factor(type, c.armor) * defenseShield(c.x, c.y) * biomeAt(c.x, c.y).damage(type)
         c.hp -= dmg
         if (source != null) lichtwacht.recordDealt(source.type, dmg)
         if (source != null) {
