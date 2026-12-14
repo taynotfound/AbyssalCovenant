@@ -399,7 +399,7 @@ Noch nicht umgesetzt (Ideen für später): Mehrspieler und Matchmaking (das Spie
 
 | Bereich | Im PoC |
 |---|---|
-| Dungeon | 26 × 38 Raster (ältere Spielstände ziehen beim Laden auf die größere Karte um), Graben per Wischen, Wichtel mit Arbeits-KI (graben, Fallen reparieren), gewundener Startgang vom Oberwelttor zum Herzstein |
+| Dungeon | 26 × 38 Raster (ältere Spielstände ziehen beim Laden auf die größere Karte um), Graben per Wischen, Wichtel mit Arbeits-KI (graben, Fallen reparieren), zufälliger Startgang vom Oberwelttor zum Herzstein: Tor und Wegverlauf wechseln von Partie zu Partie (nicht von Welle zu Welle), damit es keine Einheitsstrategie gibt |
 | Räume | Brutkammer, Pilzfarm, Schatzkammer, Werkstatt, Tempel, Fusionsaltar (+ Herzstein-Halle); wirken ab 9 Feldern |
 | Kult | Hingabe, Furcht, Stimmung als Multiplikator; Ration und Zehnt; Unruhe mit Diebstahl unter 30, Fanatiker-Bonus und Wahnsinn über 70; Anhänger wandern zu und ab |
 | Bauten | Pilzschenke, Gesangshalle (Hingabe), Mahnmal, Schwarzer Wachturm (Furcht, schießt) |

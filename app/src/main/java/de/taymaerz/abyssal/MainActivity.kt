@@ -75,6 +75,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         Music.init()
         setupWindow()
         game = loadGame() ?: Game()
+        startTemplate = Game(game.layoutSeed)
         screens = Screens(this)
 
         root = FrameLayout(this).apply { setBackgroundColor(Pal.BG0) }
@@ -330,7 +331,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         if (Coop.active) leaveCoop()
         if (Pvp.active) leavePvp()
         game = Game()
-        startTemplate = Game(0)
+        startTemplate = Game(game.layoutSeed)
         advisorQueue.clear()
         lastObjective = -1
         endShown = false
@@ -645,6 +646,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         Coop.leave()
         if (wasGuest) {
             game = loadGame() ?: Game()
+            startTemplate = Game(game.layoutSeed)
             gameView.mode = Mode.Hand
             if (!game.factionChosen) showTitle()
         }
@@ -687,7 +689,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         Pvp.leave()
         if (wasMatch) {
             game = loadGame() ?: Game()
-            startTemplate = Game(0)
+            startTemplate = Game(game.layoutSeed)
             gameView.mode = Mode.Hand
             gameView.focus(Game.HEART_X + 0.5f, Game.HEART_Y - 3f)
             if (!game.factionChosen) showTitle()

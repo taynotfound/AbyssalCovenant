@@ -206,7 +206,7 @@ class Npc(val home: PvpLayout.Rect, seed: Long) {
         val stairs = g.tiles[g.idx(Game.STAIR_X, Game.STAIR_Y)] == Tile.TREPPE
         repeat(n) {
             val h = if (stairs) Hero(pool[r.nextInt(pool.size)], Game.STAIR_X + 0.5f, Game.STAIR_Y + 0.5f)
-            else Hero(pool[r.nextInt(pool.size)], Game.GATE_X + 0.5f, 0.5f)
+            else Hero(pool[r.nextInt(pool.size)], g.gateX + 0.5f, 0.5f)
             h.npc = true
             g.heroes += h
         }

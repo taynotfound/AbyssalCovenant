@@ -31,9 +31,9 @@ class MechanicsTest {
     fun diggingAGoldVeinPaysGold() {
         val g = Game(3)
         // Eine Goldader neben den Startgang legen
-        val i = g.idx(8, 20)
+        val i = g.idx(9, 33)
         g.tiles[i] = Tile.GOLD
-        g.setDigMark(8, 20, true)
+        g.setDigMark(9, 33, true)
         val gold0 = g.gold
         run(g, 30f)
         assertEquals(Tile.FLOOR, g.tiles[i])

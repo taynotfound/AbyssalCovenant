@@ -11,7 +11,7 @@ object SaveGame {
         val o = JSONObject()
         o.put("version", VERSION)
         o.put("savedAt", nowMs)
-        o.put("w", g.W); o.put("h", Game.H)
+        o.put("w", g.W); o.put("h", Game.H); o.put("layoutSeed", g.layoutSeed)
         o.put("surfaceStarted", g.surfaceStarted); o.put("surfaceProgress", g.surfaceProgress.toDouble()); o.put("surfaceWaves", g.surfaceWaves)
         o.put("surfaceParties", JSONArray(g.surfaceParties.map { p -> JSONObject().put("ids", JSONArray(p.ids)).put("remaining", p.remaining.toDouble()).put("power", p.power) }))
         g.pvp?.let { o.put("pvpPlayers", it.players); o.put("pvpSeat", it.seat) }
@@ -129,7 +129,9 @@ object SaveGame {
         }
         if (legacy) {
             for (y in 1..dy) for (x in 1 until Game.TW - 1) if (g.tiles[g.idx(x, y)] == Tile.FLOOR) g.tiles[g.idx(x, y)] = Tile.ROCK
-            for (y in 1..dy) g.tiles[g.idx(Game.GATE_X, y)] = Tile.FLOOR
+            // Vom (zufälligen) Tor hinunter und dann zum alten Eingang über dem Herzstein.
+            for (y in 1..dy) g.tiles[g.idx(g.gateX, y)] = Tile.FLOOR
+            for (x in minOf(g.gateX, 13)..maxOf(g.gateX, 13)) g.tiles[g.idx(x, dy)] = Tile.FLOOR
         }
         g.surfaceStarted = o.optBoolean("surfaceStarted", false)
         g.surfaceProgress = o.optDouble("surfaceProgress", 0.0).toFloat()
@@ -145,6 +147,9 @@ object SaveGame {
         for (oi in t.indices) { val i = target(oi); if (i >= 0) g.tiles[i] = Tile.entries[t[oi].digitToInt()] }
         fun ints(key: String, into: IntArray) { val a = o.getJSONArray(key); for (oi in 0 until a.length()) { val i = target(oi); if (i >= 0) into[i] = a.getInt(oi) } }
         ints("room", g.room); ints("building", g.building); ints("trap", g.trap); ints("trapUses", g.trapUses)
+        // Das Tor liegt, wo es im Stand liegt (ältere Stände: Mitte oben).
+        (0 until Game.TW).firstOrNull { g.tiles[g.idx(it, 0)] == Tile.GATE }?.let { g.gateX = it }
+        g.layoutSeed = o.optLong("layoutSeed", g.layoutSeed)
         val dm = o.getString("digMark"); for (oi in dm.indices) { val i = target(oi); if (i >= 0) g.digMark[i] = dm[oi] == '1' }
         // Bauten und Räume starten nach dem Laden unbeschädigt.
         for (i in g.structureHp.indices) g.structureHp[i] = when {

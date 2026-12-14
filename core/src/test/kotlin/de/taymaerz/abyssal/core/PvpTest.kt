@@ -12,7 +12,7 @@ class PvpTest {
         val g = Game(1)
         assertEquals(26, g.W); assertEquals(38, Game.H)
         assertNull(g.pvp)
-        assertEquals(Tile.GATE, g.tiles[g.idx(Game.GATE_X, 0)])
+        assertEquals(Tile.GATE, g.tiles[g.idx(g.gateX, 0)])
         assertEquals(Tile.HEART, g.tiles[g.idx(Game.HEART_X, Game.HEART_Y)])
     }
 
@@ -56,7 +56,7 @@ class PvpTest {
         assertNotNull(g.placeBuilding(nx, ny, BuildingType.entries.first()))
         g.setDigMark(nx, ny, true); assertTrue(!g.digMark[g.idx(nx, ny)])
         // Gebiet des Mitspielers: ein Abbild des eigenen Starts, aber gesperrt.
-        val rx = l.territoryX(1) + Game.GATE_X
+        val rx = l.territoryX(1) + g.gateX
         assertEquals(Tile.GATE, g.tiles[g.idx(rx, 0)])
         assertEquals(PvpLayout.Zone.RIVAL, l.zone(rx, 3))
         assertNotNull(g.placeBuilding(rx, 3, BuildingType.entries.first()))
@@ -71,13 +71,13 @@ class PvpTest {
         val a = Game(9, pvpPlayers = 2, pvpSeat = 0)
         val b = Game(9, pvpPlayers = 2, pvpSeat = 1)
         a.tiles[a.idx(4, 4)] = Tile.FLOOR
-        a.room[a.idx(Game.GATE_X, 3)] = RoomType.FARM.ordinal
-        a.building[a.idx(Game.GATE_X, 5)] = BuildingType.entries.last().ordinal
+        a.room[a.idx(a.gateX, 3)] = RoomType.FARM.ordinal
+        a.building[a.idx(a.gateX, 5)] = BuildingType.entries.last().ordinal
         assertTrue(PvpLayout.unpack(b, b.pvp!!.territoryOfSeat(0), PvpLayout.pack(a)))
         val ox = b.pvp!!.territoryX(b.pvp!!.territoryOfSeat(0))
         assertEquals(Tile.FLOOR, b.tiles[b.idx(ox + 4, 4)])
-        assertEquals(RoomType.FARM.ordinal, b.rivalRoom[b.idx(ox + Game.GATE_X, 3)])
-        assertEquals(BuildingType.entries.last().ordinal, b.rivalBuilding[b.idx(ox + Game.GATE_X, 5)])
+        assertEquals(RoomType.FARM.ordinal, b.rivalRoom[b.idx(ox + a.gateX, 3)])
+        assertEquals(BuildingType.entries.last().ordinal, b.rivalBuilding[b.idx(ox + a.gateX, 5)])
         // Fremde Räume zählen nicht für das eigene Spiel.
         assertEquals(0, b.roomTiles(RoomType.FARM))
         assertTrue(BuildingType.entries.size <= 62 && RoomType.entries.size <= 62)
@@ -106,9 +106,9 @@ class PvpTest {
         val (l, _) = SaveGame.load(o.toString())
         assertEquals(Tile.HEART, l.tiles[l.idx(Game.HEART_X, Game.HEART_Y)])
         assertEquals(RoomType.FARM.ordinal, l.room[l.idx(10, 34)])
-        assertEquals(Tile.GATE, l.tiles[l.idx(Game.GATE_X, 0)])
+        assertEquals(Tile.GATE, l.tiles[l.idx(l.gateX, 0)])
         // Vom Tor führt ein Gang hinunter zum alten Teil.
-        for (y in 1..34) assertTrue(l.walkable(Game.GATE_X, y) || l.tiles[l.idx(Game.GATE_X, y)] == Tile.HEART, "y=$y")
+        assertTrue(MapTest.reaches(l, l.gateX, 0, Game.HEART_X, Game.HEART_Y - 2))
     }
 }
 

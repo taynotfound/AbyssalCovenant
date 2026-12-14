@@ -16,6 +16,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         /** Breite des eigenen Gebiets (im normalen Spiel die ganze Karte). */
         const val TW = 26
         const val H = 38
+        /** Mitte oben – nur noch Rückfall für alte Spielstände; das Tor jeder Partie liegt bei [gateX]. */
         const val GATE_X = 13
         const val HEART_X = 13
         const val HEART_Y = 35
@@ -33,6 +34,12 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     var rng = Random(seed)
     private val veinSeed = seed xor 0x5EED
     private val startSeed = seed
+    /** Startwert, aus dem Tor und Wege dieser Partie entstanden sind (für Vorlage und Spielstand). */
+    var layoutSeed: Long = seed
+        internal set
+    /** Wo das Tor dieser Partie liegt: wechselt von Partie zu Partie, nicht von Runde zu Runde. */
+    var gateX: Int = GATE_X
+        internal set
 
     // ---------- Raster ----------
     val tiles = Array(W * H) { Tile.ROCK }
@@ -266,20 +273,30 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         for (y in 0 until H) for (x in 0 until TW) {
             tiles[idx(ox + x, y)] = if (x == 0 || y == 0 || x == TW - 1 || y == H - 1) Tile.HARD else Tile.ROCK
         }
-        tiles[idx(ox + GATE_X, 0)] = Tile.GATE
-        // Der Riss: ein gewundener Gang vom Tor zum Herzstein
+        // Tor und Riss werden je Partie zufällig gelegt, damit es keine Einheitsstrategie gibt.
+        val r = Random(layoutSeed xor 0x9A7E5EEDL)
+        gateX = 3 + r.nextInt(TW - 6)
+        tiles[idx(ox + gateX, 0)] = Tile.GATE
         fun carve(x0: Int, y0: Int, x1: Int, y1: Int) {
             for (y in min(y0, y1)..max(y0, y1)) for (x in min(x0, x1)..max(x0, x1)) tiles[idx(ox + x, y)] = Tile.FLOOR
         }
-        carve(13, 1, 13, 7)
-        carve(13, 7, 19, 7)
-        carve(19, 7, 19, 15)
-        carve(19, 15, 7, 15)
-        carve(7, 15, 7, 23)
-        carve(7, 23, 17, 23)
-        carve(17, 23, 17, 29)
-        carve(17, 29, 13, 29)
-        carve(13, 29, 13, 31)
+        // Wegpunkte von oben nach unten, abwechselnd links und rechts – so windet sich der Gang immer anders.
+        val points = mutableListOf(gateX to 1)
+        val stops = 4 + r.nextInt(3)
+        var left = gateX >= TW / 2
+        for (k in 1..stops) {
+            val y = min(28, max(points.last().second + 2, 2 + k * (27 - 2) / stops + r.nextInt(3) - 1))
+            val x = if (left) 2 + r.nextInt(8) else TW - 3 - r.nextInt(8)
+            points += x to y
+            left = !left
+        }
+        points += HEART_X to 31
+        for (k in 1 until points.size) {
+            val (x0, y0) = points[k - 1]; val (x1, y1) = points[k]
+            // Mal erst quer, mal erst hinunter.
+            // Das letzte Stück läuft immer erst quer, damit der Herzbereich unten frei bleibt.
+            if (k == points.size - 1 || r.nextBoolean()) { carve(x0, y0, x1, y0); carve(x1, y0, x1, y1) } else { carve(x0, y0, x0, y1); carve(x0, y1, x1, y1) }
+        }
         carve(10, 31, 16, H - 2)
         for (y in HEART_Y - 1..HEART_Y + 1) for (x in HEART_X - 1..HEART_X + 1) tiles[idx(ox + x, y)] = Tile.HEART
     }
@@ -1691,7 +1708,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             if (waveQueue.isNotEmpty() && spawnTimer <= 0f) {
                 spawnTimer = 1.6f
                 // Im PvP kommen die Wellen aus der Treppe am Herzstein, sonst durchs Tor.
-                val h = if (pvp != null && tiles[idx(STAIR_X, STAIR_Y)] == Tile.TREPPE) Hero(waveQueue.removeAt(0), STAIR_X + 0.5f, STAIR_Y + 0.5f) else Hero(waveQueue.removeAt(0), GATE_X + 0.5f, 0.5f)
+                val h = if (pvp != null && tiles[idx(STAIR_X, STAIR_Y)] == Tile.TREPPE) Hero(waveQueue.removeAt(0), STAIR_X + 0.5f, STAIR_Y + 0.5f) else Hero(waveQueue.removeAt(0), gateX + 0.5f, 0.5f)
                 h.maxHp = h.type.stats.hp * (if (bloodMoon) 1.25f else 1f) * (if (h.boss && sealBroken) 1.3f else 1f)
                 h.hp = h.maxHp
                 if (h.boss) cards.addLast(Card(tr("Bruder Aldric betritt den Berg", "Brother Aldric Enters the Mountain"), tr("Der Anführer der Lichtwacht selbst. Sein Lichtstoß heilt die Helden um ihn und versengt deine Kreaturen. Fällt er unter die Hälfte, schwört er Rache.", "The leader of the Lightwatch himself. His holy pulse heals the heroes around him and scorches your creatures. Below half health he swears vengeance."), CardKind.BAD, "👑"))
@@ -1873,7 +1890,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             }
             val scale = if (testExpeditions) 120 else 1
             team.forEach {
-                it.x = GATE_X + 0.5f; it.y = 1.5f
+                it.x = gateX + 0.5f; it.y = 1.5f
                 if (hurtMinutes > 0) {
                     it.state = CreatureState.VERWUNDET
                     it.injuredUntilMs = nowMs + hurtMinutes * 60_000L / scale
@@ -2249,7 +2266,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     private fun computeHeroFields() {
         val cautions = heroes.map { Lichtwacht.caution(it.type) }.toSet() + 0f
         for (c in cautions) lichtwacht.field(this, c, fieldFor(c))
-        gateDistance = max(1f, fieldFor(0f)[idx(GATE_X, 0)])
+        gateDistance = max(1f, fieldFor(0f)[idx(gateX, 0)])
     }
 
     /** 0 = am Tor, 1 = am Herzstein. */

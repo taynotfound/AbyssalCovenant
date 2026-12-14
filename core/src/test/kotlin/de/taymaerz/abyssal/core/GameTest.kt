@@ -30,7 +30,8 @@ class GameTest {
     @Test
     fun farmProducesFoodOnlyOnFloor() {
         val g = Game(2)
-        assertNotNull(g.paintRoom(5, 5, RoomType.FARM)) // Fels
+        val rock = g.tiles.indices.first { g.tiles[it] == Tile.ROCK }
+        assertNotNull(g.paintRoom(rock % g.W, rock / g.W, RoomType.FARM)) // Fels
         g.basalt = 300f
         var painted = 0
         for (y in 33..36) for (x in 10..11) if (g.paintRoom(x, y, RoomType.FARM) == null) painted++
@@ -204,11 +205,12 @@ class AlphaFeatureTest {
         val c = g.creatures.first()
         kotlin.test.assertTrue(g.pickUp(c.x, c.y))
         kotlin.test.assertTrue(c.held)
-        kotlin.test.assertFalse(g.drop(5.5f, 5.5f)) // Fels: zurück an den Platz
+        val rock = g.tiles.indices.first { g.tiles[it] == Tile.ROCK }
+        kotlin.test.assertFalse(g.drop(rock % g.W + 0.5f, rock / g.W + 0.5f)) // Fels: zurück an den Platz
         kotlin.test.assertFalse(c.held)
         kotlin.test.assertTrue(g.pickUp(c.x, c.y))
-        kotlin.test.assertTrue(g.drop(13.5f, 3.5f))
-        kotlin.test.assertEquals(13.5f, c.x); kotlin.test.assertEquals(3.5f, c.y)
+        kotlin.test.assertTrue(g.drop(11.5f, 32.5f))
+        kotlin.test.assertEquals(11.5f, c.x); kotlin.test.assertEquals(32.5f, c.y)
         kotlin.test.assertEquals(1, g.handUses)
     }
 
@@ -249,6 +251,15 @@ class LichtwachtTest {
     @Test
     fun learnedDangerReroutesCautiousHeroes() {
         val g = Game(30)
+        // Fester Probeweg statt des zufälligen: Tor oben in der Mitte, Gang mit Knicken.
+        for (y in 0..30) for (x in 1 until Game.TW - 1) if (g.tiles[g.idx(x, y)] != Tile.HARD) g.tiles[g.idx(x, y)] = Tile.ROCK
+        g.tiles[g.idx(g.gateX, 0)] = Tile.HARD
+        g.gateX = Game.GATE_X; g.tiles[g.idx(Game.GATE_X, 0)] = Tile.GATE
+        fun carve(x0: Int, y0: Int, x1: Int, y1: Int) {
+            for (y in minOf(y0, y1)..maxOf(y0, y1)) for (x in minOf(x0, x1)..maxOf(x0, x1)) g.tiles[g.idx(x, y)] = Tile.FLOOR
+        }
+        carve(13, 1, 13, 7); carve(13, 7, 19, 7); carve(19, 7, 19, 15); carve(19, 15, 7, 15); carve(7, 15, 7, 23)
+        carve(7, 23, 17, 23); carve(17, 23, 17, 29); carve(17, 29, 13, 29); carve(13, 29, 13, 31)
         // Zweiter Weg: vom Gangknick bei (13,7) gerade hinunter zum Quergang in Zeile 15 (Spalte 13 ist dort Fels)
         for (y in 8..14) g.tiles[g.idx(13, y)] = Tile.FLOOR
         val bold = FloatArray(g.W * Game.H)

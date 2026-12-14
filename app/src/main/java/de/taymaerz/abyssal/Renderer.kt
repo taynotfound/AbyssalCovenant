@@ -537,13 +537,13 @@ class Renderer {
     }
 
     private fun drawGate(c: Canvas, g: Game) {
-        blit(c, Sprites.get(if (g.waveActive) "gate_open" else "gate"), Game.GATE_X.toFloat(), 0f)
-        g.pvp?.let { l -> for (k in 1 until l.players) blit(c, Sprites.get("gate"), (l.territoryX(k) + Game.GATE_X).toFloat(), 0f) }
+        blit(c, Sprites.get(if (g.waveActive) "gate_open" else "gate"), g.gateX.toFloat(), 0f)
+        g.pvp?.let { l -> for (k in 1 until l.players) blit(c, Sprites.get("gate"), (l.territoryX(k) + g.gateX).toFloat(), 0f) }
     }
 
     /** Leuchtendes nach dem Licht: Fackeln am Tor, Kerzenflammen, Kristallfunkeln. */
     private fun drawEmissive(c: Canvas, g: Game, time: Float, x0: Int, y0: Int, x1: Int, y1: Int) {
-        val gx = Game.GATE_X.toFloat()
+        val gx = g.gateX.toFloat()
         for ((n, fx) in listOf(-4, 15).withIndex()) {
             val l = gx + fx * P; val t = 3 * P
             val k = Sprites.PALETTE['k']!!; val wood = Sprites.PALETTE['T']!!
@@ -1477,7 +1477,7 @@ class Renderer {
         }
         val pulse = 0.92f + 0.08f * sin(time * 2f)
         lightAt(Game.HEART_X + 0.5f, Game.HEART_Y + 0.3f, 5.5f * pulse, Pal.EMBER, 1f)
-        lightAt(Game.GATE_X + 0.5f, 0.6f, 3.2f, col(0xFFFFF4C8), 0.9f)
+        lightAt(g.gateX + 0.5f, 0.6f, 3.2f, col(0xFFFFF4C8), 0.9f)
         g.npc?.let { lightAt(it.heartX + 0.5f, it.heartY + 0.3f, 4.5f * pulse, Pal.VIOLET, 0.9f) }
         for (i in g.tiles.indices) {
             val x = i % g.W; val y = i / g.W
