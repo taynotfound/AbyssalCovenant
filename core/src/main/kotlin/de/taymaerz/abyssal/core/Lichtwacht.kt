@@ -14,7 +14,7 @@ import kotlin.math.max
  *    wie weit er kommt. Die Gewichte werden nach jeder Welle nachgeführt (gleitender Mittelwert)
  *    und bestimmen per Softmax, welche Verstärkung die nächste Welle bekommt.
  */
-class Lichtwacht(private val w: Int = Game.TW, private val h: Int = Game.H) {
+class Lichtwacht(private val w: Int = Game.TW, private val h: Int = Game.TH) {
     val danger = FloatArray(w * h)
     val weights = FloatArray(HeroType.entries.size) { 1f }
     private val dealt = FloatArray(HeroType.entries.size)

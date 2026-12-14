@@ -27,6 +27,9 @@ import de.taymaerz.abyssal.core.destroyNpc
 import de.taymaerz.abyssal.core.allowNpcHeart
 import de.taymaerz.abyssal.core.occupyNpcHeart
 import de.taymaerz.abyssal.core.giftNpc
+import de.taymaerz.abyssal.core.assaultBeast
+import de.taymaerz.abyssal.core.beastChance
+import de.taymaerz.abyssal.core.resolveSite
 import de.taymaerz.abyssal.core.Aspect
 import de.taymaerz.abyssal.core.Body
 import de.taymaerz.abyssal.core.Market
@@ -772,7 +775,47 @@ class Screens(private val a: MainActivity) {
             }, 4f)
             rivalSection(s, team)
             npcSection(s, team)
+            noMansSection(s, team)
         }
+    }
+
+    /** PvP: Niemandsland – Horte mythischer Wesen und entdeckte Fundorte. */
+    private fun noMansSection(s: Sheet, team: List<de.taymaerz.abyssal.core.Creature>) {
+        if (g.pvp == null) return
+        val open = g.sites.filter { it.found && !it.resolved }
+        val beasts = g.beasts.filter { it.alive }
+        if (open.isEmpty() && beasts.isEmpty()) return
+        s.section(tr("Niemandsland", "No man's land"))
+        for (b in beasts) {
+            val chance = if (team.isEmpty()) null else (g.beastChance(b, team) * 100).toInt()
+            s.add(Ui.card(a, iconPreview(Icon.SKULL, null, b.kind.color), b.kind.label,
+                tr("${b.kind.info}\nLeben ${b.hp.toInt()}/${b.kind.hp.toInt()} · Beute ${b.kind.gold.toInt()} Gold, ${b.kind.relics} Relikte, ${b.kind.essence.toInt()} Essenz",
+                    "${b.kind.info}\nHealth ${b.hp.toInt()}/${b.kind.hp.toInt()} · spoils ${b.kind.gold.toInt()} gold, ${b.kind.relics} relics, ${b.kind.essence.toInt()} essence") +
+                    (chance?.let { tr("\nAngriff mit dieser Zelle: $it %", "\nAssault with this cell: $it %") } ?: tr("\nWähle oben 1–5 Kreaturen für einen Angriff.", "\nChoose 1–5 creatures above to attack.")),
+                enabled = team.isNotEmpty() && b.assaultDay != g.day) {
+                act(g.assaultBeast(b, team, System.currentTimeMillis()), tr("Die Zelle greift an.", "The cell attacks."), close = true)
+                exTeam.clear()
+            })
+        }
+        for (st in open) {
+            if (st.timer > 0f) { s.para(tr("${st.kind.label}: Die Zelle ist unten – noch ${st.timer.toInt()} s.", "${st.kind.label}: the cell is below – ${st.timer.toInt()} s left."), Pal.DIM, 12f); continue }
+            s.para("${st.kind.icon} ${st.kind.label}", Pal.GOLD, 14f)
+            s.para(st.kind.story, Pal.MUTED, 12f)
+            val (bold, careful) = siteChoices(st.kind)
+            s.add(Ui.button(a, bold) { act(g.resolveSite(st, 0, team), tr("Es ist entschieden.", "It is decided."), close = true); exTeam.clear() }, 4f)
+            s.add(Ui.button(a, careful, primary = false) { act(g.resolveSite(st, 1), tr("Es ist entschieden.", "It is decided.")) }, 4f)
+        }
+    }
+
+    private fun siteChoices(k: de.taymaerz.abyssal.core.SiteKind): Pair<String, String> = when (k) {
+        de.taymaerz.abyssal.core.SiteKind.HOELLENPORTAL -> tr("Portal öffnen (+150 Essenz/Tag, Dämonen)", "Open the portal (+150 essence/day, demons)") to tr("Versiegeln (300 Essenz)", "Seal it (300 essence)")
+        de.taymaerz.abyssal.core.SiteKind.HADES -> tr("Dem Fährmann eine Kreatur opfern", "Sacrifice a creature to the ferryman") to tr("Seelen ernten (+500 Essenz, −25 Hingabe)", "Harvest souls (+500 essence, −25 devotion)")
+        de.taymaerz.abyssal.core.SiteKind.LOCH -> tr("Mit der gewählten Zelle hinabsteigen", "Descend with the chosen cell") to tr("Lassen", "Leave it")
+        de.taymaerz.abyssal.core.SiteKind.ZWISCHENEBENE -> tr("Hinabsteigen (+25 % Forschung, 2 Relikte)", "Descend (+25 % research, 2 relics)") to tr("Zuschütten", "Fill it in")
+        de.taymaerz.abyssal.core.SiteKind.YETI, de.taymaerz.abyssal.core.SiteKind.MAMMUT, de.taymaerz.abyssal.core.SiteKind.DINOSAURIER -> tr("Auftauen (70 % Verbündeter)", "Thaw it (70 % ally)") to tr("Im Eis lassen", "Leave it in the ice")
+        de.taymaerz.abyssal.core.SiteKind.ZOMBIEVIRUS -> tr("Erforschen (+200 Forschung, 40 % Seuche)", "Study it (+200 research, 40 % plague)") to tr("Vernichten (100 Essenz)", "Destroy it (100 essence)")
+        de.taymaerz.abyssal.core.SiteKind.KAMPFSTOFF -> tr("Bergen (3 Wellen Gift, 30 % Leck)", "Recover it (3 waves of poison, 30 % leak)") to tr("Zumauern", "Wall it up")
+        de.taymaerz.abyssal.core.SiteKind.YGGDRASIL -> tr("Pakt mit den Riesen (${de.taymaerz.abyssal.core.NoMansLand.GIANT_TRIBUTE.toInt()} Gold/Tag)", "Pact with the giants (${de.taymaerz.abyssal.core.NoMansLand.GIANT_TRIBUTE.toInt()} gold/day)") to tr("Ablehnen – drei Riesen greifen an", "Refuse – three giants attack")
     }
 
     /** PvP: der feindliche Kult im Neutrum – Angriff über die Treppe und die Wahl nach dem Sieg. */

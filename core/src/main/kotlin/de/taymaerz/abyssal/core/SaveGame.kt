@@ -11,7 +11,7 @@ object SaveGame {
         val o = JSONObject()
         o.put("version", VERSION)
         o.put("savedAt", nowMs)
-        o.put("w", g.W); o.put("h", Game.H); o.put("layoutSeed", g.layoutSeed)
+        o.put("w", g.W); o.put("h", g.H); o.put("layoutSeed", g.layoutSeed)
         o.put("surfaceStarted", g.surfaceStarted); o.put("surfaceProgress", g.surfaceProgress.toDouble()); o.put("surfaceWaves", g.surfaceWaves)
         o.put("surfaceParties", JSONArray(g.surfaceParties.map { p -> JSONObject().put("ids", JSONArray(p.ids)).put("remaining", p.remaining.toDouble()).put("power", p.power) }))
         g.pvp?.let { o.put("pvpPlayers", it.players); o.put("pvpSeat", it.seat) }
@@ -118,7 +118,7 @@ object SaveGame {
         // Ältere Spielstände haben die Karte 24 × 24 (ohne „w“/„h“): sie kommen als unterer Teil auf die
         // größere Karte, Herzstein auf Herzstein, ein gerader Gang führt vom neuen Tor hinunter.
         val ow = o.optInt("w", 24); val oh = o.optInt("h", 24)
-        val legacy = ow != g.W || oh != Game.H
+        val legacy = ow != g.W || oh != g.H
         val dx = if (legacy) Game.HEART_X - 12 else 0
         val dy = if (legacy) Game.HEART_Y - 21 else 0
         fun target(oi: Int): Int {
@@ -126,7 +126,7 @@ object SaveGame {
             if (!legacy) return oi
             if (x < 1 || y < 1 || x >= ow - 1 || y >= oh - 1) return -1
             val nx = x + dx; val ny = y + dy
-            return if (g.own(nx, ny) && nx in 1 until Game.TW - 1 && ny in 1 until Game.H - 1) g.idx(nx, ny) else -1
+            return if (g.own(nx, ny) && nx in 1 until Game.TW - 1 && ny in 1 until g.H - 1) g.idx(nx, ny) else -1
         }
         if (legacy) {
             for (y in 1..dy) for (x in 1 until Game.TW - 1) if (g.tiles[g.idx(x, y)] == Tile.FLOOR) g.tiles[g.idx(x, y)] = Tile.ROCK

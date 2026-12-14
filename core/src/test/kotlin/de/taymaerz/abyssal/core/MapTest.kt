@@ -9,13 +9,13 @@ class MapTest {
     companion object {
         /** Ob man vom Feld (sx, sy) zu Fuß nach (tx, ty) kommt. */
         fun reaches(g: Game, sx: Int, sy: Int, tx: Int, ty: Int): Boolean {
-            val seen = BooleanArray(g.W * Game.H)
+            val seen = BooleanArray(g.W * g.H)
             val queue = ArrayDeque(listOf(sx to sy)); seen[g.idx(sx, sy)] = true
             while (queue.isNotEmpty()) {
                 val (x, y) = queue.removeFirst()
                 if (x == tx && y == ty) return true
                 for ((nx, ny) in listOf(x + 1 to y, x - 1 to y, x to y + 1, x to y - 1)) {
-                    if (nx !in 0 until g.W || ny !in 0 until Game.H || seen[g.idx(nx, ny)]) continue
+                    if (nx !in 0 until g.W || ny !in 0 until g.H || seen[g.idx(nx, ny)]) continue
                     val t = g.tiles[g.idx(nx, ny)]
                     if (t == Tile.FLOOR || t == Tile.GATE || t == Tile.HEART) { seen[g.idx(nx, ny)] = true; queue += nx to ny }
                 }
@@ -23,7 +23,7 @@ class MapTest {
             return false
         }
 
-        private fun layout(g: Game) = (0 until Game.TW * Game.H).joinToString("") { g.tiles[it].ordinal.toString() }
+        private fun layout(g: Game) = (0 until Game.TW * g.H).joinToString("") { g.tiles[it].ordinal.toString() }
     }
 
     @Test

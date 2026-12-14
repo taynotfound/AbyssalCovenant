@@ -76,13 +76,13 @@ class GameView(context: Context, private val host: Host) : View(context) {
         fitted = true
         zoom = width / 10f
         tile = snapTile(zoom)
-        focus(Game.HEART_X + 0.5f - 1f, Game.HEART_Y - 3.5f)
+        focus(host.game.heartX + 0.5f - 1f, host.game.heartY - 3.5f)
     }
 
     private fun clampCam() {
         val top = host.viewportTop(); val bottom = host.viewportBottom()
         val minX = -tile * 1.5f; val maxX = host.game.W * tile - width + tile * 1.5f
-        val minY = -top - tile; val maxY = Game.H * tile - bottom + tile
+        val minY = -top - tile; val maxY = host.game.H * tile - bottom + tile
         camX = if (maxX < minX) (minX + maxX) / 2 else camX.coerceIn(minX, maxX)
         camY = if (maxY < minY) (minY + maxY) / 2 else camY.coerceIn(minY, maxY)
     }
@@ -282,7 +282,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
         if (i == lastPaint) return
         lastPaint = i
         when (val m = mode) {
-            Mode.Dig -> { g.locked(tx, ty)?.let { error(it); return }; g.setDigMark(tx, ty, digValue); Coop.send(Coop.dig(tx, ty, digValue)); buzz(HapticFeedbackConstants.CLOCK_TICK); Sfx.play(Sfx.S.MARK, 35) }
+            Mode.Dig -> { if (!g.noMansLand(tx, ty)) g.locked(tx, ty)?.let { error(it); return }; g.setDigMark(tx, ty, digValue); Coop.send(Coop.dig(tx, ty, digValue)); buzz(HapticFeedbackConstants.CLOCK_TICK); Sfx.play(Sfx.S.MARK, 35) }
             is Mode.Room -> {
                 val err = g.paintRoom(tx, ty, m.type)
                 if (err != null) error(err) else { Coop.send(Coop.room(tx, ty, m.type)); buzz(HapticFeedbackConstants.CLOCK_TICK); Sfx.play(Sfx.S.MARK, 35) }
@@ -338,7 +338,14 @@ class GameView(context: Context, private val host: Host) : View(context) {
         if (!g.own(tx, ty)) {
             val l = g.pvp
             val k = l?.rivalAt(tx, ty) ?: -1
-            host.toast(if (k > 0) tr("Gebiet von ${Pvp.nameOf(l!!.seatOf(k))}. Hier hast du nichts zu sagen.", "${Pvp.nameOf(l!!.seatOf(k))}'s territory. You have no say here.")
+            if (g.noMansLand(tx, ty)) {
+                g.beasts.firstOrNull { it.alive && kotlin.math.abs(it.x - tx) <= 1 && kotlin.math.abs(it.y - ty) <= 1 }?.let { b ->
+                    host.toast(tr("${b.kind.label}: ${b.kind.info} Leben ${b.hp.toInt()}/${b.kind.hp.toInt()}. Angreifen im Zellen-Menü.", "${b.kind.label}: ${b.kind.info} Health ${b.hp.toInt()}/${b.kind.hp.toInt()}. Attack in the cells menu."))
+                    return
+                }
+                g.sites.firstOrNull { it.found && it.x == tx && it.y == ty }?.let { st -> host.toast("${st.kind.label}: ${st.kind.story}"); return }
+            }
+            host.toast(if (k >= 0) tr("Gebiet von ${Pvp.nameOf(k)}. Hier hast du nichts zu sagen.", "${Pvp.nameOf(k)}'s territory. You have no say here.")
                 else g.locked(tx, ty) ?: return)
             return
         }

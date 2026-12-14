@@ -29,7 +29,7 @@ class BiomeTest {
         var mixed = 0
         for (seed in 1L..10L) {
             val g = Game(seed)
-            for (y in 1 until Game.H - 1) for (x in 2 until Game.TW - 2) {
+            for (y in 1 until g.H - 1) for (x in 2 until Game.TW - 2) {
                 val l = g.biome[g.idx(x - 1, y)]; val m = g.biome[g.idx(x, y)]; val r = g.biome[g.idx(x + 1, y)]
                 if (l == r && m != l) mixed++
             }
@@ -80,7 +80,7 @@ class BiomeTest {
             val g = Game(8)
             g.chooseFaction(Faction.BUND)
             g.biome.fill(b.ordinal.toByte())
-            val targets = (0 until g.W * Game.H).filter { g.tiles[it] == Tile.ROCK }.filter { i ->
+            val targets = (0 until g.W * g.H).filter { g.tiles[it] == Tile.ROCK }.filter { i ->
                 listOf(i - 1, i + 1, i - g.W, i + g.W).any { it in g.tiles.indices && g.walkable(it) }
             }.sortedBy { kotlin.math.abs(it % g.W - Game.HEART_X) + kotlin.math.abs(it / g.W - Game.HEART_Y) }.take(30)
             targets.forEach { g.setDigMark(it % g.W, it / g.W, true) }

@@ -190,7 +190,7 @@ object Pvp {
                         val e = states.getJSONObject(k)
                         val st = e.optInt("seat")
                         if (st == seat || st !in 0 until l.players) continue
-                        PvpLayout.unpack(g, l.territoryOfSeat(st), e.optString("state"))
+                        PvpLayout.unpack(g, st, e.optString("state"))
                     }
                 }.onFailure { failed(it, notice) }
             }

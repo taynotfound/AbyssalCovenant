@@ -114,9 +114,11 @@ class Npc(val home: PvpLayout.Rect, seed: Long) {
         for (y in heartY - 1..heartY + 1) for (x in heartX - 1..heartX + 1) g.tiles[g.idx(x, y)] = Tile.HEART
         g.tiles[g.idx(stairX, stairY)] = Tile.TREPPE
         // Erst die Halle, dann der Rest seines Neutrums – immer vom Herzstein aus nach außen.
-        val inner = mutableListOf<Int>()
-        for (y in home.y0 + 1 until home.y1 - 1) for (x in home.x0 + 1 until home.x1 - 1) {
-            if (g.tiles[g.idx(x, y)] == Tile.NEUTRUM) inner += g.idx(x, y)
+        // Nur Felder, die ganz im Neutrum liegen: Der Rand bleibt stehen, der Kult bricht nicht ins Niemandsland durch.
+        val l = g.pvp!!
+        val inner = cells(g).filter { i ->
+            val x = i % g.W; val y = i / g.W
+            g.tiles[i] == Tile.NEUTRUM && listOf(x + 1 to y, x - 1 to y, x to y + 1, x to y - 1).all { (a, b) -> l.owns(home, a, b) }
         }
         fun d(i: Int) = abs(i % g.W - heartX) + abs(i / g.W - heartY)
         fun inHall(i: Int) = abs(i % g.W - heartX) <= HALL_SIDE && (i / g.W) in heartY - HALL_UP..heartY + 2
@@ -126,6 +128,10 @@ class Npc(val home: PvpLayout.Rect, seed: Long) {
     }
 
     private var hallSize = 0
+
+    /** Alle Felder seines (frei geformten) Neutrums. */
+    private var cellCache: List<Int>? = null
+    fun cells(g: Game): List<Int> = cellCache ?: PvpLayout.cells(g.pvp!!, home).also { cellCache = it }
 
     fun update(g: Game, dt: Float) {
         when (state) {
@@ -233,8 +239,7 @@ class Npc(val home: PvpLayout.Rect, seed: Long) {
     }
 
     private fun digMarked(g: Game): Boolean {
-        for (y in home.y0 until home.y1) for (x in home.x0 until home.x1) {
-            val i = g.idx(x, y)
+        for (i in cells(g)) {
             if (!g.digMark[i] || !g.tiles[i].diggable) continue
             g.digMark[i] = false
             g.tiles[i] = Tile.FLOOR
@@ -250,7 +255,7 @@ class Npc(val home: PvpLayout.Rect, seed: Long) {
     private fun furnish(g: Game) {
         val kinds = listOf(RoomType.BRUT, RoomType.WERKSTATT, RoomType.TEMPEL)
         for (y in heartY - HALL_UP + 1..heartY - 2) for (x in heartX - HALL_SIDE + 1..heartX + HALL_SIDE - 1) {
-            if (!home.contains(x, y)) continue
+            if (!g.pvp!!.owns(home, x, y)) continue
             val i = g.idx(x, y)
             if (g.tiles[i] != Tile.FLOOR) continue
             g.rivalRoom[i] = kinds[((x - heartX + HALL_SIDE) / 4).coerceIn(0, kinds.size - 1)].ordinal
@@ -275,10 +280,10 @@ class Npc(val home: PvpLayout.Rect, seed: Long) {
             if (strength >= 6f) add(HeroType.SCHILDRITTER)
             if (strength >= 8f) add(HeroType.PRIESTERIN)
         }
-        val stairs = g.tiles[g.idx(Game.STAIR_X, Game.STAIR_Y)] == Tile.TREPPE
+        val stairs = g.tiles[g.idx(g.stairX, g.stairY)] == Tile.TREPPE
         repeat(n) {
-            val h = if (stairs) Hero(pool[r.nextInt(pool.size)], Game.STAIR_X + 0.5f, Game.STAIR_Y + 0.5f)
-            else Hero(pool[r.nextInt(pool.size)], g.gateX + 0.5f, 0.5f)
+            val h = if (stairs) Hero(pool[r.nextInt(pool.size)], g.stairX + 0.5f, g.stairY + 0.5f)
+            else Hero(pool[r.nextInt(pool.size)], g.gateX + 0.5f, g.gateY + 0.5f)
             h.npc = true
             g.heroes += h
         }
@@ -290,8 +295,7 @@ class Npc(val home: PvpLayout.Rect, seed: Long) {
     internal fun annex(g: Game, nowMs: Long): String {
         state = State.ANNEXED
         claimLand(g)
-        for (y in home.y0 until home.y1) for (x in home.x0 until home.x1) {
-            val i = g.idx(x, y)
+        for (i in cells(g)) {
             if (g.rivalRoom[i] >= 0) { g.room[i] = g.rivalRoom[i]; g.structureHp[i] = Balance.STRUCTURE_HP_ROOM; g.rivalRoom[i] = -1 }
             if (g.rivalBuilding[i] >= 0) { g.building[i] = g.rivalBuilding[i]; g.structureHp[i] = Balance.STRUCTURE_HP_BUILDING; g.rivalBuilding[i] = -1 }
         }
@@ -333,8 +337,7 @@ class Npc(val home: PvpLayout.Rect, seed: Long) {
 
     internal fun destroy(g: Game): String {
         var gold = 0f; var basalt = 0f; var rooms = 0; var buildings = 0
-        for (y in home.y0 until home.y1) for (x in home.x0 until home.x1) {
-            val i = g.idx(x, y)
+        for (i in cells(g)) {
             if (g.rivalRoom[i] >= 0) { val t = RoomType.entries[g.rivalRoom[i]]; gold += t.goldPerTile; basalt += t.basaltPerTile; rooms++; g.rivalRoom[i] = -1 }
             if (g.rivalBuilding[i] >= 0) { val b = BuildingType.entries[g.rivalBuilding[i]]; gold += b.gold; basalt += b.basalt; buildings++; g.rivalBuilding[i] = -1 }
         }
@@ -369,11 +372,9 @@ class Npc(val home: PvpLayout.Rect, seed: Long) {
     /** Das Neutrum wird zu deinem Land: Neutrum wird Fels, der alte Herzstein Boden. */
     private fun claimLand(g: Game) {
         g.annexed = home
-        for (y in home.y0 until home.y1) for (x in home.x0 until home.x1) {
-            val i = g.idx(x, y)
-            val edge = x == home.x0 || y == home.y0 || x == home.x1 - 1 || y == home.y1 - 1
+        for (i in cells(g)) {
             when (g.tiles[i]) {
-                Tile.NEUTRUM -> g.tiles[i] = if (edge) Tile.HARD else Tile.ROCK
+                Tile.NEUTRUM -> g.tiles[i] = Tile.ROCK
                 Tile.HEART -> g.tiles[i] = Tile.FLOOR
                 else -> {}
             }

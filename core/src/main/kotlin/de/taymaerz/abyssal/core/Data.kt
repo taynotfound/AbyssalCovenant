@@ -28,7 +28,9 @@ object DamageTable {
  */
 enum class Tile { HARD, ROCK, FLOOR, GATE, HEART, GOLD, CRYSTAL, NEUTRUM, TREPPE,
     /** Tiefes Wasser eines Höhlensees: weder begehbar noch grabbar. */
-    WASSER }
+    WASSER,
+    /** Grenzgestein im Niemandsland: weder zu graben noch zu durchschreiten. */
+    GRENZE }
 
 /** Fels, den Wichtel graben können (auch Adern). */
 val Tile.diggable: Boolean get() = this == Tile.ROCK || this == Tile.GOLD || this == Tile.CRYSTAL

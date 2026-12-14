@@ -114,7 +114,7 @@ internal fun Game.updateSurface(dt: Float) {
         if (p.remaining > 0f) continue
         surfaceParties.remove(p)
         val back = creatures.filter { it.id in p.ids }
-        back.forEach { it.state = CreatureState.AKTIV; it.x = gateX + 0.5f; it.y = 1.5f; it.xp += 15f }
+        back.forEach { it.state = CreatureState.AKTIV; it.x = gateX + 0.5f; it.y = gateY + 1.5f; it.xp += 15f }
         val g = 40f * p.power; val e = 8f * p.power
         gold = min(storage, gold + g); essence = min(essenceCap, essence + e)
         val report = bi(Surface.REPORTS[Random(surfaceWaves * 31L + p.power).nextInt(Surface.REPORTS.size)])

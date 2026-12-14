@@ -10,7 +10,7 @@ class PvpTest {
     @Test
     fun normalMapIs26By38() {
         val g = Game(1)
-        assertEquals(26, g.W); assertEquals(38, Game.H)
+        assertEquals(26, g.W); assertEquals(38, g.H)
         assertNull(g.pvp)
         assertEquals(Tile.GATE, g.tiles[g.idx(g.gateX, 0)])
         assertEquals(Tile.HEART, g.tiles[g.idx(Game.HEART_X, Game.HEART_Y)])
@@ -22,24 +22,57 @@ class PvpTest {
         assertEquals(3, PvpLayout.neutrumCount(2))
         assertEquals(4, PvpLayout.neutrumCount(3))
         assertEquals(6, PvpLayout.neutrumCount(4))
-        for (n in 1..4) for (seat in 0 until n) {
-            val l = PvpLayout(n, seat)
+        for (n in 1..4) {
+            val l = PvpLayout(n, 0, 11L * n)
             assertEquals(PvpLayout.neutrumCount(n), l.neutra.size)
-            assertEquals(n * Game.TW + l.neutra.size * PvpLayout.NEUTRUM, l.width)
-            l.neutra.forEach { assertEquals(28, it.x1 - it.x0); assertEquals(28, it.y1 - it.y0) }
+            assertEquals(l.width, l.height)
         }
     }
 
     @Test
-    fun everySeatSeesTheSameMapRotated() {
-        // Die Lücke hinter einem Sitz ist für alle gleich breit.
-        val a = PvpLayout(3, 0); val b = PvpLayout(3, 2)
-        for (s in 0 until 3) {
-            val ka = a.territoryOfSeat(s); val kb = b.territoryOfSeat(s)
-            val nextA = if (ka + 1 < 3) a.territoryX(ka + 1) else a.width
-            val nextB = if (kb + 1 < 3) b.territoryX(kb + 1) else b.width
-            assertEquals(nextA - a.territoryX(ka), nextB - b.territoryX(kb), "Sitz $s")
+    fun zonesAreFreeFormWithTheSameTileCount() {
+        for (n in 2..4) {
+            val l = PvpLayout(n, 0, 40L + n)
+            for (t in l.territories) assertEquals(Game.TW * Game.TH, PvpLayout.cells(l, t).size)
+            for (z in l.neutra) assertEquals(PvpLayout.NEUTRUM * PvpLayout.NEUTRUM, PvpLayout.cells(l, z).size)
+            // Jede Zone ist ein zusammenhängendes Stück.
+            for (r in l.territories + l.neutra) {
+                val cs = PvpLayout.cells(l, r).toSet()
+                val seen = HashSet<Int>(); val q = ArrayDeque(listOf(cs.first())); seen += cs.first()
+                while (q.isNotEmpty()) { val i = q.removeFirst(); for (j in intArrayOf(i + 1, i - 1, i + l.size, i - l.size)) if (j in cs && seen.add(j)) q += j }
+                assertEquals(cs.size, seen.size, "Zone ${r.id} zerfällt")
+            }
+            // Frei geformt: Nicht jede Zone ist genau ihr Rechteck.
+            assertTrue((l.territories + l.neutra).any { r -> PvpLayout.cells(l, r).any { i -> !r.contains(i % l.size, i / l.size) } })
         }
+    }
+
+    @Test
+    fun noMansLandSeparatesZonesAndRingsTheMap() {
+        for (n in 2..4) {
+            val l = PvpLayout(n, 0, 7L * n)
+            for (y in 0 until l.size) for (x in 0 until l.size) {
+                val id = l.zoneId(x, y)
+                if (id < 0) continue
+                // Mindestens fünf Felder Niemandsland zu jeder anderen Zone …
+                for (d in 1..PvpLayout.BAND) for ((a, b) in listOf(x + d to y, x to y + d)) {
+                    val o = l.zoneId(a, b)
+                    assertTrue(o < 0 || o == id, "Zonen $id und $o zu nah bei $x,$y")
+                }
+                // … und zum Rand der Karte.
+                assertTrue(x > PvpLayout.BAND && y > PvpLayout.BAND && x < l.size - 1 - PvpLayout.BAND && y < l.size - 1 - PvpLayout.BAND, "$x,$y am Rand")
+            }
+        }
+    }
+
+    @Test
+    fun everySeatSeesTheSameMap() {
+        val a = Game(21, pvpPlayers = 3, pvpSeat = 0); val b = Game(21, pvpPlayers = 3, pvpSeat = 2)
+        assertEquals(a.W, b.W)
+        assertEquals(a.tiles.toList(), b.tiles.toList())
+        assertTrue(a.biome.contentEquals(b.biome))
+        assertEquals(a.npc!!.home, b.npc!!.home)
+        assertTrue(a.heartX != b.heartX || a.heartY != b.heartY)
     }
 
     @Test
@@ -48,21 +81,22 @@ class PvpTest {
         val l = g.pvp!!
         assertEquals(l.width, g.W)
         val n = l.neutra.first()
-        val nx = n.x0 + 3; val ny = n.y0 + 3
+        val nx = n.x0 + 14; val ny = n.y0 + 3
         assertEquals(Tile.NEUTRUM, g.tiles[g.idx(nx, ny)])
         assertEquals(PvpLayout.Zone.NEUTRUM, l.zone(nx, ny))
         g.basalt = 999f; g.gold = 999f
         assertNotNull(g.paintRoom(nx, ny, RoomType.FARM))
         assertNotNull(g.placeBuilding(nx, ny, BuildingType.entries.first()))
         g.setDigMark(nx, ny, true); assertTrue(!g.digMark[g.idx(nx, ny)])
-        // Gebiet des Mitspielers: ein Abbild des eigenen Starts, aber gesperrt.
-        val rx = l.territoryX(1) + g.gateX
-        assertEquals(Tile.GATE, g.tiles[g.idx(rx, 0)])
-        assertEquals(PvpLayout.Zone.RIVAL, l.zone(rx, 3))
-        assertNotNull(g.placeBuilding(rx, 3, BuildingType.entries.first()))
-        g.setDigMark(rx - 3, 3, true); assertTrue(!g.digMark[g.idx(rx - 3, 3)])
+        // Gebiet des Mitspielers: derselbe Grundriss, aber gesperrt.
+        val t = l.territories[0]
+        val rx = t.x0 + (g.gateX - g.ox)
+        assertEquals(Tile.GATE, g.tiles[g.idx(rx, t.y0)])
+        assertEquals(PvpLayout.Zone.RIVAL, l.zone(rx, t.y0 + 3))
+        assertNotNull(g.placeBuilding(rx, t.y0 + 3, BuildingType.entries.first()))
+        g.setDigMark(t.x0 + 5, t.y0 + 5, true); assertTrue(!g.digMark[g.idx(t.x0 + 5, t.y0 + 5)])
         // Das eigene Gebiet geht wie im normalen Spiel.
-        val rock = (0 until g.W * Game.H).first { g.tiles[it] == Tile.ROCK && it % g.W < Game.TW }
+        val rock = g.tiles.indices.first { g.tiles[it] == Tile.ROCK && g.own(it % g.W, it / g.W) }
         g.setDigMark(rock % g.W, rock / g.W, true); assertTrue(g.digMark[rock])
         repeat(600) { g.update(0.1f, 0L) }
     }
@@ -71,14 +105,13 @@ class PvpTest {
     fun territoriesTravelBetweenPlayers() {
         val a = Game(9, pvpPlayers = 2, pvpSeat = 0)
         val b = Game(9, pvpPlayers = 2, pvpSeat = 1)
-        a.tiles[a.idx(4, 4)] = Tile.FLOOR
-        a.room[a.idx(a.gateX, 3)] = RoomType.FARM.ordinal
-        a.building[a.idx(a.gateX, 5)] = BuildingType.entries.last().ordinal
-        assertTrue(PvpLayout.unpack(b, b.pvp!!.territoryOfSeat(0), PvpLayout.pack(a)))
-        val ox = b.pvp!!.territoryX(b.pvp!!.territoryOfSeat(0))
-        assertEquals(Tile.FLOOR, b.tiles[b.idx(ox + 4, 4)])
-        assertEquals(RoomType.FARM.ordinal, b.rivalRoom[b.idx(ox + a.gateX, 3)])
-        assertEquals(BuildingType.entries.last().ordinal, b.rivalBuilding[b.idx(ox + a.gateX, 5)])
+        a.tiles[a.idx(a.ox + 4, a.oy + 4)] = Tile.FLOOR
+        a.room[a.idx(a.gateX, a.oy + 3)] = RoomType.FARM.ordinal
+        a.building[a.idx(a.gateX, a.oy + 5)] = BuildingType.entries.last().ordinal
+        assertTrue(PvpLayout.unpack(b, 0, PvpLayout.pack(a)))
+        assertEquals(Tile.FLOOR, b.tiles[b.idx(a.ox + 4, a.oy + 4)])
+        assertEquals(RoomType.FARM.ordinal, b.rivalRoom[b.idx(a.gateX, a.oy + 3)])
+        assertEquals(BuildingType.entries.last().ordinal, b.rivalBuilding[b.idx(a.gateX, a.oy + 5)])
         // Fremde Räume zählen nicht für das eigene Spiel.
         assertEquals(0, b.roomTiles(RoomType.FARM))
         assertTrue(BuildingType.entries.size <= 62 && RoomType.entries.size <= 62)
@@ -119,16 +152,11 @@ class NpcTest {
         val seed = 77L
         val views = (0 until 3).map { Game(seed, pvpPlayers = 3, pvpSeat = it) }
         // Global: Sitz, hinter dem sein Neutrum liegt, und welches davon – für alle gleich.
-        val ids = views.map { g ->
-            val l = g.pvp!!; val home = g.npc!!.home
-            val k = (0 until l.players).last { l.territoryX(it) < home.x0 }
-            l.seatOf(k) to (home.x0 - l.territoryX(k) - Game.TW) / PvpLayout.NEUTRUM
-        }
-        assertEquals(1, ids.toSet().size, ids.toString())
+        assertEquals(1, views.map { it.npc!!.home }.toSet().size)
         val g = views[0]; val n = g.npc!!
         assertEquals(Tile.TREPPE, g.tiles[g.idx(n.stairX, n.stairY)])
         assertEquals(Tile.HEART, g.tiles[g.idx(n.heartX, n.heartY)])
-        assertEquals(Tile.TREPPE, g.tiles[g.idx(Game.STAIR_X, Game.STAIR_Y)])
+        assertEquals(Tile.TREPPE, g.tiles[g.idx(g.stairX, g.stairY)])
         assertNull(Game(seed).npc)
     }
 
@@ -153,7 +181,7 @@ class NpcTest {
         g.update(0.1f, 0L)
         val squad = g.heroes.filter { it.npc }
         assertTrue(squad.isNotEmpty())
-        squad.forEach { assertTrue(kotlin.math.abs(it.x - (Game.STAIR_X + 0.5f)) < 1f) }
+        squad.forEach { assertTrue(kotlin.math.abs(it.x - (g.stairX + 0.5f)) < 1f) }
     }
 
     private fun beaten(seed: Long): Game {
@@ -182,7 +210,7 @@ class NpcTest {
         assertEquals(creatures + 4, g.creatures.size)
         assertTrue(n.techs().all { g.has(it) })
         assertTrue(n.faction in g.ownedFactions())
-        val x = n.home.x0 + 2; val y = n.home.y0 + 2
+        val x = n.home.x0 + 14; val y = n.home.y0 + 4
         assertTrue(g.own(x, y))
         g.setDigMark(x, y, true)
         repeat(50) { g.update(0.1f, 0L) }
@@ -283,20 +311,20 @@ class NpcTest {
         g.startWave()
         g.update(0.1f, 0L)
         val h = g.heroes.first { !it.npc }
-        assertTrue(kotlin.math.abs(h.x - (Game.STAIR_X + 0.5f)) < 1f && kotlin.math.abs(h.y - (Game.STAIR_Y + 0.5f)) < 1f, "${h.x},${h.y}")
+        assertTrue(kotlin.math.abs(h.x - (g.stairX + 0.5f)) < 1f && kotlin.math.abs(h.y - (g.stairY + 0.5f)) < 1f, "${h.x},${h.y}")
     }
 
     @Test
     fun stairsStandUntilEverythingIsResearched() {
         val g = Game(15, pvpPlayers = 2)
-        assertNotNull(g.destroyStairs(Game.STAIR_X, Game.STAIR_Y))
-        assertEquals(Tile.TREPPE, g.tiles[g.idx(Game.STAIR_X, Game.STAIR_Y)])
+        assertNotNull(g.destroyStairs(g.stairX, g.stairY))
+        assertEquals(Tile.TREPPE, g.tiles[g.idx(g.stairX, g.stairY)])
         g.techs += Tech.entries
-        assertNull(g.destroyStairs(Game.STAIR_X, Game.STAIR_Y))
-        assertEquals(Tile.FLOOR, g.tiles[g.idx(Game.STAIR_X, Game.STAIR_Y)])
+        assertNull(g.destroyStairs(g.stairX, g.stairY))
+        assertEquals(Tile.FLOOR, g.tiles[g.idx(g.stairX, g.stairY)])
         // Alles erforscht wäre ein Technologiesieg – für den Wellentest zurücksetzen.
         g.techs.clear()
         g.startWave(); g.update(0.1f, 0L)
-        assertTrue(g.heroes.first { !it.npc }.y < 2f, "ohne Treppe wieder durchs Tor")
+        assertTrue(g.heroes.first { !it.npc }.y < g.gateY + 2f, "ohne Treppe wieder durchs Tor")
     }
 }

@@ -118,10 +118,35 @@ Gastgeber startet. Jedes Gerät rechnet sein eigenes Spiel und lädt alle 2 s se
 Tag, Welle, Herzstein, Ruhm) auf den Raumserver; die Gebiete der anderen erscheinen auf der eigenen Karte. Der eigene
 normale Spielstand ruht so lange.
 
-**Karte:** Jedes Gebiet ist 26 × 38 Felder groß (wie die normale Karte). Dazwischen liegen **Neutren** (28 × 28),
-die niemand abbauen oder bebauen kann. Pro Spieler kommen ein Gebiet und ein Neutrum dazu; ab zwei Spielern wird die
-Zahl der Neutren mal 1,5 genommen und abgerundet: 2 Spieler → 3 Neutren, 3 → 4, 4 → 6. Jeder sieht sein eigenes
-Gebiet links, rechts davon die Neutren und die Gebiete der anderen in Sitzreihenfolge.
+**Karte:** Alle Spieler sehen dieselbe quadratische Karte. Jedes Gebiet hat so viele Felder wie die normale Karte
+(26 × 38 = 988), jedes **Neutrum** 28 × 28 = 784. Die Umrisse sind **frei geformt**: Buchten nach außen und innen, die
+Felderzahl bleibt gleich. Pro Spieler kommen ein Gebiet und ein Neutrum dazu; ab zwei Spielern wird die Zahl der
+Neutren mal 1,5 genommen und abgerundet: 2 Spieler → 3 Neutren, 3 → 4, 4 → 6. Gebiete und Neutren wechseln sich im
+Raster ab. Tor und Gang haben in allen Gebieten einer Partie denselben Grundriss.
+
+**Niemandsland:** Zwischen je zwei Zonen liegt mindestens 5 Felder breites Niemandsland. Ein Ring daraus umschließt die
+ganze Karte, und alles Freie darin wird ebenfalls Niemandsland.
+
+- Graben ist erlaubt, dauert aber **10-mal** so lang. Bauen geht nicht.
+- Mitten hindurch zieht sich zufällig gelegtes **Grenzgestein**, das sich weder graben noch überwinden lässt. Es hat
+  zufällige Lücken, und es sind immer genug Lücken, dass jedes Gebiet jedes andere erreicht.
+- Es gibt **5-mal so viele Gold- und Kristalladern** wie in einem Gebiet.
+- **Mythische Wesen** hausen in Horten: Lindwurm, Basilisk, Steinriese, Mantikor, Hydra, Behemoth, Salamanderkönig,
+  Frostwyrm, Greif und Chimäre. Sie beißen, was zu nah kommt. Einmal am Tag kann eine Zelle (1–5 Kreaturen) einen Hort
+  angreifen, und gewinnt sie, gibt es reiche Beute.
+- **Fundorte** liegen verborgen im Fels. Gräbst du einen frei, löst er ein Ereignis mit massiven Folgen aus, und im
+  Zellen-Menü unter „Niemandsland“ wählst du zwischen einer kühnen und einer vorsichtigen Antwort:
+
+| Fundort | Kühn | Vorsichtig |
+|---|---|---|
+| Höllenportal | offen lassen: täglich +150 Essenz, +10 Furcht, jeden 2. Tag Dämonen | versiegeln (300 Essenz): +15 Hingabe, 1 Relikt |
+| Tor zum Hades | dem Fährmann eine Kreatur opfern → ein sagenhaftes Wesen | Seelen ernten: +500 Essenz, −25 Hingabe |
+| Bodenloses Loch | mit einer Zelle hinabsteigen (3 min): Schätze, Verlust oder etwas folgt ihnen | lassen |
+| Treppe zur Zwischenebene | hinabsteigen: dauerhaft +25 % Forschung, 2 Relikte | zuschütten |
+| Yeti / Mammut / Dinosaurier im Eis | auftauen: 70 % mächtiger Verbündeter, sonst ein rasendes Ungeheuer | im Eis lassen |
+| Zombie-Virus | erforschen: +200 Forschung, 40 % drei Tage Seuche | vernichten (100 Essenz) |
+| Uralter Kampfstoff | bergen: drei Wellen siechen im Gift, 30 % Leck | zumauern |
+| Wurzel des Yggdrasil | Pakt: 60 Gold/Tag, zwei Riesen kämpfen in jeder Welle mit | ablehnen: drei Riesen greifen an, 3 Relikte |
 
 **Treppe:** Neben jedem Herzstein liegt im PvP eine Treppe. Aus ihr steigen die Wellen der Lichtwacht, nicht mehr
 durchs Tor.
@@ -162,7 +187,7 @@ Ein Geschenk (100 Gold, einmal pro Tag) gibt +10 %. Tribut und Verbündete eines
 Loyalität. Fällt sie unter 0, sagt er sich los und wird neutral. Erreicht eine neutrale Freistatt 75 %, schließt sie
 sich dir als Marionettenstaat an.
 
-Noch offen: Der NPC ist auf jedem Gerät eigenständig – was du mit ihm machst, sehen die anderen nicht. Helden
+Noch offen: Mythische Wesen, Fundorte und der NPC laufen auf jedem Gerät für sich – was du mit ihm machst, sehen die anderen nicht. Helden
 anderer Spieler können einen leeren Herzstein deshalb noch nicht besetzen.
 
 ## Koop-Kampagne

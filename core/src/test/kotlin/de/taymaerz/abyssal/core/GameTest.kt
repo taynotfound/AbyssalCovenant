@@ -262,13 +262,13 @@ class LichtwachtTest {
         carve(7, 23, 17, 23); carve(17, 23, 17, 29); carve(17, 29, 13, 29); carve(13, 29, 13, 31)
         // Zweiter Weg: vom Gangknick bei (13,7) gerade hinunter zum Quergang in Zeile 15 (Spalte 13 ist dort Fels)
         for (y in 8..14) g.tiles[g.idx(13, y)] = Tile.FLOOR
-        val bold = FloatArray(g.W * Game.H)
+        val bold = FloatArray(g.W * g.H)
         g.lichtwacht.field(g, 0f, bold)
         // Ohne Erfahrung ist die Abkürzung über Spalte 13 der Weg
         kotlin.test.assertTrue(bold[g.idx(13, 10)] < bold[g.idx(19, 10)])
         // Viele Tode auf der Abkürzung
         repeat(4) { g.lichtwacht.recordDeath(g.idx(13, 11)) }
-        val cautious = FloatArray(g.W * Game.H)
+        val cautious = FloatArray(g.W * g.H)
         g.lichtwacht.field(g, 1.2f, cautious)
         // Vom Gangknick aus ist jetzt der lange Weg billiger als die gefährliche Abkürzung
         kotlin.test.assertTrue(cautious[g.idx(14, 7)] < cautious[g.idx(13, 8)], "Vorsichtige Helden sollten die Abkürzung meiden")

@@ -174,42 +174,82 @@ class Renderer {
         return if (v < 0.4f) 1 else if (v < 0.62f) 2 else 3
     }
 
+    /** Was ein Feld im statischen Bild ausmacht – ändert es sich, wird das Feld (samt Nachbarn) neu gezeichnet. */
+    private var sig = IntArray(0)
+    private fun sigOf(g: Game, i: Int): Int =
+        g.tiles[i].ordinal + 32 * (g.room[i] + 1) + 32 * 128 * (g.rivalRoom[i] + 1) + (if (g.own(i % g.W, i / g.W)) 1 shl 30 else 0)
+
     private fun rebuild(g: Game) {
-        // Die Karte ist im PvP breiter als im normalen Spiel: Puffer und Bild wachsen mit.
-        if (mw != g.W * TP || mh != Game.H * TP) {
-            mw = g.W * TP; mh = Game.H * TP
+        // Die Karte ist im PvP größer als im normalen Spiel: Puffer und Bild wachsen mit.
+        var full = cache == null
+        if (mw != g.W * TP || mh != g.H * TP) {
+            mw = g.W * TP; mh = g.H * TP
             pix = IntArray(mw * mh)
             cache = null
+            full = true
         }
         val b = cache ?: Bitmap.createBitmap(mw, mh, Bitmap.Config.ARGB_8888).also { cache = it }
-        for (y in 0 until Game.H) for (x in 0 until g.W) {
-            val i = g.idx(x, y)
+        val n = g.W * g.H
+        if (sig.size != n) { sig = IntArray(n) { -1 }; full = true }
+        // Nur geänderte Felder neu zeichnen: Auf großen PvP-Karten wäre jedes gegrabene Feld sonst ein ganzes Bild.
+        var x0 = g.W; var y0 = g.H; var x1 = -1; var y1 = -1
+        val dirty = BooleanArray(n)
+        var count = 0
+        for (i in 0 until n) {
+            val v = sigOf(g, i)
+            if (v == sig[i] && !full) continue
+            sig[i] = v
+            val x = i % g.W; val y = i / g.W
+            for (dy in -1..1) for (dx in -1..1) {
+                val nx = x + dx; val ny = y + dy
+                if (nx !in 0 until g.W || ny !in 0 until g.H) continue
+                val j = ny * g.W + nx
+                if (!dirty[j]) { dirty[j] = true; count++ }
+            }
+            x0 = min(x0, x - 1); y0 = min(y0, y - 1); x1 = max(x1, x + 1); y1 = max(y1, y + 1)
+        }
+        if (count > 0) {
+            x0 = x0.coerceAtLeast(0); y0 = y0.coerceAtLeast(0); x1 = x1.coerceAtMost(g.W - 1); y1 = y1.coerceAtMost(g.H - 1)
+            render(g, dirty, x0, y0, x1, y1)
+            b.setPixels(pix, y0 * TP * mw + x0 * TP, mw, x0 * TP, y0 * TP, (x1 - x0 + 1) * TP, (y1 - y0 + 1) * TP)
+        }
+        cacheVersion = g.mapVersion
+    }
+
+    /** Zeichnet die markierten Felder im Rechteck (x0, y0) … (x1, y1) neu – in derselben Reihenfolge wie das ganze Bild. */
+    private fun render(g: Game, dirty: BooleanArray, x0: Int, y0: Int, x1: Int, y1: Int) {
+        fun each(f: (Int, Int, Int) -> Unit) { for (y in y0..y1) for (x in x0..x1) { val i = g.idx(x, y); if (dirty[i]) f(x, y, i) } }
+        each { x, y, i ->
             when (g.tiles[i]) {
                 Tile.ROCK, Tile.HARD, Tile.GOLD, Tile.CRYSTAL -> rockTile(g, x, y, i)
                 Tile.NEUTRUM -> neutrumTile(x, y)
                 Tile.TREPPE -> { floorTile(g, x, y, i); stairTile(x, y) }
                 Tile.WASSER -> waterTile(g, x, y, i)
+                Tile.GRENZE -> borderStoneTile(x, y, i)
                 else -> floorTile(g, x, y, i)
             }
         }
-        biomeTint(g)
-        for (y in 0 until Game.H) for (x in 0 until g.W) biomeDecor(g, x, y, g.idx(x, y))
-        for (y in 0 until Game.H) for (x in 0 until g.W) {
-            val i = g.idx(x, y)
+        biomeTint(g, dirty, x0, y0, x1, y1)
+        each { x, y, i -> biomeDecor(g, x, y, i) }
+        each { x, y, i ->
             if (g.room[i] >= 0 && open(g, x, y)) roomTile(g, x, y, i, RoomType.entries[g.room[i]])
             else if (g.rivalRoom[i] >= 0 && open(g, x, y)) roomTile(g, x, y, i, RoomType.entries[g.rivalRoom[i]], rival = true)
         }
-        // Fremde Gebiete leicht abgedunkelt: sichtbar, aber nicht deins.
+        // Fremde Gebiete leicht abgedunkelt, Niemandsland fahl und rötlich: sichtbar, aber nicht deins.
         g.pvp?.let { l ->
-            for (k in 1 until l.players) {
-                val ox = l.territoryX(k) * TP
-                for (gy in 0 until mh) for (gx in ox until ox + Game.TW * TP) pix[gy * mw + gx] = scale(pix[gy * mw + gx], 0.78f)
+            each { x, y, _ ->
+                val zone = l.zone(x, y)
+                if (zone == de.taymaerz.abyssal.core.PvpLayout.Zone.RIVAL || (zone == de.taymaerz.abyssal.core.PvpLayout.Zone.NIEMANDSLAND && !g.own(x, y))) {
+                    for (py in 0 until TP) for (px in 0 until TP) {
+                        val k = (y * TP + py) * mw + x * TP + px
+                        val p = pix[k]
+                        pix[k] = if (zone == de.taymaerz.abyssal.core.PvpLayout.Zone.RIVAL) scale(p, 0.78f)
+                        else Color.rgb((Color.red(p) * 0.86f + 10).toInt().coerceAtMost(255), (Color.green(p) * 0.74f).toInt(), (Color.blue(p) * 0.72f).toInt())
+                    }
+                }
             }
         }
-        dais(g)
-        b.setPixels(pix, 0, mw, 0, 0, mw, mh)
-
-        cacheVersion = g.mapVersion
+        if (g.heartX + 2 >= x0 && g.heartX - 2 <= x1 && g.heartY + 2 >= y0 && g.heartY - 2 <= y1) dais(g)
     }
 
     private fun put(gx: Int, gy: Int, c: Int) { if (gx in 0 until mw && gy in 0 until mh) pix[gy * mw + gx] = c }
@@ -341,18 +381,19 @@ class Renderer {
      * Biome färben Fels und Boden. Die Farbe wird zwischen den Feldmitten weich verlaufen gelassen,
      * so gehen die Biome natürlich ineinander über statt an harten Kanten.
      */
-    private fun biomeTint(g: Game) {
-        val n = g.W * Game.H
+    private fun biomeTint(g: Game, dirty: BooleanArray, rx0: Int, ry0: Int, rx1: Int, ry1: Int) {
+        val n = g.W * g.H
         val tr = FloatArray(n); val tg = FloatArray(n); val tb = FloatArray(n); val ta = FloatArray(n)
         for (i in 0 until n) {
             val c = g.biomeAt(i).tint
             val a = if (c == 0 || g.tiles[i] == Tile.NEUTRUM || g.tiles[i] == Tile.WASSER) 0f else 1f
             tr[i] = Color.red(c) * a; tg[i] = Color.green(c) * a; tb[i] = Color.blue(c) * a; ta[i] = a
         }
-        for (gy in 0 until mh) {
+        for (gy in ry0 * TP until (ry1 + 1) * TP) {
             val fy = (gy + 0.5f) / TP - 0.5f
-            val y0 = floor(fy).toInt().coerceIn(0, Game.H - 1); val y1 = (y0 + 1).coerceAtMost(Game.H - 1); val wy = (fy - y0).coerceIn(0f, 1f)
-            for (gx in 0 until mw) {
+            val y0 = floor(fy).toInt().coerceIn(0, g.H - 1); val y1 = (y0 + 1).coerceAtMost(g.H - 1); val wy = (fy - y0).coerceIn(0f, 1f)
+            for (gx in rx0 * TP until (rx1 + 1) * TP) {
+                if (!dirty[(gy / TP) * g.W + gx / TP]) continue
                 val fx = (gx + 0.5f) / TP - 0.5f
                 val x0 = floor(fx).toInt().coerceIn(0, g.W - 1); val x1 = (x0 + 1).coerceAtMost(g.W - 1); val wx = (fx - x0).coerceIn(0f, 1f)
                 val i00 = y0 * g.W + x0; val i10 = y0 * g.W + x1; val i01 = y1 * g.W + x0; val i11 = y1 * g.W + x1
@@ -433,6 +474,18 @@ class Renderer {
         }
     }
 
+    /** Grenzgestein: schwarz glänzende, zackige Blöcke – unzerstörbar. */
+    private fun borderStoneTile(x: Int, y: Int, i: Int) {
+        val c0 = col(0xFF08070A); val c1 = col(0xFF1A1622); val c2 = col(0xFF3A3448); val glint = col(0xFF8A80A8)
+        for (py in 0 until TP) for (px in 0 until TP) {
+            val gx = x * TP + px; val gy = y * TP + py
+            val facet = ((px + hash(i, 301) % 5) / 5 + (py + hash(i, 302) % 4) / 4) % 3
+            var c = when (facet) { 0 -> c0; 1 -> c1; else -> c2 }
+            if ((px + py * 2 + hash(i, 303)) % 13 == 0) c = glint
+            put(gx, gy, c)
+        }
+    }
+
     /** Tiefes Wasser eines Höhlensees: dunkles Blau mit hellen Wellenstrichen, Ufer heller. */
     private fun waterTile(g: Game, x: Int, y: Int, i: Int) {
         val deep = col(0xFF0E2A4A); val mid = col(0xFF16406A); val crest = col(0xFF4A86B8); val shore = col(0xFF2A5A80)
@@ -503,7 +556,7 @@ class Renderer {
     }
 
     private fun dais(g: Game) {
-        val cx = Game.HEART_X * TP + 8f; val cy = Game.HEART_Y * TP + 8f
+        val cx = g.heartX * TP + 8f; val cy = g.heartY * TP + 8f
         val r0 = (1.45f * TP).toInt() + 1
         val s1 = col(0xFF3A2F28); val s2 = col(0xFF453830); val ring = col(0xFF6A3A1E); val rune = col(0xFFC86A2A); val k = Sprites.PALETTE['k']!!
         for (gy in (cy - r0).toInt()..(cy + r0).toInt()) for (gx in (cx - r0).toInt()..(cx + r0).toInt()) {
@@ -650,8 +703,8 @@ class Renderer {
     }
 
     private fun drawGate(c: Canvas, g: Game) {
-        blit(c, Sprites.get(if (g.waveActive) "gate_open" else "gate"), g.gateX.toFloat(), 0f)
-        g.pvp?.let { l -> for (k in 1 until l.players) blit(c, Sprites.get("gate"), (l.territoryX(k) + g.gateX).toFloat(), 0f) }
+        blit(c, Sprites.get(if (g.waveActive) "gate_open" else "gate"), g.gateX.toFloat(), g.gateY.toFloat())
+        g.pvp?.let { l -> for (s in l.rivals) l.territories[s].let { t -> blit(c, Sprites.get("gate"), (t.x0 + g.gateX - g.ox).toFloat(), t.y0.toFloat()) } }
     }
 
     /** Leuchtendes nach dem Licht: Fackeln am Tor, Kerzenflammen, Kristallfunkeln. */
@@ -730,14 +783,14 @@ class Renderer {
         c.scale(tile, tile)
 
         val vx0 = max(0f, camX / tile); val vy0 = max(0f, camY / tile)
-        val vx1 = min(g.W.toFloat(), (camX + w) / tile + 1); val vy1 = min(Game.H.toFloat(), (camY + h) / tile + 1)
+        val vx1 = min(g.W.toFloat(), (camX + w) / tile + 1); val vy1 = min(g.H.toFloat(), (camY + h) / tile + 1)
         if (vx1 > vx0 && vy1 > vy0) {
             src.set(vx0.toInt() * TP, vy0.toInt() * TP, vx1.toInt() * TP, vy1.toInt() * TP)
             dst.set(vx0.toInt().toFloat(), vy0.toInt().toFloat(), vx1.toInt().toFloat(), vy1.toInt().toFloat())
             c.drawBitmap(cache!!, src, dst, bmpPaint)
         }
-        val tx0 = vx0.toInt().coerceIn(0, g.W - 1); val ty0 = vy0.toInt().coerceIn(0, Game.H - 1)
-        val tx1 = (vx1.toInt()).coerceIn(0, g.W - 1); val ty1 = (vy1.toInt()).coerceIn(0, Game.H - 1)
+        val tx0 = vx0.toInt().coerceIn(0, g.W - 1); val ty0 = vy0.toInt().coerceIn(0, g.H - 1)
+        val tx1 = (vx1.toInt()).coerceIn(0, g.W - 1); val ty1 = (vy1.toInt()).coerceIn(0, g.H - 1)
 
         // Beleuchtete Ebene: Raumschmuck, Fallen, Tor, Gebäude
         drawProps(c, g, time, tx0, ty0, tx1, ty1)
@@ -1280,11 +1333,36 @@ class Renderer {
     }
 
     private fun drawHeart(c: Canvas, g: Game, time: Float) {
-        drawHeartAt(c, time, Game.HEART_X, Game.HEART_Y, (g.heartHp / Balance.HEART_HP).coerceIn(0f, 1f), "")
+        drawHeartAt(c, time, g.heartX, g.heartY, (g.heartHp / Balance.HEART_HP).coerceIn(0f, 1f), "")
         // PvP: die Herzsteine der Mitspieler und der kalt glimmende des feindlichen Kults.
-        g.pvp?.let { l -> for (k in 1 until l.players) drawHeartAt(c, time, l.territoryX(k) + Game.HEART_X, Game.HEART_Y, 1f, "") }
+        g.pvp?.let { l -> for (s in l.rivals) drawHeartAt(c, time, l.territories[s].x0 + Game.HEART_X, l.territories[s].y0 + Game.HEART_Y, 1f, "") }
+        drawNoMansLand(c, g, time)
         g.npc?.takeIf { g.tiles[g.idx(it.heartX, it.heartY)] == de.taymaerz.abyssal.core.Tile.HEART }?.let {
             drawHeartAt(c, time, it.heartX, it.heartY, 1f, if (it.state == de.taymaerz.abyssal.core.Npc.State.PUPPET) "" else "#cool")
+        }
+    }
+
+    /** Mythische Wesen in ihren Horten (groß, mit Lebensbalken) und entdeckte Fundorte als leuchtendes Zeichen. */
+    private fun drawNoMansLand(c: Canvas, g: Game, time: Float) {
+        for (b in g.beasts) {
+            if (!b.alive) continue
+            val bob = if (sin(time * 1.2f + b.x) > 0f) 0f else P
+            val spr = Sprites.get(bodySpriteName(b.kind.look))
+            val sc = 1.6f
+            blit(c, spr, b.x + 0.5f - spr.width * P * sc / 2f, b.y + 0.9f - spr.height * P * sc + bob, sc)
+            fill.color = col(0xFF200808)
+            c.drawRect(b.x + 0.05f, b.y - 0.55f, b.x + 0.95f, b.y - 0.45f, fill)
+            fill.color = b.kind.color
+            c.drawRect(b.x + 0.05f, b.y - 0.55f, b.x + 0.05f + 0.9f * (b.hp / b.kind.hp), b.y - 0.45f, fill)
+        }
+        for (s in g.sites) {
+            if (!s.found || s.resolved) continue
+            val pulse = 0.6f + 0.4f * sin(time * 3f)
+            fill.color = withAlpha(col(0xFFFFD040), (120 * pulse).toInt())
+            c.drawCircle(s.x + 0.5f, s.y + 0.5f, 0.45f + 0.1f * pulse, fill)
+            sharpText.textSize = 0.6f
+            sharpText.color = col(0xFF000000)
+            c.drawText(s.kind.icon, s.x + 0.5f, s.y + 0.72f, sharpText)
         }
     }
 
@@ -1491,7 +1569,7 @@ class Renderer {
         if (emberTimer <= 0f) {
             emberTimer = 0.15f
             particles += Particle(
-                Game.HEART_X + 0.5f + (Math.random().toFloat() - 0.5f) * 0.9f, Game.HEART_Y + 0.2f,
+                g.heartX + 0.5f + (Math.random().toFloat() - 0.5f) * 0.9f, g.heartY + 0.2f,
                 (Math.random().toFloat() - 0.5f) * 0.2f, -0.5f - Math.random().toFloat() * 0.4f, 1.6f, 1.6f, 0.035f, Pal.EMBER, 0f, true,
             )
             g.creatures.firstOrNull { it.state == CreatureState.FUSION }?.let { cr ->
@@ -1591,7 +1669,7 @@ class Renderer {
             }
         }
         val pulse = 0.92f + 0.08f * sin(time * 2f)
-        lightAt(Game.HEART_X + 0.5f, Game.HEART_Y + 0.3f, 5.5f * pulse, Pal.EMBER, 1f)
+        lightAt(g.heartX + 0.5f, g.heartY + 0.3f, 5.5f * pulse, Pal.EMBER, 1f)
         lightAt(g.gateX + 0.5f, 0.6f, 3.2f, col(0xFFFFF4C8), 0.9f)
         g.npc?.takeIf { g.tiles[g.idx(it.heartX, it.heartY)] == de.taymaerz.abyssal.core.Tile.HEART }?.let { lightAt(it.heartX + 0.5f, it.heartY + 0.3f, 4.5f * pulse, Pal.VIOLET, 0.9f) }
         for (i in g.tiles.indices) {

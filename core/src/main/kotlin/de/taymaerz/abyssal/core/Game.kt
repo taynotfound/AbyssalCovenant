@@ -15,7 +15,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     companion object {
         /** Breite des eigenen Gebiets (im normalen Spiel die ganze Karte). */
         const val TW = 26
-        const val H = 38
+        /** Höhe des eigenen Gebiets (im normalen Spiel die ganze Karte). */
+        const val TH = 38
         /** Mitte oben – nur noch Rückfall für alte Spielstände; das Tor jeder Partie liegt bei [gateX]. */
         const val GATE_X = 13
         const val HEART_X = 13
@@ -27,9 +28,20 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     }
 
     /** Aufteilung der Karte im Modus „Multiplayer PvP“; null im normalen Spiel. */
-    val pvp: PvpLayout? = if (pvpPlayers >= 1) PvpLayout(pvpPlayers, pvpSeat) else null
-    /** Breite der ganzen Karte: das eigene Gebiet, im PvP dazu Neutren und Gebiete der Mitspieler. */
-    val W: Int = pvp?.width ?: TW
+    val pvp: PvpLayout? = if (pvpPlayers >= 1) PvpLayout(pvpPlayers, pvpSeat, seed) else null
+    /** Breite und Höhe der ganzen Karte: das eigene Gebiet, im PvP das Quadrat mit allen Zonen. */
+    val W: Int = pvp?.size ?: TW
+    val H: Int = pvp?.size ?: TH
+    /** Linke obere Ecke des eigenen Gebiets (im normalen Spiel 0, 0). */
+    val ox: Int = pvp?.own?.x0 ?: 0
+    val oy: Int = pvp?.own?.y0 ?: 0
+    /** Herzstein und Treppe in Kartenkoordinaten. */
+    val heartX = ox + HEART_X
+    val heartY = oy + HEART_Y
+    val stairX = ox + STAIR_X
+    val stairY = oy + STAIR_Y
+    /** Obere Reihe des eigenen Gebiets: dort liegt das Tor. */
+    val gateY: Int get() = oy
 
     var rng = Random(seed)
     private val veinSeed = seed xor 0x5EED
@@ -38,7 +50,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     var layoutSeed: Long = seed
         internal set
     /** Wo das Tor dieser Partie liegt: wechselt von Partie zu Partie, nicht von Runde zu Runde. */
-    var gateX: Int = GATE_X
+    var gateX: Int = ox + GATE_X
         internal set
 
     // ---------- Raster ----------
@@ -66,6 +78,10 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         for (i in room.indices) if (room[i] == type.ordinal) sum += biomeAt(i).roomYield(type)
         return sum
     }
+    /** Niemandsland (PvP): mythische Wesen, Fundorte und deren Folgen. */
+    val beasts = mutableListOf<Beast>()
+    val sites = mutableListOf<Site>()
+    val noMans = NoMansState()
     /** Der feindliche Kult im PvP (null im normalen Spiel). */
     var npc: Npc? = null
         private set
@@ -249,7 +265,15 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     fun inside(x: Int, y: Int) = x in 0 until W && y in 0 until H
 
     /** Ob ein Feld zum eigenen Gebiet gehört (im normalen Spiel: die ganze Karte). */
-    fun own(x: Int, y: Int) = inside(x, y) && (x < TW || annexed?.contains(x, y) == true)
+    fun own(x: Int, y: Int): Boolean {
+        if (!inside(x, y)) return false
+        val l = pvp ?: return true
+        return l.zone(x, y) == PvpLayout.Zone.OWN || annexed?.let { l.owns(it, x, y) } == true
+    }
+
+    /** Niemandsland (nur PvP): darf gegraben werden – zehnmal so langsam –, aber nicht bebaut. */
+    fun noMansLand(x: Int, y: Int): Boolean = pvp?.zone(x, y) == PvpLayout.Zone.NIEMANDSLAND && annexed?.let { pvp.owns(it, x, y) } != true
+    fun noMansLand(i: Int): Boolean = noMansLand(i % W, i / W)
 
     /** Warum sich ein Feld nicht abbauen oder bebauen lässt (Neutrum, fremdes Gebiet), sonst null. */
     fun locked(x: Int, y: Int): String? {
@@ -257,47 +281,58 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         return when (pvp?.zone(x, y)) {
             PvpLayout.Zone.NEUTRUM -> tr("Neutrum: hier lässt sich nichts abbauen oder bebauen.", "Neutrum: nothing can be dug or built here.")
             PvpLayout.Zone.RIVAL -> tr("Das Gebiet eines Mitspielers.", "Another player's territory.")
+            PvpLayout.Zone.NIEMANDSLAND -> tr("Niemandsland: graben ja (zehnmal so langsam), bauen nein.", "No man's land: you can dig (ten times slower) but not build.")
             else -> tr("Außerhalb deines Gebiets.", "Outside your territory.")
         }
     }
 
     private fun newMap() {
         for (y in 0 until H) for (x in 0 until W) tiles[idx(x, y)] = Tile.HARD
-        territory(0)
-        layBiomes()
-        placeVeins(Random(veinSeed))
-        pvp?.let { l ->
-            // Im PvP steigen die Wellen aus einer Treppe neben dem Herzstein.
-            tiles[idx(STAIR_X, STAIR_Y)] = Tile.TREPPE
-            for (z in l.neutra) for (y in z.y0 until z.y1) for (x in z.x0 until z.x1) tiles[idx(x, y)] = Tile.NEUTRUM
-            // Die Gebiete der Mitspieler beginnen als Abbild des eigenen Starts.
-            for (k in 1 until l.players) {
-                val ox = l.territoryX(k)
-                for (y in 0 until H) for (x in 0 until TW) tiles[idx(ox + x, y)] = tiles[idx(x, y)]
+        val l = pvp
+        if (l == null) territory(0, 0, border = true)
+        else {
+            // Alles im Quadrat ist erst Niemandsland-Fels, nur der äußerste Rand ist hart.
+            for (y in 1 until H - 1) for (x in 1 until W - 1) tiles[idx(x, y)] = Tile.ROCK
+            for (t in l.territories) {
+                territory(t.x0, t.y0, border = false)
+                // Weggefallene Randfelder des Rechtecks gehören dem Niemandsland: dort bleibt bloßer Fels.
+                for (y in t.y0 until t.y1) for (x in t.x0 until t.x1) if (!l.owns(t, x, y)) tiles[idx(x, y)] = Tile.ROCK
+                // Im PvP steigen die Wellen aus einer Treppe neben dem Herzstein.
+                tiles[idx(t.x0 + STAIR_X, t.y0 + STAIR_Y)] = Tile.TREPPE
             }
+            for (z in l.neutra) for (i in PvpLayout.cells(l, z)) tiles[i] = Tile.NEUTRUM
             npc = Npc(Npc.homeOf(l, startSeed), startSeed).also { it.setUp(this) }
         }
-        repeat(4) { imps += Imp(HEART_X + 0.5f + (it - 1.5f), HEART_Y - 1.5f) }
+        layBiomes()
+        if (l == null) placeVeins(Random(veinSeed), 0, 0, TW, TH) { _, _ -> true }
+        else {
+            val r = Random(veinSeed)
+            for (t in l.territories) placeVeins(r, t.x0, t.y0, TW, TH) { x, y -> l.owns(t, x, y) }
+            NoMansLand.lay(this, l, Random(layoutSeed xor 0x4E4D4CL))
+        }
+        repeat(4) { imps += Imp(heartX + 0.5f + (it - 1.5f), heartY - 1.5f) }
         repeat(2) { spawnCreature(Body.ROTZAHN) }
         spawnChampion()
     }
 
-    /** Ein Gebiet wie im normalen Spiel: Fels mit hartem Rand, Tor oben, gewundener Riss, Herzstein unten. */
-    private fun territory(ox: Int) {
-        for (y in 0 until H) for (x in 0 until TW) {
-            tiles[idx(ox + x, y)] = if (x == 0 || y == 0 || x == TW - 1 || y == H - 1) Tile.HARD else Tile.ROCK
+    /** Ein Gebiet wie im normalen Spiel ab der Ecke (x0, y0): Fels, Tor oben, gewundener Riss, Herzstein unten. */
+    private fun territory(x0: Int, y0: Int, border: Boolean) {
+        for (y in 0 until TH) for (x in 0 until TW) {
+            tiles[idx(x0 + x, y0 + y)] = if (border && (x == 0 || y == 0 || x == TW - 1 || y == TH - 1)) Tile.HARD else Tile.ROCK
         }
         // Tor und Riss werden je Partie zufällig gelegt, damit es keine Einheitsstrategie gibt.
+        // Alle Gebiete einer Partie haben denselben Grundriss – kein Spieler ist bevorzugt.
         val r = Random(layoutSeed xor 0x9A7E5EEDL)
-        gateX = 3 + r.nextInt(TW - 6)
-        tiles[idx(ox + gateX, 0)] = Tile.GATE
-        fun carve(x0: Int, y0: Int, x1: Int, y1: Int) {
-            for (y in min(y0, y1)..max(y0, y1)) for (x in min(x0, x1)..max(x0, x1)) tiles[idx(ox + x, y)] = Tile.FLOOR
+        val gx = 3 + r.nextInt(TW - 6)
+        if (x0 == ox && y0 == oy) gateX = x0 + gx
+        tiles[idx(x0 + gx, y0)] = Tile.GATE
+        fun carve(ax: Int, ay: Int, bx: Int, by: Int) {
+            for (y in min(ay, by)..max(ay, by)) for (x in min(ax, bx)..max(ax, bx)) tiles[idx(x0 + x, y0 + y)] = Tile.FLOOR
         }
         // Wegpunkte von oben nach unten, abwechselnd links und rechts – so windet sich der Gang immer anders.
-        val points = mutableListOf(gateX to 1)
+        val points = mutableListOf(gx to 1)
         val stops = 4 + r.nextInt(3)
-        var left = gateX >= TW / 2
+        var left = gx >= TW / 2
         for (k in 1..stops) {
             val y = min(28, max(points.last().second + 2, 2 + k * (27 - 2) / stops + r.nextInt(3) - 1))
             val x = if (left) 2 + r.nextInt(8) else TW - 3 - r.nextInt(8)
@@ -306,41 +341,44 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         }
         points += HEART_X to 31
         for (k in 1 until points.size) {
-            val (x0, y0) = points[k - 1]; val (x1, y1) = points[k]
+            val (ax, ay) = points[k - 1]; val (bx, by) = points[k]
             // Mal erst quer, mal erst hinunter.
             // Das letzte Stück läuft immer erst quer, damit der Herzbereich unten frei bleibt.
-            if (k == points.size - 1 || r.nextBoolean()) { carve(x0, y0, x1, y0); carve(x1, y0, x1, y1) } else { carve(x0, y0, x0, y1); carve(x0, y1, x1, y1) }
+            if (k == points.size - 1 || r.nextBoolean()) { carve(ax, ay, bx, ay); carve(bx, ay, bx, by) } else { carve(ax, ay, ax, by); carve(ax, by, bx, by) }
         }
-        carve(10, 31, 16, H - 2)
-        for (y in HEART_Y - 1..HEART_Y + 1) for (x in HEART_X - 1..HEART_X + 1) tiles[idx(ox + x, y)] = Tile.HEART
+        carve(10, 31, 16, TH - 2)
+        for (y in HEART_Y - 1..HEART_Y + 1) for (x in HEART_X - 1..HEART_X + 1) tiles[idx(x0 + x, y0 + y)] = Tile.HEART
     }
 
     /** Biome über die ganze Karte; Fels um jeden Herzstein. Tiefe Seen werden zu Wasser. */
     private fun layBiomes() {
-        val homes = mutableListOf(HEART_X to HEART_Y)
+        val homes = mutableListOf(heartX to heartY)
         pvp?.let { l ->
-            for (k in 1 until l.players) homes += l.territoryX(k) + HEART_X to HEART_Y
-            val h = Npc.homeOf(l, startSeed)
-            homes += h.x0 + PvpLayout.NEUTRUM / 2 to h.y1 - 6
+            for (t in l.territories) homes += t.x0 + HEART_X to t.y0 + HEART_Y
+            npc?.let { homes += it.heartX to it.heartY }
         }
         Biome.generate(W, H, layoutSeed, homes).copyInto(biome)
-        for (y in 1 until H - 1) for (x in 1 until TW - 1) {
+        for (y in 1 until H - 1) for (x in 1 until W - 1) {
             val i = idx(x, y)
             if (tiles[i] == Tile.ROCK && Biome.deepLake(biome, W, H, x, y)) tiles[i] = Tile.WASSER
         }
     }
 
-    /** Gold- und Seelenkristall-Adern im Fels, nicht direkt am Startgang. */
-    private fun placeVeins(r: Random, gold: Int = 12, crystal: Int = 7) {
-        fun nearOpen(x: Int, y: Int) = (-2..2).any { dy -> (-2..2).any { dx -> inside(x + dx, y + dy) && tiles[idx(x + dx, y + dy)] != Tile.ROCK && tiles[idx(x + dx, y + dy)] != Tile.HARD && tiles[idx(x + dx, y + dy)] != Tile.WASSER } }
+    /** Ob im Umkreis 2 schon etwas offen ist (Gang, Raum, Tor …) – dort entstehen keine Adern. */
+    internal fun nearOpen(x: Int, y: Int) = (-2..2).any { dy -> (-2..2).any { dx ->
+        inside(x + dx, y + dy) && tiles[idx(x + dx, y + dy)].let { it != Tile.ROCK && it != Tile.HARD && it != Tile.WASSER && it != Tile.GRENZE && it != Tile.GOLD && it != Tile.CRYSTAL }
+    } }
+
+    /** Gold- und Seelenkristall-Adern im Fels eines Gebiets ab (x0, y0), nicht direkt am Startgang. */
+    private fun placeVeins(r: Random, x0: Int, y0: Int, w: Int, h: Int, gold: Int = 12, crystal: Int = 7, inZone: (Int, Int) -> Boolean) {
         fun vein(kind: Tile, clusters: Int, size: Int) {
             var placed = 0; var tries = 0
-            while (placed < clusters && tries++ < 400) {
-                var x = 2 + r.nextInt(TW - 4); var y = 2 + r.nextInt(H - 4)
-                if (tiles[idx(x, y)] != Tile.ROCK || nearOpen(x, y)) continue
+            while (placed < clusters && tries++ < 400 + clusters * 20) {
+                var x = x0 + 2 + r.nextInt(w - 4); var y = y0 + 2 + r.nextInt(h - 4)
+                if (!inside(x, y) || tiles[idx(x, y)] != Tile.ROCK || !inZone(x, y) || nearOpen(x, y)) continue
                 placed++
                 repeat(size) {
-                    if (x in 1 until TW - 1 && inside(x, y) && tiles[idx(x, y)] == Tile.ROCK && !nearOpen(x, y)) tiles[idx(x, y)] = kind
+                    if (x in x0 + 1 until x0 + w - 1 && inside(x, y) && inZone(x, y) && tiles[idx(x, y)] == Tile.ROCK && !nearOpen(x, y)) tiles[idx(x, y)] = kind
                     when (r.nextInt(4)) { 0 -> x++; 1 -> x--; 2 -> y++; else -> y-- }
                 }
             }
@@ -349,7 +387,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         vein(Tile.CRYSTAL, crystal, 2)
         mapVersion++
         // Erdmittelpunktgestein ist reich: zusätzliche Adern.
-        for (y in 2 until H - 2) for (x in 2 until TW - 2) {
+        for (y in y0 + 2 until y0 + h - 2) for (x in x0 + 2 until x0 + w - 2) {
+            if (!inside(x, y) || !inZone(x, y)) continue
             val k = idx(x, y)
             if (tiles[k] == Tile.ROCK && biomeAt(k) == Biome.KERN && !nearOpen(x, y)) {
                 val roll = r.nextFloat()
@@ -358,10 +397,19 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         }
     }
 
+    /** Adern im Niemandsland: fünfmal so dicht wie in einem Gebiet. */
+    internal fun placeNoMansVeins(r: Random) {
+        val l = pvp ?: return
+        var area = 0
+        for (y in 0 until H) for (x in 0 until W) if (l.zone(x, y) == PvpLayout.Zone.NIEMANDSLAND) area++
+        val per = area.toFloat() / (TW * TH) * NoMansLand.RESOURCES
+        placeVeins(r, 0, 0, W, H, (12 * per).toInt(), (7 * per).toInt()) { x, y -> l.zone(x, y) == PvpLayout.Zone.NIEMANDSLAND }
+    }
+
     fun spawnCreature(body: Body): Creature {
         val c = Creature(nextCreatureId++, body)
-        c.x = HEART_X + 0.5f + rng.nextFloat() * 4f - 2f
-        c.y = HEART_Y - 1.5f
+        c.x = heartX + 0.5f + rng.nextFloat() * 4f - 2f
+        c.y = heartY - 1.5f
         creatures += c
         applyUnitUpgrades()
         c.hp = c.maxHp
@@ -380,7 +428,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     fun spawnChampion(): Creature {
         val c = Creature(nextCreatureId++, Body.VORBOTE)
         championId = c.id
-        c.x = HEART_X + 2.5f; c.y = HEART_Y - 2.5f
+        c.x = heartX + 2.5f; c.y = heartY - 2.5f
         creatures += c
         applyChampionStats()
         c.hp = c.maxHp
@@ -555,7 +603,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         essence -= Balance.CONVERTER_ESSENCE
         gold -= Balance.CONVERTER_GOLD
         val c = spawnCreature(Body.BEKEHRER)
-        c.x = HEART_X + 1.5f; c.y = HEART_Y - 2.5f
+        c.x = heartX + 1.5f; c.y = heartY - 2.5f
         log(tr("Ein Bekehrer tritt an die Kanzel.", "A converter steps up to the pulpit."))
         cards.addLast(Card(
             tr("Bekehrer angeworben", "Converter Recruited"),
@@ -743,7 +791,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     fun digSeconds() = Balance.DIG_SECONDS * (if (has(Tech.SPITZHACKE)) 0.75f else 1f) / max(0.2f, 1f + mods.dig) / (if (hasBoon(Boon.WUEHLER)) 1.3f else 1f)
     fun fusionEssence(aspects: Int) = Balance.ESSENCE_PER_ASPECT * aspects * (1f + mods.fusionCost)
     fun researchRate() = (0.1f + imps.size * 0.05f + roomTiles(RoomType.TEMPEL) * 0.02f +
-        buildingCount(BuildingType.GESANDTSCHAFT) * 0.02f + buildingCount(BuildingType.SCHREIBSTUBE) * 0.03f) * (1f + mods.research)
+        buildingCount(BuildingType.GESANDTSCHAFT) * 0.02f + buildingCount(BuildingType.SCHREIBSTUBE) * 0.03f) * (1f + mods.research) * (if (noMans.midrealm) 1.25f else 1f)
     fun foodUse() = followers * ration.foodPerFollower +
         creatures.filter { it.state != CreatureState.EXPEDITION }.sumOf { it.upkeepFood.toDouble() }.toFloat() +
         buildingCount(BuildingType.SCHENKE) * 0.05f
@@ -758,7 +806,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     // =====================================================================
 
     fun setDigMark(x: Int, y: Int, mark: Boolean) {
-        if (!own(x, y)) return
+        if (!own(x, y) && !noMansLand(x, y)) return
         val i = idx(x, y)
         if (tiles[i].diggable) digMark[i] = mark
     }
@@ -880,7 +928,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (imps.size >= Balance.MAX_IMPS) return tr("Mehr Wichtel passen nicht in den Berg.", "No more imps fit in the mountain.")
         if (gold < Balance.IMP_COST_GOLD) return tr("Ein Wichtel kostet ${Balance.IMP_COST_GOLD.toInt()} Gold.", "An imp costs ${Balance.IMP_COST_GOLD.toInt()} gold.")
         gold -= Balance.IMP_COST_GOLD
-        imps += Imp(HEART_X + 0.5f, HEART_Y - 1.5f)
+        imps += Imp(heartX + 0.5f, heartY - 1.5f)
         log(tr("Ein Grubenwichtel schließt sich an.", "A pit imp joins up."))
         return null
     }
@@ -1416,6 +1464,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         applyBoonStats()
         updateDay(dt)
         npc?.update(this, dt)
+        NoMansLand.update(this, dt)
         updateSurface(dt)
         imps.forEach { updateImp(it, dt) }
         updateCreatures(dt)
@@ -1678,7 +1727,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         // Verletzungen aus Expeditionen und Expeditionsende
         creatures.filter { it.state == CreatureState.VERWUNDET && it.injuredUntilMs > 0 && nowMs >= it.injuredUntilMs }.forEach {
             it.injuredUntilMs = 0; it.state = CreatureState.AKTIV; it.hp = it.maxHp
-            it.x = HEART_X + 0.5f; it.y = HEART_Y - 1.5f
+            it.x = heartX + 0.5f; it.y = heartY - 1.5f
         }
         essence += buildingCount(BuildingType.BRUNNEN) * 0.05f
         updateEvents()
@@ -1720,7 +1769,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
 
     /** Ein Beben: neue Adern; ohne Opfer wird eine Falle verschüttet. */
     fun quake(offering: Boolean) {
-        placeVeins(rng, gold = 3, crystal = 2)
+        placeVeins(rng, ox, oy, TW, TH, gold = 3, crystal = 2) { x, y -> own(x, y) }
         if (!offering) {
             val armed = trap.indices.filter { trap[it] >= 0 && trapUses[it] > 0 }
             if (armed.isNotEmpty()) { trapUses[armed[rng.nextInt(armed.size)]] = 0; mapVersion++ }
@@ -1747,7 +1796,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             if (waveQueue.isNotEmpty() && spawnTimer <= 0f) {
                 spawnTimer = 1.6f
                 // Im PvP kommen die Wellen aus der Treppe am Herzstein, sonst durchs Tor.
-                val h = if (pvp != null && tiles[idx(STAIR_X, STAIR_Y)] == Tile.TREPPE) Hero(waveQueue.removeAt(0), STAIR_X + 0.5f, STAIR_Y + 0.5f) else Hero(waveQueue.removeAt(0), gateX + 0.5f, 0.5f)
+                val h = if (pvp != null && tiles[idx(stairX, stairY)] == Tile.TREPPE) Hero(waveQueue.removeAt(0), stairX + 0.5f, stairY + 0.5f) else Hero(waveQueue.removeAt(0), gateX + 0.5f, gateY + 0.5f)
                 h.maxHp = h.type.stats.hp * (if (bloodMoon) 1.25f else 1f) * (if (h.boss && sealBroken) 1.3f else 1f)
                 h.hp = h.maxHp
                 if (h.boss) cards.addLast(Card(tr("Bruder Aldric betritt den Berg", "Brother Aldric Enters the Mountain"), tr("Der Anführer der Lichtwacht selbst. Sein Lichtstoß heilt die Helden um ihn und versengt deine Kreaturen. Fällt er unter die Hälfte, schwört er Rache.", "The leader of the Lightwatch himself. His holy pulse heals the heroes around him and scorches your creatures. Below half health he swears vengeance."), CardKind.BAD, "👑"))
@@ -1780,6 +1829,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (extra.isNotEmpty()) log(tr("Verstärkung: ${extra.joinToString { it.label }}", "Reinforcements: ${extra.joinToString { it.label }}"))
         spawnTimer = 0f
         npc?.sendAllies(this)
+        // Pakt mit den Riesen: zwei kämpfen zu jeder Welle mit (sie ziehen danach wieder ab).
+        if (noMans.giantPact) repeat(2) { spawnCreature(Body.MAER_RIESE).allied = true }
         log(tr("Welle ${waveIndex + 1}: Die Lichtwacht steht am Tor!", "Wave ${waveIndex + 1}: the Lightwatch is at the gate!"))
         cards.addLast(Card(tr("Welle ${waveIndex + 1}: Die Lichtwacht greift an!", "Wave ${waveIndex + 1}: the Lightwatch attacks!"), Waves.lessons[waveIndex] + (if (bloodMoon) tr("\n\nBlutmond: Die Helden sind zäher, ihre Beute doppelt.", "\n\nBlood Moon: the heroes are tougher, their loot doubled.") else ""), CardKind.BAD, "⚔"))
     }
@@ -1855,6 +1906,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
 
     internal fun newDay() {
         npc?.newDay(this)
+        NoMansLand.newDay(this)
         day++
         dayEvents++
         dayTime = 0f
@@ -1929,7 +1981,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             }
             val scale = if (testExpeditions) 120 else 1
             team.forEach {
-                it.x = gateX + 0.5f; it.y = 1.5f
+                it.x = gateX + 0.5f; it.y = gateY + 1.5f
                 if (hurtMinutes > 0) {
                     it.state = CreatureState.VERWUNDET
                     it.injuredUntilMs = nowMs + hurtMinutes * 60_000L / scale
@@ -1995,7 +2047,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                     imp.task = -1; imp.work = 0f
                 }
             } else {
-                val need = digSeconds() * (if (tiles[imp.task] != Tile.ROCK) 1.6f else 1f) * biomeAt(imp.task).dig
+                val need = digSeconds() * (if (tiles[imp.task] != Tile.ROCK) 1.6f else 1f) * biomeAt(imp.task).dig *
+                    (if (noMansLand(imp.task)) NoMansLand.DIG else 1f)
                 imp.facing = if (imp.task % W + 0.5f > imp.x) 1f else if (imp.task % W + 0.5f < imp.x) -1f else imp.facing
                 if (imp.work >= need) {
                     val t = imp.task
@@ -2107,7 +2160,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                         c.timer -= dt
                         if (c.timer <= 0f) {
                             c.state = CreatureState.AKTIV; c.hp = c.maxHp
-                            c.x = HEART_X + 0.5f; c.y = HEART_Y - 1.5f
+                            c.x = heartX + 0.5f; c.y = heartY - 1.5f
                         }
                     }
                 }
@@ -2305,7 +2358,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     private fun computeHeroFields() {
         val cautions = heroes.map { Lichtwacht.caution(it.type) }.toSet() + 0f
         for (c in cautions) lichtwacht.field(this, c, fieldFor(c))
-        gateDistance = max(1f, fieldFor(0f)[idx(gateX, 0)])
+        gateDistance = max(1f, fieldFor(0f)[idx(gateX, gateY)])
     }
 
     /** 0 = am Tor, 1 = am Herzstein. */
@@ -2418,7 +2471,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                     h.attackAnim = 0.25f
                     heartHp -= atk
                     lichtwacht.recordDealt(h.type, atk)
-                    effects += Effect(EffectKind.HIT, h.x, h.y, HEART_X + 0.5f, HEART_Y + 0.5f, 0xFFFF4040.toInt(), 0.2f)
+                    effects += Effect(EffectKind.HIT, h.x, h.y, heartX + 0.5f, heartY + 0.5f, 0xFFFF4040.toInt(), 0.2f)
                     if (heartHp <= 0f) {
                         gameOver = true
                         cards.addLast(Card(tr("Der Herzstein ist gefallen", "The Heartstone Has Fallen"), tr("Die Lichtwacht hat den Herzstein zerschlagen. Der Schläfer dreht sich weg – diesmal.", "The Lightwatch has shattered the Heartstone. The Sleeper turns away – this time."), CardKind.MAJOR))

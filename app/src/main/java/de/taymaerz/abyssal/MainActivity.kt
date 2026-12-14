@@ -362,7 +362,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         inGame = true
         storyOpen = false
         titleView.visibility = View.GONE
-        gameView.focus(Game.HEART_X + 0.5f, Game.HEART_Y - 3f)
+        gameView.focus(game.heartX + 0.5f, game.heartY - 3f)
         save()
         refreshPause()
     }
@@ -676,7 +676,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         userPaused = false; speedIndex = 0; gameView.speed = speed
         gameView.mode = Mode.Hand
         if (!inGame) { titleView.visibility = View.GONE; inGame = true }
-        gameView.focus(Game.HEART_X + 0.5f, Game.HEART_Y - 3f)
+        gameView.focus(game.heartX + 0.5f, game.heartY - 3f)
         sheet?.close()
         refreshPause()
         toast(tr("PvP beginnt! Dein Gebiet liegt links, rechts davon das Neutrum.", "PvP begins! Your territory is on the left, the Neutrum lies to its right."))
@@ -691,7 +691,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
             game = loadGame() ?: Game()
             startTemplate = Game(game.layoutSeed)
             gameView.mode = Mode.Hand
-            gameView.focus(Game.HEART_X + 0.5f, Game.HEART_Y - 3f)
+            gameView.focus(game.heartX + 0.5f, game.heartY - 3f)
             if (!game.factionChosen) showTitle()
         }
     }
