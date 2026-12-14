@@ -804,7 +804,7 @@ enum class Rank(private val labelRaw: String, val renown: Int) {
 // Ziele: führen durch die ersten Minuten und geben kleine Belohnungen.
 // =====================================================================
 
-enum class Hint { DIG, ROOMS, BUILDINGS, TRAPS, RESEARCH, CULT, CREATURES, EXPEDITIONS, HAND, NONE }
+enum class Hint { DIG, ROOMS, BUILDINGS, TRAPS, RESEARCH, CULT, CREATURES, FUSION, EXPEDITIONS, HAND, NONE }
 
 class Objective(
     private val titleRaw: String, private val textRaw: String, val hint: Hint, private val rewardRaw: String,
@@ -835,7 +835,7 @@ object Objectives {
             { g -> g.building.any { it >= 0 } }, { it.essence += 20f }),
         Objective("Die Halle|The Hall", "Erforsche Stollenbau. Damit wird der Bund zur Halle und kann Tempel und Fusionsaltar bauen.|Research Tunnelling. The Covenant becomes a Hall and can build temples and fusion altars.", Hint.RESEARCH, "+40 Basalt|+40 basalt",
             { it.has(Tech.STOLLENBAU) }, { it.basalt += 40f }),
-        Objective("Feuer im Fleisch|Fire in the Flesh", "Baue einen Fusionsaltar, erforsche Erste Bindung und verschmelze einen Goblin.|Build a fusion altar, research First Binding and fuse a goblin.", Hint.CREATURES, "+25 Essenz|+25 essence",
+        Objective("Feuer im Fleisch|Fire in the Flesh", "Baue einen Fusionsaltar, erforsche Erste Bindung und verschmelze einen Goblin (Kreaturen → Fusion).|Build a fusion altar, research First Binding and fuse a goblin (Creatures → Fusion).", Hint.FUSION, "+25 Essenz|+25 essence",
             { g -> g.creatures.any { it.aspects.isNotEmpty() } }, { it.essence += 25f }),
         Objective("Eine Zelle zieht aus|A Cell Sets Out", "Schicke bis zu drei Kreaturen auf Expedition. Sie kommen zurück, auch wenn die App zu ist.|Send up to three creatures on an expedition. They return even while the app is closed.", Hint.EXPEDITIONS, "+30 Gold|+30 gold",
             { it.expeditionsSent >= 1 }, { it.gold += 30f }),

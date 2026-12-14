@@ -32,7 +32,7 @@ fun Hint.dock(): Dock? = when (this) {
     Hint.DIG, Hint.ROOMS, Hint.BUILDINGS, Hint.TRAPS -> Dock.BUILD
     Hint.RESEARCH -> Dock.RESEARCH
     Hint.CULT -> Dock.CULT
-    Hint.CREATURES -> Dock.CREATURES
+    Hint.CREATURES, Hint.FUSION -> Dock.CREATURES
     Hint.EXPEDITIONS -> Dock.CELLS
     Hint.HAND -> Dock.HAND
     Hint.NONE -> null

@@ -43,6 +43,8 @@ class GameView(context: Context, private val host: Host) : View(context) {
         fun highlightTiles(): List<Int>
         /** Öffnet das Menü eines Hauses (Werft, Markt, …); false, wenn es keins hat. */
         fun openBuilding(b: BuildingType): Boolean = false
+        /** Öffnet das Menü eines Raums (Fusionsaltar → Fusion); false, wenn es keins hat. */
+        fun openRoom(r: RoomType): Boolean = false
     }
 
     var mode: Mode = Mode.Hand
@@ -367,6 +369,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
             g.room[i] >= 0 -> {
                 val type = RoomType.entries[g.room[i]]
                 val n = g.roomTiles(type)
+                if (n >= de.taymaerz.abyssal.core.MIN_ROOM_TILES && host.openRoom(type)) return
                 host.toast(tr("${type.label}: $n Felder", "${type.label}: $n tiles") + if (n < de.taymaerz.abyssal.core.MIN_ROOM_TILES) tr(" – zu klein, braucht 9", " – too small, needs 9") else " – ${type.info}")
             }
             g.building[i] >= 0 -> BuildingType.entries[g.building[i]].let { if (!host.openBuilding(it)) host.toast("${it.label}: ${it.info}") }

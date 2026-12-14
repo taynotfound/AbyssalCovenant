@@ -238,6 +238,8 @@ class FeatureShotsTest {
             ShadowLooper.idleMainLooper()
             step("ingame") { }
             step("creatures") { a.screens.creatures() }
+            step("fusion") { a.screens.openFusion() }
+            step("fusion-lab") { a.screens.creatureLab() }
             step("inventory") { a.screens.inventory(crafted) }
             for (b in listOf(BuildingType.WERFT, BuildingType.WASSERBRUT, BuildingType.MARKT, BuildingType.TAVERNE, BuildingType.SOELDNERGILDE))
                 step("works-${b.name.lowercase()}") { a.screens.works(b) }

@@ -585,6 +585,11 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         screens.works(b)
         return true
     }
+    override fun openRoom(r: de.taymaerz.abyssal.core.RoomType): Boolean {
+        if (r != de.taymaerz.abyssal.core.RoomType.ALTAR) return false
+        screens.openFusion()
+        return true
+    }
     override fun viewportTop(): Float = if (overlay.hudBottom > 0) overlay.hudBottom else insetTop + dpf(150f)
     override fun viewportBottom(): Float = if (overlay.dockTop > 0) overlay.dockTop else gameView.height - insetBottom - dpf(70f)
     override fun highlightTiles(): List<Int> {
@@ -744,6 +749,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
             Hint.RESEARCH -> screens.research()
             Hint.CULT -> screens.cult()
             Hint.CREATURES -> screens.creatures()
+            Hint.FUSION -> screens.openFusion()
             Hint.EXPEDITIONS -> screens.cells()
             Hint.HAND -> {
                 setMode(Mode.Hand)

@@ -377,13 +377,70 @@ class Screens(private val a: MainActivity) {
     fun creatures() {
         open(Dock.CREATURES) { s ->
             s.header(Icon.CREATURE, tr("Kreaturen", "Creatures"), tr("${g.creatures.size} Kreaturen · ${g.food.toInt()} ${g.faction.food}", "${g.creatures.size} creatures · ${g.food.toInt()} ${g.faction.food}"))
-            s.setTabs(listOf(tr("Schar", "Horde"), tr("Brut", "Brood"), tr("Aufwertung", "Upgrades")), creatureTab) { creatureTab = it; refresh(); s.scrollToTop() }
+            s.setTabs(listOf(tr("Schar", "Horde"), tr("Fusion", "Fusion"), tr("Brut", "Brood"), tr("Aufwertung", "Upgrades")), creatureTab) { creatureTab = it; refresh(); s.scrollToTop() }
             when (creatureTab) {
                 0 -> creatureList(s)
-                1 -> brood(s)
+                1 -> fusionHub(s)
+                2 -> brood(s)
                 else -> upgrades(s)
             }
         }
+    }
+
+    /** Alles, was verschmilzt, an einem Ort: Labor (zwei Urwesen), Einheiten verschmelzen, Dämonen-Aspekte, Ritual. */
+    fun openFusion() { creatureTab = 1; creatures() }
+
+    private fun fusionHub(s: Sheet) {
+        val altar = g.roomWorks(RoomType.ALTAR)
+        if (!altar) {
+            val hall = g.has(de.taymaerz.abyssal.core.Tech.STOLLENBAU)
+            s.add(Ui.card(a, iconPreview(Icon.FUSION, null, Pal.EMBER), tr("Erst ein Fusionsaltar", "First a fusion altar"),
+                if (hall) tr("Male unter Bauen → Räume einen Fusionsaltar (mind. $MIN_ROOM_TILES Felder). Bis dahin kannst du im Labor schon Kreaturen entwerfen.",
+                    "Paint a fusion altar under Build → Rooms (at least $MIN_ROOM_TILES tiles). Until then you can already design creatures in the lab.")
+                else tr("Der Fusionsaltar braucht die Halle: erforsche zuerst Stollenbau. Entwerfen kannst du im Labor schon jetzt.",
+                    "The fusion altar needs the Hall: research Tunnelling first. You can already design in the lab now."),
+                state = stateChip(if (hall) tr("Räume", "rooms") else tr("Forschung", "research"), Pal.GOLD)) {
+                if (hall) build(1) else a.sheet?.close()
+            })
+        }
+        // 1. Zwei Urwesen zu einer neuen Kreatur, Körperteil für Körperteil
+        s.section(tr("Kreaturenlabor: zwei Urwesen verschmelzen", "Creature lab: fuse two primal beasts"))
+        s.para(tr("Wähle zwei von ${Species.entries.size} Urwesen und für jedes Körperteil, von welchem es stammt – Kopf vom Bären, Arme vom Kraken, Flügel von der Fledermaus. Bis zu ${CreatureDesign.MAX_DESIGNS} Entwürfe, ausbrüten am Fusionsaltar.",
+            "Pick two of ${Species.entries.size} primal beasts and choose for every body part where it comes from – head of the bear, arms of the kraken, wings of the bat. Up to ${CreatureDesign.MAX_DESIGNS} designs, hatched at the fusion altar."), Pal.DIM, 12f)
+        s.add(Ui.button(a, if (g.designs.isEmpty()) tr("Labor öffnen: erste Kreatur basteln", "Open the lab: craft your first creature") else tr("Labor öffnen (${g.designs.size}/${CreatureDesign.MAX_DESIGNS} Entwürfe)", "Open the lab (${g.designs.size}/${CreatureDesign.MAX_DESIGNS} designs)")) { creatureLab() }, 4f)
+        for (d in g.designs) {
+            s.add(Ui.card(a, craftedPreview(d), d.name, craftSummary(d), costs(essence = d.essenceCost, food = d.foodCost),
+                state = stateChip(tr("Ausbrüten", "Hatch"), if (altar) Pal.GOLD else Pal.MUTED), enabled = altar) { act(g.hatchDesign(d), tr("${d.name} erwacht.", "${d.name} awakens.")) })
+        }
+        // 2. Zwei fertige Einheiten zu einer
+        s.section(tr("Einheiten verschmelzen", "Combine units"))
+        s.para(tr("Zwei bereite Einheiten werden zu einer, stärker als jede Hälfte (25 Essenz). Wähle die erste:", "Two ready units become one, stronger than either half (25 essence). Pick the first:"), Pal.DIM, 12f)
+        val ready = g.creatures.filter { it.available && !it.isHerald && it.hybrid == null }
+        if (ready.size < 2) s.para(tr("Dafür brauchst du zwei bereite Einheiten.", "You need two ready units for that."), Pal.MUTED, 12f)
+        else s.add(unitStrip(ready) { c -> if (altar) fusion(c) else a.toast(tr("Erst einen Fusionsaltar bauen.", "Build a fusion altar first.")) })
+        // 3. Dämonen-Aspekte
+        s.section(tr("Dämonen-Aspekte", "Demonic aspects"))
+        s.para(tr("Kopf, Arme, Rücken: Jeder Aspekt macht stärker und instabiler. Über der Bindung deines Kults (${g.binding}) droht Chaos. Wähle eine Kreatur:",
+            "Head, arms, back: every aspect makes it stronger and less stable. Above your cult's binding (${g.binding}) chaos looms. Pick a creature:"), Pal.DIM, 12f)
+        val fusable = g.creatures.filter { it.available && !it.isHerald }
+        if (fusable.isEmpty()) s.para(tr("Keine bereite Kreatur.", "No ready creature."), Pal.MUTED, 12f)
+        else s.add(unitStrip(fusable) { c -> if (altar) fusion(c) else a.toast(tr("Erst einen Fusionsaltar bauen.", "Build a fusion altar first.")) })
+        // 4. Ritual
+        s.section(tr("Ritual der Legenden", "Rite of Legends"))
+        s.para(tr("Opfere eine verschmolzene Einheit und wecke Einhorn, Dschinn, Phönix oder Leviathan.", "Sacrifice a combined unit and wake the Unicorn, Genie, Phoenix or Leviathan."), Pal.DIM, 12f)
+        s.add(Ui.button(a, tr("Sagenhafte Wesen", "Legendary Beings"), primary = false, enabled = altar) { legends() }, 8f)
+    }
+
+    /** Eine waagerechte Reihe antippbarer Kreaturen. */
+    private fun unitStrip(list: List<Creature>, pick: (Creature) -> Unit): View {
+        val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
+        for (c in list.take(40)) {
+            val cell = Ui.column(a).apply { gravity = Gravity.CENTER_HORIZONTAL; isClickable = true; setOnClickListener { pick(c) } }
+            cell.addView(LinearLayoutFrame(creaturePreview(c)), LinearLayout.LayoutParams(dp(64f), dp(64f)))
+            cell.addView(Ui.text(a, c.name, 10.5f, Pal.TEXT).apply { gravity = Gravity.CENTER; maxLines = 2 }, LinearLayout.LayoutParams(dp(72f), ViewGroup.LayoutParams.WRAP_CONTENT))
+            row.addView(cell, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6f) })
+        }
+        return android.widget.HorizontalScrollView(a).apply { isHorizontalScrollBarEnabled = false; addView(row) }
     }
 
     private fun stateLabel(c: Creature): Pair<String, Int> = when (c.state) {
@@ -1623,6 +1680,7 @@ class Screens(private val a: MainActivity) {
             if (list.size < CreatureDesign.MAX_DESIGNS) s.add(Ui.button(a, tr("Neue Kreatur basteln", "Craft a new creature")) {
                 creatureEditor(CreatureDesign.starter("lab-${System.currentTimeMillis()}", if (a.game.factionChosen) a.game.faction else Faction.BUND), 0)
             }, 8f)
+            if (a.inGame) s.add(Ui.button(a, tr("Zurück zur Fusion", "Back to fusion"), primary = false) { openFusion() }, 4f)
         }
     }
 
@@ -1693,15 +1751,13 @@ class Screens(private val a: MainActivity) {
     /** Im Spiel: die Entwürfe ausbrüten und die gebastelten Kreaturen ausrüsten. */
     private fun labSection(s: Sheet) {
         val crafted = g.creatures.filter { it.craft != null }
-        if (g.designs.isEmpty() && crafted.isEmpty()) {
-            s.para(tr("Eigene Kreaturen bastelst du im Hauptmenü im Kreaturenlabor.", "Craft your own creatures in the Creature Lab in the main menu."), Pal.MUTED, 12f)
+        if (crafted.isEmpty()) {
+            s.add(Ui.card(a, iconPreview(Icon.FUSION, null, Pal.VIOLET), tr("Fusion: eigene Kreaturen basteln", "Fusion: craft your own creatures"),
+                tr("Zwei Urwesen verschmelzen, Einheiten vereinen, Dämonen-Aspekte – alles im Reiter Fusion.", "Fuse two primal beasts, combine units, demonic aspects – all in the Fusion tab."),
+                state = stateChip(tr("Fusion", "Fusion"), Pal.VIOLET, fill = true)) { openFusion() })
             return
         }
-        s.section(tr("Kreaturenlabor", "Creature Lab"))
-        for (d in g.designs) {
-            s.add(Ui.card(a, craftedPreview(d), d.name, craftSummary(d), costs(essence = d.essenceCost, food = d.foodCost),
-                state = stateChip(tr("Ausbrüten", "Hatch"), Pal.GOLD)) { act(g.hatchDesign(d), tr("${d.name} erwacht.", "${d.name} awakens.")) })
-        }
+        s.section(tr("Gebastelte Kreaturen", "Crafted creatures"))
         for (c in crafted) {
             val cr = c.craft!!
             s.add(Ui.card(a, creaturePreview(c), c.name, tr("${cr.design.name} · Leben ${c.hp.toInt()}/${c.maxHp.toInt()} · Angriff ${c.attack.toInt()} · ${cr.worn.size} Teile angelegt · Tasche ${Inventory.BAG - cr.inv.freeBag}/${Inventory.BAG}",

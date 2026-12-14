@@ -479,7 +479,14 @@ ein weiteres. Fällt ein Bataillon unter 3, löst es sich auf. Der Vorbote, sein
 
 ## Kreaturenlabor
 
-Im Hauptmenü bastelst du im **Kreaturenlabor** bis zu **drei eigene Kreaturen**. Dafür wählst du zwei Urwesen und
+**Wo?** Im Spiel unter **Kreaturen → Fusion**. Dort liegt alles, was verschmilzt: das Labor (zwei Urwesen zu einer
+neuen Kreatur), Einheiten verschmelzen, Dämonen-Aspekte und das Ritual der Legenden. Ein Tipp auf den Fusionsaltar auf
+der Karte öffnet denselben Reiter, und auch im Hauptmenü gibt es „Kreaturenlabor (Fusion)“. Entwerfen geht sofort,
+ausbrüten erst mit einem Fusionsaltar. Fehlt der Altar noch, sagt der Reiter, was zu tun ist.
+
+<img src="docs/screenshots/features/fusion.png" width="260">
+
+Im **Kreaturenlabor** bastelst du bis zu **drei eigene Kreaturen**. Dafür wählst du zwei Urwesen und
 bestimmst für jedes Körperteil (Kopf, Rumpf, Arme, Beine, Schwanz, Flügel), von welchem es stammt. Die Teile setzen
 die Werte zusammen:
 - Leben vor allem aus dem Rumpf.
@@ -490,7 +497,7 @@ die Werte zusammen:
 
 Außerdem legen die Teile fest, wie viele **Köpfe** und **greifende Hände** die Kreatur hat. Danach wählst du bis zu
 **drei Gaben**, entweder aus den Gaben der gewählten Körperteile oder die Gabe deiner Fraktion (jede der 28
-Fraktionen hat eine). Im Spiel brütest du die Entwürfe unter Kreaturen → Schar am Fusionsaltar aus (Essenz nach
+Fraktionen hat eine). Im Spiel brütest du die Entwürfe unter Kreaturen → Fusion am Fusionsaltar aus (Essenz nach
 Stärke, 30 Nahrung, höchstens 6 zugleich). Unikate bilden keine Bataillone.
 
 | Urwesen | Leben | Angriff | Tempo | Köpfe | Hände | Kopf | Rumpf | Arme | Beine | Schwanz | Flügel |
