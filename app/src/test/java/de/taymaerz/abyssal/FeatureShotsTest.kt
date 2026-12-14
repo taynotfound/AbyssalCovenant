@@ -271,6 +271,19 @@ class FeatureShotsTest {
                 c.drawBitmap(b, null, android.graphics.RectF(0.5f - b.width * k / 2, 0.5f - b.height * k / 2, 0.5f + b.width * k / 2, 0.5f + b.height * k / 2), bp) } }, 6)
         }
 
+        // 2g. Schmuck der sechs Grundräume je Volk, je Bild sieben Völker (Zeile = Volk)
+        attempt("grundraeume") {
+            val bp = android.graphics.Paint()
+            val rooms = listOf(RoomType.BRUT, RoomType.FARM, RoomType.SCHATZ, RoomType.WERKSTATT, RoomType.TEMPEL, RoomType.ALTAR)
+            for ((n, part) in Faction.entries.chunked(7).withIndex()) gallery(File(out, "grundraeume-${n + 1}.png"), part.flatMap { f ->
+                rooms.map { rt -> (if (rt == RoomType.BRUT) f.label else rt.label) to { c: Canvas ->
+                    val tint = android.graphics.Paint().apply { color = Renderer.withAlpha(rt.color, 70) }
+                    c.drawRect(0.04f, 0.04f, 0.96f, 0.96f, tint)
+                    c.drawBitmap(Sprites.get(baseProp(f, rt)), null, android.graphics.RectF(0f, 0f, 1f, 1f), bp)
+                } }
+            }, 6)
+        }
+
         // 2d. Eigene Bilder der Völker: Verteidigungsbauten, Fallen (ruhend und ausgelöst), Raumschmuck, Hydra
         attempt("voelker-art") {
             val r = Renderer()

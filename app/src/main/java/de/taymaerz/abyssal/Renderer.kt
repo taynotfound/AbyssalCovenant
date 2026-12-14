@@ -1039,15 +1039,15 @@ class Renderer {
             val ph = rnd(i, 3) * 6f
             when (RoomType.entries[g.room[i]]) {
                 RoomType.FARM -> if (hash(i, 60) % 3 != 0) {
-                    blit(c, Sprites.get(if (((time + ph) % 3f) < 0.35f) "mushroom#hot" else "mushroom"), ox, t)
+                    val m = baseProp(g.faction, RoomType.FARM); blit(c, Sprites.get(if (((time + ph) % 3f) < 0.35f) "$m#hot" else m), ox, t)
                 }
                 RoomType.BRUT -> if (hash(i, 75) % 2 == 0) {
                     val cyc = (time + ph) % 5f
                     val wob = if (cyc < 0.6f) (if (sin(cyc * 30f) > 0f) P else -P) else 0f
-                    blit(c, Sprites.get(if (cyc in 0.2f..0.45f) "egg_crack" else "egg"), ox + wob, t)
+                    val e = baseProp(g.faction, RoomType.BRUT); blit(c, Sprites.get(if (cyc in 0.2f..0.45f) (if (e == "egg") "egg_crack" else "$e#hot") else e), ox + wob, t)
                 }
                 RoomType.SCHATZ -> if (hash(i, 80) % 2 == 0) {
-                    blit(c, Sprites.get("gold"), ox, t)
+                    blit(c, Sprites.get(baseProp(g.faction, RoomType.SCHATZ)), ox, t)
                     val cyc = (time * 0.7f + ph) % 2.5f
                     if (cyc < 0.3f) {
                         val gx = ox + (5 + (hash(i, 81 + (time / 2.5f).toInt()) and 5)) * P; val gy = t + 10 * P
@@ -1056,11 +1056,11 @@ class Renderer {
                         if (cyc in 0.08f..0.22f) { pixel(c, gx - P, gy, Sprites.PALETTE['v']!!); pixel(c, gx + P, gy, Sprites.PALETTE['v']!!); pixel(c, gx, gy - P, Sprites.PALETTE['v']!!); pixel(c, gx, gy + P, Sprites.PALETTE['v']!!) }
                     }
                 }
-                RoomType.WERKSTATT -> if (hash(i, 90) % 3 == 0) blit(c, Sprites.get("anvil"), ox, t)
-                RoomType.TEMPEL -> if (hash(i, 95) % 2 == 0) blit(c, Sprites.get("candles"), ox, t)
+                RoomType.WERKSTATT -> if (hash(i, 90) % 3 == 0) blit(c, Sprites.get(baseProp(g.faction, RoomType.WERKSTATT)), ox, t)
+                RoomType.TEMPEL -> if (hash(i, 95) % 2 == 0) blit(c, Sprites.get(baseProp(g.faction, RoomType.TEMPEL)), ox, t)
                 RoomType.ALTAR -> if (hash(i, 97) % 3 == 0) {
                     val p = sin(time * 2f + ph)
-                    blit(c, Sprites.get(if (p > 0.5f) "sigil#hot" else if (p < -0.5f) "sigil#cool" else "sigil"), ox, t)
+                    val a = baseProp(g.faction, RoomType.ALTAR); blit(c, Sprites.get(if (p > 0.5f) "$a#hot" else if (p < -0.5f) "$a#cool" else a), ox, t)
                 }
                 // Nahrungsräume der Völker: eigener Schmuck, der sich ab und zu regt
                 else -> { val type = RoomType.entries[g.room[i]]; val own = "r_" + type.name.lowercase()
@@ -2801,6 +2801,16 @@ private val OWN_LOOKS = mapOf(
     Body.LEG_EINHORN to "leg_einhorn", Body.LEG_DSCHINN to "leg_dschinn", Body.LEG_PHOENIX to "leg_phoenix",
     Body.LEG_LEVIATHAN to "leg_leviathan", Body.VORBOTE to "vorbote", Body.UEBERLAEUFER to "ueberlaeufer",
 )
+
+/** Schmuck der sechs Grundräume im Stil des Volks (der Bund und Völker ohne eigenes Bild: Ei, Pilz, Gold …). */
+internal fun baseProp(f: de.taymaerz.abyssal.core.Faction, room: RoomType): String {
+    val own = "f_" + f.name.lowercase() + "_" + when (room) {
+        RoomType.BRUT -> "brut"; RoomType.FARM -> "farm"; RoomType.SCHATZ -> "schatz"
+        RoomType.WERKSTATT -> "werkstatt"; RoomType.TEMPEL -> "tempel"; RoomType.ALTAR -> "altar"; else -> return ""
+    }
+    if (Sprites.has(own)) return own
+    return when (room) { RoomType.BRUT -> "egg"; RoomType.FARM -> "mushroom"; RoomType.SCHATZ -> "gold"; RoomType.WERKSTATT -> "anvil"; RoomType.TEMPEL -> "candles"; else -> "sigil" }
+}
 
 /** Mythische Wesen im Niemandsland: eigenes Bild, sonst die Gestalt ihres Vorbilds. */
 internal fun mythicSpriteName(m: de.taymaerz.abyssal.core.Mythic): String =

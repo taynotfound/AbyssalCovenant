@@ -216,7 +216,7 @@ class Screens(private val a: MainActivity) {
             val x = kotlin.math.floor((r.left + r.width() * i / 3) / u) * u; val y = kotlin.math.floor((r.top + r.height() * i / 3) / u) * u
             c.drawRect(x, r.top + 2 * u, x + u, r.bottom - 2 * u, p); c.drawRect(r.left + 2 * u, y, r.right - 2 * u, y + u, p)
         }
-        val own = t?.let { "r_" + it.name.lowercase() }
+        val own = t?.let { baseProp(g.faction, it).ifEmpty { "r_" + it.name.lowercase() } }
         if (own != null && Sprites.has(own)) Px.sprite(c, Sprites.get(own), w / 2, h / 2, w * 0.72f)
         else Icons.draw(c, if (t == null) Icon.TRASH else a.overlay.roomIcon(t), w / 2, h / 2, w * 0.5f)
     }
