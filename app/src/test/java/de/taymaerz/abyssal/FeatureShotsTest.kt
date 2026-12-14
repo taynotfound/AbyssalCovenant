@@ -21,6 +21,7 @@ import de.taymaerz.abyssal.core.ShipType
 import de.taymaerz.abyssal.core.Species
 import de.taymaerz.abyssal.core.Tech
 import de.taymaerz.abyssal.core.Tile
+import de.taymaerz.abyssal.core.TrapType
 import de.taymaerz.abyssal.core.equip
 import de.taymaerz.abyssal.core.regroupBattalions
 import org.junit.Assert.assertTrue
@@ -66,6 +67,25 @@ class FeatureShotsTest {
     private fun save(bmp: Bitmap, file: File) {
         file.parentFile?.mkdirs()
         FileOutputStream(file).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** Eine Bildtafel: je Zelle ein Feld (96 px), darunter der Name. */
+    private fun gallery(file: File, items: List<Pair<String, (Canvas) -> Unit>>, cols: Int) {
+        val cell = 96f; val gap = 36f; val pad = 12f
+        val rows = (items.size + cols - 1) / cols
+        val bmp = Bitmap.createBitmap((cols * (cell + pad * 2)).toInt(), (rows * (cell + gap + pad)).toInt() + 8, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(0xFF2A211D.toInt())
+        val tile = android.graphics.Paint().apply { color = 0xFF3A2F29.toInt() }
+        val text = android.graphics.Paint().apply { color = 0xFFE8DCC2.toInt(); textSize = 15f; isAntiAlias = true; textAlign = android.graphics.Paint.Align.CENTER }
+        for ((n, it) in items.withIndex()) {
+            val x = (n % cols) * (cell + pad * 2) + pad; val y = (n / cols) * (cell + gap + pad) + pad
+            c.drawRect(x, y, x + cell, y + cell, tile)
+            c.save(); c.translate(x, y); c.scale(cell, cell); it.second(c); c.restore()
+            val label = it.first.let { l -> if (text.measureText(l) > cell + pad * 2 - 4) l.take(14) + "…" else l }
+            c.drawText(label, x + cell / 2, y + cell + 20f, text)
+        }
+        save(bmp, file); bmp.recycle()
     }
 
     private fun view(ctx: Context, g: Game, w: Int, h: Int): GameView {
@@ -213,6 +233,32 @@ class FeatureShotsTest {
             g.mapVersion++
             val v = view(ctx, g, w, (h * 0.6f).toInt())
             shoot(v, File(out, "$shot.png"), 12.3f, 29.6f, 0.5f)
+        }
+
+        // 2d. Eigene Bilder der Völker: Verteidigungsbauten, Fallen (ruhend und ausgelöst), Raumschmuck, Hydra
+        attempt("voelker-art") {
+            val r = Renderer()
+            val defs = BuildingType.entries.filter { it.defense != null }
+            for ((n, t) in listOf(0.2f, 1.1f).withIndex()) gallery(File(out, "voelker-bauten${if (n == 0) "" else "2"}.png"), defs.map { b -> b.label to { c: Canvas -> r.drawBuilding(c, 0.5f, 0.5f, b, t) } }, 7)
+            val traps = TrapType.entries.filter { it.faction != null }
+            for ((n, t) in listOf(0.05f, 2.2f).withIndex()) gallery(File(out, "voelker-fallen${if (n == 0) "" else "2"}.png"), traps.map { tt -> tt.label to { c: Canvas -> r.drawTrapPreview(c, tt, t) } }, 7)
+            val rooms = RoomType.entries.filter { it.faction != null && Sprites.has("r_" + it.name.lowercase()) }
+            // Mehrköpfige Bastelkreaturen: Häupter auf geschuppten Hälsen
+            val hg = waterBase()
+            val hydras = listOf(
+                CreatureDesign("h1", "Hydra", Faction.BUND, Species.HYDRA, Species.KRAKE, setOf(PartSlot.ARME)),
+                CreatureDesign("h2", "Hydrakrake", Faction.BUND, Species.HYDRA, Species.KRAKE, setOf(PartSlot.ARME, PartSlot.BEINE)),
+                CreatureDesign("h3", "Hydrawolf", Faction.BUND, Species.WOLF, Species.HYDRA, setOf(PartSlot.KOPF)),
+                CreatureDesign("h4", "Hydragolem", Faction.BUND, Species.GOLEM, Species.HYDRA, setOf(PartSlot.KOPF)),
+                CreatureDesign("h5", "Höllenhund", Faction.BUND, Species.HOELLENHUND, Species.WOLF, setOf(PartSlot.BEINE)),
+                CreatureDesign("h6", "Hydragreif", Faction.BUND, Species.GREIF, Species.HYDRA, setOf(PartSlot.KOPF)),
+            ).map { d -> hg.spawnCreature(d.look).apply { craft = Crafted(d); hp = maxHp; facing = 1f } }
+            for ((n, t) in listOf(0.3f, 1.4f).withIndex()) gallery(File(out, "hydra${if (n == 0) "" else "2"}.png"), hydras.map { cr -> cr.craft!!.design.name to { c: Canvas -> r.drawCreature(c, cr, 0.5f, 0.55f, 1f, t) } }, 6)
+            gallery(File(out, "voelker-raeume.png"), rooms.map { rt -> rt.label to { c: Canvas ->
+                val f = android.graphics.Paint().apply { color = Renderer.withAlpha(rt.color, 90) }
+                c.drawRect(0.06f, 0.06f, 0.94f, 0.94f, f)
+                c.drawBitmap(Sprites.get("r_" + rt.name.lowercase()), null, android.graphics.RectF(0f, 0f, 1f, 1f), android.graphics.Paint())
+            } }, 7)
         }
 
         // 3. Menüs über die echte Activity

@@ -578,11 +578,11 @@ kTUTTTTTTTTTTUTk
      */
     fun get(name: String): Bitmap = cache.getOrPut(name) { toBitmap(grid(name), false) }
     fun getFlipped(name: String): Bitmap = flipped.getOrPut(name) { toBitmap(grid(name), true) }
-    fun has(name: String) = name.substringBefore('#').let { it in SpriteArt.SRC || it in SRC || it in Bestiary.SRC }
+    fun has(name: String) = name.substringBefore('#').let { it in SpriteArt.SRC || it in SRC || it in Bestiary.SRC || it in FactionArt.SRC }
 
     private fun grid(name: String): Array<CharArray> {
         val parts = name.split('#')
-        val src = SpriteArt.SRC[parts[0]] ?: SRC[parts[0]] ?: Bestiary.SRC[parts[0]] ?: error("Sprite ${parts[0]} fehlt")
+        val src = SpriteArt.SRC[parts[0]] ?: SRC[parts[0]] ?: Bestiary.SRC[parts[0]] ?: FactionArt.SRC[parts[0]] ?: error("Sprite ${parts[0]} fehlt")
         var g = src.trim('\n').lines().map { it.toCharArray() }.toTypedArray()
         for (t in parts.drop(1)) g = transform(g, t)
         return g

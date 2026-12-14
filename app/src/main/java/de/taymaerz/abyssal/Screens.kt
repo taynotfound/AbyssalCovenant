@@ -216,8 +216,12 @@ class Screens(private val a: MainActivity) {
             val x = kotlin.math.floor((r.left + r.width() * i / 3) / u) * u; val y = kotlin.math.floor((r.top + r.height() * i / 3) / u) * u
             c.drawRect(x, r.top + 2 * u, x + u, r.bottom - 2 * u, p); c.drawRect(r.left + 2 * u, y, r.right - 2 * u, y + u, p)
         }
-        Icons.draw(c, if (t == null) Icon.TRASH else a.overlay.roomIcon(t), w / 2, h / 2, w * 0.5f)
+        val own = t?.let { "r_" + it.name.lowercase() }
+        if (own != null && Sprites.has(own)) Px.sprite(c, Sprites.get(own), w / 2, h / 2, w * 0.72f)
+        else Icons.draw(c, if (t == null) Icon.TRASH else a.overlay.roomIcon(t), w / 2, h / 2, w * 0.5f)
     }
+
+    private fun trapPreview(t: TrapType) = worldPreview(19f) { c, time -> pr.drawTrapPreview(c, t, time) }
 
     /**
      * Spielwelt-Vorschau: wird in Kunstpixeln (16 je Feld) in ein kleines Bild gezeichnet
@@ -360,7 +364,7 @@ class Screens(private val a: MainActivity) {
         for (t in TrapType.entries.filter { it.faction == null || it.faction in g.ownedFactions() }.sortedBy { if (it.faction == null || it.faction == g.faction) 0 else 1 }) {
             foreignHeader(s, t.faction)
             val locked = !g.has(t.requires) || !workshop
-            s.add(Ui.card(a, iconPreview(Icon.TRAP, null, Pal.EMBER), t.label, tr("${t.info} · ${t.uses} Ladungen", "${t.info} · ${t.uses} charges") + if (!g.has(t.requires)) tr("\nBraucht Forschung: ${t.requires.label}.", "\nNeeds research: ${t.requires.label}.") else "",
+            s.add(Ui.card(a, trapPreview(t), t.label, tr("${t.info} · ${t.uses} Ladungen", "${t.info} · ${t.uses} charges") + if (!g.has(t.requires)) tr("\nBraucht Forschung: ${t.requires.label}.", "\nNeeds research: ${t.requires.label}.") else "",
                 costs(basalt = t.basalt), enabled = !locked, highlighted = g.objectiveIndex == 11 && !locked) {
                 if (locked) a.toast(if (!workshop) tr("Baue zuerst eine Werkstatt ($MIN_ROOM_TILES Felder).", "Build a workshop first ($MIN_ROOM_TILES tiles).") else tr("Erst erforschen: ${t.requires.label}.", "Research first: ${t.requires.label}."))
                 else pick(Mode.Trap(t), tr("Tippe auf ein freies Gangfeld im Weg der Helden.", "Tap a free corridor tile in the heroes' path."))

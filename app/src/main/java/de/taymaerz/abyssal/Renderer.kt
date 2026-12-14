@@ -634,18 +634,30 @@ class Renderer {
     // Ausstattung: Fallen, Gebäude, Raumschmuck, Tor – alles animiert
     // =====================================================================
 
+    /** Eine Falle als Vorschau im Baumenü, auf Feld (0, 0). */
+    fun drawTrapPreview(c: Canvas, t: TrapType, time: Float) = drawTrap(c, 0, 0, t, false, time)
+
     private fun drawTrap(c: Canvas, x: Int, y: Int, t: TrapType, broken: Boolean, time: Float) {
         val i = y * Game.TW + x
-        // Jede Fraktionsfalle nutzt eines von sechs Bildern; Fraktionen geben ihnen nur eigene Namen.
-        val name = when (t.effect) {
-            // Spieße fahren alle drei Sekunden aus und wieder ein
-            TrapEffect.SPIKES -> if (!broken && ((time + rnd(i) * 3f) % 3f) < 1.1f) "spiess" else "spiess2"
-            TrapEffect.SPARK -> if (!broken && sin(time * 9f + i) > 0f) "funken" else "funken#cool"
-            TrapEffect.MIST -> if (!broken && sin(time * 1.5f + i) > 0.6f) "nebel#hot" else "nebel"
-            TrapEffect.CHAIN -> if (!broken && sin(time * 4f + i) > 0.7f) "ketten#hot" else "ketten"
-            // Brand glimmt; Netz flackert kalt
-            TrapEffect.BURN -> if (!broken && sin(time * 7f + i) > 0f) "funken#hot" else "funken"
-            TrapEffect.SNARE -> if (!broken && sin(time * 3f + i) > 0.5f) "ketten#cool" else "ketten"
+        // Ausgelöst sieht man die Wirkung: Spieße fahren alle drei Sekunden aus, Funken und Brand flackern,
+        // Nebel wabert, Ketten und Netze ziehen sich zu
+        val active = !broken && when (t.effect) {
+            TrapEffect.SPIKES -> ((time + rnd(i) * 3f) % 3f) < 1.1f
+            TrapEffect.SPARK -> sin(time * 9f + i) > 0f
+            TrapEffect.MIST -> sin(time * 1.5f + i) > 0.6f
+            TrapEffect.CHAIN -> sin(time * 4f + i) > 0.7f
+            TrapEffect.BURN -> sin(time * 7f + i) > 0f
+            TrapEffect.SNARE -> sin(time * 3f + i) > 0.5f
+        }
+        val own = "t_" + t.name.lowercase()
+        // Jede Fraktionsfalle hat ihr eigenes Bild; die allgemeinen nutzen eines von sechs Bildern je Wirkung.
+        val name = if (Sprites.has(own)) (if (active && Sprites.has(own + "_a")) own + "_a" else own) else when (t.effect) {
+            TrapEffect.SPIKES -> if (active) "spiess" else "spiess2"
+            TrapEffect.SPARK -> if (active) "funken" else "funken#cool"
+            TrapEffect.MIST -> if (active) "nebel#hot" else "nebel"
+            TrapEffect.CHAIN -> if (active) "ketten#hot" else "ketten"
+            TrapEffect.BURN -> if (active) "funken#hot" else "funken"
+            TrapEffect.SNARE -> if (active) "ketten#cool" else "ketten"
         }
         blit(c, Sprites.get(name), x.toFloat(), y.toFloat(), paint = if (broken) dimPaint else bmpPaint)
         if (broken) {
@@ -677,6 +689,8 @@ class Renderer {
         }
     }
 
+    private fun ownBuilding(b: BuildingType) = "b_" + b.name.lowercase()
+
     /** Ein Gebäude, unten mittig bei (cx, cy + 0.45). Auch für Vorschauen im Baumenü. */
     fun drawBuilding(c: Canvas, cx: Float, cy: Float, b: BuildingType, time: Float = 0f) {
         val name = when (b) {
@@ -697,8 +711,11 @@ class Renderer {
             BuildingType.TAVERNE -> if (sin(time * 1.3f) > 0.7f) "taverne#hot" else "taverne"
             BuildingType.SOELDNERGILDE -> "soeldnergilde"
             BuildingType.BRUECKE, BuildingType.STRASSE -> "mahnmal#cool"
-            // Fraktionseigene Verteidigung: vorhandene Bauwerke, je Wirkung anders gefärbt
-            else -> when (b.defense) {
+            // Fraktionseigene Verteidigung: eigenes Bild mit zweitem Bild als Schleife, sonst ein umgefärbtes Bauwerk
+            else -> if (Sprites.has(ownBuilding(b))) {
+                val own = ownBuilding(b)
+                if (Sprites.has(own + "2") && (time * 1.6f + b.ordinal * 0.37f) % 2f < 0.9f) own + "2" else own
+            } else when (b.defense) {
                 DefenseKind.THORNS -> "mahnmal#hot"
                 DefenseKind.TAR -> "brunnen#cool"
                 DefenseKind.HEAL -> "brunnen"
@@ -791,7 +808,9 @@ class Renderer {
                     val p = sin(time * 2f + ph)
                     blit(c, Sprites.get(if (p > 0.5f) "sigil#hot" else if (p < -0.5f) "sigil#cool" else "sigil"), ox, t)
                 }
-                else -> {}
+                // Nahrungsräume der Völker: eigener Schmuck, der sich ab und zu regt
+                else -> { val type = RoomType.entries[g.room[i]]; val own = "r_" + type.name.lowercase()
+                    if (Sprites.has(own) && hash(i, 63) % 3 != 0) blit(c, Sprites.get(if (Sprites.has(own + "2") && ((time + ph) % 3.2f) < 0.45f) own + "2" else own), ox, t) }
             }
         }
     }
@@ -1336,20 +1355,38 @@ class Renderer {
                 val bob = if (sin(time * 4f + h * 2.1f) > 0f) 1 else 0
                 // Hals: schräg vom Kopf zur Brust
                 for (n in 0..4) { val nx = x0 + 2 + (7 - x0 - 2) * n / 4; val ny = y0 + 4 + bob + (gm.chestY - y0 - 4) * n / 4
-                    dot(c, ox, oy, nx - 1, ny - 1, k, 3, 3, flip, scale) }
+                    dot(c, ox, oy, nx - 1, ny - 1, k, 4, 4, flip, scale) }
+                // Geschuppter Hals: zwei Pixel breit, abwechselnd hell und dunkel
                 for (n in 0..4) { val nx = x0 + 2 + (7 - x0 - 2) * n / 4; val ny = y0 + 4 + bob + (gm.chestY - y0 - 4) * n / 4
-                    dot(c, ox, oy, nx, ny, neck, 1, 1, flip, scale) }
-                // Runder Kopf mit Auge und Schnauze
+                    dot(c, ox, oy, nx, ny, neck, 2, 2, flip, scale); dot(c, ox, oy, nx, ny, if (n % 2 == 0) light else neck, 1, 1, flip, scale) }
+                // Schlangenkopf mit Horn, Auge, Zähnen und züngelnder Zunge, heller als der Körper
                 val y = y0 + bob
-                dot(c, ox, oy, x0 + 1, y, k, 4, 6, flip, scale); dot(c, ox, oy, x0, y + 1, k, 7, 4, flip, scale)
-                dot(c, ox, oy, x0 + 1, y + 1, hc, 4, 4, flip, scale); dot(c, ox, oy, x0 + 5, y + 2, hc, 1, 2, flip, scale)
-                dot(c, ox, oy, x0 + 2, y + 1, light, 2, 1, flip, scale)
-                dot(c, ox, oy, x0 + 3, y + 2, Sprites.PALETTE['y']!!, 1, 1, flip, scale); dot(c, ox, oy, x0 + 4, y + 2, k, 1, 1, flip, scale)
+                val tongue = sin(time * 3.3f + h * 1.7f) > 0.55f
+                val pal = mapOf('k' to k, 'L' to scale(hc, 1.45f), 'M' to light, 'D' to scale(hc, 0.6f),
+                    'y' to Sprites.PALETTE['y']!!, 'w' to Sprites.PALETTE['W']!!, 'R' to Sprites.PALETTE['R']!!, 'h' to Sprites.PALETTE['w']!!)
+                val rows = if (tongue) HYDRA_HEAD_T else HYDRA_HEAD
+                for ((ry, row) in rows.withIndex()) for ((rx, ch) in row.withIndex()) {
+                    val col = pal[ch] ?: continue
+                    dot(c, ox, oy, x0 - 1 + rx, y - 2 + ry, col, 1, 1, flip, scale)
+                }
             }
         }
     }
 
     /** Kopfmitte einer Figur: Mitte der Augen, sonst oben in der Mitte. */
+    private val HYDRA_HEAD = listOf(
+        "..k.....",
+        ".khk....",
+        ".kkkkk..",
+        "kLLLMMk.",
+        "kLykMMMk",
+        "kMMMMMMk",
+        "kDwDwDk.",
+        ".kkkkk..",
+    )
+    /** Dasselbe Haupt mit gespaltener Zunge. */
+    private val HYDRA_HEAD_T = HYDRA_HEAD.mapIndexed { i, r -> when (i) { 6 -> "kDwDwDkR"; 7 -> ".kkkkk.R"; else -> r } }
+
     private fun headAt(base: String): Pair<Int, Int> {
         val e = Sprites.eyes(base)
         return if (e.isEmpty()) 8 to Sprites.top(base) + 3 else e.sumOf { it.first } / e.size to e.minOf { it.second }
