@@ -1320,7 +1320,11 @@ class Renderer {
                 for (n in 0 until 4) dot(c, ox, oy, 3 - n + (if (n > 1) sway else 0), 12 - n / 2, tc, 1, 1, flip, scale)
             }
         }
-        // Mehr Köpfe: kleinere Häupter links und rechts vom ersten
+    }
+
+    /** Weitere Häupter vor dem Rumpf (sonst verdeckt ihn der Körper). */
+    private fun drawExtraHeads(c: Canvas, cr: de.taymaerz.abyssal.core.Crafted, ox: Float, oy: Float, flip: Boolean, scale: Float, time: Float, k: Int, base: String, gm: Geo) {
+        val d = cr.design; val st = cr.base
         if (st.heads > 1) {
             // Weitere Häupter auf langen Hälsen, gestaffelt hinter dem ersten Kopf; jedes nickt im eigenen Takt
             val hc = d.source(de.taymaerz.abyssal.core.PartSlot.KOPF).look.color
@@ -1771,7 +1775,7 @@ class Renderer {
                 pixel(c, bx + cos(a) * r * scale, by + sin(a) * r * 0.7f * scale, if (n % 3 == 0) Sprites.PALETTE['q']!! else if (n % 3 == 1) Sprites.PALETTE['Z']!! else Sprites.PALETTE['z']!!, if (fart < 0.5f) 2 else 1)
             }
         }
-        cr.craft?.let { drawCraftFront(c, it, ox, oy, flip, scale, time + cr.id, k, gm, attacking, base) }
+        cr.craft?.let { drawExtraHeads(c, it, ox, oy, flip, scale, time + cr.id, k, base, gm); drawCraftFront(c, it, ox, oy, flip, scale, time + cr.id, k, gm, attacking, base) }
         cr.trait?.let { tr ->
             val eye = if (!tr.good) Sprites.PALETTE['j']!! else Sprites.PALETTE['W']!!
             for ((ex, ey) in Sprites.eyes(base).ifEmpty { gm.eyes }) dot(c, ox, oy, ex, ey, eye, flip = flip, scale = scale)

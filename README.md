@@ -561,8 +561,9 @@ gegraben hast. Gerüchte aus der Taverne lüften ihn kurz.
 ## Blödsinn im Leerlauf
 
 Untätige Figuren stehen nicht steif herum. Etwa alle 15–20 Sekunden macht jede Figur Unsinn, jede zu ihrem eigenen
-Zeitpunkt. Bei einer großen Schar ist also fast immer irgendwo etwas los. Die Bilder sind Vorschauen, die mit denselben
-Sprites und Zeitabläufen nachgebaut sind (`docs/gags/`). Im Spiel laufen sie auf der Karte.
+Zeitpunkt. Bei einer großen Schar ist also fast immer irgendwo etwas los. Die GIFs sind echte Bilder aus dem Spiel:
+`FeatureShotsTest` zeichnet die Karte mit dem echten Renderer (Robolectric), `docs/gags/frames_to_gif.py` macht daraus
+die Animationen. Nur „Atmen vorher und nachher“ ist nachgebaut (`docs/gags/make_gags.py`), weil es den alten Stand zeigt.
 
 **Atmen mit Nachschwingen.** Vorher sank der ganze Oberkörper samt Kopf starr ab. Jetzt hebt sich erst der Rumpf, und
 der Kopf folgt einen Takt später.
@@ -612,6 +613,39 @@ Staubwolke und schauen sich um, ob es jemand gesehen hat.
 
 Der Skelettkrieger hat dafür einen eigenen Körper mit Lauf- und Angriffsbildern. Gebastelte Kreaturen aus dem Labor
 lassen die Kopf-Gags aus, sonst bliebe der Helm in der Luft hängen.
+
+## Körperformen der Völker
+
+Früher teilten sich alle 200 Einheiten drei Goblin-Bilder und unterschieden sich nur in der Farbe. Jetzt gibt es dreizehn
+weitere Körperformen:
+- Tier
+- Spinne
+- Schleim
+- Vogel
+- Schlange
+- Teufel
+- Hüne
+- Geschütz
+- Drache
+- Geist
+- Robe
+- Krieger und Schütze
+
+Jede Einheit bekommt ihre Form nach ihrem Wesen. Hühner und Tauben sind Vögel, Golems und Riesen Hünen, Gargoyles
+steinerne Teufel, und jedes Belagerungsgerät ist ein Geschütz. Die Grundfarbe richtet sich nach dem Volk: Menschen
+blau, Dämonen rot, Zwerge braun, die Stille steingrau. Lauf- und Angriffsbilder entstehen aus den Formen selbst (die
+Füße gehen im Schritt auseinander, beim Zuschlagen rückt der Oberkörper nach vorn). Die mittlere Reihe läuft:
+
+![Körperformen der Völker](docs/gags/bestiarium.gif)
+
+Gebastelte Kreaturen tragen den Körper ihres Rumpf-Urwesens. Der Helm sitzt über den Augen. Weitere Köpfe wachsen
+auf eigenen Hälsen und nicken jeder im eigenen Takt, und der Umhang weht hinter dem Rücken.
+
+| Bauten am Wasser | Bataillon und Bastelkreatur | Kreaturen | Inventar |
+|---|---|---|---|
+| <img src="docs/screenshots/features/works.png" width="200"> | <img src="docs/screenshots/features/battalion.png" width="200"> | <img src="docs/screenshots/features/creatures.png" width="200"> | <img src="docs/screenshots/features/inventory.png" width="200"> |
+| **Werft** | **Markt** | **Söldnergilde** | **Handbuch** |
+| <img src="docs/screenshots/features/works-werft.png" width="200"> | <img src="docs/screenshots/features/works-markt.png" width="200"> | <img src="docs/screenshots/features/works-soeldnergilde.png" width="200"> | <img src="docs/screenshots/features/handbook.png" width="200"> |
 
 ## Balance-Messung
 
