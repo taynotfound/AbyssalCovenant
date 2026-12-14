@@ -810,7 +810,7 @@ class Renderer {
                 }
                 // Nahrungsräume der Völker: eigener Schmuck, der sich ab und zu regt
                 else -> { val type = RoomType.entries[g.room[i]]; val own = "r_" + type.name.lowercase()
-                    if (Sprites.has(own) && hash(i, 63) % 3 != 0) blit(c, Sprites.get(if (Sprites.has(own + "2") && ((time + ph) % 3.2f) < 0.45f) own + "2" else own), ox, t) }
+                    if (Sprites.has(own) && hash(i, 63) % 2 == 0) blit(c, Sprites.get(if (Sprites.has(own + "2") && ((time + ph) % 3.2f) < 0.45f) own + "2" else own), ox, t) }
             }
         }
     }
