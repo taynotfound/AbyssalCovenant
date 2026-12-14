@@ -372,6 +372,70 @@ Die weiteren 25 Fraktionen spielen dieselben drei Systeme unter eigenem Namen �
 - **Sechs Fallenwirkungen, 32 Fallen:** Spieße, Funken, Nebel, Ketten, Brand und Netz – jede Fraktion gibt ihrer Falle nur einen eigenen Namen.
 - **Neue Zufallsereignisse:** ein Beben (Naturkatastrophe mit Wahl) und Söldner am Tor, die für Gold in den Farben einer fremden Fraktion mitkämpfen.
 
+## Bewohner und Tiere
+
+**Bewohner:** Jedes der acht besonderen Biome hat 20 eigene Bewohner, zusammen 160. Wird ein Feld in einem Biom
+frei gegraben, zieht mit 5 % Wahrscheinlichkeit ein Bewohner dieses Bioms ein. Außerdem kommt an manchen Morgen
+einer von selbst. Es leben höchstens 12 zugleich im Berg. Was man mit ihnen tun kann, hängt von ihrem Wesen ab:
+
+- **Nutzwesen** leben friedlich mit und bringen jeden Morgen ihren Ertrag.
+- **Zähmbare** kosten 25 Nahrung. Danach bringen sie doppelt so viel ein und beißen Helden in ihrer Nähe.
+- **Scheue** lassen sich einmal studieren, das bringt ihren Ertrag sofort. Dann verschwinden sie.
+- **Feindselige** beißen Kreaturen und stören die Wichtel bei der Arbeit. Untätige Kreaturen jagen sie, und erlegt
+  lassen sie Beute zurück.
+
+Tippe einen Bewohner an, um mehr zu erfahren. Zähmen und Studieren geht im Menü Kreaturen → Schar, dort steht
+auch das Bestiarium (wie viele der 160 du schon gesehen hast). Die Zahl in Klammern ist der Ertrag je Tag, der
+Studienertrag oder die Beute.
+
+| Biom | Nutzwesen | Zähmbar | Scheu | Feindselig |
+|---|---|---|---|---|
+| Sandstein | Sandwühler (4 Basalt); Glasskarabäus (3 Gold); Sandkriecher (2 Nahrung); Wüstenassel (3 Basalt); Bernsteinkäfer (2 Essenz); Dünenmaus (2 Nahrung); Sandsteinschnecke (2 Basalt) | Ockerechse (3 Nahrung); Sandkobold (3 Gold); Spurenleser (3 Forschung); Kieselgecko (2 Nahrung) | Staubmotte (15 Forschung); Krustenläufer (12 Forschung); Felszeichner (3 Hingabe); Zeitsandgeist (20 Essenz) | Rieselschlange (25 Gold); Schmirgelwurm (15 Essenz); Rostskorpion (20 Gold); Glutsandviper (20 Essenz); Grabräuberbande (40 Gold) |
+| Höllengehöhl | Schwefelkröte (3 Essenz); Aschenwurm (3 Basalt); Kohlenkriecher (4 Basalt); Funkenfalter (2 Essenz); Schlackenkrebs (3 Gold); Höllenratte (1 Nahrung) | Glutimp (3 Essenz); Höllenhundwelpe (2 Gold); Glutsalamander (2 Essenz); Ascheneremit (1 Hingabe); Schwelbock (3 Nahrung) | Lavamotte (15 Forschung); Rauchschleicher (12 Forschung); Qualgeist (25 Essenz); Seelenflämmchen (15 Essenz) | Flammenzunge (25 Essenz); Brandteufelchen (20 Gold); Magmaegel (20 Essenz); Pechspinne (25 Gold); Brutdämon (40 Essenz) |
+| Erdmittelpunktgestein | Kristallegel (3 Essenz); Erzfresser (4 Gold); Eisenmilbe (3 Basalt); Magnetkäfer (3 Gold); Kernmotte (2 Essenz); Metallschnecke (2 Gold); Steinsäuger (2 Nahrung) | Schwerkriecher (3 Basalt); Urgesteinsechse (2 Gold); Erzwichtel (3 Gold); Tiefenmaulwurf (4 Basalt) | Tiefenauge (20 Forschung); Herzsteinschimmer (25 Essenz); Kernflüsterer (3 Hingabe); Kristallsänger (18 Forschung) | Drucksplitter (30 Basalt); Diamantwurm (40 Gold); Bebenbringer (25 Basalt); Mantelschlange (25 Essenz); Schwerkraftspinne (30 Gold) |
+| Tropfsteinhöhle | Tropfsteinfledermaus (2 Nahrung); Stalaktitenkrabbe (3 Basalt); Tropfwurm (2 Nahrung); Sinterschnecke (2 Basalt); Glühwürmchenschwarm (2 Essenz); Höhlenperlauster (3 Gold); Tropfmolch (1 Nahrung) | Grottenolm (2 Essenz); Klangfledermaus (2 Forschung); Kalkgnom (3 Basalt); Moosbart (3 Forschung) | Echoeule (15 Forschung); Tropfgeist (15 Essenz); Höhlenmaler (3 Hingabe); Kristallgrille (10 Forschung) | Kalkspinne (15 Gold); Säulenkriecher (20 Basalt); Schattenluchs (20 Nahrung); Grottenschrat (30 Gold); Stalagmitenwächter (25 Essenz) |
+| Höhlensee | Blindfisch (3 Nahrung); Seeolm (2 Nahrung); Leuchtqualle (2 Essenz); Höhlenkrebs (2 Nahrung); Perlmuschel (3 Gold); Uferschnecke (1 Nahrung); Schlickwurm (2 Basalt); Tiefenbarsch (2 Nahrung) | Seeaal (3 Nahrung); Wasserwicht (2 Essenz); Spiegelkarpfen (2 Gold); Höhlennixe (1 Hingabe); Schwarzwasserotter (3 Nahrung) | Nebelreiher (12 Forschung); Seegeist (20 Essenz); Fährmannskröte (3 Hingabe) | Seekrake (30 Gold); Seeschlange (25 Nahrung); Panzerwels (20 Gold); Hydrabrut (30 Essenz) |
+| Höhlentümpel | Tümpelfrosch (2 Nahrung); Kaulquappenschwarm (1 Nahrung); Pfützenmolch (1 Nahrung); Pilzkröte (2 Essenz); Rinnsalschnecke (1 Basalt); Schlickratte (1 Nahrung); Schilfmaus (1 Nahrung) | Schlammspringer (2 Nahrung); Brackwasserkrebs (2 Nahrung); Sumpfschildkröte (2 Gold); Seerosenfee (1 Hingabe) | Tümpelhexe (20 Forschung); Wasserläufer (8 Forschung); Moorlicht (12 Essenz); Krötenkönig (30 Gold) | Sumpfegel (10 Essenz); Mückenwolke (10 Nahrung); Gifttaucher (15 Essenz); Morastwurm (15 Basalt); Blubberkrake (20 Gold) |
+| Höhlenmoos | Moosschnecke (2 Nahrung); Pilzling (3 Nahrung); Leuchtpilzkolonie (2 Essenz); Flechtenkäfer (1 Nahrung); Torfmaus (1 Nahrung); Moosfink (1 Nahrung); Myzelwurm (2 Essenz); Farnkriecher (2 Nahrung) | Sporenwichtel (2 Nahrung); Mooshirschkitz (2 Nahrung); Moosgnom (2 Forschung); Mooskobold (2 Gold); Moosdryade (2 Hingabe) | Sporenmotte (10 Forschung); Pilzhüter (3 Hingabe); Waldgeist (20 Essenz) | Moosbär (30 Nahrung); Rankenschlange (15 Nahrung); Kriechwurzel (15 Basalt); Schimmelspinne (15 Essenz) |
+| Höhleneis | Frostkäfer (2 Basalt); Schneehase (2 Nahrung); Gletscherschnecke (2 Basalt); Raureiflinge (1 Essenz); Firnratte (1 Nahrung); Eiszapfenfledermaus (1 Nahrung); Eisassel (1 Basalt) | Eisfuchs (2 Nahrung); Polarkauz (2 Forschung); Kristallyakkalb (3 Nahrung); Frostkobold (2 Gold); Eiskristallwesen (2 Essenz) | Eismotte (10 Forschung); Eisgeist (20 Essenz); Schneewicht (2 Hingabe); Gletscherauge (18 Forschung) | Frostwurm (20 Essenz); Reifspinne (15 Gold); Höhleneisbär (35 Nahrung); Frostwolf (25 Nahrung) |
+
+**Tiere:** 30 Tiere tauchen als Ereignisse auf, jedes nur einmal und nur, wenn dein Gebiet ihr Biom hat.
+Zwischen den Geschichten erscheinen sie zufällig. Du kannst jedes Tier **zähmen**, dann bleibt es als Gefährte mit
+einem dauerhaften Vorteil. Du kannst es auch **jagen** (sofortige Beute) oder **ziehen lassen** (+3 Hingabe).
+
+| Tier | Biom | Zähmen kostet | Als Gefährte | Jagdbeute |
+|---|---|---|---|---|
+| Höhlenbär | Höhlenmoos | 40 Nahrung | Kreaturen +5 % Schaden | 60 Nahrung |
+| Riesenfledermaus | Tropfsteinhöhle | 25 Nahrung | Expeditionen +5 % | 25 Nahrung |
+| Blindsalamander | Höhlensee | 20 Nahrung, 10 Essenz | Essenz +5 % | 30 Essenz |
+| Grottenwolf | Höhleneis | 35 Nahrung | Kreaturen +5 % Schaden | 40 Nahrung |
+| Sandwurm | Sandstein | 50 Nahrung | Graben +10 % | 60 Basalt |
+| Glutechse | Höllengehöhl | 20 Nahrung, 15 Essenz | Essenz +6 % | 35 Essenz |
+| Kristallhirsch | Erdmittelpunktgestein | 30 Nahrung, 20 Essenz | Forschung +6 % | 50 Gold |
+| Riesenspinne | Tropfsteinhöhle | 30 Nahrung | Kreaturen +4 % Schaden, +Furcht | 25 Essenz |
+| Höhlenluchs | Höhlenmoos | 25 Nahrung | Expeditionen +6 % | 20 Nahrung |
+| Panzerkröte | Höhlentümpel | 20 Nahrung | Nahrung +6 % | 30 Nahrung |
+| Mammutkalb | Höhleneis | 40 Nahrung | Arbeit +5 % | 70 Nahrung |
+| Feuerkäferschwarm | Höllengehöhl | 15 Nahrung, 10 Essenz | +Furcht, Essenz +3 % | 20 Essenz |
+| Höhlenadler | überall | 30 Nahrung | Expeditionen +5 % | 20 Nahrung |
+| Schattenpanther | Erdmittelpunktgestein | 40 Nahrung, 10 Essenz | Kreaturen +6 % Schaden | 40 Gold |
+| Riesenschildkröte | Höhlensee | 35 Nahrung | +2 Anhängerplätze | 50 Nahrung |
+| Grubenpony | Sandstein | 25 Nahrung | Arbeit +6 % | 35 Nahrung |
+| Tiefseeotter | Höhlensee | 20 Nahrung | Nahrung +4 %, +Hingabe | 15 Gold |
+| Moosziege | Höhlenmoos | 15 Nahrung | Nahrung +5 % | 30 Nahrung |
+| Sumpfkrokodil | Höhlentümpel | 40 Nahrung | Kreaturen +5 % Schaden | 45 Nahrung |
+| Glühwurmkönigin | Tropfsteinhöhle | 10 Nahrung, 20 Essenz | +Hingabe | 25 Essenz |
+| Steinbock | Erdmittelpunktgestein | 25 Nahrung | Graben +8 % | 35 Nahrung |
+| Frostfuchs | Höhleneis | 20 Nahrung | Gold +5 % | 20 Gold |
+| Höllenrabe | Höllengehöhl | 15 Nahrung, 10 Essenz | Forschung +5 % | 15 Essenz |
+| Wühlmauskolonie | Sandstein | 20 Nahrung | Graben +6 % | 20 Nahrung |
+| Höhlenkatze | überall | 10 Nahrung | Gold +4 % | 5 Nahrung |
+| Nebelreh | Höhlenmoos | 15 Nahrung, 10 Essenz | +Hingabe | 20 Essenz |
+| Riesenaal | Höhlensee | 25 Nahrung | Essenz +4 % | 45 Nahrung |
+| Schlammsau | Höhlentümpel | 20 Nahrung | Nahrung +8 % | 50 Nahrung |
+| Kristallskorpion | Erdmittelpunktgestein | 20 Nahrung, 25 Essenz | Fusion 10 % billiger | 40 Essenz |
+| Eule der Tiefe | überall | 15 Nahrung, 10 Essenz | Forschung +6 % | 10 Essenz |
+
 ## Bataillone
 
 Ab **4 Einheiten des gleichen Typs** schließen sie sich zu einem **Bataillon** zusammen, mit **8** ist es voll.

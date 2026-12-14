@@ -51,6 +51,8 @@ import de.taymaerz.abyssal.core.Battalion
 import de.taymaerz.abyssal.core.BattalionAbility
 import de.taymaerz.abyssal.core.bannerOf
 import de.taymaerz.abyssal.core.useBattalionAbility
+import de.taymaerz.abyssal.core.tameWild
+import de.taymaerz.abyssal.core.studyWild
 import de.taymaerz.abyssal.core.Origin
 import de.taymaerz.abyssal.core.assignDiscipline
 import de.taymaerz.abyssal.core.trainDiscipline
@@ -377,8 +379,35 @@ class Screens(private val a: MainActivity) {
         }
     }
 
+    /** Bewohner der Biome, die gerade im Berg leben, und gezähmte Tiere. */
+    private fun dwellerSection(s: Sheet) {
+        val alive = g.wilds.filter { it.alive }
+        if (alive.isEmpty() && g.pets.isEmpty()) return
+        s.section(tr("Bewohner und Gefährten", "Dwellers and companions"))
+        s.para(tr("Bestiarium: ${g.dwellersMet.size} von ${de.taymaerz.abyssal.core.Dwellers.all.size} Bewohnern gesehen.", "Bestiary: ${g.dwellersMet.size} of ${de.taymaerz.abyssal.core.Dwellers.all.size} dwellers seen."), Pal.MUTED, 12f)
+        for (w in alive) {
+            val k = w.kind
+            val what = when (k.nature) {
+                de.taymaerz.abyssal.core.Nature.SAMMLER -> tr("+${k.amount} ${k.yield.label} je Tag", "+${k.amount} ${k.yield.label} per day")
+                de.taymaerz.abyssal.core.Nature.ZAHM -> if (w.tame) tr("gezähmt: +${k.amount * 2} ${k.yield.label} je Tag, beißt Helden", "tamed: +${k.amount * 2} ${k.yield.label} per day, bites heroes")
+                    else tr("zähmen für ${de.taymaerz.abyssal.core.Dwellers.TAME_FOOD.toInt()} Nahrung", "tame for ${de.taymaerz.abyssal.core.Dwellers.TAME_FOOD.toInt()} food")
+                de.taymaerz.abyssal.core.Nature.SCHEU -> tr("studieren: +${k.amount} ${k.yield.label}", "study: +${k.amount} ${k.yield.label}")
+                de.taymaerz.abyssal.core.Nature.FEIND -> tr("Leben ${w.hp.toInt()}/${k.hp.toInt()} · Beute ${k.amount} ${k.yield.label}", "health ${w.hp.toInt()}/${k.hp.toInt()} · spoils ${k.amount} ${k.yield.label}")
+            }
+            val btn = when {
+                k.nature == de.taymaerz.abyssal.core.Nature.ZAHM && !w.tame -> Ui.button(a, tr("Zähmen", "Tame")) { act(g.tameWild(w), tr("${k.label} ist gezähmt.", "${k.label} is tamed.")) }
+                k.nature == de.taymaerz.abyssal.core.Nature.SCHEU -> Ui.button(a, tr("Studieren", "Study")) { act(g.studyWild(w), tr("Studiert.", "Studied.")) }
+                else -> null
+            }
+            s.add(Ui.card(a, bodyPreview(k.look), k.label, "${k.biome.label} · ${k.nature.label}\n${k.info}\n$what", state = btn, onClick = null))
+        }
+        for (p in g.pets) s.add(Ui.card(a, bodyPreview(p.look), p.label, tr("Gefährte · ${p.perk}", "Companion · ${p.perk}"),
+            state = stateChip(tr("Gefährte", "companion"), Pal.GOLD, fill = true), onClick = null))
+    }
+
     private fun creatureList(s: Sheet) {
         battalionSection(s)
+        dwellerSection(s)
         val altar = g.roomWorks(RoomType.ALTAR)
         if (g.creatures.isEmpty()) {
             s.para(tr("Noch keine Kreaturen. Eine Brutkammer ($MIN_ROOM_TILES Felder) lässt Goblins schlüpfen – je 10 Nahrung.", "No creatures yet. A brood chamber ($MIN_ROOM_TILES tiles) hatches goblins – 10 food each."), Pal.EMBER)
@@ -1595,12 +1624,14 @@ class Screens(private val a: MainActivity) {
     /** Porträt einer Figur, groß und pixelgenau. */
     private fun portrait(name: String) = PreviewView(a) { c, w, h, t ->
         Px.halo(c, w / 2, h / 2, w * 0.5f, Renderer.withAlpha(Pal.VIOLET, 50))
-        val sprite = when (name) {
+        val sprite = when {
+            name.startsWith("body:") -> runCatching { bodySpriteName(Body.valueOf(name.removePrefix("body:"))) }.getOrDefault("rotzahn")
+            else -> when (name) {
             "dream" -> if (kotlin.math.sin(t * 3f) > 0f) "sigil#hot" else "sigil"
             "beben" -> if (kotlin.math.sin(t * 20f) > 0f) "mahnmal" else "mahnmal#cool"
             "grubba" -> if (kotlin.math.sin(t * 7f) > 0f) "grubba_talk" else "grubba"
             else -> name
-        }
+        } }
         val shake = if (name == "beben" && kotlin.math.sin(t * 31f) > 0f) Px.u else 0f
         Px.sprite(c, Sprites.get(sprite), w / 2 + shake, h / 2, w * 0.9f)
     }.also { liveViews += it }

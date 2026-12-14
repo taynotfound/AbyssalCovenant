@@ -109,6 +109,7 @@ class MechanicsTest {
     fun eventsFireAndResolve() {
         val g = Game(9)
         g.waveIndex = 2; g.day = 2
+        g.eventsSeen += Animal.entries.map { it.key } // Tier-Ereignisse prüft DwellerTest
         run(g, 52f)
         assertEquals("ueberlaeufer", g.pendingEvent)
         val n = g.creatures.size
@@ -116,7 +117,7 @@ class MechanicsTest {
         assertEquals(n + 1, g.creatures.size)
         assertEquals(Body.UEBERLAEUFER, g.creatures.last().body)
         assertNull(g.pendingEvent)
-        // Der Krämer kommt an geraden Tagen und verlangt Bezahlung
+        // Der Krämer kommt an geraden Tagen und verlangt Bezahlung 
         run(g, 52f)
         assertEquals("haendler", g.pendingEvent)
         g.gold = 10f

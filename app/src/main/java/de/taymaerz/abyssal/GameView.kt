@@ -333,6 +333,12 @@ class GameView(context: Context, private val host: Host) : View(context) {
             host.toast(tr("${hero.type.label} · Leben ${hero.hp.toInt()}/${hero.maxHp.toInt()} · Rüstung ${hero.type.stats.armor.label}", "${hero.type.label} · Health ${hero.hp.toInt()}/${hero.maxHp.toInt()} · Armour ${hero.type.stats.armor.label}"))
             return
         }
+        val wild = g.wilds.filter { it.alive }.minByOrNull { g.dist(it.x, it.y, wx, wy) }
+        if (wild != null && g.dist(wild.x, wild.y, wx, wy) < 0.6f) {
+            val k = wild.kind
+            host.toast("${k.label} (${k.biome.label}, ${if (wild.tame) tr("gezähmt", "tamed") else k.nature.label}): ${k.info} " + tr("Mehr im Kreaturen-Menü.", "More in the creatures menu."))
+            return
+        }
         if (!g.inside(tx, ty)) return
         val i = g.idx(tx, ty)
         if (!g.own(tx, ty)) {

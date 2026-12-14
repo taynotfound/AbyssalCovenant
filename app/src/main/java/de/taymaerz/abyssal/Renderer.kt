@@ -835,6 +835,7 @@ class Renderer {
         for (cr in g.creatures) if (!cr.held && cr.state != CreatureState.EXPEDITION && !(cr.state == CreatureState.VERWUNDET && cr.injuredUntilMs > 0))
             drawables += cr.y to { drawCreature(c, cr, cr.x, cr.y, 1f, time) }
         for (hero in g.heroes) drawables += hero.y to { drawHero(c, hero, time) }
+        for (w in g.wilds) if (w.alive) drawables += w.y to { drawWild(c, w, time) }
         for (cp in corpses) drawables += cp.y to { drawCorpse(c, cp) }
         drawables.sortBy { it.first }
         drawables.forEach { it.second() }
@@ -858,6 +859,26 @@ class Renderer {
             imp.x = ox; imp.y = oy
         }
         c.restore()
+    }
+
+    private val wildBodies = HashMap<de.taymaerz.abyssal.core.Wild, Creature>()
+
+    /** Ein Bewohner: kleiner als eine Kreatur, mit Ring nach Wesen (gezähmt gold, feindselig rot). */
+    private fun drawWild(c: Canvas, w: de.taymaerz.abyssal.core.Wild, time: Float) {
+        if (wildBodies.size > 64) wildBodies.keys.retainAll { it.alive }
+        val fake = wildBodies.getOrPut(w) { Creature(-1000 - wildBodies.size, w.kind.look) }
+        fake.x = w.x; fake.y = w.y; fake.path = w.path
+        val ring = when {
+            w.tame -> Pal.GOLD
+            w.kind.nature == de.taymaerz.abyssal.core.Nature.FEIND -> Pal.DANGER
+            w.kind.nature == de.taymaerz.abyssal.core.Nature.SCHEU -> Pal.BLUE
+            else -> Pal.GOOD
+        }
+        fill.color = (ring and 0x00FFFFFF) or 0x70000000
+        rect.set(snap(w.x) - 5 * P, snap(w.y + 0.28f) - 2 * P, snap(w.x) + 5 * P, snap(w.y + 0.28f) + 2 * P)
+        c.drawOval(rect, fill)
+        drawCreature(c, fake, w.x, w.y, 0.75f, time)
+        if (w.kind.nature == de.taymaerz.abyssal.core.Nature.FEIND && w.hp < w.kind.hp) bar(c, w.x, w.y - 0.6f, 0.5f, w.hp / w.kind.hp, Pal.DANGER)
     }
 
     /** Bataillone: ein Banner über dem Bannerträger (Pips = Stärke), farbige Schimmer bei wirkenden Fähigkeiten. */

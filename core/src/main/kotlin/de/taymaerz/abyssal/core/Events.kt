@@ -185,5 +185,5 @@ object Events {
         },
     )
 
-    fun byKey(key: String) = list.firstOrNull { it.key == key }
+    fun byKey(key: String) = list.firstOrNull { it.key == key } ?: Animal.events.firstOrNull { it.key == key }
 }

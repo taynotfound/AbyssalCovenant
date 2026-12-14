@@ -212,6 +212,13 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     internal val battalionIndex = HashMap<Int, Battalion>()
     var battalionEvents = 0
     internal var battalionRegroup = 0f
+    /** Bewohner der Biome, die gerade im Berg leben (siehe [Dwellers]). */
+    val wilds = mutableListOf<Wild>()
+    /** Alle Bewohner, die je aufgetaucht sind (für das Bestiarium). */
+    val dwellersMet = linkedSetOf<String>()
+    var dwellerEvents = 0
+    /** Gezähmte Tiere aus den Tier-Ereignissen. */
+    val pets = linkedSetOf<Animal>()
     /** Der Vorbote ist aufgestiegen und hat Punkte zu vergeben (für einen Hinweis in der Oberfläche). */
     var heraldPointsHint = false
     var baseHitEvents = 0
@@ -763,7 +770,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
 
     val mods: Mods get() = commandments.fold(Mods()) { acc, c -> acc + c.mods } +
         pacts.mapNotNull { Diplomacy.byKey(it) }.fold(Mods()) { acc, p -> acc + p.mods } +
-        artifacts.fold(Mods()) { acc, a -> acc + a.mods } + herald.mods()
+        artifacts.fold(Mods()) { acc, a -> acc + a.mods } + herald.mods() +
+        pets.fold(Mods()) { acc, p -> acc + p.mods }
     fun hasBoon(b: Boon) = b in boons
     val heartMax: Float get() = Balance.HEART_HP + (if (hasBoon(Boon.STEINHERZ)) 150f else 0f)
 
@@ -1493,6 +1501,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         updateHerald(dt)
         updateHeroSheet(dt)
         updateBattalions(dt)
+        updateDwellers(dt)
         updateDefenses(dt)
         updateHeroes(dt)
         updateTowers(dt)
@@ -1762,7 +1771,11 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (pendingEvent != null || dreamChoices.isNotEmpty() || waveActive || waveIndex >= Waves.list.size) return
         eventTimer += 1f
         if (eventTimer < 50f) return
-        val ev = Events.list.firstOrNull { e -> (e.key == "haendler" || e.key !in eventsSeen) && e.canFire(this) }
+        val story = Events.list.firstOrNull { e -> (e.key == "haendler" || e.key !in eventsSeen) && e.canFire(this) }
+        // Tiere tauchen zwischen den Geschichten auf, jedes nur einmal.
+        val animal = if (story == null || rng.nextFloat() < 0.3f)
+            Animal.events.filter { it.key !in eventsSeen && it.canFire(this) }.randomOrNull(rng) else null
+        val ev = animal ?: story
         if (ev == null) { eventTimer = 30f; return }
         pendingEvent = ev.key
         eventsSeen += if (ev.key == "haendler") "haendler_$day" else ev.key
@@ -1931,6 +1944,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         npc?.newDay(this)
         NoMansLand.newDay(this)
         heroNewDay()
+        dwellersNewDay()
         day++
         dayEvents++
         dayTime = 0f
@@ -2080,6 +2094,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                     tiles[t] = Tile.FLOOR
                     digMark[t] = false
                     tilesDug++
+                    dwellerOnDig(t, rng)
                     mapVersion++
                     basalt += Balance.BASALT_PER_DIG * (if (has(Tech.TIEFENADER)) 1.25f else 1f)
                     effects += Effect(EffectKind.DIG, t % W + 0.5f, t / W + 0.5f, 0f, 0f, 0xFFB090D0.toInt(), 0.4f, 0.6f)
@@ -2141,11 +2156,11 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         return out
     }
 
-    private fun neighbors(x: Int, y: Int): List<Pair<Int, Int>> =
+    internal fun neighbors(x: Int, y: Int): List<Pair<Int, Int>> =
         listOf(x + 1 to y, x - 1 to y, x to y + 1, x to y - 1).filter { inside(it.first, it.second) }
 
     /** Bewegt eine Position auf die Feldmitte von [target] zu. Liefert true, wenn angekommen. */
-    private inline fun moveAlong(target: Int, speed: Float, dt: Float, x: Float, y: Float, set: (Float, Float) -> Unit): Boolean {
+    internal inline fun moveAlong(target: Int, speed: Float, dt: Float, x: Float, y: Float, set: (Float, Float) -> Unit): Boolean {
         val gx = target % W + 0.5f; val gy = target / W + 0.5f
         val dx = gx - x; val dy = gy - y
         val d = hypot(dx, dy)
@@ -2219,6 +2234,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (heroes.isEmpty()) {
             c.hp = min(c.maxHp, c.hp + 5f * dt)
             // Bataillone sammeln sich um ihren Bannerträger, sonst gemütlich umherstreifen
+            if (c.path.isEmpty()) huntTarget(c).takeIf { it >= 0 }?.let { c.path = bfsPath(idx(c.x.toInt(), c.y.toInt()), it).take(8) }
             if (c.path.isEmpty()) battalionRallyPoint(c).takeIf { it >= 0 }?.let { c.path = bfsPath(idx(c.x.toInt(), c.y.toInt()), it).take(6) }
             if (c.path.isEmpty()) {
                 c.repath -= dt
