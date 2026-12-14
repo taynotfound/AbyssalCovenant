@@ -867,7 +867,7 @@ Einheiten nach `core/build/balance-points.md`.
 
 | Stufe und Rolle | BP im Schnitt | Spanne |
 |---|---|---|
-| Stufe 1 vorne | 23 | 20 (Rotzahn) – 29 |
+| Stufe 1 vorne (ohne Vorbote) | 24 | 20 (Rotzahn) – 28,8 |
 | Stufe 1 fern | 21 | 19,5 – 24,4 |
 | Stufe 1 Unterstützer | 36 | 26,4 (Schlackenhand) – 37,1 |
 | Stufe 2 vorne | 39 | **18,4 (Grubenhund)** – 50,4 |
