@@ -207,12 +207,12 @@ class FeatureShotsTest {
             g.creatures.clear(); g.imps.clear(); g.heroes.clear()
             factions.forEachIndexed { r, f ->
                 Body.entries.filter { it.faction == f && it.tier in 1..3 }.sortedWith(compareBy({ it.tier }, { it.ordinal })).take(8).forEachIndexed { i, b ->
-                    val c = g.spawnCreature(b); c.x = 8.3f + i * 1.15f; c.y = 26.3f + r * 1.25f; c.facing = 1f
+                    val c = g.spawnCreature(b); c.x = 8.3f + i * 1.15f; c.y = 27.9f + r * 1.25f; c.facing = 1f
                 }
             }
             g.mapVersion++
             val v = view(ctx, g, w, (h * 0.6f).toInt())
-            shoot(v, File(out, "$shot.png"), 12.3f, 28.2f, 0.5f)
+            shoot(v, File(out, "$shot.png"), 12.3f, 29.6f, 0.5f)
         }
 
         // 3. Menüs über die echte Activity
