@@ -693,7 +693,11 @@ class Renderer {
 
     /** Ein Gebäude, unten mittig bei (cx, cy + 0.45). Auch für Vorschauen im Baumenü. */
     fun drawBuilding(c: Canvas, cx: Float, cy: Float, b: BuildingType, time: Float = 0f) {
-        val name = when (b) {
+        val own = ownBuilding(b)
+        // Eigenes Bild (b_…) mit zweitem Bild als Schleife, sonst die älteren Bauwerke
+        val name = if (Sprites.has(own)) {
+            if (Sprites.has(own + "2") && (time * 1.6f + b.ordinal * 0.37f) % 2f < 0.9f) own + "2" else own
+        } else when (b) {
             BuildingType.SCHENKE -> "schenke"
             BuildingType.GESANG -> if (sin(time * 2.4f) > 0f) "gesang" else "gesang2"
             BuildingType.MAHNMAL -> if ((time % 4f) < 0.18f) "mahnmal2" else "mahnmal"
@@ -711,11 +715,8 @@ class Renderer {
             BuildingType.TAVERNE -> if (sin(time * 1.3f) > 0.7f) "taverne#hot" else "taverne"
             BuildingType.SOELDNERGILDE -> "soeldnergilde"
             BuildingType.BRUECKE, BuildingType.STRASSE -> "mahnmal#cool"
-            // Fraktionseigene Verteidigung: eigenes Bild mit zweitem Bild als Schleife, sonst ein umgefärbtes Bauwerk
-            else -> if (Sprites.has(ownBuilding(b))) {
-                val own = ownBuilding(b)
-                if (Sprites.has(own + "2") && (time * 1.6f + b.ordinal * 0.37f) % 2f < 0.9f) own + "2" else own
-            } else when (b.defense) {
+            // Ohne eigenes Bild: ein umgefärbtes Bauwerk je Wirkung
+            else -> when (b.defense) {
                 DefenseKind.THORNS -> "mahnmal#hot"
                 DefenseKind.TAR -> "brunnen#cool"
                 DefenseKind.HEAL -> "brunnen"

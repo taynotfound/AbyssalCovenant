@@ -261,6 +261,25 @@ class FeatureShotsTest {
             } }, 7)
         }
 
+        // 2e. Ein Volk zu Hause: Nahrungsraum, Verteidigungsbau, Fallen im Gang und die Einheiten
+        for (f in listOf(Faction.BAYERN, Faction.JAPAN, Faction.LOVECRAFT, Faction.ZWERGE)) attempt("heim-${f.name.lowercase()}") {
+            val g = waterBase()
+            g.creatures.clear(); g.imps.clear(); g.heroes.clear()
+            val food = RoomType.entries.first { it.faction == f }
+            for (y in 26..29) for (x in 7..10) g.room[g.idx(x, y)] = food.ordinal
+            val def = BuildingType.entries.first { it.faction == f && it.defense != null }
+            for ((n, x) in listOf(12, 14).withIndex()) { g.building[g.idx(x, 26 + n)] = def.ordinal }
+            val trap = TrapType.entries.first { it.faction == f }
+            for (x in 12..16) { val i = g.idx(x, 30); g.trap[i] = trap.ordinal; g.trapUses[i] = trap.uses }
+            g.structureHp.fill(999f)
+            Body.entries.filter { it.faction == f && it.tier in 1..3 }.sortedWith(compareBy({ it.tier }, { it.ordinal })).forEachIndexed { i, b ->
+                val c = g.spawnCreature(b); c.x = 7.6f + i * 1.15f; c.y = 31.9f; c.facing = 1f
+            }
+            g.mapVersion++
+            val v = view(ctx, g, w, (h * 0.62f).toInt())
+            shoot(v, File(out, "heim-${f.name.lowercase()}.png"), 11.5f, 29.4f, 1.3f)
+        }
+
         // 3. Menüs über die echte Activity
         attempt("menus") {
             val a = Robolectric.buildActivity(MainActivity::class.java).setup().get()
