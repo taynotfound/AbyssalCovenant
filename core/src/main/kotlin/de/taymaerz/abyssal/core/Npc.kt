@@ -37,7 +37,22 @@ class Npc(val home: PvpLayout.Rect, seed: Long) {
         VACANT,
         /** Ein Held hat den leeren Herzstein besetzt und eine eigene Freistatt gegründet: allen gegenüber neutral. */
         NEUTRAL,
+        /** PvP: Ein Mitspieler hat den Kult besiegt; was daraus wurde, steht in [foreignKind] und [foreignOwner]. */
+        FOREIGN,
     }
+
+    // ---------- PvP: ein Kult für alle ----------
+    /** Stand des gemeinsamen Datensatzes: Fassung, Sitz des Urhebers und der Zustand aus seiner Sicht. */
+    var shareVer = 0
+    var shareSeat = -1
+    var sharedState = State.HOSTILE
+    /** Gehört der Kult einem Mitspieler: was er daraus gemacht hat und wer er ist. */
+    var foreignKind = State.HOSTILE
+    var foreignOwner = -1
+    var foreignName = ""
+    /** Schaden, den dieser Spieler insgesamt am Herzstein angerichtet hat, und was die Mitspieler gemeldet haben. */
+    var dealt = 0f
+    val peerDealt = HashMap<Int, Float>()
 
     /** Woher der Held kommt, der einen leeren Herzstein besetzt. */
     enum class Founder(private val labelRaw: String) {
@@ -143,6 +158,11 @@ class Npc(val home: PvpLayout.Rect, seed: Long) {
             }
             // Was dir gehört, gräbt das alte Kultvolk für dich – ebenso schnell, nur wo du markierst.
             State.ANNEXED, State.YOURS -> dig(g, dt) { digMarked(g) }
+            // Marionette eines Mitspielers: dir feindlich, schickt seltener Trupps
+            State.FOREIGN -> if (foreignKind == State.PUPPET && hallDone) {
+                attackTimer -= dt
+                if (attackTimer <= 0f && !g.gameOver && !g.victory) { attackTimer = ATTACK_EVERY * FOREIGN_RAID_SLOWER; raid(g) }
+            }
             else -> {}
         }
     }
@@ -198,6 +218,8 @@ class Npc(val home: PvpLayout.Rect, seed: Long) {
 
     /** Ein leerer Herzstein lockt Helden an: täglich mit [CLAIM_CHANCE] besetzt ihn einer – zuerst ein Krieger des Kults, sonst einer der Lichtwacht. */
     private fun tryClaim(g: Game) {
+        // Im PvP würfelt nur, wer den Herzstein freigegeben hat; die anderen erfahren es beim Abgleich.
+        g.pvp?.let { if (shareSeat >= 0 && shareSeat != it.seat) return }
         val r = Random(g.day * 6151L + dug + raids)
         if (r.nextFloat() >= CLAIM_CHANCE) return
         val cultist = g.heroes.firstOrNull { it.npc && it.hp > 0f }
@@ -400,6 +422,8 @@ class Npc(val home: PvpLayout.Rect, seed: Long) {
         const val JOIN_LOYALTY = 75
         const val GIFT_GOLD = 100f
         const val GIFT_LOYALTY = 10
+        /** Die Marionette eines Mitspielers greift seltener an als der freie Kult. */
+        const val FOREIGN_RAID_SLOWER = 1.5f
         /** Wer aus den Wellen kommen kann – je später, desto stärker. */
         private val CLAIMANTS = listOf(HeroType.KNAPPE, HeroType.BOGEN, HeroType.SCHILDRITTER, HeroType.PRIESTERIN, HeroType.PALADIN)
 
@@ -455,6 +479,7 @@ fun Game.assaultNpc(team: List<Creature>, nowMs: Long): String? {
     if (r.nextFloat() < npcAssaultChance(team)) {
         val dmg = 60f + 30f * power
         n.heartHp -= dmg
+        n.dealt += dmg
         n.garrison = (n.garrison - (1 + team.size / 2)).coerceAtLeast(0)
         team.forEach { it.xp += 10f }
         if (n.heartHp <= 0f) {

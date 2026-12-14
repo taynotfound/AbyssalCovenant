@@ -187,8 +187,22 @@ Ein Geschenk (100 Gold, einmal pro Tag) gibt +10 %. Tribut und Verbündete eines
 Loyalität. Fällt sie unter 0, sagt er sich los und wird neutral. Erreicht eine neutrale Freistatt 75 %, schließt sie
 sich dir als Marionettenstaat an.
 
-Noch offen: Mythische Wesen, Fundorte und der NPC laufen auf jedem Gerät für sich – was du mit ihm machst, sehen die anderen nicht. Helden
-anderer Spieler können einen leeren Herzstein deshalb noch nicht besetzen.
+**Ein Kult für alle:** Jedes Gerät lässt den Kult selbst graben und Trupps schicken, aber was mit ihm geschieht, gilt
+für alle Spieler:
+- **Schaden** am Herzstein zählt für alle. Wer einen Angriff gewinnt, schwächt ihn auch auf den anderen Geräten. Das
+  tägliche Nachheilen bleibt dabei erhalten.
+- **Sieg und Ausgang** reisen mit. Fällt der Herzstein bei einem Spieler, sehen die anderen, wer gewonnen hat und was er
+  daraus macht (übernehmen, Marionettenstaat, Vernichtung). Angreifen können sie ihn dann nicht mehr.
+- **Gleichzeitige Siege:** Schlagen zwei Spieler fast zeitgleich den letzten Schlag, gewinnt der kleinere Sitz. Der
+  andere erfährt „… war schneller“.
+- **Marionette eines Mitspielers:** Sie ist allen anderen feindlich und schickt ihre Trupps aus deren Treppe, nur
+  1,5-mal seltener als der freie Kult. Sagt sie sich los, wird sie für alle neutral und kann umworben werden.
+- **Leerer Herzstein:** Lässt der Sieger einen neuen Herzstein zu, sieht ihn jeder. Jeder kann ihn mit seinem Vorboten
+  besetzen, und wer zuerst kommt, macht daraus seinen Marionettenstaat. Fremde Helden aus den Wellen würfelt nur das
+  Gerät des Siegers aus, damit überall derselbe Held einzieht. Ihre Freistatt ist für alle dieselbe, nur die Loyalität
+  rechnet jeder Spieler für sich.
+
+Mythische Wesen und Fundorte gleichen sich über das Niemandsland ab (siehe „PvP-Abgleich“ unten).
 
 ## Koop-Kampagne
 

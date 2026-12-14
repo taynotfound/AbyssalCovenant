@@ -1008,6 +1008,18 @@ class Screens(private val a: MainActivity) {
                     act(g.giftNpc(), tr("Das Geschenk kommt an.", "The gift arrives."))
                 }, 4f)
             }
+            de.taymaerz.abyssal.core.Npc.State.FOREIGN -> {
+                val who = n.foreignName.ifBlank { tr("ein Mitspieler", "another player") }
+                val (text, col) = when (n.foreignKind) {
+                    de.taymaerz.abyssal.core.Npc.State.DEFEATED -> tr("$who hat seinen Herzstein zerstört und entscheidet gerade über sein Schicksal.", "$who destroyed its Heartstone and is deciding its fate.") to Pal.GOLD
+                    de.taymaerz.abyssal.core.Npc.State.ANNEXED -> tr("Übernommen von $who: Gebiet, Truppen und Forschung gehören ihm.", "Annexed by $who: its land, troops and research are theirs.") to Pal.MUTED
+                    de.taymaerz.abyssal.core.Npc.State.PUPPET -> tr("Marionettenstaat von $who unter ${n.ruler} – dir feindlich. Seine Trupps kommen seltener aus deiner Treppe. Fällt seine Treue zu $who, wird er neutral, und du kannst ihn umwerben.",
+                        "Puppet state of $who under ${n.ruler} – hostile to you. Its squads climb out of your stairs less often. If its loyalty to $who fails, it turns neutral and you may court it.") to Pal.DANGER
+                    de.taymaerz.abyssal.core.Npc.State.RUINS -> tr("Von $who vernichtet. Er entscheidet, ob ein neuer Herzstein entstehen darf.", "Annihilated by $who. They decide whether a new Heartstone may arise.") to Pal.MUTED
+                    else -> tr("Das Neutrum gehört $who.", "The Neutrum belongs to $who.") to Pal.MUTED
+                }
+                s.add(Ui.card(a, iconPreview(Icon.SKULL, null, col), n.name, text, state = stateChip(who, col)) {})
+            }
             de.taymaerz.abyssal.core.Npc.State.YOURS -> s.para(tr("Das Gebiet gehört dir. Markiere Fels, das alte Kultvolk gräbt ihn frei.", "The land is yours. Mark rock and the old cult folk dig it out."), Pal.GOOD, 12f)
             de.taymaerz.abyssal.core.Npc.State.VACANT -> {
                 s.para(tr("Ein leerer Herzstein wartet auf einen Helden. Jeden Tag kann ihn ein fremder Held besetzen (${(de.taymaerz.abyssal.core.Npc.CLAIM_CHANCE * 100).toInt()} %) und eine neutrale Freistatt gründen.",

@@ -558,9 +558,23 @@ function pvpState(m, body) {
     const acts = Array.isArray(i.acts) ? i.acts.slice(-20).filter((a) => a && kinds.has(a.kind)).map((a) => ({
       id: n(a.id), to: Math.min(PVP_MAX_PLAYERS - 1, n(a.to)), kind: a.kind, name: str(a.name, 40), building: !!a.building, kills: Math.min(5, n(a.kills)),
     })) : [];
+    // Der gemeinsame Kult im Neutrum: Fassung, Zustand, Herrscher, Spielstil, Gründer, angerichteter Schaden
+    const npcStates = new Set(['DEFEATED', 'ANNEXED', 'PUPPET', 'RUINS', 'YOURS', 'VACANT', 'NEUTRAL']);
+    const word = (v) => str(v, 20).replace(/[^A-Z_]/g, '');
+    let npc = null;
+    if (i.npc && typeof i.npc === 'object') {
+      npc = { d: n(i.npc.d) };
+      if (n(i.npc.v) > 0 && npcStates.has(i.npc.st)) {
+        npc.v = n(i.npc.v); npc.st = i.npc.st;
+        if (i.npc.o !== undefined) npc.o = Math.min(PVP_MAX_PLAYERS - 1, n(i.npc.o));
+        if (i.npc.r) npc.r = str(i.npc.r, 40);
+        if (i.npc.y) npc.y = word(i.npc.y);
+        if (i.npc.f) npc.f = word(i.npc.f);
+      }
+    }
     p.info = {
       day: n(i.day), wave: n(i.wave), heart: n(i.heart), renown: n(i.renown), over: !!i.over,
-      pop: n(i.pop), guild: Math.min(3, n(i.guild)), rep: Math.min(100, n(i.rep)), mercs, acts,
+      pop: n(i.pop), guild: Math.min(3, n(i.guild)), rep: Math.min(100, n(i.rep)), mercs, acts, npc,
     };
   }
   return [200, pvpView(m, Number(body.since) || 0)];

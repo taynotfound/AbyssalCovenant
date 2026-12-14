@@ -229,6 +229,15 @@ test('PvP: Lobby, Start, Gebiete austauschen', () => withServer(async (call) => 
   assert.deepEqual(hi.mercs, ['Ardo', 'x'.repeat(40)]);
   assert.equal(hi.acts.length, 2, 'unbekannte Taten fallen weg');
   assert.equal(hi.acts[1].kills, 5);
+  assert.equal(hi.npc, null, 'ohne Kult kein Kult-Datensatz');
+  // Der gemeinsame Kult: Zustand nur aus der Liste, Namen gekürzt, Herkunft im Sitzbereich
+  [, v] = await call('POST', `/pvp/${host.code}/state`, { token: host.token, info: {
+    npc: { d: 250.7, v: 3, st: 'PUPPET', o: 1, r: 'R'.repeat(80), y: 'HANDEL<script>', f: 'PLAYER' },
+  } });
+  const npc = v.players[0].info.npc;
+  assert.deepEqual(npc, { d: 250, v: 3, st: 'PUPPET', o: 1, r: 'R'.repeat(40), y: 'HANDEL', f: 'PLAYER' });
+  [, v] = await call('POST', `/pvp/${host.code}/state`, { token: host.token, info: { npc: { d: 5, v: 4, st: 'BOOM' } } });
+  assert.deepEqual(v.players[0].info.npc, { d: 5 }, 'unbekannter Zustand fällt weg');
 
   await call('POST', `/pvp/${host.code}/close`, { token: mia.token });
   [, v] = await call('GET', `/pvp/${host.code}`);

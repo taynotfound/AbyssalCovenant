@@ -41,6 +41,7 @@ fun Game.pvpInfo(): JSONObject = JSONObject().apply {
     put("pop", herald.popularity); put("guild", guild.tier); put("rep", reputation)
     put("mercs", JSONArray(creatures.filter { it.mercName != null }.take(12).map { it.mercName }))
     put("acts", JSONArray(pvpOutbox.takeLast(PvpSync.OUTBOX).map { it.toJson() }))
+    npcShare()?.let { put("npc", it) }
 }
 
 /** Ein Mitspieler hat sich gemeldet: merken, was er über sich sagt, und seine Taten gegen uns ausführen. */
@@ -50,6 +51,7 @@ fun Game.readPeer(seat: Int, name: String, left: Boolean, info: JSONObject?) {
     val mercs = info?.optJSONArray("mercs")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } } ?: emptyList()
     peers[seat] = PeerInfo(seat, name, left, info?.optInt("renown") ?: 0, info?.optInt("pop") ?: 0, info?.optInt("guild") ?: 0,
         info?.optInt("rep") ?: 0, info?.optInt("heart") ?: 0, mercs)
+    readNpcShare(seat, name, info?.optJSONObject("npc"))
     val acts = info?.optJSONArray("acts") ?: return
     for (k in 0 until acts.length()) {
         val act = PvpAct.read(acts.getJSONObject(k))
