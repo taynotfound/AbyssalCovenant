@@ -253,6 +253,24 @@ class FeatureShotsTest {
             } }, 7)
         }
 
+        // 2f. Sagenhafte Wesen, Mythische Wesen, Vorbote und Überläufer; Gegenstände; die Hände der Völker
+        attempt("sagenwesen") {
+            val r = Renderer()
+            val g = waterBase()
+            val bodies = listOf(Body.LEG_EINHORN, Body.LEG_DSCHINN, Body.LEG_PHOENIX, Body.LEG_LEVIATHAN, Body.VORBOTE, Body.UEBERLAEUFER)
+                .map { b -> b.label to g.spawnCreature(b).apply { facing = 1f } }
+            val bp = android.graphics.Paint()
+            val myth = de.taymaerz.abyssal.core.Mythic.entries.map { m -> m.label to { c: Canvas ->
+                c.drawBitmap(Sprites.get(mythicSpriteName(m)), null, android.graphics.RectF(0.08f, 0.08f, 0.92f, 0.92f), bp) } }
+            gallery(File(out, "sagenwesen.png"), bodies.map { (n, cr) -> n to { c: Canvas -> r.drawCreature(c, cr, 0.5f, 0.6f, 1f, 0.4f) } } + myth, 8)
+            gallery(File(out, "gegenstaende.png"), Item.entries.map { it.label to { c: Canvas ->
+                val n = "i_" + it.name.lowercase()
+                if (Sprites.has(n)) c.drawBitmap(Sprites.get(n), null, android.graphics.RectF(0.12f, 0.12f, 0.88f, 0.88f), bp) } }, 9)
+            gallery(File(out, "haende.png"), listOf("hand", "hand_slap", "hand_brand", "hand_brand_slap", "hand_grip", "hand_grip_slap").filter { Sprites.has(it) }.map { n -> n to { c: Canvas ->
+                val b = Sprites.get(n); val k = 0.8f / maxOf(b.width, b.height)
+                c.drawBitmap(b, null, android.graphics.RectF(0.5f - b.width * k / 2, 0.5f - b.height * k / 2, 0.5f + b.width * k / 2, 0.5f + b.height * k / 2), bp) } }, 6)
+        }
+
         // 2d. Eigene Bilder der Völker: Verteidigungsbauten, Fallen (ruhend und ausgelöst), Raumschmuck, Hydra
         attempt("voelker-art") {
             val r = Renderer()

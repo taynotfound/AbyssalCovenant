@@ -2362,7 +2362,7 @@ class Renderer {
         for (b in g.beasts) {
             if (!b.alive) continue
             val bob = if (sin(time * 1.2f + b.x) > 0f) 0f else P
-            val spr = Sprites.get(bodySpriteName(b.kind.look))
+            val spr = Sprites.get(mythicSpriteName(b.kind))
             val sc = 1.6f
             blit(c, spr, b.x + 0.5f - spr.width * P * sc / 2f, b.y + 0.9f - spr.height * P * sc + bob, sc)
             fill.color = col(0xFF200808)
@@ -2532,10 +2532,16 @@ class Renderer {
                 EffectKind.DEATH -> if (first) burst(e.x, e.y, e.color, 14, 1.4f)
                 EffectKind.SLAP -> {
                     if (first) burst(e.x, e.y, Pal.GOLD, 10, 1.6f, glow = true)
+                    // Die Hand im Stil des Volks: tragend (Standard), glühend (Brandmal) oder knöchern (Griff)
+                    val hand = when (world?.faction?.handStyle) {
+                        de.taymaerz.abyssal.core.HandStyle.BRAND -> "hand_brand"
+                        de.taymaerz.abyssal.core.HandStyle.GRIP -> "hand_grip"
+                        else -> "hand"
+                    }.takeIf { Sprites.has(it) } ?: "hand"
                     if (k < 0.35f) {
-                        blit(c, Sprites.get("hand"), e.x - 2 * P, e.y - 0.95f + k * 1.2f)
+                        blit(c, Sprites.get(hand), e.x - 2 * P, e.y - 0.95f + k * 1.2f)
                     } else {
-                        blit(c, Sprites.get("hand_slap"), e.x - 6 * P, e.y - 0.55f)
+                        blit(c, Sprites.get("${hand}_slap"), e.x - 6 * P, e.y - 0.55f)
                         if (k < 0.7f) blit(c, Sprites.get(if (k < 0.5f) "spark1" else "spark2"), e.x - 4 * P, e.y - 0.25f)
                     }
                 }
@@ -2791,11 +2797,22 @@ private val BIOME_SKINS = mapOf(
     de.taymaerz.abyssal.core.Biome.EIS to "WBS",
 )
 
+private val OWN_LOOKS = mapOf(
+    Body.LEG_EINHORN to "leg_einhorn", Body.LEG_DSCHINN to "leg_dschinn", Body.LEG_PHOENIX to "leg_phoenix",
+    Body.LEG_LEVIATHAN to "leg_leviathan", Body.VORBOTE to "vorbote", Body.UEBERLAEUFER to "ueberlaeufer",
+)
+
+/** Mythische Wesen im Niemandsland: eigenes Bild, sonst die Gestalt ihres Vorbilds. */
+internal fun mythicSpriteName(m: de.taymaerz.abyssal.core.Mythic): String =
+    ("myth_" + m.name.lowercase()).takeIf { Sprites.has(it) } ?: bodySpriteName(m.look)
+
 /** Einheiten mit festem Bild (Goblins des Bundes, Überläufer, Vorbote …) bekommen keine Zusatzausrüstung. */
 private val FIXED_LOOKS = setOf(Body.ROTZAHN, Body.MOOSSPAEHER, Body.SCHLACKENHAND, Body.UEBERLAEUFER, Body.UNTOT_SKELETT, Body.VORBOTE)
 
 /** Einheiten-Bild ohne Ausrüstung. */
 internal fun plainSpriteName(b: Body): String {
+    // Eigene Bilder für Sagenhafte Wesen, Vorbote und Überläufer
+    OWN_LOOKS[b]?.takeIf { Sprites.has(it) }?.let { return it }
         val base = when (b) {
         Body.ROTZAHN -> "rotzahn"
         Body.MOOSSPAEHER -> "moos"

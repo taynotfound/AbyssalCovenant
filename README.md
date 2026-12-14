@@ -765,6 +765,30 @@ entstehen auch durch PvP-Überfälle. Oben im Bild die Ruinen, darunter die Baut
 
 <img src="docs/screenshots/features/ruinen.png" width="420">
 
+### Bewohner, Volksfarben, Sagenwesen und Gegenstände
+
+**Bewohner:** Die 160 Bewohner der Biome sehen nicht mehr aus wie die Truppen einer Fraktion. Jeder trägt die
+Hautfarben seines Bioms (drei je Biom, etwa Gelb, Sand und Orange im Sandstein, Weiß, Blau und Grau im Eis), dazu
+eine eigene Abstufung (hell, normal, dunkel) und eine eigene Größe. Innerhalb eines Bioms gleicht keiner dem
+anderen; ein Test prüft das.
+
+<img src="docs/screenshots/features/bewohner-1.png" width="720">
+
+**Volksfarben:** Herzstein, Wichtel und Tor tragen die Farben des eigenen Volks. Der Kristall leuchtet in der
+Volksfarbe, die Wichtel haben die Volkshaut (der Bund behält seine braunen Wichtel), und das Torholz ist getönt.
+Die Hand hat drei Stile: die tragende Hand, eine glühende Kohlehand (Brandmal: Asche, Dämonen, Drachen, Gremlins, Liebeswesen) und eine knöcherne Klaue (Griff: Grab, Untote, Vietnam, Slawen, Lovecraft, Gargoyles, Golems, Lateinamerika).
+
+<img src="docs/screenshots/features/volksfarben.png" width="620">
+
+**Sagenwesen:** Einhorn, Dschinn, Phönix und Leviathan, die zehn Mythischen Wesen im Niemandsland, der Vorbote und
+der Überläufer haben eigene Bilder statt umgefärbter Einheiten.
+
+<img src="docs/screenshots/features/sagenwesen.png" width="720">
+
+**Gegenstände:** Alle 36 Gegenstände im Inventar haben ein eigenes Pixelbild statt eines Zeichens je Platz.
+
+<img src="docs/screenshots/features/gegenstaende.png" width="720">
+
 Gebastelte Kreaturen tragen den Körper ihres Rumpf-Urwesens. Der Helm sitzt über den Augen. Weitere Köpfe wachsen
 auf eigenen Hälsen und nicken jeder im eigenen Takt, und der Umhang weht hinter dem Rücken.
 
@@ -979,7 +1003,7 @@ Die vorgefertigten Helden folgen derselben Rechnung. Du kannst bis zu 12 eigene 
 - Der ganze Heldenbogen steht im Spielstand. Ältere Spielstände behalten den klassischen Vorboten und bekommen
   die Punkte ihrer Stufen zum Vergeben.
 
-Noch nicht umgesetzt (Ideen für später): Mehrspieler und Matchmaking (das Spiel ist offline), ein echter Gegner-Fraktionszug mit neutraler Zone auf der Karte, Echtgeld gegen Technologiestrang.
+Noch nicht umgesetzt (Ideen für später): automatisches Matchmaking (Mitspieler treten bisher per Raumcode bei, freie Sitze übernimmt die KI) und Echtgeld gegen Technologiestrang.
 
 ## Neu: Mechaniken, Figuren, Wendungen
 

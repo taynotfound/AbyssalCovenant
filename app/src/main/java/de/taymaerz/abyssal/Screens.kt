@@ -1794,7 +1794,13 @@ class Screens(private val a: MainActivity) {
             setPadding(dp(2f), dp(2f), dp(2f), dp(2f))
             if (onTap != null) setOnClickListener { onTap() }
         }
-        box.addView(Ui.text(a, item?.slot?.glyph ?: empty, if (item != null) 20f else 16f, if (item != null) itemColor(item) else Pal.MUTED).apply { gravity = Gravity.CENTER; alpha = if (item != null) 1f else 0.35f })
+        val icon = item?.let { "i_" + it.name.lowercase() }?.takeIf { Sprites.has(it) }
+        if (icon != null) box.addView(android.widget.ImageView(a).apply {
+            setImageDrawable(android.graphics.drawable.BitmapDrawable(a.resources, Sprites.get(icon)).apply { paint.isFilterBitmap = false })
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(size * 0.5f), dp(size * 0.5f))
+        })
+        else box.addView(Ui.text(a, item?.slot?.glyph ?: empty, if (item != null) 20f else 16f, if (item != null) itemColor(item) else Pal.MUTED).apply { gravity = Gravity.CENTER; alpha = if (item != null) 1f else 0.35f })
         box.addView(Ui.text(a, item?.label ?: "", 8.5f, Pal.DIM).apply { gravity = Gravity.CENTER; maxLines = 2 })
         box.layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)).apply { setMargins(dp(3f), dp(3f), dp(3f), dp(3f)) }
         return box
