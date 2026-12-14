@@ -83,6 +83,27 @@ Wegen gewinnen; der erste Weg, der sein Ziel erreicht, beendet ihn (auch mitten 
 Menü → **Siege** zeigt alle drei Fortschritte. Der Wirtschaftssieg zählt alles je eingenommene Gold, nicht nur den
 Lagerbestand – Ausgeben ist also kein Rückschritt. Wer vor dem Ziel fällt, verliert trotzdem.
 
+## Multiplayer PvP
+
+Menü → **Multiplayer PvP**. Vorerst ein Abbild des normalen Spiels: Jeder Spieler führt seinen eigenen Bund in seinem
+Gebiet – nur auf einer gemeinsamen Karte. Einer öffnet einen Raum, bis zu drei weitere treten per Code bei, der
+Gastgeber startet. Jedes Gerät rechnet sein eigenes Spiel und lädt alle 2 s sein Gebiet (Felder, Räume, Bauten, dazu
+Tag, Welle, Herzstein, Ruhm) auf den Raumserver; die Gebiete der anderen erscheinen auf der eigenen Karte. Der eigene
+normale Spielstand ruht so lange.
+
+**Karte:** Jedes Gebiet ist 26 × 38 Felder groß (wie die normale Karte). Dazwischen liegen **Neutren** (28 × 28),
+die niemand abbauen oder bebauen kann. Pro Spieler kommen ein Gebiet und ein Neutrum dazu; ab zwei Spielern wird die
+Zahl der Neutren mal 1,5 genommen und abgerundet: 2 Spieler → 3 Neutren, 3 → 4, 4 → 6. Jeder sieht sein eigenes
+Gebiet links, rechts davon die Neutren und die Gebiete der anderen in Sitzreihenfolge.
+
+**Treppe:** Neben jedem Herzstein liegt im PvP eine Treppe. Aus ihr steigen die Wellen der Lichtwacht, nicht mehr
+durchs Tor.
+
+**Feindlicher Kult (NPC):** In einem zufälligen Neutrum (für alle dasselbe) haust ein computergesteuerter Kult,
+allen menschlichen Spielern feindlich. Er hat einen eigenen Herzstein mit Treppe, gräbt sich eine Halle mit Räumen
+und treibt dann einen Stollen zu dir – **1,3-mal so schnell** wie ein Wichtel. Steht der Durchbruch, steigen alle
+150 s Trupps aus seiner Treppe, die mit jedem Tag stärker werden.
+
 ## Koop-Kampagne
 
 Bis zu vier Spieler verteidigen denselben Herzstein (Menü → **Koop-Kampagne**). Der Gastgeber teilt seinen Bund per Code; sein Gerät rechnet und lädt alle 1,5 s einen gepackten Spielstand (gzip, wenige KB) auf den Raumserver. Mitwächter sehen den Berg live und helfen auf der Karte: graben, Räume malen, bauen, Fallen, Zauber, Hand (antreiben, tragen). Ihre Befehle gehen an den Gastgeber, der sie ausführt. Forschung, Kult, Zellen, Kreaturen und das Tempo bleiben beim Gastgeber. Der eigene Spielstand eines Mitwächters ruht unangetastet und ist nach dem Verlassen wieder da.
@@ -351,7 +372,7 @@ Noch nicht umgesetzt (Ideen für später): Mehrspieler und Matchmaking (das Spie
 
 | Bereich | Im PoC |
 |---|---|
-| Dungeon | 24 × 24 Raster, Graben per Wischen, Wichtel mit Arbeits-KI (graben, Fallen reparieren), gewundener Startgang vom Oberwelttor zum Herzstein |
+| Dungeon | 26 × 38 Raster (ältere Spielstände ziehen beim Laden auf die größere Karte um), Graben per Wischen, Wichtel mit Arbeits-KI (graben, Fallen reparieren), gewundener Startgang vom Oberwelttor zum Herzstein |
 | Räume | Brutkammer, Pilzfarm, Schatzkammer, Werkstatt, Tempel, Fusionsaltar (+ Herzstein-Halle); wirken ab 9 Feldern |
 | Kult | Hingabe, Furcht, Stimmung als Multiplikator; Ration und Zehnt; Unruhe mit Diebstahl unter 30, Fanatiker-Bonus und Wahnsinn über 70; Anhänger wandern zu und ab |
 | Bauten | Pilzschenke, Gesangshalle (Hingabe), Mahnmal, Schwarzer Wachturm (Furcht, schießt) |

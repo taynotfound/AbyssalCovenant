@@ -383,10 +383,11 @@ const server = http.createServer(async (req, res) => {
       return res.end();
     }
     if (req.method === 'GET' && (parts.length === 0 || parts[0] === 'health')) {
-      return send(res, 200, { ok: true, game: 'herzstein', rooms: rooms.size, coop: coops.size, version: 3, ntfy: NTFY_URL || null });
+      return send(res, 200, { ok: true, game: 'herzstein', rooms: rooms.size, coop: coops.size, pvp: pvps.size, version: 4, ntfy: NTFY_URL || null });
     }
     if (req.method === 'GET' && parts[0] === 'leaderboard') return send(res, 200, { leaderboard: top(50) });
     if (parts[0] === 'coop') return coopRoute(req, res, parts, url);
+    if (parts[0] === 'pvp') return pvpRoute(req, res, parts, url);
     if (parts[0] !== 'rooms') return send(res, 404, { error: 'not_found' });
 
     if (parts.length === 1 && req.method === 'GET') { const [s, o] = lobby(); return send(res, s, o); }
@@ -501,12 +502,108 @@ async function coopRoute(req, res, parts, url) {
   return send(res, 405, { error: 'method' });
 }
 
+// ---------------------------------------------------------------------------
+// Multiplayer PvP: Jeder Spieler spielt sein eigenes Gebiet (zunächst wie das normale Spiel) auf
+// einer gemeinsamen Karte mit Neutren dazwischen. Jeder lädt regelmäßig sein gepacktes Gebiet hoch
+// und holt die der anderen. Nur im Speicher.
+// ---------------------------------------------------------------------------
+const PVP_MAX_PLAYERS = 4;
+const PVP_BODY = 64 * 1024;
+const PVP_STATE = 32 * 1024;
+let pvps = new Map();
+let pvpVersion = 0;
+
+function pvpCreate(body) {
+  let c = null;
+  for (let i = 0; i < 50 && !c; i++) { const n = newCode(); if (n && !pvps.has(n) && !coops.has(n)) c = n; }
+  if (!c) return [503, { error: 'full' }];
+  const host = { name: cleanName(body.name, 'Spieler 1'), token: token(), seat: 0, state: null, version: 0, left: false, info: null };
+  pvps.set(c, { code: c, players: [host], started: false, seed: 0, closed: false, touched: Date.now() });
+  return [200, { code: c, token: host.token, seat: 0 }];
+}
+
+function pvpJoin(m, body) {
+  if (m.closed) return [409, { error: 'closed' }];
+  if (m.started) return [409, { error: 'started' }];
+  if (m.players.length >= PVP_MAX_PLAYERS) return [409, { error: 'full' }];
+  const p = { name: cleanName(body.name, `Spieler ${m.players.length + 1}`), token: token(), seat: m.players.length, state: null, version: 0, left: false, info: null };
+  m.players.push(p);
+  return [200, { token: p.token, seat: p.seat, host: m.players[0].name }];
+}
+
+function pvpStart(m, body) {
+  if (body.token !== m.players[0].token) return [403, { error: 'not_host' }];
+  if (m.closed) return [409, { error: 'closed' }];
+  if (m.started) return [409, { error: 'started' }];
+  if (m.players.length < 2) return [409, { error: 'alone' }];
+  m.started = true;
+  m.seed = crypto.randomInt(1, 2 ** 31 - 1);
+  return [200, pvpView(m, 0)];
+}
+
+function pvpState(m, body) {
+  const p = m.players.find((x) => x.token === body.token);
+  if (!p) return [403, { error: 'not_player' }];
+  if (!m.started) return [409, { error: 'not_started' }];
+  if (typeof body.state === 'string' && body.state.length > 0) {
+    if (body.state.length > PVP_STATE) return [413, { error: 'too_big' }];
+    p.state = body.state; p.version = ++pvpVersion;
+  }
+  if (body.info && typeof body.info === 'object') {
+    const n = (v) => Math.max(0, Math.min(1e6, Math.floor(Number(v) || 0)));
+    p.info = { day: n(body.info.day), wave: n(body.info.wave), heart: n(body.info.heart), renown: n(body.info.renown), over: !!body.info.over };
+  }
+  return [200, pvpView(m, Number(body.since) || 0)];
+}
+
+function pvpClose(m, body) {
+  const p = m.players.find((x) => x.token === body.token);
+  if (!p) return [403, { error: 'not_player' }];
+  if (p.seat === 0) m.closed = true;
+  else if (!m.started) { m.players = m.players.filter((x) => x !== p); m.players.forEach((x, i) => { x.seat = i; }); }
+  else p.left = true;
+  return [200, { ok: true }];
+}
+
+function pvpView(m, since) {
+  return {
+    code: m.code, started: m.started, seed: m.seed, closed: m.closed, version: pvpVersion,
+    players: m.players.map((p) => ({ name: p.name, seat: p.seat, left: p.left, info: p.info })),
+    states: m.players.filter((p) => p.state && p.version > since).map((p) => ({ seat: p.seat, state: p.state })),
+  };
+}
+
+function pvpSweep() {
+  const now = Date.now();
+  for (const [c, m] of pvps) if (now - m.touched > COOP_IDLE_MS) pvps.delete(c);
+}
+
+async function pvpRoute(req, res, parts, url) {
+  if (parts.length === 1 && req.method === 'POST') { const [s, o] = pvpCreate(await readBody(req)); return send(res, s, o); }
+  const m = pvps.get(String(parts[1] || '').toUpperCase());
+  if (!m) return send(res, 404, { error: 'no_room' });
+  if (parts.length === 2 && req.method === 'GET') {
+    const v = pvpView(m, Number(url.searchParams.get('since')) || 0);
+    const me = m.players.find((p) => p.token === url.searchParams.get('token'));
+    if (me) v.you = me.seat;
+    return send(res, 200, v);
+  }
+  if (parts.length === 3 && req.method === 'POST') {
+    const handler = { join: pvpJoin, start: pvpStart, state: pvpState, close: pvpClose }[parts[2]];
+    if (!handler) return send(res, 404, { error: 'not_found' });
+    const [s, o] = handler(m, await readBody(req, parts[2] === 'state' ? PVP_BODY : MAX_BODY));
+    if (s === 200) m.touched = Date.now();
+    return send(res, s, o);
+  }
+  return send(res, 405, { error: 'method' });
+}
+
 /** Nur für Tests: Speicher leeren und neu laden. */
-function reset() { rooms = new Map(); board = {}; coops = new Map(); }
+function reset() { rooms = new Map(); board = {}; coops = new Map(); pvps = new Map(); }
 
 if (require.main === module) {
   load();
-  setInterval(() => { sweep(); coopSweep(); }, 60 * 1000).unref();
+  setInterval(() => { sweep(); coopSweep(); pvpSweep(); }, 60 * 1000).unref();
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { flush(); process.exit(0); });
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`Herzstein room server on port ${PORT} (${rooms.size} rooms loaded)`);

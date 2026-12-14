@@ -11,6 +11,8 @@ object SaveGame {
         val o = JSONObject()
         o.put("version", VERSION)
         o.put("savedAt", nowMs)
+        o.put("w", g.W); o.put("h", Game.H)
+        g.pvp?.let { o.put("pvpPlayers", it.players); o.put("pvpSeat", it.seat) }
         o.put("tiles", g.tiles.joinToString("") { it.ordinal.toString() })
         o.put("room", JSONArray(g.room.toList()))
         o.put("building", JSONArray(g.building.toList()))
@@ -109,12 +111,29 @@ object SaveGame {
     /** Lädt einen Spielstand. Eine laufende Welle wird beim Laden auf den Wellenbeginn zurückgesetzt. */
     fun load(json: String): Pair<Game, Long> {
         val o = JSONObject(json)
-        val g = Game()
+        val g = Game(pvpPlayers = o.optInt("pvpPlayers", 0), pvpSeat = o.optInt("pvpSeat", 0))
+        // Ältere Spielstände haben die Karte 24 × 24 (ohne „w“/„h“): sie kommen als unterer Teil auf die
+        // größere Karte, Herzstein auf Herzstein, ein gerader Gang führt vom neuen Tor hinunter.
+        val ow = o.optInt("w", 24); val oh = o.optInt("h", 24)
+        val legacy = ow != g.W || oh != Game.H
+        val dx = if (legacy) Game.HEART_X - 12 else 0
+        val dy = if (legacy) Game.HEART_Y - 21 else 0
+        fun target(oi: Int): Int {
+            val x = oi % ow; val y = oi / ow
+            if (!legacy) return oi
+            if (x < 1 || y < 1 || x >= ow - 1 || y >= oh - 1) return -1
+            val nx = x + dx; val ny = y + dy
+            return if (g.own(nx, ny) && nx in 1 until Game.TW - 1 && ny in 1 until Game.H - 1) g.idx(nx, ny) else -1
+        }
+        if (legacy) {
+            for (y in 1..dy) for (x in 1 until Game.TW - 1) if (g.tiles[g.idx(x, y)] == Tile.FLOOR) g.tiles[g.idx(x, y)] = Tile.ROCK
+            for (y in 1..dy) g.tiles[g.idx(Game.GATE_X, y)] = Tile.FLOOR
+        }
         val t = o.getString("tiles")
-        for (i in g.tiles.indices) g.tiles[i] = Tile.entries[t[i].digitToInt()]
-        fun ints(key: String, into: IntArray) { val a = o.getJSONArray(key); for (i in into.indices) into[i] = a.getInt(i) }
+        for (oi in t.indices) { val i = target(oi); if (i >= 0) g.tiles[i] = Tile.entries[t[oi].digitToInt()] }
+        fun ints(key: String, into: IntArray) { val a = o.getJSONArray(key); for (oi in 0 until a.length()) { val i = target(oi); if (i >= 0) into[i] = a.getInt(oi) } }
         ints("room", g.room); ints("building", g.building); ints("trap", g.trap); ints("trapUses", g.trapUses)
-        val dm = o.getString("digMark"); for (i in g.digMark.indices) g.digMark[i] = dm[i] == '1'
+        val dm = o.getString("digMark"); for (oi in dm.indices) { val i = target(oi); if (i >= 0) g.digMark[i] = dm[oi] == '1' }
         // Bauten und Räume starten nach dem Laden unbeschädigt.
         for (i in g.structureHp.indices) g.structureHp[i] = when {
             g.building[i] >= 0 -> Balance.STRUCTURE_HP_BUILDING
@@ -124,7 +143,7 @@ object SaveGame {
         g.baseIntegrity = o.optDouble("baseIntegrity", Balance.BASE_INTEGRITY.toDouble()).toFloat()
         g.baseLives = o.optInt("baseLives", Balance.BASE_LIVES)
         val lost = o.optString("structureLost", "")
-        if (lost.length == g.structureLost.size) for (i in g.structureLost.indices) g.structureLost[i] = lost[i] == '1'
+        if (lost.length == ow * oh) for (oi in lost.indices) { val i = target(oi); if (i >= 0) g.structureLost[i] = lost[oi] == '1' }
         g.goldEarned = o.optDouble("goldEarned", 0.0).toFloat()
         g.winKind = o.optString("winKind", "").takeIf { it.isNotEmpty() }?.let { runCatching { WinKind.valueOf(it) }.getOrNull() }
         g.gold = o.getDouble("gold").toFloat(); g.basalt = o.getDouble("basalt").toFloat(); g.food = o.getDouble("food").toFloat()
@@ -158,7 +177,7 @@ object SaveGame {
                 co.getJSONArray("aspects").let { x -> for (k in 0 until x.length()) c.aspects += Aspect.valueOf(x.getString(k)) }
                 c.pendingAspects = co.getJSONArray("pending").let { x -> (0 until x.length()).map { Aspect.valueOf(x.getString(it)) } }
                 c.trait = co.getString("trait").takeIf { it.isNotEmpty() }?.let { Trait.valueOf(it) }
-                c.x = co.getDouble("x").toFloat(); c.y = co.getDouble("y").toFloat(); c.hp = co.getDouble("hp").toFloat()
+                c.x = co.getDouble("x").toFloat() + dx; c.y = co.getDouble("y").toFloat() + dy; c.hp = co.getDouble("hp").toFloat()
                 c.state = CreatureState.valueOf(co.getString("state")); c.timer = co.getDouble("timer").toFloat()
                 c.injuredUntilMs = co.getLong("injuredUntil")
                 c.xp = co.optDouble("xp", 0.0).toFloat()
@@ -192,7 +211,7 @@ object SaveGame {
         g.commandmentDay = o.optInt("commandmentDay", 0); g.renown = o.optInt("renown", 0)
         g.objectiveIndex = o.optInt("objectiveIndex", 0); g.tilesDug = o.optInt("tilesDug", 0)
         g.handUses = o.optInt("handUses", 0); g.expeditionsSent = o.optInt("expeditionsSent", 0)
-        o.optJSONArray("lwDanger")?.let { a -> for (i in g.lichtwacht.danger.indices) g.lichtwacht.danger[i] = a.optInt(i) / 100f }
+        o.optJSONArray("lwDanger")?.let { a -> for (oi in 0 until a.length()) { val i = target(oi); if (i >= 0) g.lichtwacht.danger[i] = a.optInt(oi) / 100f } }
         o.optJSONArray("lwWeights")?.let { a -> for (i in g.lichtwacht.weights.indices) g.lichtwacht.weights[i] = a.optDouble(i, 1.0).toFloat() }
         g.lichtwacht.wavesLearned = o.optInt("lwWaves", 0)
         o.optJSONObject("rival")?.let { j ->

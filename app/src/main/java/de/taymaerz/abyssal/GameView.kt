@@ -81,7 +81,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
 
     private fun clampCam() {
         val top = host.viewportTop(); val bottom = host.viewportBottom()
-        val minX = -tile * 1.5f; val maxX = Game.W * tile - width + tile * 1.5f
+        val minX = -tile * 1.5f; val maxX = host.game.W * tile - width + tile * 1.5f
         val minY = -top - tile; val maxY = Game.H * tile - bottom + tile
         camX = if (maxX < minX) (minX + maxX) / 2 else camX.coerceIn(minX, maxX)
         camY = if (maxY < minY) (minY + maxY) / 2 else camY.coerceIn(minY, maxY)
@@ -135,7 +135,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
             val inset = if ((time * 4f).toInt() % 2 == 0) 0 else 1
             val gold = Color.rgb(255, 220, 120)
             for (i in tiles) {
-                val l = kotlin.math.floor((i % Game.W) * tile - camX + shx); val t = kotlin.math.floor((i / Game.W) * tile - camY + shy)
+                val l = kotlin.math.floor((i % host.game.W) * tile - camX + shx); val t = kotlin.math.floor((i / host.game.W) * tile - camY + shy)
                 hlFill.color = Color.argb(70, 255, 210, 90)
                 for (yy in 1 until 15) for (xx in 1 until 15) if ((xx + yy) % 2 == 0)
                     canvas.drawRect(l + xx * px, t + yy * px, l + (xx + 1) * px, t + (yy + 1) * px, hlFill)
@@ -282,7 +282,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
         if (i == lastPaint) return
         lastPaint = i
         when (val m = mode) {
-            Mode.Dig -> { g.setDigMark(tx, ty, digValue); Coop.send(Coop.dig(tx, ty, digValue)); buzz(HapticFeedbackConstants.CLOCK_TICK); Sfx.play(Sfx.S.MARK, 35) }
+            Mode.Dig -> { g.locked(tx, ty)?.let { error(it); return }; g.setDigMark(tx, ty, digValue); Coop.send(Coop.dig(tx, ty, digValue)); buzz(HapticFeedbackConstants.CLOCK_TICK); Sfx.play(Sfx.S.MARK, 35) }
             is Mode.Room -> {
                 val err = g.paintRoom(tx, ty, m.type)
                 if (err != null) error(err) else { Coop.send(Coop.room(tx, ty, m.type)); buzz(HapticFeedbackConstants.CLOCK_TICK); Sfx.play(Sfx.S.MARK, 35) }
@@ -304,7 +304,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
             is Mode.Build -> g.placeBuilding(tx, ty, m.type)
             is Mode.Trap -> g.placeTrap(tx, ty, m.type)
             is Mode.Cast -> g.castSpell(wx, wy, m.spell)
-            Mode.Demolish -> { g.demolish(tx, ty); null }
+            Mode.Demolish -> g.locked(tx, ty) ?: run { g.demolish(tx, ty); null }
             Mode.Hand -> { handTap(wx, wy, tx, ty); return }
             else -> null
         }
@@ -335,6 +335,13 @@ class GameView(context: Context, private val host: Host) : View(context) {
         }
         if (!g.inside(tx, ty)) return
         val i = g.idx(tx, ty)
+        if (!g.own(tx, ty)) {
+            val l = g.pvp
+            val k = l?.rivalAt(tx, ty) ?: -1
+            host.toast(if (k > 0) tr("Gebiet von ${Pvp.nameOf(l!!.seatOf(k))}. Hier hast du nichts zu sagen.", "${Pvp.nameOf(l!!.seatOf(k))}'s territory. You have no say here.")
+                else g.locked(tx, ty) ?: return)
+            return
+        }
         when {
             g.room[i] >= 0 -> {
                 val type = RoomType.entries[g.room[i]]

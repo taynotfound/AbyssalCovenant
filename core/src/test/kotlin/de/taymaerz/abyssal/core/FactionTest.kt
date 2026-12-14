@@ -82,7 +82,7 @@ class FactionTest {
         assertFalse(g.unitUnlocked(hound))
         g.techs += Tech.FALLENBAU
         assertFalse(g.unitUnlocked(hound), "ohne Musterhalle bleibt die Einheit gesperrt")
-        g.building[g.idx(12, 18)] = BuildingType.MUSTERUNG.ordinal
+        g.building[g.idx(13, 32)] = BuildingType.MUSTERUNG.ordinal
         assertTrue(g.unitUnlocked(hound))
         // Einheiten anderer Fraktionen bleiben fremd
         assertFalse(g.unitUnlocked(Body.GLUTLING))
@@ -107,7 +107,7 @@ class FactionTest {
         assertTrue(c.attack > dmg0 * 1.1f)
         // Einheiten der zweiten Stufe brauchen zusätzlich die Musterhalle
         assertFalse(g.unitUnlocked(Body.GRUBENHUND))
-        g.building[g.idx(12, 18)] = BuildingType.MUSTERUNG.ordinal
+        g.building[g.idx(13, 32)] = BuildingType.MUSTERUNG.ordinal
         assertTrue(g.unitUnlocked(Body.GRUBENHUND))
         // Neue Kreatur erbt die Verbesserungen
         val fresh = g.spawnCreature(Body.ROTZAHN)
@@ -122,12 +122,12 @@ class FactionTest {
         val g = Game(43)
         g.chooseFaction(Faction.ASCHE)
         g.gold = 500f; g.essence = 200f; g.basalt = 500f
-        for (y in 19..21) for (x in 9..11) g.paintRoom(x, y, RoomType.GLUTGARTEN)
+        for (y in 33..35) for (x in 10..12) g.paintRoom(x, y, RoomType.GLUTGARTEN)
         assertTrue(g.foodRate() > 0f)
         val offer = Diplomacy.byKey("bund_korn")!!
         assertFalse(g.embassyBuilt())
         assertNotNull(g.buyPact(offer))
-        g.building[g.idx(12, 18)] = BuildingType.GESANDTSCHAFT.ordinal
+        g.building[g.idx(13, 32)] = BuildingType.GESANDTSCHAFT.ordinal
         assertTrue(g.embassyBuilt())
         val before = g.foodRate()
         assertNull(g.buyPact(offer))
@@ -142,15 +142,15 @@ class FactionTest {
         val g = Game(44)
         g.chooseFaction(Faction.BUND)
         g.basalt = 300f; g.gold = 300f
-        assertNotNull(g.paintRoom(9, 19, RoomType.GLUTGARTEN))
+        assertNotNull(g.paintRoom(10, 33, RoomType.GLUTGARTEN))
         assertEquals(0, g.roomTiles(RoomType.GLUTGARTEN))
         g.techs += Tech.FALLENBAU
-        g.room[g.idx(9, 19)] = RoomType.WERKSTATT.ordinal
-        assertNotNull(g.placeTrap(9, 19, TrapType.BRANDFELD))
+        g.room[g.idx(10, 33)] = RoomType.WERKSTATT.ordinal
+        assertNotNull(g.placeTrap(10, 33, TrapType.BRANDFELD))
         val h = Game(45)
         h.chooseFaction(Faction.ASCHE)
         h.basalt = 300f; h.gold = 300f
-        assertNull(h.paintRoom(9, 19, RoomType.GLUTGARTEN))
+        assertNull(h.paintRoom(10, 33, RoomType.GLUTGARTEN))
         assertTrue(h.roomTiles(RoomType.GLUTGARTEN) > 0)
         // Eigene Nahrung zählt für die Produktion
         assertTrue(h.foodRate() > 0f)

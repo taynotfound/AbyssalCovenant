@@ -144,7 +144,7 @@ class Renderer {
     private fun open(g: Game, x: Int, y: Int): Boolean {
         if (!g.inside(x, y)) return false
         val t = g.tiles[g.idx(x, y)]
-        return t == Tile.FLOOR || t == Tile.GATE || t == Tile.HEART
+        return t == Tile.FLOOR || t == Tile.GATE || t == Tile.HEART || t == Tile.TREPPE
     }
 
     // =====================================================================
@@ -153,9 +153,9 @@ class Renderer {
 
     private var cache: Bitmap? = null
     private var cacheVersion = -1
-    private val mw = Game.W * TP
-    private val mh = Game.H * TP
-    private val pix = IntArray(mw * mh)
+    private var mw = 0
+    private var mh = 0
+    private var pix = IntArray(0)
 
     private fun noise(px: Int, py: Int, cell: Int, seed: Int): Float {
         val gx = Math.floorDiv(px, cell); val gy = Math.floorDiv(py, cell)
@@ -175,17 +175,33 @@ class Renderer {
     }
 
     private fun rebuild(g: Game) {
+        // Die Karte ist im PvP breiter als im normalen Spiel: Puffer und Bild wachsen mit.
+        if (mw != g.W * TP || mh != Game.H * TP) {
+            mw = g.W * TP; mh = Game.H * TP
+            pix = IntArray(mw * mh)
+            cache = null
+        }
         val b = cache ?: Bitmap.createBitmap(mw, mh, Bitmap.Config.ARGB_8888).also { cache = it }
-        for (y in 0 until Game.H) for (x in 0 until Game.W) {
+        for (y in 0 until Game.H) for (x in 0 until g.W) {
             val i = g.idx(x, y)
             when (g.tiles[i]) {
                 Tile.ROCK, Tile.HARD, Tile.GOLD, Tile.CRYSTAL -> rockTile(g, x, y, i)
+                Tile.NEUTRUM -> neutrumTile(x, y)
+                Tile.TREPPE -> { floorTile(g, x, y, i); stairTile(x, y) }
                 else -> floorTile(g, x, y, i)
             }
         }
-        for (y in 0 until Game.H) for (x in 0 until Game.W) {
+        for (y in 0 until Game.H) for (x in 0 until g.W) {
             val i = g.idx(x, y)
             if (g.room[i] >= 0 && open(g, x, y)) roomTile(g, x, y, i, RoomType.entries[g.room[i]])
+            else if (g.rivalRoom[i] >= 0 && open(g, x, y)) roomTile(g, x, y, i, RoomType.entries[g.rivalRoom[i]], rival = true)
+        }
+        // Fremde Gebiete leicht abgedunkelt: sichtbar, aber nicht deins.
+        g.pvp?.let { l ->
+            for (k in 1 until l.players) {
+                val ox = l.territoryX(k) * TP
+                for (gy in 0 until mh) for (gx in ox until ox + Game.TW * TP) pix[gy * mw + gx] = scale(pix[gy * mw + gx], 0.78f)
+            }
         }
         dais(g)
         b.setPixels(pix, 0, mw, 0, 0, mw, mh)
@@ -318,15 +334,44 @@ class Renderer {
         }
     }
 
-    private fun roomTile(g: Game, x: Int, y: Int, i: Int, type: RoomType) {
-        val works = g.roomWorks(type)
+    /** Neutrum: blasser, glatter Grund mit Rautenmuster – hier lässt sich nichts abbauen oder bebauen. */
+    private val neutrumCols = intArrayOf(col(0xFF2B3138), col(0xFF333A42), col(0xFF4A5560))
+    private fun neutrumTile(x: Int, y: Int) {
+        for (py in 0 until TP) for (px in 0 until TP) {
+            val gx = x * TP + px; val gy = y * TP + py
+            val d = (abs(px - 8) + abs(py - 8))
+            val c = when {
+                d == 7 -> neutrumCols[2]
+                (gx + gy) % 2 == 0 && hash(gx * 37 + gy, 3) % 9 == 0 -> neutrumCols[0]
+                else -> neutrumCols[1]
+            }
+            put(gx, gy, c)
+        }
+    }
+
+    /** Treppe: Stufen, die nach unten ins Dunkel führen – hier steigen Wellen und Trupps herauf. */
+    private fun stairTile(x: Int, y: Int) {
+        val k = Sprites.PALETTE['k']!!; val lite = col(0xFF8A7560); val mid = col(0xFF5A4A3C)
+        for (step in 0 until 5) {
+            val top = 2 + step * 3
+            val inset = 2 + step
+            for (px in inset until TP - inset) {
+                put(x * TP + px, y * TP + top, lite)
+                put(x * TP + px, y * TP + top + 1, mid)
+                put(x * TP + px, y * TP + top + 2, scale(k, 1f))
+            }
+        }
+    }
+
+    private fun roomTile(g: Game, x: Int, y: Int, i: Int, type: RoomType, rival: Boolean = false) {
+        val works = rival || g.roomWorks(type)
         val (tint, k) = when (type) {
             RoomType.TEMPEL -> col(0xFF6A2232) to 0.55f
             RoomType.ALTAR -> col(0xFF3A1420) to 0.5f
             RoomType.FARM -> col(0xFF4A3420) to 0.6f
             else -> type.color to 0.24f
         }
-        fun same(nx: Int, ny: Int) = g.inside(nx, ny) && g.room[g.idx(nx, ny)] == type.ordinal
+        fun same(nx: Int, ny: Int) = g.inside(nx, ny) && (if (rival) g.rivalRoom else g.room)[g.idx(nx, ny)] == type.ordinal
         val bT = !same(x, y - 1); val bB = !same(x, y + 1); val bL = !same(x - 1, y); val bR = !same(x + 1, y)
         val border = lerpColor(type.color, Color.WHITE, 0.15f)
         val borderDark = scale(type.color, 0.45f)
@@ -368,7 +413,7 @@ class Renderer {
     // =====================================================================
 
     private fun drawTrap(c: Canvas, x: Int, y: Int, t: TrapType, broken: Boolean, time: Float) {
-        val i = y * Game.W + x
+        val i = y * Game.TW + x
         // Jede Fraktionsfalle nutzt eines von sechs Bildern; Fraktionen geben ihnen nur eigene Namen.
         val name = when (t.effect) {
             // Spieße fahren alle drei Sekunden aus und wieder ein
@@ -401,7 +446,7 @@ class Renderer {
 
     /** Trümmer, wo ein Bau oder Raum zerstört wurde – bleibt bis zum Wiederaufbau sichtbar. */
     private fun drawRubble(c: Canvas, x: Int, y: Int) {
-        var h = (y * Game.W + x) * 2654435761L
+        var h = (y * Game.TW + x) * 2654435761L
         for (n in 0 until 10) {
             h = h * 6364136223846793005L + 1442695040888963407L
             val dx = 3 + ((h ushr 9) % 10).toInt()
@@ -493,6 +538,7 @@ class Renderer {
 
     private fun drawGate(c: Canvas, g: Game) {
         blit(c, Sprites.get(if (g.waveActive) "gate_open" else "gate"), Game.GATE_X.toFloat(), 0f)
+        g.pvp?.let { l -> for (k in 1 until l.players) blit(c, Sprites.get("gate"), (l.territoryX(k) + Game.GATE_X).toFloat(), 0f) }
     }
 
     /** Leuchtendes nach dem Licht: Fackeln am Tor, Kerzenflammen, Kristallfunkeln. */
@@ -538,7 +584,7 @@ class Renderer {
             if (imp.task < 0 || imp.taskIsRepair || imp.path.isNotEmpty()) continue
             val prog = (imp.work / need).coerceIn(0f, 1f)
             val n = (prog * 26).toInt()
-            val tx = imp.task % Game.W; val ty = imp.task / Game.W
+            val tx = imp.task % g.W; val ty = imp.task / g.W
             var px = 8; var py = 6
             for (s in 0 until n) {
                 dot(c, tx.toFloat(), ty.toFloat(), px, py, k)
@@ -571,14 +617,14 @@ class Renderer {
         c.scale(tile, tile)
 
         val vx0 = max(0f, camX / tile); val vy0 = max(0f, camY / tile)
-        val vx1 = min(Game.W.toFloat(), (camX + w) / tile + 1); val vy1 = min(Game.H.toFloat(), (camY + h) / tile + 1)
+        val vx1 = min(g.W.toFloat(), (camX + w) / tile + 1); val vy1 = min(Game.H.toFloat(), (camY + h) / tile + 1)
         if (vx1 > vx0 && vy1 > vy0) {
             src.set(vx0.toInt() * TP, vy0.toInt() * TP, vx1.toInt() * TP, vy1.toInt() * TP)
             dst.set(vx0.toInt().toFloat(), vy0.toInt().toFloat(), vx1.toInt().toFloat(), vy1.toInt().toFloat())
             c.drawBitmap(cache!!, src, dst, bmpPaint)
         }
-        val tx0 = vx0.toInt().coerceIn(0, Game.W - 1); val ty0 = vy0.toInt().coerceIn(0, Game.H - 1)
-        val tx1 = (vx1.toInt()).coerceIn(0, Game.W - 1); val ty1 = (vy1.toInt()).coerceIn(0, Game.H - 1)
+        val tx0 = vx0.toInt().coerceIn(0, g.W - 1); val ty0 = vy0.toInt().coerceIn(0, Game.H - 1)
+        val tx1 = (vx1.toInt()).coerceIn(0, g.W - 1); val ty1 = (vy1.toInt()).coerceIn(0, Game.H - 1)
 
         // Beleuchtete Ebene: Raumschmuck, Fallen, Tor, Gebäude
         drawProps(c, g, time, tx0, ty0, tx1, ty1)
@@ -591,6 +637,7 @@ class Renderer {
         for (y in ty0..ty1) for (x in tx0..tx1) {
             val i = g.idx(x, y)
             if (g.building[i] >= 0) drawBuilding(c, x + 0.5f, y + 0.55f, BuildingType.entries[g.building[i]], time + i)
+            else if (g.rivalBuilding[i] >= 0) drawBuilding(c, x + 0.5f, y + 0.55f, BuildingType.entries[g.rivalBuilding[i]], time + i)
         }
         // Belagerungsspuren: Risse an beschädigten Bauten, Trümmer an zerstörten Stellen.
         for (y in ty0..ty1) for (x in tx0..tx1) {
@@ -747,6 +794,7 @@ class Renderer {
         if (lt != null && lb != null && ltr != null && lt.size == g.tiles.size) {
             val dug = ArrayList<Int>(); val built = ArrayList<Int>(); val trapped = ArrayList<Int>()
             for (i in g.tiles.indices) {
+                if (!g.own(i % g.W, i / g.W)) continue
                 if ((lt[i].diggable || lt[i] == Tile.HARD) && g.tiles[i] == Tile.FLOOR) dug += i
                 if (lb[i] < 0 && g.building[i] >= 0) built += i
                 if (ltr[i] < 0 && g.trap[i] >= 0) trapped += i
@@ -754,16 +802,16 @@ class Renderer {
             // Ein neues oder geladenes Spiel ändert alles auf einmal: dann keine Wolken
             if (dug.size + built.size + trapped.size <= 8) {
                 for (i in dug) {
-                    val x = i % Game.W + 0.5f; val y = i / Game.W + 0.5f
+                    val x = i % g.W + 0.5f; val y = i / g.W + 0.5f
                     poofs += Poof(x, y + 0.2f, big = true)
                     burst(x, y, col(0xFF8E7660), 8, 1.4f, gravity = 3.5f)
                     burst(x, y, col(0xFF4C3D33), 6, 1.0f, gravity = 3.5f)
                 }
                 for (i in built) {
-                    val x = i % Game.W + 0.5f; val y = i / Game.W + 0.5f
+                    val x = i % g.W + 0.5f; val y = i / g.W + 0.5f
                     poofs += Poof(x, y + 0.2f, big = true); burst(x, y, Pal.GOLD, 10, 1.6f, glow = true)
                 }
-                for (i in trapped) poofs += Poof(i % Game.W + 0.5f, i / Game.W + 0.6f)
+                for (i in trapped) poofs += Poof(i % g.W + 0.5f, i / g.W + 0.6f)
                 if (built.isNotEmpty()) onSound?.invoke("built")
                 if (trapped.isNotEmpty()) onSound?.invoke("trap")
             }
@@ -1090,7 +1138,7 @@ class Renderer {
         val gold = Pal.GOLD; val k = Sprites.PALETTE['k']!!
         for (i in g.digMark.indices) {
             if (!g.digMark[i]) continue
-            val l = (i % Game.W).toFloat(); val t = (i / Game.W).toFloat()
+            val l = (i % g.W).toFloat(); val t = (i / g.W).toFloat()
             // Laufende Ameisen: Klammern wandern einen Pixel nach innen und zurück
             val inset = if (on) 1 else 2
             val col = if (on) gold else scale(gold, 0.75f)
@@ -1108,7 +1156,7 @@ class Renderer {
         for (i in g.lichtwacht.danger.indices) {
             val d = g.lichtwacht.danger[i]
             if (d < 0.2f || !g.walkable(i)) continue
-            val l = (i % Game.W).toFloat(); val t = (i / Game.W).toFloat()
+            val l = (i % g.W).toFloat(); val t = (i / g.W).toFloat()
             val lvl = ((d / maxD) * 3).toInt().coerceIn(0, 2)
             fill.color = Color.argb(50 + lvl * 40, 230, 50, 40)
             c.drawRect(l, t, l + 1f, t + 1f, fill)
@@ -1119,24 +1167,30 @@ class Renderer {
     }
 
     private fun drawHeart(c: Canvas, g: Game, time: Float) {
-        val frac = (g.heartHp / Balance.HEART_HP).coerceIn(0f, 1f)
-        val cx = Game.HEART_X + 0.5f
+        drawHeartAt(c, time, Game.HEART_X, Game.HEART_Y, (g.heartHp / Balance.HEART_HP).coerceIn(0f, 1f), "")
+        // PvP: die Herzsteine der Mitspieler und der kalt glimmende des feindlichen Kults.
+        g.pvp?.let { l -> for (k in 1 until l.players) drawHeartAt(c, time, l.territoryX(k) + Game.HEART_X, Game.HEART_Y, 1f, "") }
+        g.npc?.let { drawHeartAt(c, time, it.heartX, it.heartY, 1f, "#cool") }
+    }
+
+    private fun drawHeartAt(c: Canvas, time: Float, hx: Int, hy: Int, frac: Float, tint: String) {
+        val cx = hx + 0.5f
         val beat = (time % 1.3f)
         for (k in 0 until 8) {
             val a = time * 0.5f + k * PI.toFloat() / 4
-            pixel(c, cx + cos(a) * 1.05f, Game.HEART_Y + 0.5f + sin(a) * 1.05f, if (k % 2 == 0) Pal.EMBER else Pal.GOLD)
+            pixel(c, cx + cos(a) * 1.05f, hy + 0.5f + sin(a) * 1.05f, if (k % 2 == 0) Pal.EMBER else Pal.GOLD)
         }
-        shadow(c, cx, Game.HEART_Y + 1.0f, 0.55f, 120)
+        shadow(c, cx, hy + 1.0f, 0.55f, 120)
         val bob = (if (sin(time * 1.6f) > 0.3f) -1 else if (sin(time * 1.6f) < -0.3f) 1 else 0) * P
-        val name = when { beat < 0.1f -> "heart#hot#hot"; beat < 0.22f -> "heart#hot"; frac < 0.25f && sin(time * 8f) > 0 -> "heart#cool"; else -> "heart" }
+        val name = if (tint.isNotEmpty()) "heart$tint" else when { beat < 0.1f -> "heart#hot#hot"; beat < 0.22f -> "heart#hot"; frac < 0.25f && sin(time * 8f) > 0 -> "heart#cool"; else -> "heart" }
         val heart = Sprites.get(name)
-        val l = snap(cx - 1f); val t = snap(Game.HEART_Y + 0.3f - 14 * P) + bob
+        val l = snap(cx - 1f); val t = snap(hy + 0.3f - 14 * P) + bob
         blit(c, heart, l, t)
         // Herzschlag: ein Pixelring läuft nach außen
         if (beat < 0.5f) {
             val r = 0.7f + beat * 1.4f
             stroke.color = withAlpha(Pal.EMBER, (200 * (1f - beat * 2f)).toInt()); stroke.strokeWidth = P
-            rect.set(snap(cx - r), snap(Game.HEART_Y + 0.5f - r * 0.5f), snap(cx + r), snap(Game.HEART_Y + 0.5f + r * 0.5f)); c.drawOval(rect, stroke)
+            rect.set(snap(cx - r), snap(hy + 0.5f - r * 0.5f), snap(cx + r), snap(hy + 0.5f + r * 0.5f)); c.drawOval(rect, stroke)
         }
         val gl = ((time * 0.7f) % 3f)
         if (gl < 1f) dot(c, l, t, 12 + (gl * 4).toInt(), 6 + (gl * 4).toInt(), Sprites.PALETTE['W']!!, spriteW = 32)
@@ -1144,7 +1198,7 @@ class Renderer {
             val k = Sprites.PALETTE['k']!!
             if (frac < 0.7f) for (d in 0 until 6) dot(c, l, t, 18 + d / 2, 6 + d, k, spriteW = 32)
             if (frac < 0.4f) for (d in 0 until 7) dot(c, l, t, 11 + d / 3, 13 + d, k, spriteW = 32)
-            bar(c, cx, Game.HEART_Y - 1.0f, 1.6f, frac, Pal.EMBER)
+            bar(c, cx, hy - 1.0f, 1.6f, frac, Pal.EMBER)
         }
     }
 
@@ -1424,8 +1478,9 @@ class Renderer {
         val pulse = 0.92f + 0.08f * sin(time * 2f)
         lightAt(Game.HEART_X + 0.5f, Game.HEART_Y + 0.3f, 5.5f * pulse, Pal.EMBER, 1f)
         lightAt(Game.GATE_X + 0.5f, 0.6f, 3.2f, col(0xFFFFF4C8), 0.9f)
+        g.npc?.let { lightAt(it.heartX + 0.5f, it.heartY + 0.3f, 4.5f * pulse, Pal.VIOLET, 0.9f) }
         for (i in g.tiles.indices) {
-            val x = i % Game.W; val y = i / Game.W
+            val x = i % g.W; val y = i / g.W
             when {
                 g.room[i] == RoomType.TEMPEL.ordinal && hash(i, 95) % 2 == 0 -> lightAt(x + 0.5f, y + 0.4f, 2.0f + (if (sin(time * 9f + i) > 0.5f) 0.15f else 0f), col(0xFFFFC060), 0.75f)
                 g.room[i] == RoomType.ALTAR.ordinal && hash(i, 98) % 3 == 0 -> lightAt(x + 0.5f, y + 0.5f, 2.2f, Pal.EMBER, 0.55f)
@@ -1434,7 +1489,7 @@ class Renderer {
                 g.building[i] == BuildingType.BRUNNEN.ordinal -> lightAt(x + 0.5f, y + 0.5f, 2.2f, col(0xFFFF4030), 0.7f)
                 g.tiles[i] == Tile.CRYSTAL -> lightAt(x + 0.5f, y + 0.6f, 1.6f, Pal.VIOLET, 0.6f)
                 g.tiles[i] == Tile.GOLD && sin(time * 2f + i) > 0.7f -> lightAt(x + 0.5f, y + 0.5f, 1.0f, Pal.GOLD, 0.35f)
-                g.building[i] >= 0 -> lightAt(x + 0.5f, y + 0.4f, 2.0f, col(0xFFFFC070), 0.6f)
+                g.building[i] >= 0 || g.rivalBuilding[i] >= 0 -> lightAt(x + 0.5f, y + 0.4f, 2.0f, col(0xFFFFC070), 0.6f)
                 isCrystal(g, x, y, i) -> lightAt(x + 0.5f, y + 0.6f, 1.4f, Pal.VIOLET, 0.5f)
                 g.digMark[i] -> lightAt(x + 0.5f, y + 0.5f, 0.9f, Pal.GOLD, 0.3f)
             }

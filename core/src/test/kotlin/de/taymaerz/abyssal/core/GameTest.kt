@@ -19,7 +19,7 @@ class GameTest {
     fun impsDigMarkedRockAndDeliverBasalt() {
         val g = Game(1)
         // Fels neben dem Herzbereich markieren
-        val targets = listOf(8 to 20, 8 to 21, 7 to 20)
+        val targets = listOf(9 to 34, 9 to 35, 8 to 34)
         targets.forEach { (x, y) -> assertEquals(Tile.ROCK, g.tiles[g.idx(x, y)]); g.setDigMark(x, y, true) }
         val basalt0 = g.basalt
         run(g, 30f)
@@ -33,8 +33,8 @@ class GameTest {
         assertNotNull(g.paintRoom(5, 5, RoomType.FARM)) // Fels
         g.basalt = 300f
         var painted = 0
-        for (y in 19..22) for (x in 9..10) if (g.paintRoom(x, y, RoomType.FARM) == null) painted++
-        for (x in 14..15) for (y in 19..20) if (g.paintRoom(x, y, RoomType.FARM) == null) painted++
+        for (y in 33..36) for (x in 10..11) if (g.paintRoom(x, y, RoomType.FARM) == null) painted++
+        for (x in 15..16) for (y in 33..34) if (g.paintRoom(x, y, RoomType.FARM) == null) painted++
         assertEquals(12, painted)
         assertTrue(g.roomWorks(RoomType.FARM))
         assertTrue(g.foodRate() > 0f)
@@ -44,11 +44,11 @@ class GameTest {
     fun hallRoomsNeedStollenbau() {
         val g = Game(3)
         g.gold = 300f; g.basalt = 300f
-        assertNotNull(g.paintRoom(9, 19, RoomType.TEMPEL))
+        assertNotNull(g.paintRoom(10, 33, RoomType.TEMPEL))
         g.research = 100f
         assertNull(g.learn(Tech.SPITZHACKE))
         assertNull(g.learn(Tech.STOLLENBAU))
-        assertNull(g.paintRoom(9, 19, RoomType.TEMPEL))
+        assertNull(g.paintRoom(10, 33, RoomType.TEMPEL))
     }
 
     @Test
@@ -67,8 +67,8 @@ class GameTest {
         val g = Game(5)
         g.techs += listOf(Tech.SPITZHACKE, Tech.STOLLENBAU, Tech.ERSTE_BINDUNG)
         g.gold = 300f; g.basalt = 300f; g.essence = 100f
-        for (y in 19..22) for (x in 9..10) g.paintRoom(x, y, RoomType.ALTAR)
-        for (x in 14..15) for (y in 19..20) g.paintRoom(x, y, RoomType.ALTAR)
+        for (y in 33..36) for (x in 10..11) g.paintRoom(x, y, RoomType.ALTAR)
+        for (x in 15..16) for (y in 33..34) g.paintRoom(x, y, RoomType.ALTAR)
         val c = g.creatures.first()
         assertNull(g.startFusion(c, listOf(Aspect.HORNSCHAEDEL, Aspect.KLAUEN)))
         assertEquals(CreatureState.FUSION, c.state)
@@ -207,8 +207,8 @@ class AlphaFeatureTest {
         kotlin.test.assertFalse(g.drop(5.5f, 5.5f)) // Fels: zurück an den Platz
         kotlin.test.assertFalse(c.held)
         kotlin.test.assertTrue(g.pickUp(c.x, c.y))
-        kotlin.test.assertTrue(g.drop(12.5f, 3.5f))
-        kotlin.test.assertEquals(12.5f, c.x); kotlin.test.assertEquals(3.5f, c.y)
+        kotlin.test.assertTrue(g.drop(13.5f, 3.5f))
+        kotlin.test.assertEquals(13.5f, c.x); kotlin.test.assertEquals(3.5f, c.y)
         kotlin.test.assertEquals(1, g.handUses)
     }
 
@@ -226,7 +226,7 @@ class AlphaFeatureTest {
     @Test
     fun firstObjectiveCompletesAfterDigging() {
         val g = Game(24)
-        for (x in 3..8) g.setDigMark(x, 20, true)
+        for (x in 4..9) g.setDigMark(x, 34, true)
         run(g, 60f)
         kotlin.test.assertTrue(g.objectiveIndex >= 1, "tilesDug=${g.tilesDug}")
         kotlin.test.assertTrue(g.renown >= 1)
@@ -249,18 +249,18 @@ class LichtwachtTest {
     @Test
     fun learnedDangerReroutesCautiousHeroes() {
         val g = Game(30)
-        // Zweiter Weg: vom Gang bei (12,6) direkt nach unten zum Herzbereich (Spalte 13 ist bis Zeile 18 Fels)
-        for (y in 7..18) g.tiles[g.idx(13, y)] = Tile.FLOOR
-        val bold = FloatArray(Game.W * Game.H)
+        // Zweiter Weg: vom Gangknick bei (13,7) gerade hinunter zum Quergang in Zeile 15 (Spalte 13 ist dort Fels)
+        for (y in 8..14) g.tiles[g.idx(13, y)] = Tile.FLOOR
+        val bold = FloatArray(g.W * Game.H)
         g.lichtwacht.field(g, 0f, bold)
         // Ohne Erfahrung ist die Abkürzung über Spalte 13 der Weg
-        kotlin.test.assertTrue(bold[g.idx(13, 10)] < bold[g.idx(17, 10)])
+        kotlin.test.assertTrue(bold[g.idx(13, 10)] < bold[g.idx(19, 10)])
         // Viele Tode auf der Abkürzung
-        repeat(4) { g.lichtwacht.recordDeath(g.idx(13, 12)) }
-        val cautious = FloatArray(Game.W * Game.H)
+        repeat(4) { g.lichtwacht.recordDeath(g.idx(13, 11)) }
+        val cautious = FloatArray(g.W * Game.H)
         g.lichtwacht.field(g, 1.2f, cautious)
         // Vom Gangknick aus ist jetzt der lange Weg billiger als die gefährliche Abkürzung
-        kotlin.test.assertTrue(cautious[g.idx(14, 6)] < cautious[g.idx(13, 7)], "Vorsichtige Helden sollten die Abkürzung meiden")
+        kotlin.test.assertTrue(cautious[g.idx(14, 7)] < cautious[g.idx(13, 8)], "Vorsichtige Helden sollten die Abkürzung meiden")
     }
 
     @Test

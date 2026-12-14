@@ -22,7 +22,11 @@ object DamageTable {
 }
 
 /** GOLD und CRYSTAL sind Adern im Fels: langsamer zu graben, dafür mit Beute. */
-enum class Tile { HARD, ROCK, FLOOR, GATE, HEART, GOLD, CRYSTAL }
+/**
+ * NEUTRUM: neutraler Grund im Modus „Multiplayer PvP“ – weder abbaubar noch bebaubar.
+ * TREPPE: im PvP neben jedem Herzstein; aus ihr steigen die Wellen (bei Spielern) bzw. die Trupps (beim NPC).
+ */
+enum class Tile { HARD, ROCK, FLOOR, GATE, HEART, GOLD, CRYSTAL, NEUTRUM, TREPPE }
 
 /** Fels, den Wichtel graben können (auch Adern). */
 val Tile.diggable: Boolean get() = this == Tile.ROCK || this == Tile.GOLD || this == Tile.CRYSTAL

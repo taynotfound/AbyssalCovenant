@@ -110,6 +110,8 @@ class Creature(val id: Int, val body: Body) {
 
 class Hero(val type: HeroType, var x: Float, var y: Float) {
     var hp = type.stats.hp
+    /** Gehört zum feindlichen Kult im PvP, nicht zur Lichtwacht. */
+    var npc = false
     var cooldown = 0.5f
     var slow = 0f
     var blind = 0f

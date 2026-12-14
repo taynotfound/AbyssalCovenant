@@ -196,3 +196,34 @@ test('Koop: Gastgeber lädt Stand hoch, Mitwächter schicken Befehle', () => wit
   assert.equal(v.closed, true);
   assert.equal((await call('POST', `/coop/${host.code}/cmd`, { token: g.token, cmd: 'dig:1,1,1' }))[0], 409);
 }));
+
+test('PvP: Lobby, Start, Gebiete austauschen', () => withServer(async (call) => {
+  const [s, host] = await call('POST', '/pvp', { name: 'Tay' });
+  assert.equal(s, 200);
+  assert.equal(host.seat, 0);
+  assert.equal((await call('POST', `/pvp/${host.code}/start`, { token: host.token }))[0], 409, 'allein geht nicht');
+  const [, mia] = await call('POST', `/pvp/${host.code.toLowerCase()}/join`, { name: 'Mia' });
+  assert.equal(mia.seat, 1);
+  assert.equal((await call('GET', `/pvp/${host.code}?token=${mia.token}`))[1].you, 1);
+  assert.equal((await call('POST', `/pvp/${host.code}/state`, { token: mia.token, state: 'x' }))[0], 409, 'erst nach dem Start');
+  assert.equal((await call('POST', `/pvp/${host.code}/start`, { token: mia.token }))[0], 403);
+  const [s2, started] = await call('POST', `/pvp/${host.code}/start`, { token: host.token });
+  assert.equal(s2, 200);
+  assert.equal(started.started, true);
+  assert.ok(started.seed > 0);
+  assert.equal((await call('POST', `/pvp/${host.code}/join`, {}))[0], 409, 'nach dem Start kein Beitritt');
+
+  let [, v] = await call('POST', `/pvp/${host.code}/state`, { token: host.token, state: 'AAA', info: { day: 2, wave: 1, heart: 90 } });
+  assert.deepEqual(v.states, [{ seat: 0, state: 'AAA' }]);
+  [, v] = await call('POST', `/pvp/${host.code}/state`, { token: mia.token, state: 'BBB', since: v.version });
+  assert.deepEqual(v.states, [{ seat: 1, state: 'BBB' }], 'nur Neues');
+  assert.equal(v.players[0].info.day, 2);
+  assert.equal((await call('POST', `/pvp/${host.code}/state`, { token: mia.token, state: 'x'.repeat(40000) }))[0], 413);
+
+  await call('POST', `/pvp/${host.code}/close`, { token: mia.token });
+  [, v] = await call('GET', `/pvp/${host.code}`);
+  assert.equal(v.players[1].left, true);
+  await call('POST', `/pvp/${host.code}/close`, { token: host.token });
+  [, v] = await call('GET', `/pvp/${host.code}`);
+  assert.equal(v.closed, true);
+}));

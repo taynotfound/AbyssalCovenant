@@ -163,6 +163,8 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     fun save() {
         // Als Mitwächter gehört der Stand dem Gastgeber – der eigene Spielstand bleibt unberührt.
         if (Coop.guest) return
+        // Im PvP ruht der eigene Spielstand ebenso.
+        if (Pvp.inMatch) return
         if (!inGame || game.gameOver || game.victory) return
         prefs.edit().putString("save", SaveGame.save(game, System.currentTimeMillis())).apply()
     }
@@ -301,6 +303,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
 
     fun showTitle() {
         if (Coop.guest) leaveCoop()
+        if (Pvp.active) leavePvp()
         save()
         inGame = false
         storyOpen = false
@@ -325,6 +328,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
 
     fun startNewGame() {
         if (Coop.active) leaveCoop()
+        if (Pvp.active) leavePvp()
         game = Game()
         startTemplate = Game(0)
         advisorQueue.clear()
@@ -381,6 +385,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         } else lastTickSec = -1
         // Koop: Stand hochladen bzw. holen. Mitwächter sehen keine Karten ihrer lokalen Zwischenrechnung.
         Coop.tick(dt, { game }, ::replaceCoopGame, ::toast)
+        Pvp.tick(dt, { game }, ::beginPvp, ::toast)
         if (Coop.guest) g.cards.clear()
         // Karten der Simulation verteilen
         while (g.cards.isNotEmpty() && !storyOpen && inGame) {
@@ -645,6 +650,50 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         }
     }
 
+    // =====================================================================
+    // Multiplayer PvP
+    // =====================================================================
+
+    /** Vor dem Betreten der PvP-Lobby: Koop beenden, eigenen Stand sichern. */
+    fun prepareForPvp() {
+        if (Coop.active) leaveCoop()
+        save()
+    }
+
+    /** Der Gastgeber hat gestartet: ein frisches Spiel wie das normale, auf der gemeinsamen PvP-Karte. */
+    private fun beginPvp(seed: Long, players: Int, seat: Int) {
+        save()
+        val faction = game.faction.takeIf { game.factionChosen }
+        val g = Game(seed, players, seat)
+        faction?.let { g.chooseFaction(it) }
+        game = g
+        startTemplate = Game(seed, players, seat)
+        advisorQueue.clear()
+        lastObjective = -1
+        endShown = false
+        userPaused = false; speedIndex = 0; gameView.speed = speed
+        gameView.mode = Mode.Hand
+        if (!inGame) { titleView.visibility = View.GONE; inGame = true }
+        gameView.focus(Game.HEART_X + 0.5f, Game.HEART_Y - 3f)
+        sheet?.close()
+        refreshPause()
+        toast(tr("PvP beginnt! Dein Gebiet liegt links, rechts davon das Neutrum.", "PvP begins! Your territory is on the left, the Neutrum lies to its right."))
+        if (faction == null) screens.factionChoice()
+    }
+
+    /** PvP verlassen: der eigene normale Spielstand kommt zurück. */
+    fun leavePvp() {
+        val wasMatch = Pvp.inMatch
+        Pvp.leave()
+        if (wasMatch) {
+            game = loadGame() ?: Game()
+            startTemplate = Game(0)
+            gameView.mode = Mode.Hand
+            gameView.focus(Game.HEART_X + 0.5f, Game.HEART_Y - 3f)
+            if (!game.factionChosen) showTitle()
+        }
+    }
+
     override fun onSpell(s: Spell) {
         s.requires?.let { if (!game.has(it)) { toast(tr("${s.label} braucht die Forschung „${it.label}“.", "${s.label} needs the research “${it.label}”.")); return } }
         setMode(if ((mode as? Mode.Cast)?.spell == s) Mode.Hand else Mode.Cast(s))
@@ -661,7 +710,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         when (hint) {
             Hint.DIG -> {
                 setMode(Mode.Dig)
-                Tutorial.highlightTiles(game, startTemplate).firstOrNull()?.let { gameView.focus(it % Game.W + 0.5f, it / Game.W + 0.5f) }
+                Tutorial.highlightTiles(game, startTemplate).firstOrNull()?.let { gameView.focus(it % game.W + 0.5f, it / game.W + 0.5f) }
                 toast(tr("Wische über die leuchtenden Felsfelder.", "Swipe over the glowing rock tiles."))
             }
             Hint.ROOMS -> screens.build(1)

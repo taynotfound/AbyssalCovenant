@@ -1,0 +1,208 @@
+package de.taymaerz.abyssal
+
+import android.os.Handler
+import android.os.Looper
+import de.taymaerz.abyssal.core.Game
+import de.taymaerz.abyssal.core.PvpLayout
+import de.taymaerz.abyssal.core.tr
+import org.json.JSONObject
+import java.util.concurrent.Executors
+
+/**
+ * Multiplayer PvP – zunächst ein Abbild des normalen Spiels: Jeder Spieler führt seinen eigenen
+ * Bund in seinem Gebiet, genau wie allein. Die Karte ist aber gemeinsam: Zwischen den Gebieten liegen
+ * Neutren, die niemand abbauen oder bebauen kann (siehe [PvpLayout]).
+ *
+ * Ablauf: Einer öffnet einen Raum (Sitz 0), bis zu drei treten per Code bei, der Gastgeber startet.
+ * Dann rechnet jedes Gerät sein eigenes Spiel und lädt alle [SYNC_EVERY] Sekunden sein Gebiet hoch
+ * (Felder, Räume, Bauten, dazu Tag, Welle, Herzstein, Ruhm); die Gebiete der anderen werden auf der
+ * eigenen Karte angezeigt. Der eigene normale Spielstand ruht so lange.
+ */
+object Pvp {
+    enum class Phase { NONE, LOBBY, MATCH }
+
+    data class Player(val name: String, val seat: Int, val left: Boolean, val day: Int, val wave: Int, val heart: Int, val renown: Int, val over: Boolean)
+
+    const val SYNC_EVERY = 2.0f
+    const val LOBBY_EVERY = 1.5f
+
+    var phase = Phase.NONE
+        private set
+    var code = ""
+        private set
+    var seat = 0
+        private set
+    var players: List<Player> = emptyList()
+        private set
+    var problem: String? = null
+        private set
+    val host: Boolean get() = seat == 0 && phase != Phase.NONE
+    val inMatch: Boolean get() = phase == Phase.MATCH
+    val active: Boolean get() = phase != Phase.NONE
+
+    private var server = ""
+    private var token = ""
+    private var timer = 0f
+    private var busy = false
+    private var since = 0L
+    private var failures = 0
+    private val io = Executors.newSingleThreadExecutor { Thread(it, "pvp").apply { isDaemon = true } }
+    private val main = Handler(Looper.getMainLooper())
+    /** Für Tests: Netzwerk synchron statt im Hintergrund. */
+    internal var synchronous = false
+
+    private fun bg(work: () -> Unit) { if (synchronous) work() else io.execute(work) }
+    private fun ui(work: () -> Unit) { if (synchronous) work() else main.post(work) }
+
+    fun nameOf(s: Int): String = players.firstOrNull { it.seat == s }?.name ?: tr("Spieler ${s + 1}", "Player ${s + 1}")
+
+    private fun why(e: Throwable): String = when (e) {
+        is Online.Failure -> when (e.code) {
+            "closed" -> tr("Dieses PvP-Spiel ist beendet.", "This PvP game has ended.")
+            "full" -> tr("Schon ${PvpLayout.MAX_PLAYERS} Spieler im Raum.", "Already ${PvpLayout.MAX_PLAYERS} players in the room.")
+            "started" -> tr("Das Spiel läuft schon – Beitritt nicht mehr möglich.", "The game has already started – too late to join.")
+            "alone" -> tr("Mindestens zwei Spieler nötig.", "At least two players needed.")
+            else -> Online.describe(e.code)
+        }
+        else -> Online.describe("network")
+    }
+
+    // ------------------------------------------------------------------ Lobby
+
+    fun create(server: String, name: String, done: (String?) -> Unit) = bg {
+        val r = runCatching { Online.request(server, "POST", "/pvp", JSONObject().put("name", name)) }
+        ui {
+            r.onSuccess {
+                reset(); phase = Phase.LOBBY; this.server = server; token = it.getString("token"); code = it.getString("code"); seat = 0
+                players = listOf(Player(name, 0, false, 1, 0, 0, 0, false))
+                done(null)
+            }.onFailure { done(why(it)) }
+        }
+    }
+
+    fun join(server: String, code: String, name: String, done: (String?) -> Unit) = bg {
+        val c = code.trim().uppercase()
+        val r = runCatching { Online.request(server, "POST", "/pvp/$c/join", JSONObject().put("name", name)) }
+        ui {
+            r.onSuccess {
+                reset(); phase = Phase.LOBBY; this.server = server; token = it.getString("token"); this.code = c; seat = it.getInt("seat")
+                done(null)
+            }.onFailure { done(why(it)) }
+        }
+    }
+
+    /** Nur der Gastgeber: startet das Spiel für alle im Raum. */
+    fun start(done: (String?) -> Unit) {
+        if (!host || phase != Phase.LOBBY) return
+        val s = server; val c = code; val t = token
+        bg {
+            val r = runCatching { Online.request(s, "POST", "/pvp/$c/start", JSONObject().put("token", t)) }
+            ui { r.onSuccess { done(null) }.onFailure { done(why(it)) } }
+        }
+    }
+
+    fun leave() {
+        if (!active) return
+        val s = server; val c = code; val t = token
+        bg { runCatching { Online.request(s, "POST", "/pvp/$c/close", JSONObject().put("token", t)) } }
+        reset()
+    }
+
+    private fun reset() {
+        phase = Phase.NONE; code = ""; token = ""; seat = 0; players = emptyList(); problem = null
+        since = 0L; failures = 0; busy = false; timer = 0f
+    }
+
+    // ------------------------------------------------------------------ Abgleich
+
+    /**
+     * Einmal pro Bild. In der Lobby wartet es auf den Start und ruft dann [begin] mit Startwert,
+     * Spielerzahl und eigenem Sitz. Im Spiel lädt es das eigene Gebiet hoch und legt die der anderen auf [game].
+     */
+    fun tick(dt: Float, game: () -> Game, begin: (Long, Int, Int) -> Unit, notice: (String) -> Unit) {
+        if (!active || busy) return
+        timer += dt
+        when (phase) {
+            Phase.LOBBY -> if (timer >= LOBBY_EVERY) { timer = 0f; poll(begin, notice) }
+            Phase.MATCH -> if (timer >= SYNC_EVERY) { timer = 0f; sync(game(), notice) }
+            Phase.NONE -> {}
+        }
+    }
+
+    private fun readPlayers(o: JSONObject): List<Player> {
+        val a = o.optJSONArray("players") ?: return players
+        return List(a.length()) { k ->
+            val p = a.getJSONObject(k)
+            val info = p.optJSONObject("info")
+            Player(
+                p.optString("name"), p.optInt("seat"), p.optBoolean("left"),
+                info?.optInt("day") ?: 1, info?.optInt("wave") ?: 0, info?.optInt("heart") ?: 0, info?.optInt("renown") ?: 0, info?.optBoolean("over") ?: false,
+            )
+        }
+    }
+
+    private fun poll(begin: (Long, Int, Int) -> Unit, notice: (String) -> Unit) {
+        val s = server; val c = code; val t = token
+        busy = true
+        bg {
+            val r = runCatching { Online.request(s, "GET", "/pvp/$c?token=$t", null) }
+            ui {
+                busy = false
+                if (phase != Phase.LOBBY || code != c) return@ui
+                r.onSuccess { o ->
+                    failures = 0; problem = null
+                    val before = players.map { it.name }.toSet()
+                    players = readPlayers(o)
+                    players.filter { it.name !in before && it.seat != seat }.forEach { notice(tr("${it.name} ist im PvP-Raum.", "${it.name} joined the PvP room.")) }
+                    // Wer vor dem Start geht, rückt die Sitze nach: der Server nennt den eigenen Sitz.
+                    if (o.has("you")) seat = o.optInt("you", seat)
+                    if (o.optBoolean("closed")) { notice(tr("Der Gastgeber hat den PvP-Raum geschlossen.", "The host closed the PvP room.")); reset(); return@ui }
+                    if (o.optBoolean("started")) {
+                        phase = Phase.MATCH; timer = SYNC_EVERY
+                        begin(o.optLong("seed"), players.size.coerceIn(1, PvpLayout.MAX_PLAYERS), seat)
+                    }
+                }.onFailure { failed(it, notice) }
+            }
+        }
+    }
+
+    private fun sync(g: Game, notice: (String) -> Unit) {
+        val l = g.pvp ?: return
+        val body = JSONObject().put("token", token).put("since", since).put("state", PvpLayout.pack(g)).put(
+            "info", JSONObject().put("day", g.day).put("wave", g.waveIndex).put("heart", g.heartHp.toInt()).put("renown", g.renown).put("over", g.gameOver || g.victory),
+        )
+        val s = server; val c = code
+        busy = true
+        bg {
+            val r = runCatching { Online.request(s, "POST", "/pvp/$c/state", body) }
+            ui {
+                busy = false
+                if (phase != Phase.MATCH || code != c) return@ui
+                r.onSuccess { o ->
+                    failures = 0; problem = null
+                    val before = players.filter { it.left }.map { it.seat }.toSet()
+                    players = readPlayers(o)
+                    players.filter { it.left && it.seat !in before }.forEach { notice(tr("${it.name} hat das PvP-Spiel verlassen.", "${it.name} left the PvP game.")) }
+                    if (o.optBoolean("closed")) notice(tr("Der Gastgeber hat das PvP-Spiel beendet.", "The host ended the PvP game."))
+                    since = maxOf(since, o.optLong("version"))
+                    val states = o.optJSONArray("states")
+                    if (states != null) for (k in 0 until states.length()) {
+                        val e = states.getJSONObject(k)
+                        val st = e.optInt("seat")
+                        if (st == seat || st !in 0 until l.players) continue
+                        PvpLayout.unpack(g, l.territoryOfSeat(st), e.optString("state"))
+                    }
+                }.onFailure { failed(it, notice) }
+            }
+        }
+    }
+
+    private fun failed(e: Throwable, notice: (String) -> Unit) {
+        failures++
+        problem = why(e)
+        if (e is Online.Failure && e.status == 404) {
+            notice(tr("Das PvP-Spiel gibt es nicht mehr.", "The PvP game no longer exists."))
+            reset()
+        } else if (failures == 3) notice(tr("PvP: Verbindung stockt – $problem", "PvP: connection stalling – $problem"))
+    }
+}

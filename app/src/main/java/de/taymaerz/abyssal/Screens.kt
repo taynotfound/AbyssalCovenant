@@ -945,6 +945,14 @@ class Screens(private val a: MainActivity) {
                 },
                 state = if (Coop.active) stateChip(tr("aktiv", "active"), Pal.GOOD, fill = true) else null,
             ) { coop() }
+            item(Icon.SWORD, tr("Multiplayer PvP", "Multiplayer PvP"),
+                when (Pvp.phase) {
+                    Pvp.Phase.LOBBY -> tr("Raum ${Pvp.code} · ${Pvp.players.size} Spieler · wartet auf Start", "Room ${Pvp.code} · ${Pvp.players.size} players · waiting to start")
+                    Pvp.Phase.MATCH -> tr("Im Spiel · ${Pvp.players.size} Spieler", "In game · ${Pvp.players.size} players")
+                    Pvp.Phase.NONE -> tr("Jeder sein Gebiet, Neutren dazwischen. Bis zu ${de.taymaerz.abyssal.core.PvpLayout.MAX_PLAYERS} Spieler.", "Everyone their own territory, Neutra in between. Up to ${de.taymaerz.abyssal.core.PvpLayout.MAX_PLAYERS} players.")
+                },
+                state = if (Pvp.active) stateChip(tr("aktiv", "active"), Pal.GOOD, fill = true) else null,
+            ) { pvp() }
             item(Icon.GEAR, tr("Einstellungen", "Settings"), tr("Musik, Geräusche, Vibration, Effekte, Grubba.", "Music, sounds, vibration, effects, Grubba, language.")) { settings() }
             item(Icon.TABLET, tr("Nach Update suchen", "Check for updates"), tr("Fragt GitHub nach einem neueren Build.", "Asks GitHub for a newer build.")) { a.sheet?.close(); a.checkForUpdates(false) }
             item(Icon.CANDLE, tr("Tipps wiederholen", "Repeat tips"), tr("Grubba erklärt alles noch einmal.", "Grubba explains everything again.")) { a.resetTips(); a.sheet?.close(); a.toast(tr("Grubba erzählt wieder.", "Grubba is talking again.")) }
@@ -955,26 +963,28 @@ class Screens(private val a: MainActivity) {
         }
     }
 
+    /** Eingabefeld für Name, Code und Server (Koop, PvP). */
+    private fun field(value: String, hint: String, max: Int, caps: Boolean, set: (String) -> Unit) = android.widget.EditText(a).apply {
+        setText(value); this.hint = hint; isSingleLine = true
+        inputType = android.text.InputType.TYPE_CLASS_TEXT or (if (caps) android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS else android.text.InputType.TYPE_TEXT_VARIATION_URI)
+        filters = arrayOf(android.text.InputFilter.LengthFilter(max))
+        setTextColor(Pal.TEXT); setHintTextColor(Pal.MUTED); typeface = Pal.SANS_BOLD
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15f * Pal.textScale)
+        background = Ui.panelBg(a, 10f, android.graphics.Color.parseColor("#1F1A16"), android.graphics.Color.parseColor("#181410"), Pal.BORDER, 1f)
+        setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
+        addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(e: android.text.Editable?) { set(e?.toString() ?: "") }
+        })
+    }
+
     /** Koop-Kampagne: eigene Partie öffnen, beitreten oder verlassen. */
     fun coop() {
         val prefs = a.prefs
         var name = prefs.getString("mpName", null) ?: ""
         var server = prefs.getString("mpServer", null) ?: Online.DEFAULT_SERVER
         var code = ""
-        fun field(value: String, hint: String, max: Int, caps: Boolean, set: (String) -> Unit) = android.widget.EditText(a).apply {
-            setText(value); this.hint = hint; isSingleLine = true
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or (if (caps) android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS else android.text.InputType.TYPE_TEXT_VARIATION_URI)
-            filters = arrayOf(android.text.InputFilter.LengthFilter(max))
-            setTextColor(Pal.TEXT); setHintTextColor(Pal.MUTED); typeface = Pal.SANS_BOLD
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15f * Pal.textScale)
-            background = Ui.panelBg(a, 10f, android.graphics.Color.parseColor("#1F1A16"), android.graphics.Color.parseColor("#181410"), Pal.BORDER, 1f)
-            setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
-            addTextChangedListener(object : android.text.TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-                override fun afterTextChanged(e: android.text.Editable?) { set(e?.toString() ?: "") }
-            })
-        }
         fun remember() = prefs.edit().putString("mpName", name.trim()).putString("mpServer", server.trim()).apply()
         open(null) { s ->
             s.header(Icon.FOLLOWERS, tr("Koop-Kampagne", "Co-op campaign"), tr("Bis zu vier Spieler, ein Herzstein.", "Up to four players, one Heartstone."))
@@ -1011,6 +1021,74 @@ class Screens(private val a: MainActivity) {
                         if (code.trim().length != 5) { a.toast(tr("Der Code hat fünf Zeichen.", "The code has five characters.")); return@button }
                         remember()
                         a.joinCoop(server, code, name.trim().ifEmpty { tr("Wächter", "Watcher") }) { err -> if (err != null) a.toast(err) else { a.sheet?.close(); a.toast(tr("Du wachst jetzt mit.", "You are keeping watch now.")) } }
+                    }, 6f)
+                    s.section(tr("Server", "Server"))
+                    s.add(field(server, Online.DEFAULT_SERVER, 120, false) { server = it })
+                }
+            }
+        }
+    }
+
+    /** Multiplayer PvP: Raum öffnen, beitreten, starten, Mitspieler sehen, verlassen. */
+    fun pvp() {
+        val prefs = a.prefs
+        var name = prefs.getString("mpName", null) ?: ""
+        var server = prefs.getString("mpServer", null) ?: Online.DEFAULT_SERVER
+        var code = ""
+        fun remember() = prefs.edit().putString("mpName", name.trim()).putString("mpServer", server.trim()).apply()
+        fun roster(): String = Pvp.players.joinToString("\n") { p ->
+            val me = if (p.seat == Pvp.seat) tr(" (du)", " (you)") else ""
+            val host = if (p.seat == 0) tr(" · Gastgeber", " · host") else ""
+            val state = when {
+                p.left -> tr(" · gegangen", " · left")
+                Pvp.inMatch -> tr(" · Tag ${p.day} · Welle ${p.wave} · Herz ${p.heart} · Ruhm ${p.renown}", " · day ${p.day} · wave ${p.wave} · heart ${p.heart} · renown ${p.renown}") + if (p.over) tr(" · fertig", " · done") else ""
+                else -> ""
+            }
+            "${p.seat + 1}. ${p.name}$me$host$state"
+        }.ifEmpty { tr("Verbinde …", "Connecting …") }
+        val n = de.taymaerz.abyssal.core.PvpLayout
+        open(null) { s ->
+            s.header(Icon.SWORD, tr("Multiplayer PvP", "Multiplayer PvP"), tr("Vorerst wie das normale Spiel – auf einer gemeinsamen Karte.", "For now just like the normal game – on a shared map."))
+            when (Pvp.phase) {
+                Pvp.Phase.LOBBY -> {
+                    s.add(Ui.text(a, Pvp.code, 40f, Pal.GOLD, bold = true).apply { gravity = android.view.Gravity.CENTER; letterSpacing = 0.2f })
+                    s.para(tr("Gib den Code weiter. Jeder spielt sein eigenes Gebiet wie im normalen Spiel; dazwischen liegen Neutren, die niemand abbauen oder bebauen kann.",
+                        "Share the code. Everyone plays their own territory like in the normal game; between them lie Neutra that nobody can dig or build on."), Pal.DIM, 13f)
+                    s.section(tr("Spieler", "Players"))
+                    s.add(liveText({ roster() }, 14f))
+                    s.add(liveText({ val p = Pvp.players.size.coerceAtLeast(1); tr("Karte: $p Gebiete, ${n.neutrumCount(p)} Neutren", "Map: $p territories, ${n.neutrumCount(p)} Neutra") }, 12f))
+                    Pvp.problem?.let { s.para(it, Pal.EMBER, 12f) }
+                    s.add(Ui.button(a, tr("Code teilen", "Share code"), primary = false) { TurnAlerts.share(a, Pvp.code, tr("Multiplayer PvP", "Multiplayer PvP")) }, 6f)
+                    if (Pvp.host) s.add(Ui.button(a, tr("Spiel starten", "Start game")) {
+                        Pvp.start { err -> if (err != null) a.toast(err) else a.toast(tr("Startet …", "Starting …")) }
+                    }, 4f)
+                    else s.para(tr("Warte, bis ${Pvp.nameOf(0)} startet …", "Waiting for ${Pvp.nameOf(0)} to start …"), Pal.MUTED, 12f)
+                    s.add(Ui.button(a, tr("Raum verlassen", "Leave room"), primary = false) { a.leavePvp(); refresh() }, 4f)
+                }
+                Pvp.Phase.MATCH -> {
+                    s.para(tr("Dein Gebiet liegt ganz links. Rechts folgen Neutren und die Gebiete der anderen – sie aktualisieren sich alle paar Sekunden. Dein normaler Spielstand ruht so lange.",
+                        "Your territory is on the far left. To the right follow Neutra and the others' territories – they update every few seconds. Your normal save rests meanwhile."), Pal.DIM, 13f)
+                    s.section(tr("Spieler", "Players"))
+                    s.add(liveText({ roster() }, 14f))
+                    Pvp.problem?.let { s.para(it, Pal.EMBER, 12f) }
+                    s.add(Ui.button(a, tr("PvP verlassen und zum eigenen Bund", "Leave PvP and return to your Covenant")) { a.leavePvp(); a.sheet?.close() }, 6f)
+                }
+                Pvp.Phase.NONE -> {
+                    s.para(tr("Jeder führt seinen eigenen Bund in seinem Gebiet (26 × 38). Pro Mitspieler kommen ein Gebiet und Neutren (28 × 28) dazu: 2 Spieler → 3 Neutren, 3 → 4, 4 → 6. Ein Neutrum lässt sich weder abbauen noch bebauen.",
+                        "Everyone runs their own Covenant in their territory (26 × 38). Each player adds a territory and Neutra (28 × 28): 2 players → 3 Neutra, 3 → 4, 4 → 6. A Neutrum can be neither dug nor built on."), Pal.DIM, 12f)
+                    s.section(tr("Dein Name", "Your name"))
+                    s.add(field(name, tr("Name", "Name"), 20, false) { name = it })
+                    s.section(tr("Raum öffnen", "Open a room"))
+                    s.add(Ui.button(a, tr("Als Gastgeber öffnen", "Open as host")) {
+                        remember(); a.prepareForPvp()
+                        Pvp.create(server, name.trim().ifEmpty { tr("Spieler 1", "Player 1") }) { err -> if (err != null) a.toast(err) else refresh() }
+                    }, 4f)
+                    s.section(tr("Beitreten", "Join"))
+                    s.add(field(code, "ABCDE", 5, true) { code = it.uppercase() })
+                    s.add(Ui.button(a, tr("Beitreten", "Join")) {
+                        if (code.trim().length != 5) { a.toast(tr("Der Code hat fünf Zeichen.", "The code has five characters.")); return@button }
+                        remember(); a.prepareForPvp()
+                        Pvp.join(server, code, name.trim().ifEmpty { tr("Spieler", "Player") }) { err -> if (err != null) a.toast(err) else refresh() }
                     }, 6f)
                     s.section(tr("Server", "Server"))
                     s.add(field(server, Online.DEFAULT_SERVER, 120, false) { server = it })

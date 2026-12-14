@@ -14,8 +14,8 @@ import kotlin.math.max
  *    wie weit er kommt. Die Gewichte werden nach jeder Welle nachgeführt (gleitender Mittelwert)
  *    und bestimmen per Softmax, welche Verstärkung die nächste Welle bekommt.
  */
-class Lichtwacht {
-    val danger = FloatArray(Game.W * Game.H)
+class Lichtwacht(private val w: Int = Game.TW, private val h: Int = Game.H) {
+    val danger = FloatArray(w * h)
     val weights = FloatArray(HeroType.entries.size) { 1f }
     private val dealt = FloatArray(HeroType.entries.size)
     private val progress = FloatArray(HeroType.entries.size)
@@ -29,11 +29,11 @@ class Lichtwacht {
     private fun learn(tile: Int, v: Float) {
         if (tile !in danger.indices) return
         danger[tile] = (danger[tile] + v).coerceAtMost(12f)
-        val x = tile % Game.W; val y = tile / Game.W
+        val x = tile % w; val y = tile / w
         for ((dx, dy) in NEIGHBORS) {
             val nx = x + dx; val ny = y + dy
-            if (nx in 0 until Game.W && ny in 0 until Game.H) {
-                val n = ny * Game.W + nx
+            if (nx in 0 until w && ny in 0 until h) {
+                val n = ny * w + nx
                 danger[n] = (danger[n] + v * 0.35f).coerceAtMost(12f)
             }
         }
@@ -92,9 +92,10 @@ class Lichtwacht {
         out.fill(Float.MAX_VALUE)
         val pq = PriorityQueue<Long>()
         fun push(i: Int, c: Float) { out[i] = c; pq.add((java.lang.Float.floatToIntBits(c).toLong() shl 32) or i.toLong()) }
-        for (i in 0 until Game.W * Game.H) {
+        for (i in 0 until w * h) {
             if (!g.walkable(i)) continue
-            val x = i % Game.W; val y = i / Game.W
+            val x = i % w; val y = i / w
+            if (!g.own(x, y)) continue
             if (NEIGHBORS.any { (dx, dy) -> g.inside(x + dx, y + dy) && g.tiles[g.idx(x + dx, y + dy)] == Tile.HEART }) push(i, 0f)
         }
         while (pq.isNotEmpty()) {
@@ -102,7 +103,7 @@ class Lichtwacht {
             val i = (e and 0xffffffffL).toInt()
             val c = java.lang.Float.intBitsToFloat((e ushr 32).toInt())
             if (c > out[i]) continue
-            val x = i % Game.W; val y = i / Game.W
+            val x = i % w; val y = i / w
             for ((dx, dy) in NEIGHBORS) {
                 val nx = x + dx; val ny = y + dy
                 if (!g.inside(nx, ny)) continue
