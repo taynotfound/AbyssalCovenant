@@ -338,7 +338,7 @@ enum class Body(
     INDIEN_ELEFANT("Belagerungselefant|Siege Elephant", factionStats(Role.BELAGERER, 3, DamageType.HIEB), Faction.INDIEN.color, unitInfo(Role.BELAGERER), Faction.INDIEN, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
 
     // ---------- Vietnamesische Fabelwesen ----------
-    VIET_RONG("Rồng-Wächter|Rong Warden", factionStats(Role.FRONT, 1, DamageType.FEUER), Faction.VIETNAM.color, unitInfo(Role.FRONT), Faction.VIETNAM, 1),
+    VIET_RONG("Rong-Wächter|Rong Warden", factionStats(Role.FRONT, 1, DamageType.FEUER), Faction.VIETNAM.color, unitInfo(Role.FRONT), Faction.VIETNAM, 1),
     VIET_LAC_SCHUETZE("Lạc-Schütze|Lac Archer", factionStats(Role.FERN, 1, DamageType.HIEB), Faction.VIETNAM.color, unitInfo(Role.FERN), Faction.VIETNAM, 1),
     VIET_THAN_GEIST("Thần-Geist|Than Spirit", factionStats(Role.STUETZE, 1, DamageType.DUNKEL), Faction.VIETNAM.color, unitInfo(Role.STUETZE), Faction.VIETNAM, 1),
     VIET_NGHE("Nghê-Löwe|Nghe Lion", factionStats(Role.FRONT, 2, DamageType.HIEB, 1.05f), Faction.VIETNAM.color, unitInfo(Role.FRONT), Faction.VIETNAM, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),

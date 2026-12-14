@@ -137,7 +137,7 @@ class FeatureShotsTest {
             g.spawnCreature(Body.UNTOT_SKELETT).apply { x = 13.5f; y = 31.6f }
             g.mapVersion++
             val v = view(ctx, g, w, h)
-            shoot(v, File(out, "works.png"), 9f, 29.5f)
+            shoot(v, File(out, "works.png"), 7f, 29.5f)
             shoot(v, File(out, "battalion.png"), 18f, 30.5f, 2.3f)
         }
 

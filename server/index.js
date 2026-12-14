@@ -38,7 +38,7 @@ const MAX_CHAT = 200;
 const MAX_BODY = 8 * 1024;
 const TURN_CHOICES = [0, 60, 120, 300, 3600, 86400]; // Sekunden; 0 = ohne Zeitlimit
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // ohne I, O, 0, 1
-const MOVE_RE = /^(pick:[A-Z0-9_]+(,[A-Z0-9_]+){0,5}|attack:\d{1,2}|pact:\d{1,2}|muster|recruit)$/;
+const MOVE_RE = /^(pick:[A-Za-z0-9_]+(,[A-Za-z0-9_]+){0,5}|attack:\d{1,2}|pact:\d{1,2}|muster|recruit)$/;
 const RULES_RE = /^[a-z]+=\d(,[a-z]+=\d){0,7}$/;
 const ELO_K = 24;
 const AI_NAME = 'KI';
