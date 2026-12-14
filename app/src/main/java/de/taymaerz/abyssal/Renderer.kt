@@ -84,6 +84,8 @@ class Renderer {
     private val fill = Paint(0).apply { isFilterBitmap = false }
     private val stroke = Paint(0).apply { isFilterBitmap = false; style = Paint.Style.STROKE; strokeCap = Paint.Cap.SQUARE; strokeJoin = Paint.Join.MITER }
     private val bmpPaint = Paint(0).apply { isFilterBitmap = false }
+    private val wreckPaint = Paint(0).apply { isFilterBitmap = false;
+        colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0.45f); postConcat(ColorMatrix(floatArrayOf(0.82f, 0f, 0f, 0f, 4f, 0f, 0.78f, 0f, 0f, 4f, 0f, 0f, 0.76f, 0f, 4f, 0f, 0f, 0f, 1f, 0f))) }) }
     private val dimPaint = Paint(0).apply { isFilterBitmap = false;
         colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0.15f); postConcat(ColorMatrix(floatArrayOf(0.55f, 0f, 0f, 0f, 0f, 0f, 0.55f, 0f, 0f, 0f, 0f, 0f, 0.6f, 0f, 0f, 0f, 0f, 0f, 1f, 0f))) })
     }
@@ -915,7 +917,7 @@ class Renderer {
     /** Reste eines zerstörten Raums: zertretener Schmuck in der Farbe des Raums und Schutt. */
     private fun drawRoomRuin(c: Canvas, x: Int, y: Int, type: RoomType) {
         val own = "r_" + type.name.lowercase()
-        if (Sprites.has(own) && hash(y * Game.TW + x, 63) % 2 == 0) blit(c, Sprites.get("$own#rotR#cool"), x.toFloat(), y.toFloat() + 2 * P, paint = dimPaint)
+        if (Sprites.has(own) && hash(y * Game.TW + x, 63) % 2 == 0) blit(c, Sprites.get("$own#rotR"), x.toFloat(), y.toFloat() + 2 * P, paint = wreckPaint)
         var h = (y * Game.TW + x) * 2654435761L
         val tint = scale(type.color, 0.55f)
         for (n in 0 until 7) {

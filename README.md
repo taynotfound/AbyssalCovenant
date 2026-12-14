@@ -749,6 +749,22 @@ Körper und haben Horn, Auge, Zähne und eine Zunge, die ab und zu herausschnell
 
 <img src="docs/screenshots/features/hydra.png" width="520">
 
+### Böden und Ruinen
+
+Jeder Nahrungsraum eines Volks hat seinen eigenen Boden. Es gibt 18 Muster: Dielen, Ackerfurchen, Tatami, Mosaik,
+Lava mit glühenden Rissen, Schwefel, Eis mit Sprüngen, Moos, Gras, Stroh, Kopfstein, Eisenplatten, rissiger
+Schlamm, Wasser, Teppich, Grabplatten, Lebkuchen und leuchtende Pilzerde. Der Raum färbt sie in seiner Farbe ein,
+und die Raumdeko steht obendrauf.
+
+<img src="docs/screenshots/features/boeden.png" width="720">
+
+Zerstörte Bauten bleiben als Ruine stehen, bis du sie neu baust. Die Ruine ist der untere Teil des eigenen Bildes
+mit einer gezackten Bruchkante. Sie ist verkohlt und von Steinhaufen umgeben, zwei Rauchfäden steigen auf und Glut
+glimmt nach. In zerstörten Räumen liegt die Deko umgestürzt im Schutt. Ruinen werden im Spielstand gespeichert und
+entstehen auch durch PvP-Überfälle. Oben im Bild die Ruinen, darunter die Bauten unversehrt, unten zerstörte Räume.
+
+<img src="docs/screenshots/features/ruinen.png" width="420">
+
 Gebastelte Kreaturen tragen den Körper ihres Rumpf-Urwesens. Der Helm sitzt über den Augen. Weitere Köpfe wachsen
 auf eigenen Hälsen und nicken jeder im eigenen Takt, und der Umhang weht hinter dem Rücken.
 
