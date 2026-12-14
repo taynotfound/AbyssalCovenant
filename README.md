@@ -372,23 +372,103 @@ Die weiteren 25 Fraktionen spielen dieselben drei Systeme unter eigenem Namen �
 - **Sechs Fallenwirkungen, 32 Fallen:** Spieße, Funken, Nebel, Ketten, Brand und Netz – jede Fraktion gibt ihrer Falle nur einen eigenen Namen.
 - **Neue Zufallsereignisse:** ein Beben (Naturkatastrophe mit Wahl) und Söldner am Tor, die für Gold in den Farben einer fremden Fraktion mitkämpfen.
 
-## Der Vorbote
+## Der Vorbote und die Heldenschmiede
 
-Ein Held des Bundes kämpft von Anfang an mit: der **Vorbote**. Er sammelt Erfahrung aus jedem Treffer und jedem gefallenen Helden, steigt bis **Stufe 10** auf und schaltet dabei sechs Fähigkeiten frei:
+Ein Held des Bundes kämpft von Anfang an mit: der **Vorbote**. Wer er ist, bestimmst du in der **Heldenschmiede**
+im Hauptmenü. Der gewählte Held führt jedes neue Spiel an, auch im PvP.
 
-| Stufe | Fähigkeit | Wirkung |
-|---|---|---|
-| 2 | Wucht | +25 % Schaden |
-| 3 | Gefolge | +2 Plätze im Gefolge |
-| 4 | Rudelruf | Kreaturen in seiner Nähe +10 % Schaden |
-| 5 | Hornhaut | +30 % Leben |
-| 6 | Schrecken | Helden in seiner Nähe werden langsamer |
-| 7 | Regeneration | heilt sich ständig selbst |
+**Helden der Tiefe:** Acht vorgefertigte Helden mit eigener Gestalt, Geschichte und Gabe stehen zur Wahl, dazu der
+klassische Vorbote:
 
-- **Gefolge:** Alle 25 s wirbt er eine Einheit der eigenen Fraktion (Stufe 1) an, kostenlos, bis das Gefolge voll ist (1 + Stufe/2, mit *Gefolge* +2). Die Einheiten zählen wie normale Kreaturen und kosten Nahrung im Unterhalt.
-- **Fällt er,** liegt er 45 s danieder und steht dann wieder an der Halle – ohne Stufenverlust.
+| Held | Herkunft | Wesenszüge | Gabe |
+|---|---|---|---|
+| Morgrah, die Aschenmutter | Schamane | Visionär | Schrecken |
+| Brannoc Eisenkiefer | Kriegsherr | Hünenhaft, Zäh | Wucht |
+| Ysolde die Stille | Gelehrter | Grübler | Gelehrsamkeit |
+| Kesk Silberfinger | Händlerfürst | Krämerblut | Krämerseele |
+| Grumbart Tiefenmaß | Baumeister | Lotgeboren | Baumeister |
+| Vaela Rauchzunge | Volksredner | Schöngeist, Silberzunge | Kriegsgesang |
+| Nyx Neunschatten | Schattenläufer | Flink, Adlerauge | Wirbelhieb |
+| Der Graue Pilger | Vorbote | Stoisch, Belesen | Feldscher |
+
+**Eigene Helden:** Du gibst Name, Titel und eine kurze Geschichte ein und wählst eine von 22 Gestalten und eine von
+8 Herkünften. Jede Herkunft verteilt 9 Punkte auf die Disziplinen. Dazu kommen **8 Schmiedepunkte**:
+
+- Ein Disziplinpunkt kostet 1 Schmiedepunkt, höchstens 3 je Disziplin.
+- Ein Wesenszug kostet 1 Schmiedepunkt, höchstens 2. Jeder gibt +2 auf eine Disziplin und −1 auf eine andere.
+- Eine Gabe kostet 3 Schmiedepunkte: eine Fähigkeit von Anfang an.
+
+Die vorgefertigten Helden folgen derselben Rechnung. Du kannst bis zu 12 eigene Helden speichern.
+
+**Der Heldenbogen** (im Spiel: Menü → Held) hat drei Teile:
+
+- **Disziplinen** werden vergeben und trainiert. Jede Stufe (bis 10) bringt 2 Punkte. Ein Training kostet
+  40 + 30 × Wert Gold, dauert etwa 2 Minuten (mit Bildung kürzer) und bringt einen weiteren Punkt. Der Höchstwert ist
+  10; Eigenschaften können darüber hinaus wirken.
+
+  | Disziplin | Wirkung je Punkt |
+  |---|---|
+  | Mentale Stärke | −4 % Ausfallzeit nach einem Sturz, +1 % Expeditionserfolg |
+  | Intelligenz | +3 % Forschung |
+  | Bildung | +6 % Erfahrung, Training 5 % schneller, +1 % Forschung |
+  | Imaginationskraft | +3 % Essenz |
+  | Räumliches Vorstellungsvermögen | +3 % Grabtempo, Räume und Bauten 1,5 % billiger |
+  | Künstlerische Kreativität | mehr Hingabe, mehr Beliebtheit |
+  | Körperliche Stärke | +6 % Schaden |
+  | Vitalität | +7 % Leben |
+  | Geschick | +4 % Angriffstempo, +2 % Lauftempo |
+  | Wahrnehmung | +1,5 % Expeditionserfolg, +2 % gegen mythische Wesen |
+  | Charisma | +1 Gefolge je 3 Punkte, +1 Anhängerplatz je 2 Punkte, viel Beliebtheit |
+  | Feilschen | +2 % Gold, Händler verlangen 3 % weniger |
+
+- **Fähigkeiten** werden von Disziplinen freigeschaltet. Einige gibt es nur als **Tat**, also durch Ereignisse oder
+  den Spielverlauf:
+
+  | Fähigkeit | Braucht | Wirkung |
+  |---|---|---|
+  | Wucht | Stärke 4 | +25 % Schaden |
+  | Gefolge | Charisma 4 | +2 Plätze im Gefolge |
+  | Rudelruf | Charisma 5, Mentale Stärke 3 | Kreaturen in seiner Nähe +10 % Schaden |
+  | Hornhaut | Vitalität 4 | +30 % Leben |
+  | Schrecken | Mentale Stärke 5, Imagination 3 | Helden in seiner Nähe werden langsamer |
+  | Regeneration | Vitalität 6, Mentale Stärke 2 | heilt sich ständig |
+  | Wirbelhieb | Geschick 5, Stärke 3 | trifft zwei weitere Helden mit halber Wucht |
+  | Feldscher | Bildung 4, Vitalität 3 | Kreaturen in seiner Nähe heilen 2 Leben/s |
+  | Stratege | Intelligenz 5, Räumlich 3 | Kreaturen in seiner Nähe nehmen 10 % weniger Schaden |
+  | Baumeister | Räumlich 6 | Räume und Bauten 15 % billiger |
+  | Schatzspürer | Wahrnehmung 5 | +10 % Gold, im PvP jeden Morgen ein verborgener Fundort |
+  | Krämerseele | Feilschen 5, Charisma 2 | Händler −15 %, +10 % Gold |
+  | Kriegsgesang | Kunst 5, Charisma 3 | mehr Hingabe, alle Kreaturen +5 % Schaden |
+  | Gelehrsamkeit | Intelligenz 6, Bildung 4 | +15 % Forschung |
+  | Traumweber | Imagination 6, Kunst 2 | +15 % Essenz |
+  | Eiserner Wille | Mentale Stärke 7 | halb so lange am Boden |
+  | *Bestienbann* | Tat: ein mythisches Wesen erschlagen | Wesen beißen nicht mehr, Angriffe +10 % |
+  | *Fährmannsgruß* | Tat: das Tor zum Hades geöffnet | höchstens 10 s am Boden |
+  | *Heldentöter* | Tat: 40 Helden eigenhändig erschlagen | +20 % Schaden |
+  | *Riesenfreund* | Tat: Pakt mit den Riesen | ein Riese mehr je Welle |
+
+- **Eigenschaften** entstehen aus dem Spielverlauf und verschieben die Disziplinen:
+
+  | Eigenschaft | Entsteht durch | Wirkung |
+  |---|---|---|
+  | Veteran | 15 Wellen überstehen | +1 Vitalität, +1 Mentale Stärke |
+  | Blutrausch | 50 Helden eigenhändig | +2 Stärke, −1 Charisma |
+  | Narbenträger | 5-mal fallen | +2 Vitalität, −1 Geschick |
+  | Unbeugsam | 12-mal fallen | +3 Mentale Stärke |
+  | Goldgier | an 5 Morgen 1000 Gold | +2 Feilschen, −1 Kunst |
+  | Entdecker | 3 Fundorte lösen | +2 Wahrnehmung |
+  | Bestienjäger | 2 mythische Wesen | +1 Stärke, +1 Wahrnehmung |
+  | Tyrann | an 5 Morgen 75 Furcht | +1 Mentale Stärke, +1 Stärke, −2 Charisma |
+  | Geliebt | an 5 Morgen 80 Hingabe | +2 Charisma, +1 Kunst |
+  | Bücherwurm | 15 Technologien | +2 Bildung, +1 Intelligenz |
+  | Bauherr | 250 Raumfelder | +2 Räumlich |
+
+- **Beliebtheit** ergibt sich aus Charisma, Kunst, Stufe und Taten. Sie zählt später für das Abwerben von Helden.
+- **Gefolge:** Alle 25 s wirbt er eine Einheit der eigenen Fraktion (Stufe 1) an, kostenlos, bis das Gefolge voll ist.
+- **Fällt er,** liegt er 45 s danieder (mit Mentaler Stärke kürzer) und steht dann wieder an der Halle, ohne Stufenverlust.
 - Er zählt nicht als Brutplatz-Kreatur, lässt sich nicht fusionieren und nicht auf Expedition schicken.
-- Nachlesen im Menü unter **Vorbote**; Stufe, Erfahrung und Gefolge stehen im Spielstand (Version 4, ältere Spielstände bekommen ihn beim Laden).
+- Der ganze Heldenbogen steht im Spielstand. Ältere Spielstände behalten den klassischen Vorboten und bekommen
+  die Punkte ihrer Stufen zum Vergeben.
 
 Noch nicht umgesetzt (Ideen für später): Mehrspieler und Matchmaking (das Spiel ist offline), ein echter Gegner-Fraktionszug mit neutraler Zone auf der Karte, Echtgeld gegen Technologiestrang.
 

@@ -828,6 +828,7 @@ class Renderer {
         cursor?.let { drawCursor(c, it, time) }
 
         bmpPaint.colorFilter = unitFilterCur
+        heraldLook = g.herald.look
         val drawables = ArrayList<Pair<Float, () -> Unit>>()
         for (imp in g.imps) if (!imp.held) drawables += imp.y to { drawImp(c, imp, time, 1f) }
         for (cr in g.creatures) if (!cr.held && cr.state != CreatureState.EXPEDITION && !(cr.state == CreatureState.VERWUNDET && cr.injuredUntilMs > 0))
@@ -885,6 +886,10 @@ class Renderer {
      * über die Palette ihrer Fraktion eingefärbt (Spielerfarbe): Bund natürlich, Asche hell, Stille dunkel.
      */
     private fun bodySprite(b: Body): String = bodySpriteName(b)
+    /** Die Gestalt des Vorboten aus der Heldenschmiede (vom Spiel jedes Bild gesetzt). */
+    var heraldLook: Body = Body.VORBOTE
+    private fun creatureSprite(cr: Creature): String =
+        if (cr.isHerald && heraldLook != Body.VORBOTE) bodySprite(heraldLook) else bodySprite(cr.body)
     /** Hängt eine Bildendung an den Namen, vor eventuellen Umwandlungen („knappe#cult“ → „knappe_a#cult“). */
     private fun suffix(base: String, s: String) = if ('#' in base) base.substringBefore('#') + s + "#" + base.substringAfter('#') else base + s
 
@@ -1053,7 +1058,7 @@ class Renderer {
     private val defaultGeo = Geo(listOf(6 to 6, 9 to 6), 8, 2, 13, 11, 10)
 
     fun drawCreature(c: Canvas, cr: Creature, x: Float, y: Float, scale: Float, time: Float, held: Boolean = false) {
-        val base = bodySprite(cr.body)
+        val base = creatureSprite(cr)
         // Blödsinn im Leerlauf: alle paar Sekunden schaut die Kreatur zur anderen Seite.
         val idle = cr.path.isEmpty() && cr.attackAnim <= 0.06f && !held
         val lookAround = idle && ((time * 0.31f + cr.id * 0.37f) % 3.4f) < 0.5f
@@ -1072,7 +1077,7 @@ class Renderer {
         val moving = cr.path.isNotEmpty() || held
         val attacking = cr.attackAnim > 0.06f
         val (frame, lift) = when {
-            attacking -> (if (cr.body == Body.SCHLACKENHAND || cr.body == Body.VORBOTE) "schlacke#hot" else suffix(base, "_a")) to 0f
+            attacking -> (if (cr.body == Body.SCHLACKENHAND || (cr.body == Body.VORBOTE && heraldLook == Body.VORBOTE)) "schlacke#hot" else suffix(base, "_a")) to 0f
             held -> cycle(base, true, time, cr.id.toFloat(), 14f)
             else -> cycle(base, moving, time, cr.id * 1.7f)
         }

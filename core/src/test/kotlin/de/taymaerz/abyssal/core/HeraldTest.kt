@@ -15,23 +15,21 @@ class HeraldTest {
     }
 
     @Test
-    fun levelsUnlockAbilitiesOneByOne() {
+    fun levelsBringPointsAndDisciplinesUnlockAbilities() {
         val h = Herald()
         assertEquals(1, h.level)
-        assertTrue(h.abilities.isEmpty())
-        assertEquals(HeraldAbility.WUCHT, h.nextAbility)
+        assertEquals(0, h.freePoints)
+        assertTrue(h.abilities.isEmpty(), "der klassische Vorbote beginnt ohne Fähigkeit")
         assertEquals(0, h.addXp(40f), "unter der Schwelle bleibt die Stufe")
         assertEquals(1, h.addXp(15f))
         assertEquals(2, h.level)
-        assertEquals(listOf(HeraldAbility.WUCHT), h.abilities)
-        assertEquals(HeraldAbility.GEFOLGE, h.nextAbility)
-        // Ein großer Sprung schaltet mehrere Fähigkeiten auf einmal frei
-        assertTrue(h.addXp(330f) >= 3)
-        assertTrue(h.abilities.size >= 4)
+        assertEquals(Herald.POINTS_PER_LEVEL, h.freePoints)
+        assertEquals(null, h.assign(Discipline.KRAFT))
+        assertEquals(listOf(HeraldAbility.WUCHT), h.abilities, "Körperliche Stärke 4 schaltet Wucht frei")
         // Über die höchste Stufe hinaus wächst nichts mehr
         h.addXp(100_000f)
         assertEquals(Herald.MAX_LEVEL, h.level)
-        assertEquals(HeraldAbility.entries.size, h.abilities.size)
+        assertEquals((Herald.MAX_LEVEL - 1) * Herald.POINTS_PER_LEVEL - 1, h.freePoints)
         assertEquals(1f, h.progress, 0.001f)
     }
 
@@ -43,11 +41,15 @@ class HeraldTest {
         val dmg1 = c.attack
         g.herald.level = 6
         g.applyChampionStats()
-        assertTrue(c.maxHp > hp1 * 1.5f)
-        assertTrue(c.attack > dmg1 * 1.4f)
-        // Hornhaut (Stufe 5) und Wucht (Stufe 2) stecken in den Vielfachen
+        assertTrue(c.maxHp > hp1 * 1.4f)
+        assertTrue(c.attack > dmg1 * 1.35f)
+        // Vitalität und Stärke heben Leben und Schaden weiter
+        g.herald.freePoints = 2
+        g.assignDiscipline(Discipline.VITALITAET)
+        g.assignDiscipline(Discipline.KRAFT)
         assertTrue(g.herald.has(HeraldAbility.HORNHAUT))
         assertTrue(g.herald.has(HeraldAbility.WUCHT))
+        assertTrue(c.maxHp > hp1 * 1.8f)
     }
 
     @Test

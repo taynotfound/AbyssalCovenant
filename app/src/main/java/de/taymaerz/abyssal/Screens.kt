@@ -44,6 +44,12 @@ import de.taymaerz.abyssal.core.ExpeditionTarget
 import de.taymaerz.abyssal.core.Legend
 import de.taymaerz.abyssal.core.Herald
 import de.taymaerz.abyssal.core.HeraldAbility
+import de.taymaerz.abyssal.core.Discipline
+import de.taymaerz.abyssal.core.HeroTrait
+import de.taymaerz.abyssal.core.HeroDesign
+import de.taymaerz.abyssal.core.Origin
+import de.taymaerz.abyssal.core.assignDiscipline
+import de.taymaerz.abyssal.core.trainDiscipline
 import de.taymaerz.abyssal.core.Game
 import de.taymaerz.abyssal.core.Imp
 import de.taymaerz.abyssal.core.MIN_ROOM_TILES
@@ -1137,7 +1143,7 @@ class Screens(private val a: MainActivity) {
                 else tr("Öffnet nach der ersten geschlagenen Welle.", "Opens after the first wave is beaten."),
                 state = if (g.marketOpen && g.marketOffers.isNotEmpty()) stateChip("${g.marketOffers.size}", Pal.GOLD, fill = true) else null,
             ) { market() }
-            item(Icon.STAR, tr("Vorbote", "Herald"), tr("Stufe ${g.herald.level} von ${Herald.MAX_LEVEL} · Gefolge ${g.warbandSize()}/${g.herald.warbandCap}", "Level ${g.herald.level} of ${Herald.MAX_LEVEL} · retinue ${g.warbandSize()}/${g.herald.warbandCap}")) { herald() }
+            item(Icon.STAR, g.herald.name + (if (g.herald.freePoints > 0) " ★${g.herald.freePoints}" else ""), tr("Stufe ${g.herald.level} von ${Herald.MAX_LEVEL} · Gefolge ${g.warbandSize()}/${g.herald.warbandCap}", "Level ${g.herald.level} of ${Herald.MAX_LEVEL} · retinue ${g.warbandSize()}/${g.herald.warbandCap}")) { herald() }
             item(Icon.FOLLOWERS, tr("Koop-Kampagne", "Co-op campaign"),
                 when (Coop.role) {
                     Coop.Role.HOST -> tr("Offen · Code ${Coop.code} · ${Coop.guests.size} Mitwächter", "Open · code ${Coop.code} · ${Coop.guests.size} watchers")
@@ -1299,6 +1305,171 @@ class Screens(private val a: MainActivity) {
     }
 
     /** Alles, was sich einstellen lässt. Erreichbar aus dem Menü und vom Titelbild. */
+    // =====================================================================
+    // Heldenschmiede (Hauptmenü)
+    // =====================================================================
+
+    /** Die gespeicherten eigenen Helden. */
+    private fun customHeroes(): List<HeroDesign> = HeroDesign.listFromJson(a.prefs.getString("heroDesigns", null))
+    private fun saveCustomHeroes(list: List<HeroDesign>) = a.prefs.edit().putString("heroDesigns", HeroDesign.listToJson(list)).apply()
+
+    /** Der Held, mit dem das nächste Spiel beginnt (null: der klassische Vorbote). */
+    fun chosenHero(): HeroDesign? {
+        val id = a.prefs.getString("heroChosen", "") ?: ""
+        if (id.isEmpty()) return null
+        return (HeroDesign.PRESETS + customHeroes()).firstOrNull { it.id == id }
+    }
+
+    private fun designSummary(d: HeroDesign): String =
+        Discipline.entries.filter { d.eff(it) > 0 }.sortedByDescending { d.eff(it) }.take(5).joinToString(" · ") { "${it.short} ${d.eff(it)}" } +
+            (d.gift?.let { tr("\nGabe: ${it.label}", "\nGift: ${it.label}") } ?: "") +
+            (if (d.traits.isNotEmpty()) "\n" + d.traits.joinToString(", ") { it.label } else "")
+
+    /** Die Heldenschmiede: vorgefertigte und eigene Helden wählen, neue schmieden. */
+    fun heroForge() {
+        open(null) { s ->
+            s.header(Icon.STAR, tr("Heldenschmiede", "Hero Forge"), tr("Wähle oder schmiede deinen Vorboten", "Choose or forge your herald"))
+            s.para(tr("Der gewählte Held führt jedes neue Spiel als Vorbote an. Er wächst über Disziplinen, Fähigkeiten und Eigenschaften.",
+                "The chosen hero leads every new game as the herald. He grows through disciplines, abilities and traits."), Pal.DIM, 12.5f)
+            val chosen = a.prefs.getString("heroChosen", "") ?: ""
+            fun pick(d: HeroDesign) {
+                val sel = chosen == d.id
+                val desc = (if (d.title.isNotBlank()) d.title + " · " else "") + d.origin.label + "\n" + designSummary(d) +
+                    (if (d.lore.isNotBlank()) "\n" + d.lore else "")
+                s.add(Ui.card(a, bodyPreview(d.look), d.name, desc,
+                    state = if (sel) stateChip(tr("gewählt", "chosen"), Pal.GOOD, fill = true) else null, highlighted = sel) {
+                    a.prefs.edit().putString("heroChosen", d.id).apply()
+                    a.toast(tr("${d.name} führt dein nächstes Spiel an.", "${d.name} leads your next game."))
+                    refresh()
+                })
+            }
+            s.add(Ui.button(a, tr("Neuen Helden schmieden", "Forge a new hero")) { heroEditor(null) }, 2f)
+            val mine = customHeroes()
+            if (mine.isNotEmpty()) {
+                s.section(tr("Deine Helden", "Your heroes"))
+                for (d in mine) {
+                    pick(d)
+                    s.add(Ui.row(a,
+                        Ui.button(a, tr("Bearbeiten", "Edit"), primary = false) { heroEditor(d) },
+                        Ui.button(a, tr("Löschen", "Delete"), primary = false) {
+                            confirm(tr("${d.name} löschen?", "Delete ${d.name}?"), tr("Der Entwurf geht verloren. Laufende Spiele behalten ihn.", "The design is lost. Running games keep it."), tr("Löschen", "Delete")) {
+                                saveCustomHeroes(customHeroes().filter { it.id != d.id })
+                                if (chosen == d.id) a.prefs.edit().putString("heroChosen", "").apply()
+                                heroForge()
+                            }
+                        },
+                    ), 0f)
+                }
+            }
+            s.section(tr("Helden der Tiefe", "Heroes of the deep"))
+            pick(HeroDesign.classic())
+            HeroDesign.PRESETS.forEach { pick(it) }
+        }
+    }
+
+    private var draft: HeroDesign? = null
+
+    /** Der Editor: Name, Herkunft, Gestalt, Schmiedepunkte, Wesenszüge und Gabe. */
+    private fun heroEditor(edit: HeroDesign?) {
+        draft = edit ?: HeroDesign("custom-" + System.currentTimeMillis(), "", "", Origin.KRIEGSHERR, Origin.KRIEGSHERR.look, emptyMap())
+        open(null) { s ->
+            val d = draft!!
+            fun set(n: HeroDesign) { draft = n; refresh() }
+            s.header(Icon.STAR, if (edit == null) tr("Held schmieden", "Forge a hero") else d.name,
+                tr("Schmiedepunkte: ${d.left} von ${HeroDesign.BUDGET} frei", "Forge points: ${d.left} of ${HeroDesign.BUDGET} left"))
+
+            s.section(tr("Name und Titel", "Name and title"))
+            s.add(heroField(d.name, tr("Name", "Name"), 24) { draft = draft!!.copy(name = it) })
+            s.add(heroField(d.title, tr("Titel, z. B. „der Unbeugsame“", "Title, e.g. “the Unbowed”"), 28) { draft = draft!!.copy(title = it) }, 6f)
+
+            s.section(tr("Gestalt", "Shape"))
+            val looks = HeroDesign.LOOKS
+            val li = looks.indexOf(d.look).coerceAtLeast(0)
+            s.add(Ui.card(a, bodyPreview(d.look), d.look.label, tr("${li + 1} von ${looks.size}", "${li + 1} of ${looks.size}"),
+                state = Ui.row(a,
+                    Ui.button(a, "◀", primary = false) { set(d.copy(look = looks[(li - 1 + looks.size) % looks.size])) },
+                    Ui.button(a, "▶", primary = false) { set(d.copy(look = looks[(li + 1) % looks.size])) },
+                ), onClick = null))
+
+            s.section(tr("Herkunft", "Origin"))
+            for (o in Origin.entries) {
+                val sel = o == d.origin
+                s.add(Ui.card(a, null, o.label, o.info + "\n" + o.start.joinToString(" · ") { (dd, n) -> "${dd.short} $n" },
+                    state = if (sel) stateChip(tr("gewählt", "chosen"), Pal.GOOD, fill = true) else null, highlighted = sel) {
+                    set(d.copy(origin = o, look = if (d.look == d.origin.look) o.look else d.look))
+                })
+            }
+
+            s.section(tr("Disziplinen", "Disciplines"))
+            s.para(tr("Jeder Zusatzpunkt kostet einen Schmiedepunkt, höchstens ${HeroDesign.MAX_EXTRA} je Disziplin.", "Every extra point costs one forge point, at most ${HeroDesign.MAX_EXTRA} per discipline."), Pal.DIM, 12f)
+            for (dd in Discipline.entries) {
+                val ex = d.extra[dd] ?: 0
+                val e = d.eff(dd)
+                s.add(Ui.card(a, null, "${dd.label}  $e", dd.info + (if (ex > 0) tr("\nZusatz +$ex", "\nExtra +$ex") else ""),
+                    state = Ui.row(a,
+                        Ui.button(a, "−", primary = false, enabled = ex > 0) { set(d.copy(extra = d.extra + (dd to ex - 1))) },
+                        Ui.button(a, "+", enabled = ex < HeroDesign.MAX_EXTRA && d.left > 0) { set(d.copy(extra = d.extra + (dd to ex + 1))) },
+                    ), onClick = null))
+            }
+
+            s.section(tr("Wesenszüge (höchstens ${HeroDesign.MAX_TRAITS}, je ${HeroDesign.TRAIT_COST} Punkt)", "Dispositions (at most ${HeroDesign.MAX_TRAITS}, ${HeroDesign.TRAIT_COST} point each)"))
+            for (t in HeroTrait.entries.filter { it.born }) {
+                val on = t in d.traits
+                val can = on || (d.traits.size < HeroDesign.MAX_TRAITS && d.left >= HeroDesign.TRAIT_COST)
+                s.add(Ui.card(a, null, t.label, "${t.info}\n${t.shiftText}",
+                    state = if (on) stateChip(tr("gewählt", "chosen"), Pal.GOOD, fill = true) else null, highlighted = on, enabled = can) {
+                    if (can) set(d.copy(traits = if (on) d.traits - t else d.traits + t))
+                })
+            }
+
+            s.section(tr("Gabe (${HeroDesign.GIFT_COST} Punkte)", "Gift (${HeroDesign.GIFT_COST} points)"))
+            s.para(tr("Eine Fähigkeit von Anfang an, ganz gleich, was die Disziplinen sagen.", "One ability from the start, whatever the disciplines say."), Pal.DIM, 12f)
+            s.add(Ui.card(a, null, tr("Keine Gabe", "No gift"), tr("Die Punkte bleiben für Disziplinen und Wesenszüge.", "The points stay for disciplines and dispositions."),
+                state = if (d.gift == null) stateChip(tr("gewählt", "chosen"), Pal.GOOD, fill = true) else null, highlighted = d.gift == null) { set(d.copy(gift = null)) })
+            for (ab in HeraldAbility.entries.filter { !it.isDeed }) {
+                val on = d.gift == ab
+                val reached = ab.req.all { (dd, n) -> d.eff(dd) >= n }
+                val can = on || d.left + (if (d.gift != null) HeroDesign.GIFT_COST else 0) >= HeroDesign.GIFT_COST
+                s.add(Ui.card(a, iconPreview(Icon.STAR, null, if (on) Pal.GOLD else Pal.MUTED), ab.label,
+                    ab.info + "\n" + tr("Sonst ab: ", "Otherwise from: ") + ab.how + (if (reached) tr(" – schon erreicht", " – already reached") else ""),
+                    state = if (on) stateChip(tr("gewählt", "chosen"), Pal.GOOD, fill = true) else null, highlighted = on, enabled = can && !reached) {
+                    if (can && !reached) set(d.copy(gift = ab))
+                })
+            }
+
+            s.section(tr("Geschichte", "Story"))
+            s.add(heroField(d.lore, tr("Ein, zwei Sätze über deinen Helden (freiwillig)", "A sentence or two about your hero (optional)"), 200, multi = true) { draft = draft!!.copy(lore = it) })
+
+            s.add(Ui.button(a, tr("Held speichern", "Save hero")) {
+                val fin = draft!!.copy(name = draft!!.name.trim(), title = draft!!.title.trim(), lore = draft!!.lore.trim())
+                fin.problem()?.let { a.toast(it); return@button }
+                val list = customHeroes().filter { it.id != fin.id }
+                if (list.size >= 12 && edit == null) { a.toast(tr("Höchstens 12 eigene Helden.", "At most 12 own heroes.")); return@button }
+                saveCustomHeroes(list + fin)
+                a.prefs.edit().putString("heroChosen", fin.id).apply()
+                a.toast(tr("${fin.name} ist geschmiedet und führt dein nächstes Spiel an.", "${fin.name} is forged and leads your next game."))
+                heroForge()
+            }, 12f)
+            s.add(Ui.button(a, tr("Zurück", "Back"), primary = false) { heroForge() }, 6f)
+        }
+    }
+
+    private fun heroField(value: String, hint: String, max: Int, multi: Boolean = false, set: (String) -> Unit) = android.widget.EditText(a).apply {
+        setText(value); this.hint = hint; isSingleLine = !multi
+        inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
+            (if (multi) android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE else 0)
+        filters = arrayOf(android.text.InputFilter.LengthFilter(max))
+        setTextColor(Pal.TEXT); setHintTextColor(Pal.MUTED); typeface = Pal.SANS_BOLD
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15f * Pal.textScale)
+        background = Ui.panelBg(a, 10f, android.graphics.Color.parseColor("#1F1A16"), android.graphics.Color.parseColor("#181410"), Pal.BORDER, 1f)
+        setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
+        addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(e: android.text.Editable?) { set(e?.toString() ?: "") }
+        })
+    }
+
     fun settings() {
         open(null) { s ->
             s.header(Icon.GEAR, tr("Einstellungen", "Settings"), tr("Ton, Gefühl und Grubba", "Sound, feel and Grubba"))
@@ -1473,40 +1644,84 @@ class Screens(private val a: MainActivity) {
         }
     }
 
-    /** Der Vorbote: Stufe, Erfahrung, Fähigkeiten und Gefolge. */
+    /** Der Vorbote: Heldenbogen mit Disziplinen, Fähigkeiten und Eigenschaften. */
     fun herald() {
         open(null) { s ->
             val h = g.herald
-            s.header(Icon.STAR, tr("Der Vorbote", "The Herald"), tr("Stufe ${h.level} von ${Herald.MAX_LEVEL}", "Level ${h.level} of ${Herald.MAX_LEVEL}"))
-            s.para(
-                tr("Der Vorbote kämpft an deiner Seite. Jeder Treffer und jeder gefallene Held bringt ihm Erfahrung; mit jeder Stufe wird er stärker und schaltet eine Fähigkeit frei. Alle ${Herald.SPAWN_SECONDS.toInt()} s wirbt er eine Einheit deiner Fraktion für sein Gefolge an.",
-                    "The herald fights at your side. Every hit and every fallen hero earns him experience; each level makes him stronger and unlocks an ability. Every ${Herald.SPAWN_SECONDS.toInt()} s he recruits a unit of your faction into his retinue."),
-                Pal.DIM, 13f,
-            )
-            val box = Ui.column(a).apply { background = Ui.panelBg(a, 14f); setPadding(dp(14f), dp(10f), dp(14f), dp(12f)) }
-            box.addView(liveText({
+            g.heraldPointsHint = false
+            pr.heraldLook = h.look
+            s.header(Icon.STAR, h.name + (if (h.title.isNotBlank()) " " + h.title else ""),
+                tr("${h.origin.label} · Stufe ${h.level} von ${Herald.MAX_LEVEL}", "${h.origin.label} · level ${h.level} of ${Herald.MAX_LEVEL}"))
+            val champ = g.champion
+            val top = Ui.column(a).apply { background = Ui.panelBg(a, 14f); setPadding(dp(14f), dp(10f), dp(14f), dp(12f)) }
+            top.addView(liveText({
                 if (h.maxed) tr("Erfahrung ${h.xp.toInt()} · höchste Stufe", "Experience ${h.xp.toInt()} · highest level")
                 else tr("Erfahrung ${h.xp.toInt()} / ${h.nextLevelXp.toInt()}", "Experience ${h.xp.toInt()} / ${h.nextLevelXp.toInt()}")
             }, 13f))
-            box.addView(liveBar({ h.progress }, Pal.GOLD, 8f), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(8f)).apply { topMargin = dp(8f) })
-            s.add(box, 6f)
-            val champ = g.champion
+            top.addView(liveBar({ h.progress }, Pal.GOLD, 8f), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(8f)).apply { topMargin = dp(8f) })
+            top.addView(liveText({
+                val c = g.champion
+                (if (c == null) tr("Er ist gerade nicht im Berg.", "He is not in the mountain right now.")
+                else tr("Leben ${c.hp.toInt()}/${c.maxHp.toInt()} · Angriff ${c.attack.toInt()} · Gefolge ${g.warbandSize()}/${h.warbandCap}",
+                    "Health ${c.hp.toInt()}/${c.maxHp.toInt()} · attack ${c.attack.toInt()} · retinue ${g.warbandSize()}/${h.warbandCap}")) +
+                    tr("\nBeliebtheit ${h.popularity} · Feilschen −${(h.haggle * 100).toInt()} % · Ausfall ${h.downSeconds.toInt()} s",
+                        "\nPopularity ${h.popularity} · haggling −${(h.haggle * 100).toInt()} % · downtime ${h.downSeconds.toInt()} s")
+            }, 12.5f, Pal.TEXT), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8f) })
+            s.add(Ui.card(a, champ?.let { creaturePreview(it) } ?: bodyPreview(h.look), h.name, h.origin.info, onClick = null), 2f)
+            s.add(top, 2f)
+
+            // ---------- Disziplinen ----------
+            s.section(tr("Disziplinen", "Disciplines"))
             s.para(
-                if (champ == null) tr("Er ist gerade nicht im Berg.", "He is not in the mountain right now.")
-                else tr("Leben ${champ.hp.toInt()}/${champ.maxHp.toInt()} · Angriff ${champ.attack.toInt()} · Gefolge ${g.warbandSize()}/${h.warbandCap}",
-                    "Health ${champ.hp.toInt()}/${champ.maxHp.toInt()} · attack ${champ.attack.toInt()} · retinue ${g.warbandSize()}/${h.warbandCap}"),
-                Pal.TEXT, 13.5f,
+                tr("Mit jeder Stufe bekommt der Held ${Herald.POINTS_PER_LEVEL} Punkte zum Vergeben. Training kostet Gold und Zeit und bringt einen weiteren Punkt. Höchstwert ${Herald.MAX_DISCIPLINE}, Eigenschaften können darüber hinaus wirken.",
+                    "Every level gives the hero ${Herald.POINTS_PER_LEVEL} points to assign. Training costs gold and time and adds one more point. Maximum ${Herald.MAX_DISCIPLINE}; traits can push past it."),
+                Pal.DIM, 12.5f,
             )
+            if (h.freePoints > 0) s.para(tr("★ ${h.freePoints} Punkte frei – tippe auf „+“.", "★ ${h.freePoints} points free – tap “+”."), Pal.GOLD, 14f)
+            h.training?.let { d ->
+                s.add(liveText({ h.training?.let { tr("Training: ${it.label} – noch ${h.trainLeft.toInt()} s", "Training: ${it.label} – ${h.trainLeft.toInt()} s left") } ?: tr("Training beendet.", "Training complete.") }, 13f, Pal.GOLD))
+            }
+            for (d in Discipline.entries) {
+                val b = h.base(d); val e = h.eff(d)
+                val shift = e - b
+                val title = "${d.label}  $b" + (if (shift != 0) (if (shift > 0) "  (+$shift)" else "  (−${-shift})") else "")
+                val buttons = mutableListOf<View>()
+                if (h.freePoints > 0 && b < Herald.MAX_DISCIPLINE) buttons += Ui.button(a, "+") { act(g.assignDiscipline(d)) }
+                if (h.training == null && b < Herald.MAX_DISCIPLINE) {
+                    val cost = h.trainCost(d).toInt()
+                    buttons += Ui.button(a, tr("Trainieren $cost G", "Train $cost g"), primary = false, enabled = g.gold >= cost) {
+                        act(g.trainDiscipline(d), tr("Das Training beginnt.", "Training begins."))
+                    }
+                }
+                s.add(Ui.card(a, null, title, d.info,
+                    state = if (buttons.isEmpty()) null else Ui.column(a).apply { buttons.forEachIndexed { k, v -> addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { if (k > 0) topMargin = dp(4f) }) } },
+                    onClick = null))
+            }
+
+            // ---------- Fähigkeiten ----------
             s.section(tr("Fähigkeiten", "Abilities"))
-            for ((i, ab) in HeraldAbility.entries.withIndex()) {
+            for (ab in HeraldAbility.entries.sortedBy { !h.has(it) }) {
                 val own = h.has(ab)
                 s.add(Ui.card(
-                    a, iconPreview(Icon.STAR, null, if (own) Pal.GOLD else Pal.MUTED), ab.label, ab.info,
-                    state = if (own) stateChip(tr("frei", "unlocked"), Pal.GOOD, fill = true)
-                    else stateChip(tr("ab Stufe ${i + 2}", "from level ${i + 2}"), Pal.MUTED),
-                    enabled = false, onClick = {},
+                    a, iconPreview(Icon.STAR, null, if (own) Pal.GOLD else Pal.MUTED), ab.label,
+                    ab.info + "\n" + (if (ab.isDeed) tr("Tat: ", "Deed: ") else tr("Braucht: ", "Needs: ")) + ab.how,
+                    state = if (own) stateChip(if (ab in h.granted) tr("Gabe", "gift") else tr("frei", "unlocked"), Pal.GOOD, fill = true)
+                    else stateChip(if (ab.isDeed) tr("Tat", "deed") else tr("gesperrt", "locked"), Pal.MUTED),
+                    enabled = own, onClick = null,
                 ))
             }
+
+            // ---------- Eigenschaften ----------
+            s.section(tr("Eigenschaften", "Traits"))
+            s.para(tr("Eigenschaften entstehen aus dem, was der Held erlebt, und verschieben seine Disziplinen.", "Traits grow out of what the hero lives through and shift his disciplines."), Pal.DIM, 12.5f)
+            for (t in HeroTrait.entries.filter { it in h.traits || !it.born }) {
+                val own = t in h.traits
+                s.add(Ui.card(a, null, t.label, "${t.info}\n${t.shiftText}" + (if (!own) "\n" + t.how else ""),
+                    state = if (own) stateChip(tr("hat er", "has it"), Pal.GOOD, fill = true) else null,
+                    enabled = own, onClick = null))
+            }
+            s.para(tr("Erlebt: ${h.waves} Wellen · ${h.kills} Helden erschlagen · ${h.falls}-mal gefallen · ${h.sites} Fundorte · ${h.beasts} Wesen",
+                "Lived through: ${h.waves} waves · ${h.kills} heroes slain · fell ${h.falls} times · ${h.sites} sites · ${h.beasts} beasts"), Pal.MUTED, 12f)
         }
     }
 

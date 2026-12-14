@@ -207,6 +207,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     var hatchEvents = 0
     var fuseEvents = 0
     var heraldEvents = 0
+    /** Der Vorbote ist aufgestiegen und hat Punkte zu vergeben (für einen Hinweis in der Oberfläche). */
+    var heraldPointsHint = false
     var baseHitEvents = 0
     var baseDownEvents = 0
     var repairEvents = 0
@@ -441,6 +443,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         val frac = if (c.maxHp > 0f) (c.hp / c.maxHp).coerceIn(0f, 1f) else 1f
         c.upHp = herald.hpMult
         c.upDamage = herald.damageMult
+        c.upSpeed = herald.speedMult
         c.hp = frac * c.maxHp
     }
 
@@ -452,6 +455,9 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         val c = champion ?: return
         if (c.state != CreatureState.AKTIV) return
         if (herald.has(HeraldAbility.REGEN) && c.hp < c.maxHp) c.hp = min(c.maxHp, c.hp + 3f * dt)
+        if (herald.has(HeraldAbility.FELDSCHER)) {
+            for (o in creatures) if (o !== c && o.state == CreatureState.AKTIV && o.hp < o.maxHp && dist(o.x, o.y, c.x, c.y) < 4f) o.hp = min(o.maxHp, o.hp + 2f * dt)
+        }
         if (herald.has(HeraldAbility.SCHRECKEN)) {
             for (h in heroes) if (dist(h.x, h.y, c.x, c.y) < 5f) h.slow = max(h.slow, 0.6f)
         }
@@ -470,6 +476,14 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         applyUnitUpgrades()
         w.hp = w.maxHp
         log(tr("${body.label} schließt sich dem Vorboten an.", "${body.label} joins the herald."))
+    }
+
+    /** Stratege: Kreaturen nahe dem Vorboten nehmen weniger Schaden. */
+    private fun strategistShield(c: Creature): Float {
+        if (c.isHerald || !herald.has(HeraldAbility.STRATEGE)) return 1f
+        val champ = champion ?: return 1f
+        if (champ.state != CreatureState.AKTIV) return 1f
+        return if (dist(c.x, c.y, champ.x, champ.y) < 6f) 0.9f else 1f
     }
 
     /** Rudelruf: Kreaturen nahe dem Vorboten schlagen härter. */
@@ -744,7 +758,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
 
     val mods: Mods get() = commandments.fold(Mods()) { acc, c -> acc + c.mods } +
         pacts.mapNotNull { Diplomacy.byKey(it) }.fold(Mods()) { acc, p -> acc + p.mods } +
-        artifacts.fold(Mods()) { acc, a -> acc + a.mods }
+        artifacts.fold(Mods()) { acc, a -> acc + a.mods } + herald.mods()
     fun hasBoon(b: Boon) = b in boons
     val heartMax: Float get() = Balance.HEART_HP + (if (hasBoon(Boon.STEINHERZ)) 150f else 0f)
 
@@ -825,7 +839,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (type.needsHall && settlementLevel < 2) return tr("${type.label} braucht Siedlungsstufe Halle (Stollenbau).", "${type.label} needs settlement tier Hall (Tunnelling).")
         if (type.faction != null && type.faction !in ownedFactions()) return tr("${type.label} gehört zum ${type.faction.label}.", "${type.label} belongs to the ${type.faction.label}.")
         if (building[i] >= 0 || trap[i] >= 0) return tr("Hier steht schon etwas.", "Something is already here.")
-        val cost = type.basaltPerTile * biomeAt(i).build
+        val cost = type.basaltPerTile * biomeAt(i).build * herald.buildMult
         if (basalt < cost || gold < type.goldPerTile) return tr("Nicht genug Basalt oder Gold.", "Not enough basalt or gold.")
         basalt -= cost
         gold -= type.goldPerTile
@@ -845,7 +859,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         val i = idx(x, y)
         if (tiles[i] != Tile.FLOOR || room[i] >= 0 || building[i] >= 0 || trap[i] >= 0) return tr("Braucht ein freies Gangfeld.", "Needs a free corridor tile.")
         type.requires?.let { if (!has(it)) return tr("Braucht Forschung: ${it.label}.", "Needs research: ${it.label}.") }
-        val cost = type.basalt * biomeAt(i).build
+        val cost = type.basalt * biomeAt(i).build * herald.buildMult
         if (basalt < cost || gold < type.gold) return tr("Nicht genug Basalt oder Gold.", "Not enough basalt or gold.")
         basalt -= cost; gold -= type.gold
         building[i] = type.ordinal
@@ -1282,8 +1296,9 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     fun buyListing(l: MarketListing): String? {
         marketLockedMessage()?.let { return it }
         if (l !in marketListings) return tr("Das Angebot ist nicht mehr da.", "That offer is gone.")
-        if (gold < l.price) return tr("Dafür fehlt Gold: ${l.price.toInt()} Gold.", "Not enough gold: ${l.price.toInt()} gold.")
-        gold -= l.price
+        val price = haggled(l.price)
+        if (gold < price) return tr("Dafür fehlt Gold: ${price.toInt()} Gold.", "Not enough gold: ${price.toInt()} gold.")
+        gold -= price
         marketListings -= l
         val a = l.artifact
         val b = l.body
@@ -1471,6 +1486,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         legendaryPassives(dt)
         updateConverters(dt)
         updateHerald(dt)
+        updateHeroSheet(dt)
         updateDefenses(dt)
         updateHeroes(dt)
         updateTowers(dt)
@@ -1830,13 +1846,14 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         spawnTimer = 0f
         npc?.sendAllies(this)
         // Pakt mit den Riesen: zwei kämpfen zu jeder Welle mit (sie ziehen danach wieder ab).
-        if (noMans.giantPact) repeat(2) { spawnCreature(Body.MAER_RIESE).allied = true }
+        if (noMans.giantPact) repeat(if (herald.has(HeraldAbility.RIESENFREUND)) 3 else 2) { spawnCreature(Body.MAER_RIESE).allied = true }
         log(tr("Welle ${waveIndex + 1}: Die Lichtwacht steht am Tor!", "Wave ${waveIndex + 1}: the Lightwatch is at the gate!"))
         cards.addLast(Card(tr("Welle ${waveIndex + 1}: Die Lichtwacht greift an!", "Wave ${waveIndex + 1}: the Lightwatch attacks!"), Waves.lessons[waveIndex] + (if (bloodMoon) tr("\n\nBlutmond: Die Helden sind zäher, ihre Beute doppelt.", "\n\nBlood Moon: the heroes are tougher, their loot doubled.") else ""), CardKind.BAD, "⚔"))
     }
 
     internal fun finishWave() {
         waveActive = false
+        if (champion != null) herald.waves++
         // Verbündete eines Marionettenstaats ziehen nach der Welle wieder ab.
         creatures.removeAll { it.allied }
         waveDoneToday = true
@@ -1907,6 +1924,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     internal fun newDay() {
         npc?.newDay(this)
         NoMansLand.newDay(this)
+        heroNewDay()
         day++
         dayEvents++
         dayTime = 0f
@@ -2240,13 +2258,18 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             c.path = emptyList()
             c.facing = if (target.x >= c.x) 1f else -1f
             if (c.cooldown <= 0f) {
-                c.cooldown = c.body.stats.cooldown * (if (c.frenzy > 0) 0.75f else 1f)
+                c.cooldown = c.body.stats.cooldown * (if (c.frenzy > 0) 0.75f else 1f) * (if (c.isHerald) herald.cooldownMult else 1f)
                 c.attackAnim = 0.25f
                 val ember = if (faction.systemKind == FactionSystem.EMBER) 1f + factionMeter * 0.0025f else 1f
                 val mult = (if (fanatic) 1.2f else 1f) * (1f + mods.creatureDamage + (if (hasBoon(Boon.BLUTDURST)) 0.15f else 0f)) *
                     (if (c.frenzy > 0) 1.3f else 1f) * ember * packBonus(c)
                 val hits = if (c.trait == Trait.DOPPELSCHLAG) 2 else 1
                 repeat(hits) { damageHero(target, c.attack * mult, c.damageType, c) }
+                // Wirbelhieb: zwei weitere Helden neben dem Ziel nehmen halben Schaden.
+                if (c.isHerald && herald.has(HeraldAbility.WIRBEL)) {
+                    heroes.filter { it !== target && dist(it.x, it.y, target.x, target.y) < 1.6f }.take(2)
+                        .forEach { damageHero(it, c.attack * mult * 0.5f, c.damageType, c) }
+                }
                 // Belagerer: der Treffer trifft auch alles um das Ziel herum
                 if (c.body.stats.role == Role.BELAGERER) {
                     effects += Effect(EffectKind.SPELL, target.x, target.y, 0f, 0f, 0xFFFFA040.toInt(), 0.35f, 1.2f)
@@ -2284,6 +2307,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             lichtwacht.recordProgress(h.type, progressOf(h))
             heroes.remove(h)
             heroesSlain++
+            if (source?.isHerald == true) { herald.kills++; if (herald.kills == 40 || herald.kills == 50) checkHeroGrowth() }
             val moon = if (bloodMoon) 2f else 1f
             val bounty = (if (h.boss) 150f else 8f) * moon
             gold += bounty
@@ -2308,7 +2332,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
 
     internal fun damageCreature(c: Creature, amount: Float, type: DamageType, source: Hero?) {
         if (rng.nextFloat() < c.dodge) return
-        val dmg = amount * DamageTable.factor(type, c.armor) * defenseShield(c.x, c.y) * biomeAt(c.x, c.y).damage(type)
+        val dmg = amount * DamageTable.factor(type, c.armor) * defenseShield(c.x, c.y) * biomeAt(c.x, c.y).damage(type) * strategistShield(c)
         c.hp -= dmg
         if (source != null) lichtwacht.recordDealt(source.type, dmg)
         if (source != null) {
@@ -2335,13 +2359,15 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             c.hp = 0f
             effects += Effect(EffectKind.DEATH, c.x, c.y, 0f, 0f, 0xFF60E060.toInt(), 0.6f, 0.6f)
             c.state = CreatureState.VERWUNDET
-            c.timer = if (c.isHerald) Herald.DOWN_SECONDS else Balance.WOUNDED_SECONDS
+            c.timer = if (c.isHerald) herald.downSeconds else Balance.WOUNDED_SECONDS
             c.path = emptyList()
             if (c.isHerald) {
-                log(tr("Der Vorbote ist gefallen und sammelt sich ${Herald.DOWN_SECONDS.toInt()} s lang.", "The herald has fallen and regroups for ${Herald.DOWN_SECONDS.toInt()} s."))
+                herald.falls++
+                checkHeroGrowth()
+                log(tr("Der Vorbote ist gefallen und sammelt sich ${c.timer.toInt()} s lang.", "The herald has fallen and regroups for ${c.timer.toInt()} s."))
                 cards.addLast(Card(
                     tr("Der Vorbote fällt", "The Herald Falls"),
-                    tr("Er liegt ${Herald.DOWN_SECONDS.toInt()} Sekunden danieder, verliert aber keine Stufe. Danach steht er wieder an der Halle.", "He lies down for ${Herald.DOWN_SECONDS.toInt()} seconds but loses no level. Afterwards he stands at the hall again."),
+                    tr("Er liegt ${c.timer.toInt()} Sekunden danieder, verliert aber keine Stufe. Danach steht er wieder an der Halle.", "He lies down for ${c.timer.toInt()} seconds but loses no level. Afterwards he stands at the hall again."),
                     CardKind.BAD, "🛡",
                 ))
             } else log(tr("${c.body.label} ist verwundet.", "${c.body.label} is wounded."))
@@ -2555,7 +2581,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     internal fun gainXp(c: Creature, amount: Float) {
         if (c.isHerald) {
             val had = herald.abilities
-            val gained = herald.addXp(amount * Herald.XP_PER_DAMAGE)
+            val gained = herald.addXp(amount * Herald.XP_PER_DAMAGE * herald.xpMult)
             if (gained <= 0) return
             applyChampionStats()
             c.hp = min(c.maxHp, c.hp + c.maxHp * 0.25f)
@@ -2563,9 +2589,10 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             heraldEvents++
             effects += Effect(EffectKind.TEXT, c.x, c.y - 1.2f, 0f, 0f, 0xFFFFD040.toInt(), 1.6f, 0f, tr("Vorbote Stufe ${herald.level}!", "Herald level ${herald.level}!"))
             val fresh = herald.abilities - had.toSet()
+            heraldPointsHint = true
             cards.addLast(Card(
                 tr("Der Vorbote steigt auf: Stufe ${herald.level}", "The herald rises: level ${herald.level}"),
-                tr("Er heilt sich um ein Viertel seines Lebens und fasst jetzt ${herald.warbandCap} Einheiten im Gefolge.", "He heals a quarter of his health and now holds ${herald.warbandCap} units in his retinue.") +
+                tr("Er heilt sich um ein Viertel seines Lebens und fasst jetzt ${herald.warbandCap} Einheiten im Gefolge. ${herald.freePoints} Disziplinpunkte sind zu vergeben (Menü → Held).", "He heals a quarter of his health and now holds ${herald.warbandCap} units in his retinue. ${herald.freePoints} discipline points to assign (menu → hero).") +
                     if (fresh.isEmpty()) "" else "\n\n" + tr("Neue Fähigkeit: ", "New ability: ") + fresh.joinToString(", ") { it.label },
                 CardKind.GOOD, "🚩",
             ))

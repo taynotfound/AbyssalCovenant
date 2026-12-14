@@ -287,8 +287,9 @@ class TitleView(context: Context, private val listener: Listener) : View(context
         val bw = min(w - dp(64f), dp(320f))
         if (s.canContinue) { button(c, Btn("continue", tr("Fortsetzen", "Continue"), true), w / 2, y, bw); y += dp(64f) }
         button(c, Btn("new", tr("Neues Spiel", "New Game"), !s.canContinue), w / 2, y, bw); y += dp(64f)
-        button(c, Btn("villagewar", tr("Krieg der Dörfer", "War of Villages"), false), w / 2, y, bw); y += dp(64f)
         val half = (bw - dp(10f)) / 2
+        button(c, Btn("villagewar", tr("Krieg der Dörfer", "War of Villages"), false), w / 2 - bw / 2 + half / 2, y, half)
+        button(c, Btn("heroes", tr("Heldenschmiede", "Hero Forge"), false), w / 2 + bw / 2 - half / 2, y, half); y += dp(64f)
         button(c, Btn("handbook", tr("Handbuch", "Handbook"), false), w / 2 - bw / 2 + half / 2, y, half)
         button(c, Btn("settings", tr("Optionen", "Options"), false), w / 2 + bw / 2 - half / 2, y, half)
         centered(c, (if (version.isEmpty()) "Alpha" else "Alpha $version") + tr(" · „Tiefer!“ – „Und weiter!“", " · “Deeper!” – “Onward!”"), w / 2, h - insetBottom - dp(18f), 13f, Pal.MUTED)

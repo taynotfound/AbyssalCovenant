@@ -133,6 +133,7 @@ object NoMansLand {
             if (!b.alive) continue
             b.cooldown -= dt
             if (b.cooldown > 0f) continue
+            if (g.herald.has(HeraldAbility.BESTIENBANN)) continue
             val prey = g.creatures.filter { it.fighting && hypot(it.x - b.x - 0.5f, it.y - b.y - 0.5f) < AURA }.minByOrNull { it.hp }
             if (prey != null) {
                 b.cooldown = 1f
@@ -308,7 +309,8 @@ class NoMansState {
 /** Chance, mit [team] ein mythisches Wesen in seinem Hort zu bezwingen. */
 fun Game.beastChance(b: Beast, team: List<Creature>): Float {
     val score = team.sumOf { it.power } * 6f + team.sumOf { it.level } * 2f + 4f
-    return (score / (score + b.kind.power * b.hp / b.kind.hp)).coerceIn(0.05f, 0.95f)
+    val bonus = 0.02f * herald.eff(Discipline.WAHRNEHMUNG) + (if (herald.has(HeraldAbility.BESTIENBANN)) 0.1f else 0f)
+    return (score / (score + b.kind.power * b.hp / b.kind.hp) + bonus).coerceIn(0.05f, 0.95f)
 }
 
 /** Angriff auf einen Hort. Einmal pro Tag und Wesen, 1–5 freie Kreaturen. */
@@ -321,6 +323,8 @@ fun Game.assaultBeast(b: Beast, team: List<Creature>, nowMs: Long): String? {
     val r = Random(day * 7193L + b.x * 31 + b.y + team.sumOf { it.id })
     if (r.nextFloat() < beastChance(b, team)) {
         b.hp = 0f
+        herald.beasts++
+        checkHeroGrowth()
         gold += b.kind.gold; relics += b.kind.relics; essence = min(essenceCap, essence + b.kind.essence)
         team.forEach { it.xp += 40f }
         gainRenown(3)
@@ -402,7 +406,10 @@ fun Game.resolveSite(s: Site, choice: Int, team: List<Creature> = emptyList()): 
         }
     }
     s.resolved = true
+    herald.sites++
+    if (s.kind == SiteKind.HADES && choice == 0) grantDeed(HeraldAbility.FAEHRMANN)
     cards.addLast(Card(s.kind.label, text, if (choice == 0) CardKind.MAJOR else CardKind.INFO, s.kind.icon))
+    checkHeroGrowth()
     mapVersion++
     return null
 }

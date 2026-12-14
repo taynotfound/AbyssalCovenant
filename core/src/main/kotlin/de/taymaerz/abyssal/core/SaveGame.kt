@@ -38,6 +38,7 @@ object SaveGame {
         o.put("championId", g.championId)
         o.put("heraldLevel", g.herald.level); o.put("heraldXp", g.herald.xp.toDouble())
         o.put("heraldSpawn", g.herald.spawnTimer.toDouble())
+        o.put("heroSheet", g.herald.toJson())
         o.put("creatures", JSONArray(g.creatures.map { c ->
             JSONObject().apply {
                 put("id", c.id); put("body", c.body.name)
@@ -190,6 +191,8 @@ object SaveGame {
         g.herald.level = o.optInt("heraldLevel", 1).coerceIn(1, Herald.MAX_LEVEL)
         g.herald.xp = o.optDouble("heraldXp", 0.0).toFloat()
         g.herald.spawnTimer = o.optDouble("heraldSpawn", 0.0).toFloat()
+        o.optJSONObject("heroSheet")?.let { g.herald.readJson(it) }
+            ?: run { g.herald.freePoints = (g.herald.level - 1) * Herald.POINTS_PER_LEVEL }
         g.creatures.clear()
         o.getJSONArray("creatures").let { a ->
             for (i in 0 until a.length()) {

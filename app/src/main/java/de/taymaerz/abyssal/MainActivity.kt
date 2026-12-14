@@ -14,6 +14,7 @@ import de.taymaerz.abyssal.core.Aspect
 import de.taymaerz.abyssal.core.Card
 import de.taymaerz.abyssal.core.CardKind
 import de.taymaerz.abyssal.core.Game
+import de.taymaerz.abyssal.core.adoptHero
 import de.taymaerz.abyssal.core.Hint
 import de.taymaerz.abyssal.core.Lore
 import de.taymaerz.abyssal.core.MIN_ROOM_TILES
@@ -322,6 +323,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
             } else startNewGame()
             "handbook" -> screens.handbook()
             "settings" -> screens.settings()
+            "heroes" -> screens.heroForge()
             "villagewar" -> showVillageWar()
             "look" -> { titleView.visibility = View.GONE; inGame = true; refreshPause() }
         }
@@ -331,6 +333,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         if (Coop.active) leaveCoop()
         if (Pvp.active) leavePvp()
         game = Game()
+        screens.chosenHero()?.let { game.adoptHero(it) }
         startTemplate = Game(game.layoutSeed)
         advisorQueue.clear()
         lastObjective = -1
@@ -668,6 +671,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         val faction = game.faction.takeIf { game.factionChosen }
         val g = Game(seed, players, seat)
         faction?.let { g.chooseFaction(it) }
+        screens.chosenHero()?.let { g.adoptHero(it) }
         game = g
         startTemplate = Game(seed, players, seat)
         advisorQueue.clear()
