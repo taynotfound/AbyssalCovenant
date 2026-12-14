@@ -14,6 +14,12 @@ import de.taymaerz.abyssal.core.payRivalTribute
 import de.taymaerz.abyssal.core.raidRival
 import de.taymaerz.abyssal.core.rivalDefense
 import de.taymaerz.abyssal.core.rivalRaidChance
+import de.taymaerz.abyssal.core.npcAssaultChance
+import de.taymaerz.abyssal.core.assaultNpc
+import de.taymaerz.abyssal.core.annexNpc
+import de.taymaerz.abyssal.core.puppetNpc
+import de.taymaerz.abyssal.core.destroyNpc
+import de.taymaerz.abyssal.core.allowNpcHeart
 import de.taymaerz.abyssal.core.Aspect
 import de.taymaerz.abyssal.core.Body
 import de.taymaerz.abyssal.core.Market
@@ -226,10 +232,21 @@ class Screens(private val a: MainActivity) {
         s.add(Ui.card(a, iconPreview(Icon.TRASH, Pal.DANGER, Pal.DANGER), tr("Abreißen", "Demolish"), tr("Tippe auf einen Bau oder eine Falle.", "Tap a building or a trap.")) { pick(Mode.Demolish, tr("Tippe auf einen Bau oder eine Falle.", "Tap a building or a trap.")) })
     }
 
+    private var lastForeign: de.taymaerz.abyssal.core.Faction? = null
+
+    /** Übernommene Fraktionen bekommen im Baumenü eine eigene Seite (Abschnitt). */
+    private fun foreignHeader(s: Sheet, f: de.taymaerz.abyssal.core.Faction?) {
+        if (f == null || f == g.faction || f == lastForeign) return
+        lastForeign = f
+        s.section(tr("Übernommen: ${f.label}", "Annexed: ${f.label}"))
+    }
+
     private fun buildRooms(s: Sheet) {
+        lastForeign = null
         s.para(tr("Räume malst du auf freien Boden. Sie arbeiten erst ab $MIN_ROOM_TILES Feldern – größer ist besser. Gestrichelte Ränder zeigen: noch zu klein.", "Paint rooms on open floor. They only work from $MIN_ROOM_TILES tiles – bigger is better. Dashed edges mean: still too small."))
         val objRoom = when (g.objectiveIndex) { 1 -> RoomType.FARM; 5 -> RoomType.BRUT; 9 -> RoomType.ALTAR; else -> null }
-        for (t in RoomType.entries.filter { it.faction == null || it.faction == g.faction }) {
+        for (t in RoomType.entries.filter { it.faction == null || it.faction in g.ownedFactions() }.sortedBy { if (it.faction == null || it.faction == g.faction) 0 else 1 }) {
+            foreignHeader(s, t.faction)
             val locked = t.needsHall && g.settlementLevel < 2
             val n = g.roomTiles(t)
             val state = when {
@@ -247,8 +264,10 @@ class Screens(private val a: MainActivity) {
     }
 
     private fun buildBuildings(s: Sheet) {
+        lastForeign = null
         s.para(tr("Bauten stehen auf einem freien Gangfeld und wirken sofort: Unterhaltung hebt die Hingabe, Abschreckung die Furcht.", "Buildings stand on a free corridor tile and work at once: entertainment raises devotion, intimidation raises fear."))
-        for (b in BuildingType.entries.filter { it.faction == null || it.faction == g.faction }) {
+        for (b in BuildingType.entries.filter { it.faction == null || it.faction in g.ownedFactions() }.sortedBy { if (it.faction == null || it.faction == g.faction) 0 else 1 }) {
+            foreignHeader(s, b.faction)
             val locked = b.requires?.let { !g.has(it) } ?: false
             val count = g.buildingCount(b)
             val effect = buildList {
@@ -264,10 +283,12 @@ class Screens(private val a: MainActivity) {
     }
 
     private fun buildTraps(s: Sheet) {
+        lastForeign = null
         val workshop = g.roomWorks(RoomType.WERKSTATT)
         s.para(if (workshop) tr("Fallen liegen auf Gangfeldern und lösen bei Helden aus. Wichtel reparieren leere Fallen in der Werkstatt.", "Traps lie on corridor tiles and trigger on heroes. Imps repair spent traps in the workshop.")
         else tr("Fallen brauchen eine Werkstatt mit mindestens $MIN_ROOM_TILES Feldern.", "Traps need a workshop of at least $MIN_ROOM_TILES tiles."), if (workshop) Pal.DIM else Pal.EMBER)
-        for (t in TrapType.entries.filter { it.faction == null || it.faction == g.faction }) {
+        for (t in TrapType.entries.filter { it.faction == null || it.faction in g.ownedFactions() }.sortedBy { if (it.faction == null || it.faction == g.faction) 0 else 1 }) {
+            foreignHeader(s, t.faction)
             val locked = !g.has(t.requires) || !workshop
             s.add(Ui.card(a, iconPreview(Icon.TRAP, null, Pal.EMBER), t.label, tr("${t.info} · ${t.uses} Ladungen", "${t.info} · ${t.uses} charges") + if (!g.has(t.requires)) tr("\nBraucht Forschung: ${t.requires.label}.", "\nNeeds research: ${t.requires.label}.") else "",
                 costs(basalt = t.basalt), enabled = !locked, highlighted = g.objectiveIndex == 11 && !locked) {
@@ -698,6 +719,64 @@ class Screens(private val a: MainActivity) {
                 exTeam.clear()
             }, 4f)
             rivalSection(s, team)
+            npcSection(s, team)
+        }
+    }
+
+    /** PvP: der feindliche Kult im Neutrum – Angriff über die Treppe und die Wahl nach dem Sieg. */
+    private fun npcSection(s: Sheet, team: List<de.taymaerz.abyssal.core.Creature>) {
+        val n = g.npc ?: return
+        s.section(tr("Kult im Neutrum", "Cult in the Neutrum"))
+        when (n.state) {
+            de.taymaerz.abyssal.core.Npc.State.HOSTILE -> {
+                s.add(Ui.card(a, iconPreview(Icon.SKULL, null, Pal.DANGER), n.name,
+                    tr("Feindlich · Herzstein ${n.heartHp.toInt()}/${de.taymaerz.abyssal.core.Npc.HEART_HP.toInt()} · Stärke ${n.strength.toInt()} · Wachen ${n.garrison} · Forschung ${n.techs().size}",
+                        "Hostile · Heartstone ${n.heartHp.toInt()}/${de.taymaerz.abyssal.core.Npc.HEART_HP.toInt()} · strength ${n.strength.toInt()} · guards ${n.garrison} · research ${n.techs().size}"),
+                    state = stateChip(tr("Feind", "enemy"), Pal.DANGER)) {})
+                val done = n.assaultDay == g.day
+                s.para(when {
+                    done -> tr("Heute wurde schon angegriffen.", "An assault was already made today.")
+                    team.isEmpty() -> tr("Wähle oben 1–3 Kreaturen. Sie steigen über die Treppe in seine Halle und schlagen auf seinen Herzstein.", "Choose 1–3 creatures above. They climb the stairs into its hall and strike its Heartstone.")
+                    else -> tr("Angriff mit dieser Zelle: ${(g.npcAssaultChance(team) * 100).toInt()} % Erfolg. Scheitert er, kommt sie verwundet zurück.", "Assault with this cell: ${(g.npcAssaultChance(team) * 100).toInt()} % success. If it fails, the cell returns wounded.")
+                }, Pal.MUTED, 12f)
+                s.add(Ui.button(a, tr("Über die Treppe angreifen", "Assault via the stairs"), enabled = team.isNotEmpty() && !done) {
+                    act(g.assaultNpc(team, System.currentTimeMillis()), tr("Die Zelle steigt hinab.", "The cell descends."), close = true)
+                    exTeam.clear()
+                }, 4f)
+            }
+            de.taymaerz.abyssal.core.Npc.State.DEFEATED -> {
+                s.para(tr("Sein Herzstein ist zerstört. Was geschieht mit ${n.name}?", "Its Heartstone is destroyed. What becomes of ${n.name}?"), Pal.GOLD, 14f)
+                s.add(Ui.card(a, iconPreview(Icon.FOLLOWERS, null, Pal.GOOD), tr("Übernehmen", "Annex"),
+                    tr("Sein Gebiet wird deins. Du bekommst seine ${n.garrison} Einheiten, seine ${n.techs().size} Forschungen und die Bauten, Räume und Fallen des ${n.faction.label} – sie erscheinen im Baumenü als eigene Seite.",
+                        "Its land becomes yours. You gain its ${n.garrison} units, its ${n.techs().size} researches and the buildings, rooms and traps of the ${n.faction.label} – they appear in the build menu as their own page.")) {
+                    act(g.annexNpc(System.currentTimeMillis()), tr("Übernommen.", "Annexed."), close = true)
+                })
+                val hero = g.champion
+                s.add(Ui.card(a, iconPreview(Icon.STAR, null, Pal.GOLD), tr("Marionettenstaat", "Puppet state"),
+                    (if (hero != null) tr("${hero.name} herrscht dort. Spielstil nach seinen Fähigkeiten: ${de.taymaerz.abyssal.core.Npc.styleOf(g.herald).label} – ${de.taymaerz.abyssal.core.Npc.styleOf(g.herald).info}",
+                        "${hero.name} rules there. Style from its abilities: ${de.taymaerz.abyssal.core.Npc.styleOf(g.herald).label} – ${de.taymaerz.abyssal.core.Npc.styleOf(g.herald).info}")
+                    else tr("Bedingung: ein Held als Herrscher – dein Vorbote fehlt.", "Requires a hero as ruler – your herald is missing.")) +
+                        tr("\nDir freundlich, deinen Feinden feindlich: schickt zu jeder Welle Verbündete.", "\nFriendly to you, hostile to your enemies: sends allies to every wave."),
+                    enabled = hero != null) {
+                    act(g.puppetNpc(), tr("Ein Marionettenstaat entsteht.", "A puppet state is born."), close = true)
+                })
+                s.add(Ui.card(a, iconPreview(Icon.TRASH, null, Pal.DANGER), tr("Vernichtung", "Annihilation"),
+                    tr("Alle Bauten werden zerstört. Jede seiner ${n.garrison} Einheiten wechselt mit 20 % die Seite, der Rest ist vernichtet. Du erhältst das 0,4-fache von allem, was zerstört wurde.",
+                        "All buildings are destroyed. Each of its ${n.garrison} units switches sides with 20 %, the rest are wiped out. You receive 0.4× of everything destroyed.")) {
+                    act(g.destroyNpc(), tr("Vernichtet.", "Annihilated."))
+                })
+            }
+            de.taymaerz.abyssal.core.Npc.State.RUINS -> {
+                s.para(tr("Neuen Herzstein zulassen?", "Allow a new Heartstone?"), Pal.GOLD, 15f)
+                s.para(tr("Ja: Ein leerer Herzstein entsteht, den ein Held besetzen kann. Nein: Das Gebiet wird deins und du kannst es bebauen.",
+                    "Yes: an empty Heartstone arises that a hero may claim. No: the land becomes yours to build on."), Pal.DIM, 12f)
+                s.add(Ui.button(a, tr("Ja", "Yes"), primary = false) { act(g.allowNpcHeart(true), tr("Der Herzstein wartet.", "The Heartstone waits.")) }, 4f)
+                s.add(Ui.button(a, tr("Nein", "No")) { act(g.allowNpcHeart(false), tr("Das Land gehört dir.", "The land is yours.")) }, 4f)
+            }
+            de.taymaerz.abyssal.core.Npc.State.ANNEXED -> s.para(tr("Übernommen: Sein Gebiet gehört dir, sein Volk gräbt dort, was du markierst (1,3× schnell).", "Annexed: its land is yours, its people dig what you mark there (1.3× fast)."), Pal.GOOD, 12f)
+            de.taymaerz.abyssal.core.Npc.State.PUPPET -> s.para(tr("Marionettenstaat unter ${n.ruler} · ${n.style?.label} · Loyalität ${n.loyalty} %", "Puppet state under ${n.ruler} · ${n.style?.label} · loyalty ${n.loyalty} %"), Pal.GOOD, 12f)
+            de.taymaerz.abyssal.core.Npc.State.YOURS -> s.para(tr("Das Gebiet gehört dir. Markiere Fels, das alte Kultvolk gräbt ihn frei.", "The land is yours. Mark rock and the old cult folk dig it out."), Pal.GOOD, 12f)
+            de.taymaerz.abyssal.core.Npc.State.VACANT -> s.para(tr("Ein leerer Herzstein wartet auf einen Helden.", "An empty Heartstone waits for a hero."), Pal.DIM, 12f)
         }
     }
 

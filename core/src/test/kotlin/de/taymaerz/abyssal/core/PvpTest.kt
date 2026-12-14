@@ -132,22 +132,88 @@ class NpcTest {
     }
 
     @Test
-    fun npcDigsAtOnePointThreeAndBreaksThrough() {
+    fun npcDigsOnlyItsOwnLandAtOnePointThree() {
         val g = Game(12, pvpPlayers = 2, pvpSeat = 0)
         val n = g.npc!!
+        val before = g.tiles.copyOf()
         repeat(100) { g.update(0.1f, 0L) } // 10 s
         // 10 s / (2,5 s / 1,3) ≈ 5,2 Felder
         assertEquals(5, n.dug)
         var t = 0f
-        while (!n.breached && t < 1200f) { g.update(0.1f, 0L); t += 0.1f }
-        assertTrue(n.breached, "Der Kult sollte sich durchgraben (dug=${n.dug})")
-        // Der Stollen verbindet seine Treppe mit deinem Herzstein.
-        val f = FloatArray(g.W * Game.H); g.lichtwacht.field(g, 0f, f)
-        assertTrue(f[g.idx(n.stairX, n.stairY)] < Float.MAX_VALUE)
-        val before = g.heroes.count { it.npc }
+        while (!n.hallDone && t < 600f) { g.update(0.1f, 0L); t += 0.1f }
+        assertTrue(n.hallDone)
+        // Nur in seinem Neutrum hat sich etwas geändert.
+        for (i in g.tiles.indices) if (g.npcDug[i]) assertTrue(n.home.contains(i % g.W, i / g.W))
+        for (i in g.tiles.indices) if (!n.home.contains(i % g.W, i / g.W) && g.tiles[i] != before[i]) {
+            assertTrue(g.own(i % g.W, i / g.W), "außerhalb seines Gebiets verändert: ${i % g.W},${i / g.W}")
+        }
+        // Seine Trupps steigen aus der Treppe an deinem Herzstein.
         n.attackTimer = 0f
         g.update(0.1f, 0L)
-        assertTrue(g.heroes.count { it.npc } > before, "Nach dem Durchbruch schickt er Trupps")
+        val squad = g.heroes.filter { it.npc }
+        assertTrue(squad.isNotEmpty())
+        squad.forEach { assertTrue(kotlin.math.abs(it.x - (Game.STAIR_X + 0.5f)) < 1f) }
+    }
+
+    private fun beaten(seed: Long): Game {
+        val g = Game(seed, pvpPlayers = 2)
+        g.chooseFaction(Faction.BUND)
+        val n = g.npc!!
+        n.heartHp = 1f; n.garrison = 0
+        var tries = 0
+        while (n.state == Npc.State.HOSTILE && tries++ < 40) {
+            g.day = 10 + tries
+            g.creatures.forEach { it.state = CreatureState.AKTIV; it.injuredUntilMs = 0 }
+            g.assaultNpc(g.creatures.filter { it.available && !it.isHerald }.take(3), 0L)
+        }
+        assertEquals(Npc.State.DEFEATED, n.state)
+        return g
+    }
+
+    @Test
+    fun annexingGivesLandTroopsResearchAndFaction() {
+        val g = beaten(21)
+        val n = g.npc!!
+        n.strength = 6f; n.garrison = 4
+        val creatures = g.creatures.size
+        assertNull(g.annexNpc(0L))
+        assertEquals(Npc.State.ANNEXED, n.state)
+        assertEquals(creatures + 4, g.creatures.size)
+        assertTrue(n.techs().all { g.has(it) })
+        assertTrue(n.faction in g.ownedFactions())
+        val x = n.home.x0 + 2; val y = n.home.y0 + 2
+        assertTrue(g.own(x, y))
+        g.setDigMark(x, y, true)
+        repeat(50) { g.update(0.1f, 0L) }
+        assertEquals(Tile.FLOOR, g.tiles[g.idx(x, y)], "das alte Kultvolk gräbt für dich")
+    }
+
+    @Test
+    fun puppetNeedsAHeroAndHelpsInWaves() {
+        val g = beaten(22)
+        assertNull(g.puppetNpc())
+        assertEquals(Npc.State.PUPPET, g.npc!!.state)
+        assertNotNull(g.npc!!.style)
+        val before = g.creatures.size
+        g.startWave()
+        assertTrue(g.creatures.count { it.allied } > 0)
+        g.finishWave()
+        assertEquals(before, g.creatures.size)
+    }
+
+    @Test
+    fun annihilationSalvagesAndAsksAboutANewHeart() {
+        val g = beaten(23)
+        val n = g.npc!!
+        n.garrison = 10
+        val gold = g.gold
+        assertNull(g.destroyNpc())
+        assertEquals(Npc.State.RUINS, n.state)
+        assertTrue(g.gold > gold)
+        assertTrue((n.home.y0 until n.home.y1).all { y -> (n.home.x0 until n.home.x1).all { x -> g.rivalRoom[g.idx(x, y)] < 0 } })
+        assertNull(g.allowNpcHeart(false))
+        assertEquals(Npc.State.YOURS, n.state)
+        assertTrue(g.own(n.heartX, n.heartY))
     }
 
     @Test

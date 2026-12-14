@@ -38,6 +38,8 @@ class Creature(val id: Int, val body: Body) {
     var xp = 0f
     /** Gehört zum Gefolge des Vorboten (wird nicht ausgebrütet, sondern angeworben). */
     var herald = false
+    /** Leihgabe eines Marionettenstaats für die Dauer einer Welle. */
+    var allied = false
     /** Der Phönix hat seine eine Wiederauferstehung schon verbraucht. */
     var revived = false
     /** Pause bis zum nächsten Bekehrungsversuch dieses Bekehrers. */

@@ -49,6 +49,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     /** Der feindliche Kult im PvP (null im normalen Spiel). */
     var npc: Npc? = null
         private set
+    /** Neutrum, das dir nach dem Sieg über den Kult gehört (übernommen oder behalten). */
+    var annexed: PvpLayout.Rect? = null
 
     // ---------- Ressourcen ----------
     var gold = 150f
@@ -219,7 +221,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     fun inside(x: Int, y: Int) = x in 0 until W && y in 0 until H
 
     /** Ob ein Feld zum eigenen Gebiet gehört (im normalen Spiel: die ganze Karte). */
-    fun own(x: Int, y: Int) = inside(x, y) && x < TW
+    fun own(x: Int, y: Int) = inside(x, y) && (x < TW || annexed?.contains(x, y) == true)
 
     /** Warum sich ein Feld nicht abbauen oder bebauen lässt (Neutrum, fremdes Gebiet), sonst null. */
     fun locked(x: Int, y: Int): String? {
@@ -244,7 +246,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                 val ox = l.territoryX(k)
                 for (y in 0 until H) for (x in 0 until TW) tiles[idx(ox + x, y)] = tiles[idx(x, y)]
             }
-            npc = Npc(Npc.homeOf(l, startSeed)).also { it.setUp(this) }
+            npc = Npc(Npc.homeOf(l, startSeed), startSeed).also { it.setUp(this) }
         }
         repeat(4) { imps += Imp(HEART_X + 0.5f + (it - 1.5f), HEART_Y - 1.5f) }
         repeat(2) { spawnCreature(Body.ROTZAHN) }
@@ -711,7 +713,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         }
         if (room[i] == type.ordinal) return null
         if (type.needsHall && settlementLevel < 2) return tr("${type.label} braucht Siedlungsstufe Halle (Stollenbau).", "${type.label} needs settlement tier Hall (Tunnelling).")
-        if (type.faction != null && type.faction != faction) return tr("${type.label} gehört zum ${type.faction.label}.", "${type.label} belongs to the ${type.faction.label}.")
+        if (type.faction != null && type.faction !in ownedFactions()) return tr("${type.label} gehört zum ${type.faction.label}.", "${type.label} belongs to the ${type.faction.label}.")
         if (building[i] >= 0 || trap[i] >= 0) return tr("Hier steht schon etwas.", "Something is already here.")
         if (basalt < type.basaltPerTile || gold < type.goldPerTile) return tr("Nicht genug Basalt oder Gold.", "Not enough basalt or gold.")
         basalt -= type.basaltPerTile
@@ -728,7 +730,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     fun placeBuilding(x: Int, y: Int, type: BuildingType): String? {
         if (!inside(x, y)) return null
         locked(x, y)?.let { return it }
-        type.faction?.let { if (it != faction) return tr("${type.label} gehört zum ${it.label}.", "${type.label} belongs to the ${it.label}.") }
+        type.faction?.let { if (it !in ownedFactions()) return tr("${type.label} gehört zum ${it.label}.", "${type.label} belongs to the ${it.label}.") }
         val i = idx(x, y)
         if (tiles[i] != Tile.FLOOR || room[i] >= 0 || building[i] >= 0 || trap[i] >= 0) return tr("Braucht ein freies Gangfeld.", "Needs a free corridor tile.")
         type.requires?.let { if (!has(it)) return tr("Braucht Forschung: ${it.label}.", "Needs research: ${it.label}.") }
@@ -752,7 +754,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (!inside(x, y)) return null
         locked(x, y)?.let { return it }
         val i = idx(x, y)
-        type.faction?.let { if (it != faction) return tr("${type.label} gehört zum ${it.label}.", "${type.label} belongs to the ${it.label}.") }
+        type.faction?.let { if (it !in ownedFactions()) return tr("${type.label} gehört zum ${it.label}.", "${type.label} belongs to the ${it.label}.") }
         if (!has(type.requires)) return tr("Braucht Forschung: ${type.requires.label}.", "Needs research: ${type.requires.label}.")
         if (!roomWorks(RoomType.WERKSTATT)) return tr("Braucht eine Werkstatt (mind. $MIN_ROOM_TILES Felder).", "Needs a workshop (at least $MIN_ROOM_TILES tiles).")
         if (tiles[i] != Tile.FLOOR || room[i] >= 0 || building[i] >= 0 || trap[i] >= 0) return tr("Braucht ein freies Gangfeld.", "Needs a free corridor tile.")
@@ -766,7 +768,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     }
 
     /** Fraktionen, die dir gehören. Später kommen eroberte dazu; jetzt ist es die eigene. */
-    fun ownedFactions(): List<Faction> = listOf(faction)
+    fun ownedFactions(): List<Faction> =
+        listOfNotNull(faction, npc?.takeIf { it.state == Npc.State.ANNEXED }?.faction).distinct()
 
     /** Die Treppe ist unzerstörbar – außer du hast alle Forschungen aller Fraktionen erforscht, die du besitzt. */
     fun canDestroyStairs(): Boolean = ownedFactions().all { Tech.entries.all { t -> has(t) } }
@@ -1711,12 +1714,15 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         waveQueue = (Waves.list[waveIndex] + extra).sortedBy { if (it == HeroType.ALDRIC) 9 else it.stats.role.ordinal }.toMutableList()
         if (extra.isNotEmpty()) log(tr("Verstärkung: ${extra.joinToString { it.label }}", "Reinforcements: ${extra.joinToString { it.label }}"))
         spawnTimer = 0f
+        npc?.sendAllies(this)
         log(tr("Welle ${waveIndex + 1}: Die Lichtwacht steht am Tor!", "Wave ${waveIndex + 1}: the Lightwatch is at the gate!"))
         cards.addLast(Card(tr("Welle ${waveIndex + 1}: Die Lichtwacht greift an!", "Wave ${waveIndex + 1}: the Lightwatch attacks!"), Waves.lessons[waveIndex] + (if (bloodMoon) tr("\n\nBlutmond: Die Helden sind zäher, ihre Beute doppelt.", "\n\nBlood Moon: the heroes are tougher, their loot doubled.") else ""), CardKind.BAD, "⚔"))
     }
 
     internal fun finishWave() {
         waveActive = false
+        // Verbündete eines Marionettenstaats ziehen nach der Welle wieder ab.
+        creatures.removeAll { it.allied }
         waveDoneToday = true
         val loot = 40f + 30f * waveIndex
         gold += loot
@@ -1783,7 +1789,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     }
 
     internal fun newDay() {
-        npc?.newDay()
+        npc?.newDay(this)
         day++
         dayEvents++
         dayTime = 0f

@@ -99,10 +99,27 @@ Gebiet links, rechts davon die Neutren und die Gebiete der anderen in Sitzreihen
 **Treppe:** Neben jedem Herzstein liegt im PvP eine Treppe. Aus ihr steigen die Wellen der Lichtwacht, nicht mehr
 durchs Tor.
 
-**Feindlicher Kult (NPC):** In einem zufälligen Neutrum (für alle dasselbe) haust ein computergesteuerter Kult,
-allen menschlichen Spielern feindlich. Er hat einen eigenen Herzstein mit Treppe, gräbt sich eine Halle mit Räumen
-und treibt dann einen Stollen zu dir – **1,3-mal so schnell** wie ein Wichtel. Steht der Durchbruch, steigen alle
-150 s Trupps aus seiner Treppe, die mit jedem Tag stärker werden.
+**Feindlicher Kult (NPC):** In einem zufälligen Neutrum (für alle dasselbe) haust ein computergesteuerter Kult
+einer zufälligen Fraktion, allen menschlichen Spielern feindlich. Er baut **nur sein eigenes Gebiet** ab und aus –
+**1,3-mal so schnell** wie ein Wichtel: erst eine Halle mit Räumen um seinen Herzstein (mit Treppe daneben), dann
+Ring um Ring sein ganzes Neutrum, ab und zu mit Bauten. Ist die Halle fertig, steigen alle 150 s Trupps aus der
+**Treppe an deinem Herzstein**; sie werden mit jedem Tag stärker.
+
+**Treppe unzerstörbar:** Die eigene Treppe lässt sich erst abreißen, wenn alle Forschungen aller Fraktionen, die du
+besitzt, erforscht sind. Danach kommen die Wellen wieder durchs Tor.
+
+**Den Kult besiegen** (Zellen-Menü → Kult im Neutrum): Einmal am Tag steigt eine Zelle über die Treppe in seine
+Halle und schlägt auf seinen Herzstein (300 Leben, heilt täglich etwas nach). Fällt er, wählst du:
+
+| Wahl | Folge |
+|---|---|
+| **Übernehmen** | Sein Gebiet wird deins, seine Einheiten werden deine Kreaturen, seine Forschungen gehören dir, und seine Fraktion kommt dazu: ihre Räume, Bauten und Fallen erscheinen im Baumenü als eigener Abschnitt. Sein Volk gräbt dort, was du markierst (1,3×). |
+| **Marionettenstaat** | Braucht einen Helden als Herrscher (den Vorboten). Der Kult wird dir freundlich und deinen Feinden feindlich: Er schickt zu jeder Welle Verbündete. Die Fähigkeiten des Helden bestimmen den Spielstil – Heerschar, Bollwerk, Furcht, Heiler oder Händler. |
+| **Vernichtung** | Alle Bauten fallen. Jede seiner Einheiten wechselt mit 20 % die Seite, der Rest ist vernichtet. Du bekommst das 0,4-fache von allem Zerstörten. Danach: **Neuen Herzstein zulassen?** Nein → das Gebiet wird deins. Ja → ein leerer Herzstein wartet auf einen Helden. |
+
+Noch offen: das Besetzen eines leeren Herzsteins durch Helden (neue neutrale Fraktion, Marionettenstaat mit
+Loyalitätsverlust, Beliebtheit), Loyalität im Spielverlauf, und der NPC ist auf jedem Gerät eigenständig – was du
+mit ihm machst, sehen die anderen nicht.
 
 ## Koop-Kampagne
 
