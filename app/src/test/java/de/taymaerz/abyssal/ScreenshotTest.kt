@@ -152,9 +152,14 @@ class ScreenshotTest {
         g.structureLost[g.idx(11, 16)] = true
 
         // Fallen in den Gang vom Tor (x = 12, y 1..6 und die Kurve nach rechts)
-        assertNull("Spießgrube im Gang", g.placeTrap(12, 4, TrapType.SPIESS))
-        assertNull("Spießgrube im Gang", g.placeTrap(12, 5, TrapType.SPIESS))
-        assertNull("Funkenfeld im Gang", g.placeTrap(13, 6, TrapType.FUNKEN))
+        // Die Karte ändert sich (breite Gänge, Biome): freie Gangfelder in der Nähe suchen statt fester Stellen.
+        val free = (0 until g.tiles.size).filter { i -> g.tiles[i] == Tile.FLOOR && g.room[i] < 0 && g.building[i] < 0 && g.trap[i] < 0 }
+            .sortedBy { i -> val dx = i % g.W - 12; val dy = i / g.W - 5; dx * dx + dy * dy }
+        val spots = free.take(3)
+        assertTrue("zu wenig freie Gangfelder", spots.size == 3)
+        assertNull("Spießgrube im Gang", g.placeTrap(spots[0] % g.W, spots[0] / g.W, TrapType.SPIESS))
+        assertNull("Spießgrube im Gang", g.placeTrap(spots[1] % g.W, spots[1] / g.W, TrapType.SPIESS))
+        assertNull("Funkenfeld im Gang", g.placeTrap(spots[2] % g.W, spots[2] / g.W, TrapType.FUNKEN))
 
         // Gefolge und Vorbote in Stellung
         // Verteidiger am Gang und in der Halle

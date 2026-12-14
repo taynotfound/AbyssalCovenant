@@ -1180,6 +1180,7 @@ class Screens(private val a: MainActivity) {
                     tr("Gegen ${r.target}: $n Söldner $where · ${r.kills}/${de.taymaerz.abyssal.core.Raids.KILLS} erschlagen, ${r.buildings} Bauwerke · Marktwert ${r.value.toInt()} Gold",
                         "Against ${r.target}: $n mercenaries $where · ${r.kills}/${de.taymaerz.abyssal.core.Raids.KILLS} slain, ${r.buildings} buildings · market value ${r.value.toInt()} gold")
                 }
+                else if (g.guild.nextRaidDay <= g.day) tr("Der nächste Raubzug bricht in Kürze auf.", "The next raid sets out shortly.")
                 else tr("Nächster Raubzug an Tag ${g.guild.nextRaidDay}.", "Next raid on day ${g.guild.nextRaidDay}.")
             }))
             s.para(tr("Erfolgreich: ${gd.runs}" + (if (gd.tier == 2) " von ${Guild.RUNS_TO_GRAND} bis zur Großen Gilde" else "") + ". Beute: ${(Guild.LOOT_SHARE * 100).toInt()} % des Werts, davon ${(Guild.PLAYER_SHARE * 100).toInt()} % für dich.",
@@ -1729,7 +1730,7 @@ class Screens(private val a: MainActivity) {
     fun inventory(c: Creature) {
         val cr = c.craft ?: return
         open(Dock.CREATURES) { s ->
-            s.header(Icon.SHIELD, c.name, tr("Leben ${c.hp.toInt()}/${c.maxHp.toInt()} · ${g.gold.toInt()} Gold", "Health ${c.hp.toInt()}/${c.maxHp.toInt()} · ${g.gold.toInt()} gold"))
+            s.header(Icon.SHIELD, c.name, tr("${cr.design.name} · Leben ${c.hp.toInt()}/${c.maxHp.toInt()} · ${g.gold.toInt()} Gold", "${cr.design.name} · health ${c.hp.toInt()}/${c.maxHp.toInt()} · ${g.gold.toInt()} gold"))
             // Ausrüstung: Anordnung wie in RuneScape, Plätze nur, wo der Körper sie hergibt
             s.section(tr("Ausrüstung", "Worn equipment"))
             val slots = cr.slots
@@ -1782,10 +1783,16 @@ class Screens(private val a: MainActivity) {
             // Händler
             s.section(tr("Händler", "Trader"))
             if (g.buildingCount(BuildingType.MARKT) == 0) s.para(tr("Ausrüstung kaufst du auf dem Markt – baue einen. Erschlagene Helden lassen manchmal etwas fallen.", "Equipment is bought at the market – build one. Slain heroes sometimes drop something."), Pal.EMBER, 12f)
-            else for (item in Item.entries) {
-                val fits = slots.any { item.fits(it.type) }
-                s.add(Ui.card(a, itemCell(item, "", 44f, null), item.label, item.slot.label + " · " + item.info + (if (!fits) tr("\nPasst nicht an diesen Körper.", "\nDoes not fit this body.") else ""),
-                    costs(gold = g.itemPrice(item)), enabled = fits) { act(g.buyItem(c, item), tr("${item.label} gekauft.", "${item.label} bought.")) })
+            else {
+                // Nur was an diesen Körper passt, nach Platz und Preis; der Rest als eine Zeile.
+                val (fit, unfit) = Item.entries.partition { item -> slots.any { item.fits(it.type) } }
+                for (item in fit.sortedWith(compareBy({ it.slot.ordinal }, { it.gold }))) {
+                    val price = g.itemPrice(item)
+                    s.add(Ui.card(a, itemCell(item, "", 44f, null), item.label, item.slot.label + " · " + item.info,
+                        costs(gold = price), enabled = g.gold >= price) { act(g.buyItem(c, item), tr("${item.label} gekauft.", "${item.label} bought.")) })
+                }
+                if (unfit.isNotEmpty()) s.para(tr("${unfit.size} weitere Gegenstände passen nicht an diesen Körper (${unfit.map { it.slot.label }.distinct().joinToString()}).",
+                    "${unfit.size} more items do not fit this body (${unfit.map { it.slot.label }.distinct().joinToString()})."), Pal.MUTED, 11.5f)
             }
         }
     }

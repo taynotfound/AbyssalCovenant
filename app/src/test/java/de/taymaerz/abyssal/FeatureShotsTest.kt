@@ -115,8 +115,11 @@ class FeatureShotsTest {
                 "Markt" to g.placeBuilding(8, 26, BuildingType.MARKT),
                 "Taverne" to g.placeBuilding(11, 26, BuildingType.TAVERNE),
                 "Gilde" to g.placeBuilding(17, 26, BuildingType.SOELDNERGILDE),
-                "Straße" to g.placeBuilding(10, 30, BuildingType.STRASSE),
-                "Brücke" to g.placeBuilding(4, 29, BuildingType.BRUECKE),
+            ) + (9..14).map { "Straße" to g.placeBuilding(it, 30, BuildingType.STRASSE) } + listOf(
+                // Brücke: das nächste tiefe Wasserfeld neben festem Boden
+                "Brücke" to (0 until g.tiles.size).filter { i -> g.tiles[i] == Tile.WASSER && listOf(-1 to 0, 1 to 0, 0 to -1, 0 to 1).any { (dx, dy) -> val nx = i % g.W + dx; val ny = i / g.W + dy; g.inside(nx, ny) && g.walkable(g.idx(nx, ny)) } }
+                    .minByOrNull { i -> val dx = i % g.W - 4; val dy = i / g.W - 29; dx * dx + dy * dy }
+                    ?.let { i -> g.placeBuilding(i % g.W, i / g.W, BuildingType.BRUECKE) },
             ).filter { it.second != null }
             errs.forEach { println("Bau: ${it.first}: ${it.second}") }
             g.structureHp.fill(999f)
@@ -134,7 +137,7 @@ class FeatureShotsTest {
             g.spawnCreature(Body.UNTOT_SKELETT).apply { x = 13.5f; y = 31.6f }
             g.mapVersion++
             val v = view(ctx, g, w, h)
-            shoot(v, File(out, "works.png"), 10.5f, 29.5f)
+            shoot(v, File(out, "works.png"), 9f, 29.5f)
             shoot(v, File(out, "battalion.png"), 18f, 30.5f, 2.3f)
         }
 
@@ -154,7 +157,7 @@ class FeatureShotsTest {
                 val v = view(ctx, g, w, (h * 0.4f).toInt())
                 val y = 29.6f
                 gags.forEachIndexed { i, gag ->
-                    val x = 7.5f + i * 2f
+                    val x = 8.5f + i * 1.5f
                     when (row) {
                         "wichtel" -> { val imp = Imp(x, y); g.imps += imp; v.renderer.forceGags[System.identityHashCode(imp)] = gag }
                         "helden" -> {
@@ -166,11 +169,31 @@ class FeatureShotsTest {
                     }
                 }
                 // Neben dem zweiten Naserümpfer lässt ein Goblin eine fahren
-                if (row == "helden") { val c = g.spawnCreature(Body.ROTZAHN); c.x = 7.5f + 5 * 2f - 1.1f; c.y = y; v.renderer.forceGags[c.id] = "FURZ" }
+                if (row == "helden") { val c = g.spawnCreature(Body.ROTZAHN); c.x = 8.5f + 5 * 1.5f - 0.9f; c.y = y; v.renderer.forceGags[c.id] = "FURZ" }
                 g.mapVersion++
                 val frames = 48
-                for (f in 0 until frames) shoot(v, File("build/gag-frames/$row/%02d.png".format(f)), 12.5f, y - 0.3f, f / 12f)
+                for (f in 0 until frames) shoot(v, File("build/gag-frames/$row/%02d.png".format(f)), 12.25f, y - 0.3f, f / 12f)
             }
+        }
+
+        // 2b. Bestiarium: die Körperformen der Fraktionen, stehend und laufend
+        attempt("bestiary") {
+            val bodies = listOf(
+                Body.ROTZAHN, Body.GRUBENHUND, Body.GRABSPINNE, Body.LOVE_SHOGGOTH, Body.HUHN_KAMPF, Body.INDIEN_NAGA, Body.DAEMON_HETZER, Body.GOLEM_LEHM,
+                Body.DRACH_BRUT, Body.IRL_BANSHEE, Body.ELF_STERNENSAENGER, Body.MENSCH_RITTER, Body.ELF_MONDBOGEN, Body.GARG_WAECHTER, Body.UNTOT_SKELETT, Body.ORK_KATAPULT,
+                Body.JAPAN_SAMURAI_ONI, Body.TAUBE_STRASSE, Body.NORD_FENRISWOLF, Body.ZWERG_KRIEGER, Body.LIEBE_LAMIA, Body.GNOM_ALCHEMIST, Body.LEG_EINHORN, Body.LEG_PHOENIX,
+            )
+            val g = waterBase()
+            g.creatures.clear(); g.imps.clear(); g.heroes.clear()
+            bodies.forEachIndexed { i, b ->
+                val c = g.spawnCreature(b); c.x = 8.3f + (i % 8) * 1.15f; c.y = 26.7f + (i / 8) * 1.3f
+                c.facing = 1f
+                if (i / 8 == 1) c.path = listOf(g.idx(20, 28))
+            }
+            g.mapVersion++
+            val v = view(ctx, g, w, (h * 0.6f).toInt())
+            for (f in 0 until 24) shoot(v, File("build/gag-frames/bestiarium/%02d.png".format(f)), 12.3f, 28f, f / 12f)
+            shoot(v, File(out, "bestiary.png"), 12.3f, 28f, 0.5f)
         }
 
         // 3. Menüs über die echte Activity

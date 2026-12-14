@@ -283,13 +283,29 @@ class Renderer {
     }
 
     /** Straße: gepflasterte Steine über Gang oder Brücke. */
+    /**
+     * Straße: helles Kopfsteinpflaster aus runden Steinen in sandigem Fugenbett. Zu Nachbarstraßen läuft das
+     * Pflaster ohne Kante durch, sonst säumt es ein dunkler Bordstein.
+     */
     private fun roadTile(g: Game, x: Int, y: Int) {
-        val stone = intArrayOf(col(0xFF8A7F70), col(0xFF7A7064), col(0xFF958A7A)); val seam = col(0xFF3A332C)
-        for (py in 2 until TP - 2) for (px in 2 until TP - 2) {
-            val row = py / 4
-            val off = if (row % 2 == 0) 0 else 3
-            val c = if (py % 4 == 0 || (px + off) % 6 == 0) seam else stone[((px + off) / 6 + row + x + y * 5) % 3]
-            put(x * TP + px, y * TP + py, c)
+        val stone = intArrayOf(col(0xFFB3A48A), col(0xFFA39478), col(0xFFC2B396)); val lit = col(0xFFD8CCB0)
+        val bed = col(0xFF7A6A52); val curb = col(0xFF4A3F33)
+        fun road(nx: Int, ny: Int) = g.inside(nx, ny) && g.road[g.idx(nx, ny)]
+        val l = road(x - 1, y); val r = road(x + 1, y); val t = road(x, y - 1); val b = road(x, y + 1)
+        for (py in 0 until TP) for (px in 0 until TP) {
+            val gx = x * TP + px; val gy = y * TP + py
+            val edge = (!l && px == 0) || (!r && px == TP - 1) || (!t && py == 0) || (!b && py == TP - 1)
+            if (edge) { put(gx, gy, curb); continue }
+            // Steine 4×4 in versetzten Reihen (Weltkoordinaten: das Muster läuft über Feldgrenzen weiter)
+            val row = gy / 4; val off = if (row % 2 == 0) 0 else 2
+            val cx = (gx + off) / 4; val lx = (gx + off) % 4; val ly = gy % 4
+            val corner = (lx == 0 || lx == 3) && (ly == 0 || ly == 3)
+            val c = when {
+                ly == 3 || lx == 3 || corner -> bed
+                lx == 0 && ly == 0 || lx == 1 && ly == 0 || lx == 0 && ly == 1 -> lit
+                else -> stone[((cx * 7 + row * 13) and 0x7fffffff) % 3]
+            }
+            put(gx, gy, c)
         }
     }
 
@@ -1038,7 +1054,7 @@ class Renderer {
 
     private fun track(g: Game, dt: Float) {
         world = g
-        if (wasWave && !g.waveActive && g.heroes.isEmpty()) celebrate = 6f
+        if (wasWave && !g.waveActive && g.heroes.isEmpty() && !g.gameOver) celebrate = 6f
         wasWave = g.waveActive
         celebrate = max(0f, celebrate - dt)
         if (cheers.isNotEmpty()) { val it = cheers.entries.iterator(); while (it.hasNext()) { val e = it.next(); e.setValue(e.value - dt); if (e.value <= 0f) it.remove() } }
@@ -1159,9 +1175,9 @@ class Renderer {
             } to 0f
         }
         return when (((time * fps + phase).toInt()) and 3) {
-            0 -> suffix(base, "_w1").let { if (Sprites.has(it)) it else base } to 0f
+            0 -> suffix(base, "_w1").let { if (Sprites.has(it)) it else "$base#step1" } to 0f
             1 -> base to P
-            2 -> suffix(base, "_w2").let { if (Sprites.has(it)) it else base } to 0f
+            2 -> suffix(base, "_w2").let { if (Sprites.has(it)) it else "$base#step2" } to 0f
             else -> base to P
         }
     }
@@ -1269,9 +1285,18 @@ class Renderer {
     }
 
     /** Hinter dem Körper: Flügel, Schwanz, weitere Köpfe. */
-    private fun drawCraftBack(c: Canvas, cr: de.taymaerz.abyssal.core.Crafted, ox: Float, oy: Float, flip: Boolean, scale: Float, time: Float, k: Int) {
+    private fun drawCraftBack(c: Canvas, cr: de.taymaerz.abyssal.core.Crafted, ox: Float, oy: Float, flip: Boolean, scale: Float, time: Float, k: Int, top: Int, gm: Geo) {
         val d = cr.design
         val st = cr.base
+        // Umhang hinter dem Rücken: weht nach hinten, der Saum flattert
+        cr.inv.worn["UMHANG#0"]?.let { u ->
+            val t = scale(itemTint(u), 0.7f); val dark = scale(t, 0.7f)
+            val y0 = (top + 4).coerceAtMost(gm.chestY - 1)
+            val wave = if (sin(time * 3f) > 0f) 1 else 0
+            dot(c, ox, oy, 2 - wave, y0, k, 11, 14 - y0, flip, scale)
+            dot(c, ox, oy, 3 - wave, y0 + 1, t, 9, 12 - y0, flip, scale)
+            dot(c, ox, oy, 3 - wave, 12 - wave, dark, 3, 1, flip, scale)
+        }
         if (st.wings) {
             val src = d.source(de.taymaerz.abyssal.core.PartSlot.FLUEGEL)
             val wing = col(src.look.color.toLong() and 0xFFFFFFFFL).let { scale(it, 0.6f) }; val edge = scale(wing, 1.4f)
@@ -1297,24 +1322,36 @@ class Renderer {
         }
         // Mehr Köpfe: kleinere Häupter links und rechts vom ersten
         if (st.heads > 1) {
-            val hc = scale(d.source(de.taymaerz.abyssal.core.PartSlot.KOPF).look.color, 0.9f)
-            val spots = listOf(1 to 2, 12 to 2)
+            // Weitere Häupter auf eigenen Hälsen links und rechts, jedes nickt im eigenen Takt
+            val hc = d.source(de.taymaerz.abyssal.core.PartSlot.KOPF).look.color
+            val light = scale(hc, 1.25f)
+            val spots = listOf(-2, 13)
             for (h in 0 until (st.heads - 1).coerceAtMost(2)) {
-                val (hx, hy) = spots[h]
-                val bob = if (sin(time * 4f + h * 2f) > 0f) 1 else 0
-                dot(c, ox, oy, hx - 1, hy - 1 + bob, k, 5, 5, flip, scale); dot(c, ox, oy, hx, hy + bob, hc, 3, 3, flip, scale)
-                dot(c, ox, oy, hx + 1, hy + 1 + bob, Sprites.PALETTE['j']!!, 1, 1, flip, scale)
+                val hx = spots[h]
+                val hy = (top - 1).coerceAtLeast(-3)
+                val bob = if (sin(time * 4f + h * 2.1f) > 0f) 1 else 0
+                val nx = if (h == 0) hx + 3 else hx + 1
+                dot(c, ox, oy, nx, hy + 4 + bob, k, 3, 5, flip, scale); dot(c, ox, oy, nx + 1, hy + 4 + bob, scale(hc, 0.8f), 1, 5, flip, scale)
+                dot(c, ox, oy, hx, hy + bob, k, 6, 6, flip, scale); dot(c, ox, oy, hx + 1, hy + 1 + bob, hc, 4, 4, flip, scale)
+                dot(c, ox, oy, hx + 1, hy + 1 + bob, light, 4, 1, flip, scale)
+                val ex = if (h == 0) hx + 1 else hx + 3
+                dot(c, ox, oy, ex, hy + 2 + bob, Sprites.PALETTE['y']!!, 1, 1, flip, scale); dot(c, ox, oy, ex + 1, hy + 2 + bob, k, 1, 1, flip, scale)
             }
         }
     }
 
     /** Vor dem Körper: Helm, Waffen und Schilde in den Händen. */
-    private fun drawCraftFront(c: Canvas, cr: de.taymaerz.abyssal.core.Crafted, ox: Float, oy: Float, flip: Boolean, scale: Float, time: Float, k: Int, gm: Geo, attacking: Boolean) {
+    private fun drawCraftFront(c: Canvas, cr: de.taymaerz.abyssal.core.Crafted, ox: Float, oy: Float, flip: Boolean, scale: Float, time: Float, k: Int, gm: Geo, attacking: Boolean, top: Int) {
         val worn = cr.inv.worn
         worn["HELM#0"]?.let { h ->
-            val t = itemTint(h)
-            dot(c, ox, oy, 4, 0, k, 8, 3, flip, scale); dot(c, ox, oy, 5, 1, t, 6, 1, flip, scale); dot(c, ox, oy, 5, 0, scale(t, 1.25f), 6, 1, flip, scale)
-            if (h == de.taymaerz.abyssal.core.Item.HOERNERHELM || h == de.taymaerz.abyssal.core.Item.KRONE) { dot(c, ox, oy, 4, -1, t, 1, 1, flip, scale); dot(c, ox, oy, 11, -1, t, 1, 1, flip, scale) }
+            // Der Helm sitzt auf dem Scheitel der Figur, nicht in der Luft
+            val t = itemTint(h); val y = top - 1
+            dot(c, ox, oy, 4, y, k, 8, 4, flip, scale); dot(c, ox, oy, 5, y + 1, t, 6, 2, flip, scale); dot(c, ox, oy, 5, y + 1, scale(t, 1.3f), 6, 1, flip, scale)
+            dot(c, ox, oy, 4, y + 3, scale(t, 0.7f), 8, 1, flip, scale)
+            if (h == de.taymaerz.abyssal.core.Item.HOERNERHELM || h == de.taymaerz.abyssal.core.Item.KRONE) {
+                dot(c, ox, oy, 3, y - 2, k, 3, 3, flip, scale); dot(c, ox, oy, 10, y - 2, k, 3, 3, flip, scale)
+                dot(c, ox, oy, 4, y - 1, t, 1, 2, flip, scale); dot(c, ox, oy, 11, y - 1, t, 1, 2, flip, scale)
+            }
         }
         for ((n, hx) in listOf(gm.handR, gm.handL).withIndex()) {
             val item = worn["HAND#$n"] ?: continue
@@ -1329,7 +1366,7 @@ class Renderer {
             }
         }
         worn["RUESTUNG#0"]?.let { a -> dot(c, ox, oy, 6, gm.chestY, scale(itemTint(a), 0.85f), 4, 2, flip, scale) }
-        worn["UMHANG#0"]?.let { u -> if (sin(time * 2f) > -0.5f) dot(c, ox, oy, 3, gm.chestY, scale(itemTint(u), 0.6f), 1, 5, flip, scale) }
+        worn["UMHANG#0"]?.let { u -> dot(c, ox, oy, 5, gm.chestY - 1, k, 6, 1, flip, scale); dot(c, ox, oy, 7, gm.chestY - 1, Pal.GOLD, 2, 1, flip, scale) }
     }
 
     private class Geo(val eyes: List<Pair<Int, Int>>, val mouthY: Int, val handL: Int, val handR: Int, val handY: Int, val chestY: Int)
@@ -1519,7 +1556,7 @@ class Renderer {
         val moving = cr.path.isNotEmpty() || held
         val attacking = cr.attackAnim > 0.06f
         var (frame, lift) = when {
-            attacking -> (if (cr.body == Body.SCHLACKENHAND || (cr.body == Body.VORBOTE && heraldLook == Body.VORBOTE)) "schlacke#hot" else suffix(base, "_a")) to 0f
+            attacking -> (if (cr.body == Body.SCHLACKENHAND || (cr.body == Body.VORBOTE && heraldLook == Body.VORBOTE)) "schlacke#hot" else suffix(base, "_a").let { if (Sprites.has(it)) it else "$base#lunge" }) to 0f
             held -> cycle(base, true, time, cr.id.toFloat(), 14f)
             else -> cycle(base, moving, time, cr.id * 1.7f)
         }
@@ -1689,7 +1726,7 @@ class Renderer {
                 if (st == 0) { dot(c, ox, oy, 0, 1, k, 2, 2, f, scale); dot(c, ox, oy, 1, 2, wing, 1, 1, f, scale) }
             }
         }
-        cr.craft?.let { drawCraftBack(c, it, ox, oy, flip, scale, time + cr.id, k) }
+        cr.craft?.let { drawCraftBack(c, it, ox, oy, flip, scale, time + cr.id, k, Sprites.top(base), gm) }
         val bmp = if (flip) Sprites.getFlipped(frame) else Sprites.get(frame)
         blit(c, bmp, ox, oy, scale)
         head?.let { hn ->
@@ -1722,10 +1759,10 @@ class Renderer {
                 pixel(c, bx + cos(a) * r * scale, by + sin(a) * r * 0.7f * scale, if (n % 3 == 0) Sprites.PALETTE['q']!! else if (n % 3 == 1) Sprites.PALETTE['Z']!! else Sprites.PALETTE['z']!!, if (fart < 0.5f) 2 else 1)
             }
         }
-        cr.craft?.let { drawCraftFront(c, it, ox, oy, flip, scale, time + cr.id, k, gm, attacking) }
+        cr.craft?.let { drawCraftFront(c, it, ox, oy, flip, scale, time + cr.id, k, gm, attacking, Sprites.top(base)) }
         cr.trait?.let { tr ->
             val eye = if (!tr.good) Sprites.PALETTE['j']!! else Sprites.PALETTE['W']!!
-            for ((ex, ey) in gm.eyes) dot(c, ox, oy, ex, ey, eye, flip = flip, scale = scale)
+            for ((ex, ey) in Sprites.eyes(base).ifEmpty { gm.eyes }) dot(c, ox, oy, ex, ey, eye, flip = flip, scale = scale)
         }
         for (a in cr.aspects) when (a) {
             Aspect.HORNSCHAEDEL -> {
@@ -2384,11 +2421,11 @@ internal fun bodySpriteName(b: Body): String {
         Body.UNTOT_SKELETT -> "skelett"
         Body.VORBOTE -> "schlacke#hot"
         // Sagenhafte Wesen strahlen in Gold und Silber.
-        Body.LEG_EINHORN -> "moos#hot"
-        Body.LEG_DSCHINN -> "schlacke#purple#hot"
-        Body.LEG_PHOENIX -> "moos#purple#hot"
-        Body.LEG_LEVIATHAN -> "rotzahn#hot"
-        else -> when (b.stats.role) {
+        Body.LEG_EINHORN -> "bestie#skW#hot"
+        Body.LEG_DSCHINN -> "geist#purple"
+        Body.LEG_PHOENIX -> "vogel#skO#hot"
+        Body.LEG_LEVIATHAN -> "schleim#skB#hot"
+        else -> Bestiary.shapeOf(b)?.let { return it } ?: when (b.stats.role) {
             de.taymaerz.abyssal.core.Role.FERN -> "moos"
             de.taymaerz.abyssal.core.Role.STUETZE -> "schlacke"
             else -> "rotzahn"

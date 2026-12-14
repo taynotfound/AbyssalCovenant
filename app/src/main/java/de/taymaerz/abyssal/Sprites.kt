@@ -578,11 +578,11 @@ kTUTTTTTTTTTTUTk
      */
     fun get(name: String): Bitmap = cache.getOrPut(name) { toBitmap(grid(name), false) }
     fun getFlipped(name: String): Bitmap = flipped.getOrPut(name) { toBitmap(grid(name), true) }
-    fun has(name: String) = name.substringBefore('#') in SpriteArt.SRC || name.substringBefore('#') in SRC
+    fun has(name: String) = name.substringBefore('#').let { it in SpriteArt.SRC || it in SRC || it in Bestiary.SRC }
 
     private fun grid(name: String): Array<CharArray> {
         val parts = name.split('#')
-        val src = SpriteArt.SRC[parts[0]] ?: SRC[parts[0]] ?: error("Sprite ${parts[0]} fehlt")
+        val src = SpriteArt.SRC[parts[0]] ?: SRC[parts[0]] ?: Bestiary.SRC[parts[0]] ?: error("Sprite ${parts[0]} fehlt")
         var g = src.trim('\n').lines().map { it.toCharArray() }.toTypedArray()
         for (t in parts.drop(1)) g = transform(g, t)
         return g
@@ -610,6 +610,24 @@ kTUTTTTTTTTTTUTk
             // 90° gekippt, Füße bleiben unten: liegende Figur
             t == "rotR" -> Array(w) { y -> CharArray(h) { x -> g[h - 1 - x][y] } }
             t == "rotL" -> Array(w) { y -> CharArray(h) { x -> g[x][w - 1 - y] } }
+            t.startsWith("sk") -> { val m = Bestiary.skinMap(t[2]) ?: return g; Array(h) { y -> CharArray(w) { x -> m[g[y][x]] ?: g[y][x] } } }
+            // Laufen: die zwei untersten Zeilen (Füße) gehen auseinander bzw. zusammen
+            t == "step1" || t == "step2" -> {
+                val bottom = (h - 1 downTo 0).first { y -> g[y].any { it != '.' } }
+                val d = if (t == "step1") 1 else -1
+                Array(h) { y ->
+                    if (y < bottom - 1) g[y].copyOf() else CharArray(w) { x ->
+                        val sx = if (x < w / 2) x + d else x - d
+                        val src = g[y].getOrElse(sx) { '.' }
+                        if ((sx < w / 2) == (x < w / 2)) src else '.'
+                    }
+                }
+            }
+            // Zuschlagen: alles über den Beinen rückt einen Pixel nach vorn (rechts)
+            t == "lunge" -> {
+                val bottom = (h - 1 downTo 0).first { y -> g[y].any { it != '.' } }
+                Array(h) { y -> if (y >= bottom - 2) g[y].copyOf() else CharArray(w) { x -> g[y].getOrElse(x - 1) { '.' } } }
+            }
             t.startsWith("d") -> {
                 val lvl = t.drop(1).toInt() * 2
                 Array(h) { y -> CharArray(w) { x -> if (BAYER4[(y and 3) * 4 + (x and 3)] < lvl) '.' else g[y][x] } }
@@ -655,6 +673,13 @@ kTUTTTTTTTTTTUTk
     /** Oberste Zeile mit Inhalt, z. B. Scheitel einer Figur. */
     fun top(name: String): Int = tops.getOrPut(name) { grid(name).let { g -> g.indices.first { y -> g[y].any { it != '.' } } } }
     private val tops = HashMap<String, Int>()
+
+    /** Augen einer Figur: gelbe Pixel in der oberen Hälfte (für Wesenszüge, die die Augen färben). */
+    fun eyes(name: String): List<Pair<Int, Int>> = eyeCache.getOrPut(name) {
+        val g = grid(name)
+        buildList { for (y in 0 until g.size / 2 + 1) for (x in g[y].indices) if (g[y][x] == 'y') add(x to y) }
+    }
+    private val eyeCache = HashMap<String, List<Pair<Int, Int>>>()
 
     private fun toBitmap(g: Array<CharArray>, flip: Boolean): Bitmap {
         val h = g.size; val w = g.maxOf { it.size }
