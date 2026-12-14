@@ -502,7 +502,7 @@ kTUTTTTTTTTTTUTk
     /**
      * Sprite nach Namen. Hinter „#“ folgen Umformungen, z. B. „rotzahn#rotR#d3“:
      * hot/cool (Farbrampe heller/dunkler), purple (Farbtausch Glut → Violett), rotL/rotR (90° gekippt),
-     * d1…d7 (Auflösen per Bayer-Raster), breath (Oberkörper ein Pixel tiefer), blink (Gesichter blinzeln).
+     * d1…d7 (Auflösen per Bayer-Raster), breath (Oberkörper ein Pixel tiefer), settle (nur der Kopf schwingt nach), blink (Gesichter blinzeln).
      */
     fun get(name: String): Bitmap = cache.getOrPut(name) { toBitmap(grid(name), false) }
     fun getFlipped(name: String): Bitmap = flipped.getOrPut(name) { toBitmap(grid(name), true) }
@@ -547,6 +547,17 @@ kTUTTTTTTTTTTUTk
                 val bottom = (h - 1 downTo 0).first { y -> g[y].any { it != '.' } }
                 val legTop = bottom - 2
                 Array(h) { y -> if (y in 1 until legTop) g[y - 1].copyOf() else if (y == 0) CharArray(w) { '.' } else g[y].copyOf() }
+            }
+            // Nachschwingen: der Rumpf ist schon wieder oben, nur der Kopf (oberes gutes Drittel) hängt noch einen Pixel tiefer.
+            t == "settle" -> {
+                val top = (0 until h).first { y -> g[y].any { it != '.' } }
+                val bottom = (h - 1 downTo 0).first { y -> g[y].any { it != '.' } }
+                val headEnd = top + maxOf(2, (bottom - top + 1) * 2 / 5) - 1
+                Array(h) { y -> when {
+                    y == top -> CharArray(w) { '.' }
+                    y in top + 1..headEnd + 1 -> g[y - 1].copyOf().also { row -> for (x in 0 until w) if (row[x] == '.') row[x] = if (y == headEnd + 1) g[y][x] else '.' }
+                    else -> g[y].copyOf()
+                } }
             }
             // Lider zu: erste Augenzeile bekommt die Farbe der Zeile darunter-darunter (Gesichtsfläche)
             t == "blink" -> Array(h) { y -> if (y == 4 && h > 6) g[6].copyOf() else g[y].copyOf() }

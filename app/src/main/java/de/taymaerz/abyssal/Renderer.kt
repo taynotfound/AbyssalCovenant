@@ -1126,9 +1126,21 @@ class Renderer {
 
     // ---------- Figuren ----------
 
-    /** Schrittfolge: Schritt, Stand (1 Pixel hoch), Beine beisammen, Stand. Im Stehen atmen sie. */
+    /**
+     * Schrittfolge: Schritt, Stand (1 Pixel hoch), Beine beisammen, Stand.
+     * Im Stehen atmen sie mit Nachschwingen: erst sinkt der Oberkörper, beim Einatmen
+     * hebt sich der Rumpf zuerst und der Kopf folgt einen Takt später – so wirkt er nicht festgeschraubt.
+     */
     private fun cycle(base: String, moving: Boolean, time: Float, phase: Float, fps: Float = 8f): Pair<String, Float> {
-        if (!moving) return (if (((time * 0.8f + phase) % 2f) < 1f) base else "$base#breath") to 0f
+        if (!moving) {
+            val t = (time * 0.8f + phase) % 2f
+            return when {
+                t < 0.9f -> base
+                t < 1.6f -> "$base#breath"
+                t < 1.85f -> "$base#settle"
+                else -> base
+            } to 0f
+        }
         return when (((time * fps + phase).toInt()) and 3) {
             0 -> suffix(base, "_w1").let { if (Sprites.has(it)) it else base } to 0f
             1 -> base to P
