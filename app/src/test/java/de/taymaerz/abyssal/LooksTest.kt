@@ -4,6 +4,7 @@ import de.taymaerz.abyssal.core.Body
 import de.taymaerz.abyssal.core.RoomType
 import de.taymaerz.abyssal.core.Faction
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNotNull
 import org.junit.Test
 
 /** Jede Einheit einer Fraktion hat ein eigenes Bild: Körperform, Farbe oder Ausrüstung unterscheiden sie. */
@@ -32,5 +33,11 @@ class LooksTest {
         val rooms = listOf(RoomType.BRUT, RoomType.FARM, RoomType.SCHATZ, RoomType.WERKSTATT, RoomType.TEMPEL, RoomType.ALTAR)
         val missing = Faction.entries.filter { it != Faction.BUND }.flatMap { f -> rooms.filter { baseProp(f, it).startsWith("f_").not() }.map { "$f $it" } }
         assertTrue(missing.joinToString(), missing.isEmpty())
+    }
+
+    @org.junit.Ignore("Bilder folgen") @Test fun animalsArtifactsAndMercenariesHaveOwnPictures() {
+        for (an in de.taymaerz.abyssal.core.Animal.entries) assertTrue("Tier ${an.name}", animalSpriteName(an).startsWith("a_"))
+        for (art in de.taymaerz.abyssal.core.Artifact.entries) assertNotNull("Artefakt ${art.name}", artifactSpriteName(art))
+        for (n in de.taymaerz.abyssal.core.Guild.HERO_NAMES) for (half in n.split('|')) assertNotNull("Söldner $half", mercSpriteName(half))
     }
 }

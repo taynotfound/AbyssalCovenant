@@ -271,6 +271,15 @@ class FeatureShotsTest {
                 c.drawBitmap(b, null, android.graphics.RectF(0.5f - b.width * k / 2, 0.5f - b.height * k / 2, 0.5f + b.width * k / 2, 0.5f + b.height * k / 2), bp) } }, 6)
         }
 
+        // 2h. Tiere, Markt-Artefakte und Söldnerhelden mit eigenen Bildern
+        attempt("tiere-artefakte") {
+            val bp = android.graphics.Paint()
+            fun pic(n: String?) = { c: Canvas -> if (n != null && Sprites.has(n)) c.drawBitmap(Sprites.get(n), null, android.graphics.RectF(0.08f, 0.08f, 0.92f, 0.92f), bp) }
+            gallery(File(out, "tiere.png"), de.taymaerz.abyssal.core.Animal.entries.map { it.label to pic(animalSpriteName(it)) }, 6)
+            gallery(File(out, "artefakte.png"), de.taymaerz.abyssal.core.Artifact.entries.map { it.label to pic(artifactSpriteName(it)) }, 7)
+            gallery(File(out, "soeldner.png"), de.taymaerz.abyssal.core.Guild.HERO_NAMES.map { n -> de.taymaerz.abyssal.core.bi(n) to pic(mercSpriteName(de.taymaerz.abyssal.core.bi(n))) }, 6)
+        }
+
         // 2g. Schmuck der sechs Grundräume je Volk, je Bild sieben Völker (Zeile = Volk)
         attempt("grundraeume") {
             val bp = android.graphics.Paint()

@@ -106,7 +106,7 @@ enum class Animal(
                         a.tameEssence.takeIf { it > 0 }?.let { tr("$it Essenz", "$it essence") },
                     ).joinToString(", ")
                     Choice(
-                        a.key, a.label, (a.biome?.label ?: tr("Aus der Tiefe", "From the deep")), "body:" + a.look.name,
+                        a.key, a.label, (a.biome?.label ?: tr("Aus der Tiefe", "From the deep")), "animal:" + a.name,
                         a.story,
                         listOf(
                             ChoiceOption(tr("Zähmen ($cost)", "Tame it ($cost)"), tr("Bleibt als Gefährte: ${a.perk}", "Stays as a companion: ${a.perk}"),

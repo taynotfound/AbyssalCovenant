@@ -205,6 +205,14 @@ class Screens(private val a: MainActivity) {
         Icons.draw(c, icon, w / 2, h / 2, w * 0.66f, tint ?: Icons.color(icon))
     }
 
+    /** Markt-Artefakt: eigenes Bild mit Seltenheitsschein, sonst das Relikt-Zeichen. */
+    private fun artifactPreview(art: de.taymaerz.abyssal.core.Artifact) = artifactSpriteName(art)?.let { sp ->
+        PreviewView(a) { c, w, h, _ ->
+            Px.halo(c, w / 2, h / 2, w * 0.5f, Renderer.withAlpha(art.rarity.color, 70))
+            Px.sprite(c, Sprites.get(sp), w / 2, h / 2, w * 0.8f)
+        }
+    } ?: iconPreview(Icon.RELIC, art.rarity.color, art.rarity.color)
+
     private fun roomPreview(t: RoomType?) = PreviewView(a) { c, w, h, _ ->
         val col = t?.color ?: Pal.DANGER
         val u = Px.u
@@ -510,7 +518,7 @@ class Screens(private val a: MainActivity) {
             }
             s.add(Ui.card(a, creaturePreview(Creature(0, k.look).also { pr.spriteOverride[it] = dwellerSpriteName(k) }), k.label, "${k.biome.label} · ${k.nature.label}\n${k.info}\n$what", state = btn, onClick = null))
         }
-        for (p in g.pets) s.add(Ui.card(a, bodyPreview(p.look), p.label, tr("Gefährte · ${p.perk}", "Companion · ${p.perk}"),
+        for (p in g.pets) s.add(Ui.card(a, portrait(animalSpriteName(p)), p.label, tr("Gefährte · ${p.perk}", "Companion · ${p.perk}"),
             state = stateChip(tr("Gefährte", "companion"), Pal.GOLD, fill = true), onClick = null))
     }
 
@@ -1282,7 +1290,7 @@ class Screens(private val a: MainActivity) {
             })
             gd.heroOffer?.let { h ->
                 s.section(tr("Held der Woche", "Hero of the week"))
-                s.add(Ui.card(a, bodyPreview(h.look), h.name, tr("Ein Söldnerheld: 3,5-faches Leben, 2,8-facher Schaden.", "A mercenary hero: 3.5× health, 2.8× damage."), costs(gold = h.price)) {
+                s.add(Ui.card(a, mercSpriteName(h.name)?.let { portrait(it) } ?: bodyPreview(h.look), h.name, tr("Ein Söldnerheld: 3,5-faches Leben, 2,8-facher Schaden.", "A mercenary hero: 3.5× health, 2.8× damage."), costs(gold = h.price)) {
                     act(g.hireHero(), tr("${h.name} schließt sich an.", "${h.name} joins."))
                 })
             }
@@ -1336,7 +1344,7 @@ class Screens(private val a: MainActivity) {
             if (art != null) {
                 val value = Market.value(art, g.marketMood).toInt()
                 s.add(Ui.card(
-                    a, iconPreview(Icon.RELIC, art.rarity.color, art.rarity.color), art.label,
+                    a, artifactPreview(art), art.label,
                     tr("${art.rarity.label} · ${art.effect}\n${l.seller} · Marktwert $value Gold",
                         "${art.rarity.label} · ${art.effect}\n${l.seller} · market value $value gold"),
                     costs(gold = l.price.toInt()),
@@ -1364,7 +1372,7 @@ class Screens(private val a: MainActivity) {
             for (o in g.marketOrders.toList()) {
                 val value = Market.value(o.artifact, g.marketMood).toInt()
                 s.add(Ui.card(
-                    a, iconPreview(Icon.RELIC, o.artifact.rarity.color, o.artifact.rarity.color), o.artifact.label,
+                    a, artifactPreview(o.artifact), o.artifact.label,
                     tr("Geboten: ${o.price.toInt()} Gold · Marktwert $value Gold · noch ${o.daysLeft} Tag(e)",
                         "Offered: ${o.price.toInt()} gold · market value $value gold · ${o.daysLeft} day(s) left"),
                     state = smallButton(tr("Zurückziehen", "Withdraw")) { g.cancelOrder(o); refresh() },
@@ -1385,7 +1393,7 @@ class Screens(private val a: MainActivity) {
             val price = g.orderPrice(art, orderMarkup).toInt()
             val running = g.marketOrders.any { it.artifact == art }
             s.add(Ui.card(
-                a, iconPreview(Icon.RELIC, art.rarity.color, art.rarity.color), art.label,
+                a, artifactPreview(art), art.label,
                 tr("${art.rarity.label} · ${art.effect} · Wert ${Market.value(art, g.marketMood).toInt()} Gold",
                     "${art.rarity.label} · ${art.effect} · value ${Market.value(art, g.marketMood).toInt()} gold"),
                 costs(gold = price),
@@ -1402,7 +1410,7 @@ class Screens(private val a: MainActivity) {
         for (art in owned) {
             val price = (Market.value(art, g.marketMood) * Market.INSTANT_SELL).toInt()
             s.add(Ui.card(
-                a, iconPreview(Icon.RELIC, art.rarity.color, art.rarity.color), art.label,
+                a, artifactPreview(art), art.label,
                 tr("${art.rarity.label} · ▲ ${art.effect}\n${art.info}", "${art.rarity.label} · ▲ ${art.effect}\n${art.info}"),
                 state = smallButton(tr("Für $price Gold", "For $price gold")) {
                     act(g.sellArtifact(art), tr("Verkauft: ${art.label}", "Sold: ${art.label}"))
@@ -1451,7 +1459,7 @@ class Screens(private val a: MainActivity) {
                 ) { act(g.acceptOffer(o), tr("Angeworben: ${body.label}", "Hired: ${body.label}")) })
             } else if (art != null) {
                 s.add(Ui.card(
-                    a, iconPreview(Icon.RELIC, art.rarity.color, art.rarity.color), tr("${o.who} bietet ${art.label}", "${o.who} offers ${art.label}"),
+                    a, artifactPreview(art), tr("${o.who} bietet ${art.label}", "${o.who} offers ${art.label}"),
                     tr("${art.rarity.label} · ${art.effect} · ${o.price.toInt()} Gold\nGültig bis Tag ${o.day}.",
                         "${art.rarity.label} · ${art.effect} · ${o.price.toInt()} gold\nValid until day ${o.day}."),
                     costs(gold = o.price.toInt()),
@@ -2131,6 +2139,7 @@ class Screens(private val a: MainActivity) {
     private fun portrait(name: String) = PreviewView(a) { c, w, h, t ->
         Px.halo(c, w / 2, h / 2, w * 0.5f, Renderer.withAlpha(Pal.VIOLET, 50))
         val sprite = when {
+            name.startsWith("animal:") -> runCatching { animalSpriteName(de.taymaerz.abyssal.core.Animal.valueOf(name.removePrefix("animal:"))) }.getOrDefault("rotzahn")
             name.startsWith("body:") -> runCatching { bodySpriteName(Body.valueOf(name.removePrefix("body:"))) }.getOrDefault("rotzahn")
             else -> when (name) {
             "dream" -> if (kotlin.math.sin(t * 3f) > 0f) "sigil#hot" else "sigil"

@@ -1317,7 +1317,7 @@ class Renderer {
     private fun bodySprite(b: Body): String = bodySpriteName(b)
     /** Die Gestalt des Vorboten aus der Heldenschmiede (vom Spiel jedes Bild gesetzt). */
     var heraldLook: Body = Body.VORBOTE
-    private fun creatureSprite(cr: Creature): String = spriteOverride[cr]
+    private fun creatureSprite(cr: Creature): String = spriteOverride[cr] ?: mercSpriteName(cr.mercName)
         ?: if (cr.isHerald && heraldLook != Body.VORBOTE) bodySprite(heraldLook) else bodySprite(cr.body)
 
     /** Eigenes Bild für Figuren, die einen Einheiten-Körper nur als Vorlage nehmen (Bewohner). */
@@ -2843,3 +2843,18 @@ internal fun plainSpriteName(b: Body): String {
     }
     return base + b.faction.tint
 }
+
+/** Eigenes Bild eines Tiers („a_hoehlenbaer“), sonst sein Vorlagenkörper. */
+internal fun animalSpriteName(an: de.taymaerz.abyssal.core.Animal): String =
+    ("a_" + an.name.lowercase()).takeIf { Sprites.has(it) } ?: bodySpriteName(an.look)
+
+/** Eigenes Bild eines Söldnerhelden nach seinem Namen (gleich welche Sprache), sonst null. */
+internal fun mercSpriteName(name: String?): String? {
+    if (name == null) return null
+    val i = de.taymaerz.abyssal.core.Guild.HERO_NAMES.indexOfFirst { n -> n.split('|').any { it == name } }
+    return if (i >= 0) "merc_$i".takeIf { Sprites.has(it) } else null
+}
+
+/** Eigenes Bild eines Markt-Artefakts („art_kronjuwel“), sonst null. */
+internal fun artifactSpriteName(art: de.taymaerz.abyssal.core.Artifact): String? =
+    ("art_" + art.name.lowercase()).takeIf { Sprites.has(it) }
