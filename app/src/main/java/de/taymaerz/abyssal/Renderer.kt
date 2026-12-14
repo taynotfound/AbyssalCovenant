@@ -1027,7 +1027,21 @@ class Renderer {
     /** Hängt eine Bildendung an den Namen, vor eventuellen Umwandlungen („knappe#cult“ → „knappe_a#cult“). */
     private fun suffix(base: String, s: String) = if ('#' in base) base.substringBefore('#') + s + "#" + base.substringAfter('#') else base + s
 
+    /** Das laufende Spiel, für Blödsinn je nach Lage (null in Vorschauen). */
+    private var world: Game? = null
+    /** Jubel: nach einem Sieg über die Welle alle, nach einem erschlagenen Helden die Kreaturen in der Nähe. */
+    private var celebrate = 0f
+    private var wasWave = false
+    private val cheers = HashMap<Int, Float>()
+    /** Wo gerade jemand eine Wolke fahren lässt (x, y, Zeit) – Helden daneben halten sich die Nase zu. */
+    private val farts = ArrayList<FloatArray>()
+
     private fun track(g: Game, dt: Float) {
+        world = g
+        if (wasWave && !g.waveActive && g.heroes.isEmpty()) celebrate = 6f
+        wasWave = g.waveActive
+        celebrate = max(0f, celebrate - dt)
+        if (cheers.isNotEmpty()) { val it = cheers.entries.iterator(); while (it.hasNext()) { val e = it.next(); e.setValue(e.value - dt); if (e.value <= 0f) it.remove() } }
         // Helden: Ankunft, Bewegung, Treffer, Tod
         val alive = IdentityHashMap<Any, Boolean>()
         for (h in g.heroes) {
@@ -1047,7 +1061,10 @@ class Renderer {
         for (h in gone) {
             val s = seenHeroes.remove(h)!!
             val died = g.effects.any { it.kind == EffectKind.DEATH && abs(it.x - s.x) < 0.7f && abs(it.y - s.y) < 0.7f }
-            if (died) corpses += Corpse(s.name, s.x, s.y, s.facing < 0)
+            if (died) {
+                corpses += Corpse(s.name, s.x, s.y, s.facing < 0)
+                for (cr in g.creatures) if (abs(cr.x - s.x) + abs(cr.y - s.y) < 2.5f) cheers[cr.id] = 1.8f
+            }
         }
         for (cr in g.creatures) {
             val s = seenCreatures[cr]
@@ -1162,7 +1179,15 @@ class Renderer {
         if (!held) shadow(c, imp.x, imp.y + 0.36f * scale, 0.22f * scale)
         // Wichtel-Blödsinn: tanzt und hüpft, wenn gerade nichts zu tun ist – und ab und zu mehr.
         val idle = !working && !walking
-        val gag = if (idle) gagOf(System.identityHashCode(imp), time, impGags, 7f) else null
+        val impId = System.identityHashCode(imp)
+        val gw = world
+        val gag = when {
+            !idle -> null
+            gw != null && celebrate > 0f -> looping(Gag.JUBEL, time, impId)
+            gw != null && !gw.waveActive && gw.secondsToWave in 0f..10f -> looping(Gag.VERSTECKEN, time, impId)
+            gw != null && gw.food <= 0f -> gagOf(impId, time, arrayOf(Gag.NAGEN, Gag.NAGEN, Gag.NICKERCHEN), 6f)
+            else -> gagOf(impId, time, impGags, 7f)
+        }
         var dance = if (idle && gag == null) sin(time * 6.2f + phase) * 0.7f else 0f
         var hop = if (idle && gag == null) {
             val h = (time * 0.9f + phase) % 4.1f
@@ -1185,6 +1210,16 @@ class Renderer {
                     t < 0.35f -> pickAt = Triple(0f, 0f, "pick_up")
                     t < 0.45f -> pickAt = Triple(if (flip) 3f else -3f, -5f, "pick_down#rotL")
                     else -> { sink = if (t < 0.6f) 2f else 1f; dazed = true; dance = sin(t * 9f) * 1f }
+                }
+                Gag.JUBEL -> hop = abs(sin(t * PI.toFloat() * 3.6f)) * 3f
+                Gag.VERSTECKEN -> {
+                    // Duckt sich hinter die Hacke und schlottert
+                    sink = 2f; dance = if (((t * 26f).toInt() and 1) == 1) 0.5f else -0.5f
+                    pickAt = Triple(if (flip) -2f else 2f, -1f, "pick_up")
+                }
+                Gag.NAGEN -> {
+                    // Vor Hunger an der Hacke knabbern
+                    pickAt = Triple(if (flip) 3f else -3f, -3f + (if (sin(t * 40f) > 0f) 1f else 0f), "pick_mid")
                 }
                 Gag.NICKERCHEN -> when {
                     t < 2.4f -> { body = "imp#${if (flip) "rotL" else "rotR"}"; sink = 3f; asleep = true; pickAt = Triple(if (flip) -6f else 6f, 2f, "pick_mid#rotR") }
@@ -1311,9 +1346,12 @@ class Renderer {
         // Kreaturen
         KOPFWURF(1.6f), KOPFLOS(2.6f), DRIBBELN(3.0f), PIROUETTE(0.9f), HINFALLEN(1.8f), TANZ(1.2f), EINSCHLAFEN(3.2f), NIESEN(1.3f), FURZ(1.6f),
         // Wichtel
-        JONGLIEREN(1.8f), SELBSTTREFFER(1.6f), NICKERCHEN(3.0f),
+        // Kreaturen je nach Lage
+        JUBEL(99f), ZITTERN(99f), MAGEN(2.0f), KRUEMEL(2.2f), SCHMOLLEN(2.0f), HEULEN(1.8f), SCHWITZEN(1.8f),
+        // Wichtel
+        JONGLIEREN(1.8f), SELBSTTREFFER(1.6f), NICKERCHEN(3.0f), VERSTECKEN(99f), NAGEN(1.6f),
         // Helden
-        KAEMMEN(1.6f), POSE(1.0f), STOLPERN(1.2f),
+        KAEMMEN(1.6f), POSE(1.0f), STOLPERN(1.2f), SCHLOTTERN(99f), NASE(99f),
     }
     private class GagNow(val kind: Gag, val t: Float)
     private val bonyGags = arrayOf(Gag.KOPFWURF, Gag.KOPFLOS, Gag.KOPFLOS, Gag.DRIBBELN, Gag.PIROUETTE, Gag.TANZ, Gag.EINSCHLAFEN, Gag.FURZ)
@@ -1321,6 +1359,37 @@ class Renderer {
     private val impGags = arrayOf(Gag.JONGLIEREN, Gag.SELBSTTREFFER, Gag.NICKERCHEN)
     private val heroGags = arrayOf(Gag.KAEMMEN, Gag.POSE, Gag.STOLPERN)
     private fun bonyPool(bony: Boolean) = if (bony) bonyGags else plainGags
+
+    /** Eine Lage-Animation, die durchläuft, solange die Lage anhält. */
+    private fun looping(kind: Gag, time: Float, id: Int) = GagNow(kind, (time + (id and 0xFF) * 0.37f) % 4f)
+
+    /**
+     * Blödsinn je nach Lage: Jubel nach Siegen, Zittern vor der Welle; bei Hunger, schlechter Stimmung,
+     * Blutmond oder im Biom (Eis, Hölle, Moos) werden die passenden Gags häufiger.
+     */
+    private fun creatureGag(cr: Creature, time: Float, bony: Boolean): GagNow? {
+        val g = world
+        if (g != null) {
+            if (celebrate > 0f || cr.id in cheers) return looping(Gag.JUBEL, time, cr.id)
+            if (!g.waveActive && g.secondsToWave in 0f..10f) return looping(Gag.ZITTERN, time, cr.id)
+        }
+        val extra = ArrayList<Gag>(4)
+        if (g != null) {
+            if (g.food <= 0f) extra += if (bony) Gag.KRUEMEL else Gag.MAGEN
+            if (g.mood < 30f) extra += Gag.SCHMOLLEN
+            if (g.bloodMoon) extra += Gag.HEULEN
+            when (g.biomeAt(cr.x, cr.y)) {
+                de.taymaerz.abyssal.core.Biome.EIS -> extra += Gag.HINFALLEN
+                de.taymaerz.abyssal.core.Biome.HOELLE -> extra += Gag.SCHWITZEN
+                de.taymaerz.abyssal.core.Biome.MOOS -> extra += Gag.NIESEN
+                else -> {}
+            }
+        }
+        val pool = bonyPool(bony)
+        // Lage-Gags kommen dreifach in den Topf und öfter dran
+        return if (extra.isEmpty()) gagOf(cr.id, time, pool)
+        else gagOf(cr.id, time, (pool.toList() + extra + extra + extra).toTypedArray(), 6f)
+    }
 
     /** Etwa alle 20 s macht eine Figur Blödsinn; welchen, hängt von Runde und Figur ab. */
     private fun gagOf(id: Int, time: Float, pool: Array<Gag>, every: Float = 9f): GagNow? {
@@ -1355,12 +1424,70 @@ class Renderer {
         if (big) { pixel(c, x - 2 * P, y, w); pixel(c, x + 2 * P, y, w); pixel(c, x, y - 2 * P, w); pixel(c, x, y + 2 * P, w) }
     }
 
+    /** Zeichnet die Zutaten der Lage-Gags rund um eine Figur (Werte < 0 = aus). */
+    private fun drawSituation(c: Canvas, base: String, x: Float, ox: Float, oy: Float, scale: Float, dir: Float, time: Float,
+                              confetti: Float, sweat: Float, thought: Float, crumbs: Float, cloud: Float, pebble: Float, howl: Float, steam: Float) {
+        val top = Sprites.top(base)
+        val k = Sprites.PALETTE['k']!!; val w = Sprites.PALETTE['w']!!
+        if (confetti >= 0f) {
+            val cols = charArrayOf('R', 'y', 'B', 'Z', 'P', 'O')
+            for (n in 0 until 6) {
+                val f = (confetti * 0.9f + n * 0.17f) % 1f
+                val cx = x + (((n * 37) % 11) - 5) * 0.05f * scale + sin(confetti * 4f + n) * 0.05f
+                pixel(c, cx, oy + (top - 6 + f * 12f) * P * scale, Sprites.PALETTE[cols[n]]!!)
+            }
+        }
+        if (sweat >= 0f) {
+            val f = (sweat * 1.6f) % 1f
+            dot(c, ox, oy, 12, top + 1 + (f * 4f).toInt(), Sprites.PALETTE['j']!!, scale = scale, flip = dir < 0)
+            if (f > 0.5f) dot(c, ox, oy, 3, top + 2 + (f * 3f).toInt(), Sprites.PALETTE['j']!!, scale = scale, flip = dir < 0)
+        }
+        if (thought >= 0f) {
+            // Denkblase mit Hähnchenkeule
+            dot(c, ox, oy, 11, top - 1, w, scale = scale, flip = dir < 0)
+            if (thought > 0.7f) dot(c, ox, oy, 12, top - 3, w, 2, 2, scale = scale, flip = dir < 0)
+            if (thought > 0.9f) {
+                dot(c, ox, oy, 10, top - 10, k, 7, 6, scale = scale, flip = dir < 0); dot(c, ox, oy, 11, top - 9, w, 5, 4, scale = scale, flip = dir < 0)
+                dot(c, ox, oy, 12, top - 8, Sprites.PALETTE['T']!!, 2, 2, scale = scale, flip = dir < 0); dot(c, ox, oy, 14, top - 7, Sprites.PALETTE['W']!!, scale = scale, flip = dir < 0)
+            }
+        }
+        if (crumbs >= 0f) {
+            // Das Skelett isst – die Krümel fallen durch die Rippen auf den Boden
+            for (n in 0 until 5) {
+                val u = crumbs - 0.3f - n * 0.15f
+                if (u < 0f) continue
+                val cy = minOf(15f, top + 6 + u * 16f).toInt()
+                dot(c, ox, oy, 7 + (n % 3), cy, if (n % 2 == 0) Sprites.PALETTE['T']!! else Sprites.PALETTE['O']!!, scale = scale)
+            }
+        }
+        if (cloud >= 0f) {
+            // Eine kleine Regenwolke über dem Schmollenden
+            dot(c, ox, oy, 5, top - 5, Sprites.PALETTE['m']!!, 6, 2, scale = scale); dot(c, ox, oy, 6, top - 6, Sprites.PALETTE['m']!!, 3, 1, scale = scale)
+            for (n in 0 until 2) dot(c, ox, oy, 6 + n * 3, top - 3 + (((cloud * 5f + n * 0.5f) % 1f) * 3f).toInt(), Sprites.PALETTE['B']!!, scale = scale)
+        }
+        if (pebble in 0f..0.8f) {
+            val u = pebble / 0.8f
+            pixel(c, x - dir * (0.1f + u * 0.6f) * scale, oy + 15 * P * scale - 4f * 0.15f * u * (1f - u) * scale, Sprites.PALETTE['S']!!)
+        }
+        if (howl >= 0f) {
+            // Heulen: eine Wellenlinie steigt aus dem Maul
+            for (n in 0 until 5) {
+                val f = (howl * 1.5f + n * 0.2f) % 1f
+                pixel(c, x + dir * (0.2f + n * 0.04f) * scale + sin(f * 9f) * 0.03f, oy + (top + 2 - f * 6f) * P * scale, Sprites.PALETTE['c']!!)
+            }
+        }
+        if (steam >= 0f) for (n in 0 until 3) {
+            val f = (steam * 1.2f + n * 0.33f) % 1f
+            pixel(c, x + (n - 1) * 0.1f * scale + sin(f * 6f + n) * 0.03f, oy + (top - f * 6f) * P * scale, if (f < 0.5f) Sprites.PALETTE['A']!! else Sprites.PALETTE['a']!!)
+        }
+    }
+
     fun drawCreature(c: Canvas, cr: Creature, x: Float, y: Float, scale: Float, time: Float, held: Boolean = false) {
         val base = creatureSprite(cr)
         // Blödsinn im Leerlauf: alle paar Sekunden schaut die Kreatur zur anderen Seite.
         val idle = cr.path.isEmpty() && cr.attackAnim <= 0.06f && !held
         val bony = base.startsWith("skelett") || cr.body.faction == de.taymaerz.abyssal.core.Faction.UNTOTE || cr.body.faction == de.taymaerz.abyssal.core.Faction.GRAB
-        val gag = if (idle && cr.craft == null && cr.state != CreatureState.VERWUNDET) gagOf(cr.id, time, bonyPool(bony)) else null
+        val gag = if (idle && cr.craft == null && cr.state != CreatureState.VERWUNDET) creatureGag(cr, time, bony) else null
         val lookAround = gag == null && idle && ((time * 0.31f + cr.id * 0.37f) % 3.4f) < 0.5f
         var flip = if (lookAround) cr.facing >= 0 else cr.facing < 0
         val seen = seenCreatures[cr]
@@ -1385,6 +1512,7 @@ class Renderer {
         var head: String? = null; var headDx = 0f; var headDy = 0f; var headFlip = false
         var gagHop = 0f; var gagDy = 0f; var gagDx = 0f; var dizzy = false; var zz = false; var alarm = false
         var sneeze = -1f; var fart = -1f
+        var confetti = -1f; var sweat = -1f; var thought = -1f; var crumbs = -1f; var cloud = -1f; var pebble = -1f; var howl = -1f; var steam = -1f
         val dir = if (cr.facing < 0) -1f else 1f
         if (gag != null) {
             val t = gag.t
@@ -1462,6 +1590,34 @@ class Renderer {
                     if (t in 0.55f..1.1f) flip = !flip // erschrocken zurückschauen
                     if (t > 1.1f) gagDx = (if (sin(t * 30f) > 0f) 1f else 0f) * dir // wedelt weg
                 }
+                Gag.JUBEL -> {
+                    gagHop = abs(sin(t * PI.toFloat() * 3.2f)) * 4f
+                    flip = ((t * 3.2f).toInt() and 1) == 1
+                    confetti = t
+                    if (bony) { frame = "$base#nohead"; head = "$base#headonly"; headDy = -gagHop * 0.8f } // der Schädel fliegt vor Freude mit
+                }
+                Gag.ZITTERN -> {
+                    val j = ((t * 28f).toInt() and 1).toFloat()
+                    gagDx = j; sweat = t
+                    if (bony) { frame = "$base#nohead"; head = "$base#headonly"; headDx = -j } // Zähneklappern
+                }
+                Gag.MAGEN -> {
+                    if (t < 0.5f) { frame = "$base#breath"; gagDx = if (sin(t * 40f) > 0f) 1f else 0f }
+                    else thought = t
+                }
+                Gag.KRUEMEL -> { crumbs = t; if (t > 1.4f) flip = ((t * 5f).toInt() and 1) == 1 }
+                Gag.SCHMOLLEN -> {
+                    flip = !flip; cloud = t
+                    if (t in 0.8f..0.95f) gagDx = dir
+                    if (t > 0.85f) pebble = t - 0.85f
+                }
+                Gag.HEULEN -> {
+                    frame = "$base#nohead"; head = "$base#headonly"
+                    val up = if (t < 0.3f) t / 0.3f else if (t > 1.5f) (1.8f - t) / 0.3f else 1f
+                    headDy = -up; headDx = -dir * up
+                    if (t in 0.3f..1.5f) howl = t - 0.3f
+                }
+                Gag.SCHWITZEN -> { sweat = t; if (t in 0.5f..1.3f) flip = ((t * 9f).toInt() and 1) == 1; steam = t }
                 else -> {}
             }
         }
@@ -1540,6 +1696,8 @@ class Renderer {
                 pixel(c, x + dir * d * scale, oy + (5 + (n % 3)) * P * scale + (n - 2) * sneeze * 0.12f * scale, if (n % 2 == 0) Sprites.PALETTE['j']!! else Sprites.PALETTE['W']!!)
             }
         }
+        drawSituation(c, base, x, ox, oy, scale, dir, time, confetti, sweat, thought, crumbs, cloud, pebble, howl, steam)
+        if (fart >= 0f) { if (farts.size > 48) farts.subList(0, 24).clear(); farts += floatArrayOf(cr.x, cr.y, time) }
         if (fart >= 0f) {
             // Grüne Wolke hinter dem Hintern, wird größer und steigt auf
             val r = 0.06f + fart * 0.22f
@@ -1650,7 +1808,16 @@ class Renderer {
         var flip = h.facing < 0
         // Helden-Blödsinn im Stand: Haare richten, posieren, stolpern
         val calm = !moving && !attacking && h.stun <= 0f && h.blind <= 0f && h.confused <= 0f && !h.boss
-        val gag = if (calm) gagOf(System.identityHashCode(h), time, heroGags, 6f) else null
+        val hid = System.identityHashCode(h)
+        if (farts.isNotEmpty()) farts.removeAll { time - it[2] > 0.25f || it[2] > time }
+        val stink = farts.firstOrNull { abs(it[0] - h.x) + abs(it[1] - h.y) < 1.6f }
+        val gag = when {
+            !calm -> null
+            stink != null -> looping(Gag.NASE, time, hid)
+            h.hp < h.maxHp * 0.35f -> looping(Gag.SCHLOTTERN, time, hid)
+            else -> gagOf(hid, time, heroGags, 6f)
+        }
+        var nose = false; var shiver = false
         var gHop = 0f; var gDy = 0f; var gDx = 0f; var comb = -1f; var shine = 0; var dust = -1f
         if (gag != null) {
             val t = gag.t; val dir = if (flip) -1f else 1f
@@ -1658,6 +1825,12 @@ class Renderer {
             when (gag.kind) {
                 Gag.KAEMMEN -> { comb = t; if (t in 1.0f..1.4f) shine = 1 }
                 Gag.POSE -> { if (t < 0.3f) gHop = sin(t / 0.3f * PI.toFloat()) * 2f; if (t in 0.3f..0.8f) shine = 2 }
+                Gag.NASE -> {
+                    // Nase zuhalten, angewidert zurückweichen
+                    nose = true; gDx = if (stink != null && stink[0] > h.x) -1f else 1f
+                    flip = stink != null && stink[0] > h.x
+                }
+                Gag.SCHLOTTERN -> { shiver = true; gDx = ((t * 26f).toInt() and 1).toFloat() }
                 Gag.STOLPERN -> when {
                     t < 0.15f -> gDx = dir
                     t < 0.6f -> { frame = "$base#${if (flip) "rotL" else "rotR"}"; gDy = 3f; gDx = 2f * dir; dust = t - 0.15f }
@@ -1682,6 +1855,19 @@ class Renderer {
         } else 0f
         val (ox, oy) = unit(c, frame, h.x + lunge + sway + gDx * P, h.y + 0.4f - lift - (if (gag != null) gHop else tap) * P + gDy * P, flip)
         if ((seen?.flash ?: 0f) > 0f) flash(c, frame, flip, ox, oy)
+        if (nose) {
+            // Grüner Mief um den Kopf
+            val top = Sprites.top(base)
+            for (n in 0 until 4) {
+                val a = time * 4f + n * 1.6f
+                pixel(c, h.x + cos(a) * 0.25f, oy + (top + 3) * P + sin(a) * 0.1f, if (n % 2 == 0) Sprites.PALETTE['Z']!! else Sprites.PALETTE['q']!!)
+            }
+            dot(c, ox, oy, 10, top + 4, Sprites.PALETTE['n']!!, 2, 1, flip) // Hand an der Nase
+        }
+        if (shiver) {
+            val f = (time * 1.6f + (hid and 7)) % 1f
+            dot(c, ox, oy, 12, Sprites.top(base) + 1 + (f * 4f).toInt(), Sprites.PALETTE['j']!!, flip = flip)
+        }
         if (comb >= 0f) {
             // Ein Kamm fährt über den Scheitel, hin und her
             val top = Sprites.top(base)

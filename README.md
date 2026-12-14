@@ -559,22 +559,58 @@ gegraben hast. Gerüchte aus der Taverne lüften ihn kurz.
 
 ## Blödsinn im Leerlauf
 
-Untätige Kreaturen stehen nicht steif herum. Sie atmen mit Nachschwingen: Erst hebt sich der Rumpf, der Kopf folgt
-einen Takt später. Etwa alle 20 Sekunden macht jede Figur Unsinn:
-- **Skelettkrieger** und andere Knochige (Untote, Grabwächter) werfen ihren Schädel hoch und fangen ihn wieder auf. Oder
-  der Kopf fällt ab, rollt weg, der Körper sucht ihn und setzt ihn wieder auf.
-  Oder sie prellen den eigenen Schädel wie einen Ball.
-- Alle anderen drehen eine Pirouette, tanzen oder schlagen der Länge nach hin und sehen Sternchen.
-- Alle Kreaturen können außerdem:
-  - einnicken, umkippen, schnarchen und mit Ausrufezeichen hochschrecken;
-  - kräftig nach vorn niesen;
-  - eine grüne Wolke fahren lassen, erschrocken hochhüpfen und zurückschauen.
-- **Wichtel** ohne Arbeit jonglieren mit ihrer Spitzhacke, hauen sie sich selbst auf den Kopf oder halten ein
-  Nickerchen neben der Hacke.
-- **Helden**, die gerade stehen, richten sich mit dem Kamm die Haare, posieren mit Glitzern, oder stolpern in einer
-  Staubwolke und schauen sich um, ob es jemand gesehen hat.
+Untätige Figuren stehen nicht steif herum. Etwa alle 15–20 Sekunden macht jede Figur Unsinn, jede zu ihrem eigenen
+Zeitpunkt. Bei einer großen Schar ist also fast immer irgendwo etwas los. Die Bilder sind Vorschauen, die mit denselben
+Sprites und Zeitabläufen nachgebaut sind (`docs/gags/`). Im Spiel laufen sie auf der Karte.
 
-Der Skelettkrieger hat dafür einen eigenen Körper mit Lauf- und Angriffsbild.
+**Atmen mit Nachschwingen.** Vorher sank der ganze Oberkörper samt Kopf starr ab. Jetzt hebt sich erst der Rumpf, und
+der Kopf folgt einen Takt später.
+
+![Atmen vorher und nachher](docs/gags/atmen.gif)
+
+**Skelettkrieger** und andere Knochige (Untote, Grabwächter):
+- werfen den Schädel hoch (der Kiefer bleibt auf dem Hals);
+- verlieren den Kopf, suchen ihn und setzen ihn wieder auf;
+- prellen den Schädel wie einen Ball.
+
+Beim Jubeln fliegt der Kopf mit, vor der Welle klappern die Zähne, und bei Hunger fallen die Krümel durch die Rippen.
+
+![Skelett-Gags](docs/gags/skelett.gif)
+
+**Alle Kreaturen:** Pirouette, Hinfallen mit Sternchen, Tanz, Einschlafen (mit Schnarchen und Hochschrecken),
+Niesen und eine grüne Wolke.
+
+![Kreaturen-Gags](docs/gags/kreaturen.gif)
+
+**Je nach Lage:**
+
+| Lage | Was passiert |
+|---|---|
+| Welle abgewehrt | 6 Sekunden Jubel mit Konfetti für alle, Wichtel springen mit |
+| Held in der Nähe erschlagen | die Kreaturen daneben jubeln kurz |
+| Welle in weniger als 10 s | Zittern und Schweißtropfen, Wichtel ducken sich hinter ihre Hacke |
+| keine Nahrung mehr | Magenknurren und Denkblase mit Hähnchenkeule; Skelette verlieren Krümel; Wichtel knabbern an der Hacke |
+| Stimmung unter 30 | Schmollen: Rücken zudrehen, Steinchen wegkicken, Regenwolke über dem Kopf |
+| Blutmond | Heulen mit erhobenem Kopf |
+| Höhleneis | häufiger Ausrutschen und Hinfallen |
+| Höllengehöhl | Schwitzen, Dampf und Luftfächeln |
+| Höhlenmoos | häufiger Niesen (Sporen) |
+| Held hat unter 35 % Leben | Schlottern |
+| Kreatur lässt neben einem Helden eine fahren | der Held hält sich die Nase zu und weicht zurück |
+
+![Lage-Gags](docs/gags/lage.gif)
+
+**Wichtel** ohne Arbeit jonglieren mit der Spitzhacke, hauen sie sich selbst auf den Kopf oder halten ein Nickerchen.
+
+![Wichtel-Gags](docs/gags/wichtel.gif)
+
+**Helden**, die gerade stehen (nie der Boss), kämmen sich die Haare, posieren mit Glitzern oder stolpern in einer
+Staubwolke und schauen sich um, ob es jemand gesehen hat.
+
+![Helden-Gags](docs/gags/helden.gif)
+
+Der Skelettkrieger hat dafür einen eigenen Körper mit Lauf- und Angriffsbildern. Gebastelte Kreaturen aus dem Labor
+lassen die Kopf-Gags aus, sonst bliebe der Helm in der Luft hängen.
 
 ## Der Vorbote und die Heldenschmiede
 
