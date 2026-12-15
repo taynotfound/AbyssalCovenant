@@ -17,6 +17,7 @@ import de.taymaerz.abyssal.core.Game
 import de.taymaerz.abyssal.core.GameLength
 import de.taymaerz.abyssal.core.Difficulty
 import de.taymaerz.abyssal.core.adoptHero
+import de.taymaerz.abyssal.core.bringLabCreatures
 import de.taymaerz.abyssal.core.Hint
 import de.taymaerz.abyssal.core.Lore
 import de.taymaerz.abyssal.core.MIN_ROOM_TILES
@@ -329,6 +330,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
             "settings" -> screens.settings()
             "heroes" -> screens.heroForge()
             "lab" -> screens.creatureLab()
+            "multiplayer" -> screens.pvp()
             "villagewar" -> showVillageWar()
             "look" -> { titleView.visibility = View.GONE; inGame = true; refreshPause() }
         }
@@ -347,6 +349,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         game = Game().also { it.length = length; it.difficulty = difficulty }
         screens.chosenHero()?.let { game.adoptHero(it) }
         syncDesigns()
+        game.bringLabCreatures()
         startTemplate = Game(game.layoutSeed)
         advisorQueue.clear()
         lastObjective = -1
@@ -403,6 +406,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         // Koop: Stand hochladen bzw. holen. Mitwächter sehen keine Karten ihrer lokalen Zwischenrechnung.
         Coop.tick(dt, { game }, ::replaceCoopGame, ::toast)
         Pvp.tick(dt, { game }, ::beginPvp, ::toast)
+        if (Pvp.inMatch && (game.victory || game.matchWinner >= 0)) Pvp.report(game)
         if (Coop.guest) g.cards.clear()
         // Karten der Simulation verteilen
         while (g.cards.isNotEmpty() && !storyOpen && inGame) {
@@ -691,15 +695,18 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     }
 
     /** Der Gastgeber hat gestartet: ein frisches Spiel wie das normale, auf der gemeinsamen PvP-Karte. */
-    private fun beginPvp(seed: Long, players: Int, seat: Int) {
+    private fun beginPvp(start: Pvp.Start) {
+        val seed = start.seed; val players = start.seats; val seat = start.seat
         save()
         val faction = game.faction.takeIf { game.factionChosen }
-        val g = Game(seed, players, seat)
+        val g = Game(seed, players, seat, start.ai)
+        g.length = when (start.length) { "short" -> GameLength.KURZ; "long" -> GameLength.LANG; "epic" -> GameLength.EPISCH; else -> GameLength.MITTEL }
         faction?.let { g.chooseFaction(it) }
         screens.chosenHero()?.let { g.adoptHero(it) }
         game = g
         syncDesigns()
-        startTemplate = Game(seed, players, seat)
+        g.bringLabCreatures()
+        startTemplate = Game(seed, players, seat, start.ai)
         advisorQueue.clear()
         lastObjective = -1
         endShown = false

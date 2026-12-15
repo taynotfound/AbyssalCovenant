@@ -126,6 +126,12 @@ class Hero(val type: HeroType, var x: Float, var y: Float) {
     var hp = type.stats.hp
     /** Gehört zum feindlichen Kult im PvP, nicht zur Lichtwacht. */
     var npc = false
+    /** Wer ihn geschickt hat: -1 der Kult im Neutrum, sonst der Sitz eines KI-Dorfs oder eines Mitspielers. */
+    var band = -1
+    /** Eindringling eines Mitspielers: sieht aus wie diese Kreatur. */
+    var look: Body? = null
+    /** Schadensfaktor (Eindringlinge tragen die Wucht ihrer Kreatur mit). */
+    var atk = 1f
     var cooldown = 0.5f
     var slow = 0f
     var blind = 0f

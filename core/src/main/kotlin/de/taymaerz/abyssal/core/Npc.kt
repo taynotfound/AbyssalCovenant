@@ -19,7 +19,9 @@ import kotlin.random.Random
  * Welches Neutrum er nimmt und welche Fraktion er hat, hängt nur vom gemeinsamen Startwert ab: Alle Spieler
  * haben denselben NPC. Jedes Gerät rechnet ihn für sich.
  */
-class Npc(val home: PvpLayout.Rect, seed: Long) {
+class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1) {
+    /** Ein KI-Dorf auf einem freien Sitz (statt des Kults im Neutrum): baut sein Gebiet aus, greift an, kann erobert werden. */
+    val village: Boolean get() = seat >= 0
     enum class State {
         /** Feindlich: baut aus und schickt Trupps. */
         HOSTILE,
@@ -76,14 +78,19 @@ class Npc(val home: PvpLayout.Rect, seed: Long) {
         val info: String get() = bi(infoRaw)
     }
 
-    val faction: Faction = Faction.entries[Random(seed xor 0x46414354L).nextInt(Faction.entries.size)]
+    val faction: Faction = Faction.entries[Random(seed xor 0x46414354L xor (seat + 1L) * 0x9E37L).nextInt(Faction.entries.size)]
+    /** Name des KI-Anführers eines Dorfs. */
+    val chief: String = AI_NAMES[Random(seed xor (seat + 7L) * 0x51EDL).nextInt(AI_NAMES.size)]
     /** Wer den leeren Herzstein besetzt hat – null, solange es der alte Kult ist. */
     var founder: Founder? = null
-    val name: String get() = if (founder != null) tr("Freistatt von $ruler", "Free hold of $ruler")
-        else tr("Kult der Tiefe (${faction.label})", "Cult of the Deep (${faction.label})")
+    val name: String get() = when {
+        founder != null -> tr("Freistatt von $ruler", "Free hold of $ruler")
+        village -> tr("Dorf von $chief (${faction.label})", "Village of $chief (${faction.label})")
+        else -> tr("Kult der Tiefe (${faction.label})", "Cult of the Deep (${faction.label})")
+    }
 
-    val heartX = home.x0 + PvpLayout.NEUTRUM / 2
-    val heartY = home.y1 - 6
+    val heartX = if (seat >= 0) home.x0 + Game.HEART_X else home.x0 + PvpLayout.NEUTRUM / 2
+    val heartY = if (seat >= 0) home.y0 + Game.HEART_Y else home.y1 - 6
     val stairX = heartX + 2
     val stairY = heartY
 
@@ -132,6 +139,10 @@ class Npc(val home: PvpLayout.Rect, seed: Long) {
     fun defense(): Float = garrison * 2f + strength
 
     fun setUp(g: Game) {
+        if (village) {
+            // Ein Dorf ist schneller wach als der Kult: Es gräbt doppelt so schnell und hat eine Wache mehr.
+            garrison = 4
+        }
         for (y in heartY - 1..heartY + 1) for (x in heartX - 1..heartX + 1) g.tiles[g.idx(x, y)] = Tile.HEART
         g.tiles[g.idx(stairX, stairY)] = Tile.TREPPE
         // Erst die Halle, dann der Rest seines Neutrums – immer vom Herzstein aus nach außen.
@@ -139,7 +150,7 @@ class Npc(val home: PvpLayout.Rect, seed: Long) {
         val l = g.pvp!!
         val inner = cells(g).filter { i ->
             val x = i % g.W; val y = i / g.W
-            g.tiles[i] == Tile.NEUTRUM && listOf(x + 1 to y, x - 1 to y, x to y + 1, x to y - 1).all { (a, b) -> l.owns(home, a, b) }
+            (if (village) g.tiles[i].diggable else g.tiles[i] == Tile.NEUTRUM) && listOf(x + 1 to y, x - 1 to y, x to y + 1, x to y - 1).all { (a, b) -> l.owns(home, a, b) }
         }
         fun d(i: Int) = abs(i % g.W - heartX) + abs(i / g.W - heartY)
         fun inHall(i: Int) = abs(i % g.W - heartX) <= HALL_SIDE && (i / g.W) in heartY - HALL_UP..heartY + 2
@@ -175,7 +186,7 @@ class Npc(val home: PvpLayout.Rect, seed: Long) {
 
     private inline fun dig(g: Game, dt: Float, step: () -> Boolean) {
         digTimer += dt
-        val perTile = Balance.DIG_SECONDS / DIG_SPEED
+        val perTile = Balance.DIG_SECONDS / DIG_SPEED / (if (village) 2f else 1f)
         while (digTimer >= perTile) {
             digTimer -= perTile
             if (!step()) { digTimer = 0f; break }
@@ -184,7 +195,7 @@ class Npc(val home: PvpLayout.Rect, seed: Long) {
 
     fun newDay(g: Game) {
         when (state) {
-            State.HOSTILE -> { strength += 1f; garrison = min(MAX_GARRISON, garrison + 1); heartHp = min(HEART_HP, heartHp + 40f) }
+            State.HOSTILE -> { strength += if (village) 1.4f else 1f; garrison = min(MAX_GARRISON, garrison + 1); heartHp = min(HEART_HP, heartHp + 40f) }
             State.PUPPET -> {
                 // Was er abgibt, hängt an seiner Treue.
                 val share = loyalty.coerceIn(0, 100) / 100f
@@ -257,7 +268,7 @@ class Npc(val home: PvpLayout.Rect, seed: Long) {
 
     private fun digNext(g: Game): Boolean {
         val i = plan.removeFirstOrNull() ?: return false
-        if (g.tiles[i] != Tile.NEUTRUM) return true
+        if (if (village) !g.tiles[i].diggable else g.tiles[i] != Tile.NEUTRUM) return true
         g.tiles[i] = Tile.FLOOR
         g.npcDug[i] = true
         dug++
@@ -329,6 +340,7 @@ class Npc(val home: PvpLayout.Rect, seed: Long) {
                 else -> Hero(pool[r.nextInt(pool.size)], g.gateX + 0.5f, g.gateY + 0.5f)
             }
             h.npc = true
+            h.band = seat
             g.heroes += h
         }
         if (tunnel) g.cards.addLast(Card(tr("Ein Trupp im Stollen", "A squad in the tunnel"),
@@ -448,6 +460,9 @@ class Npc(val home: PvpLayout.Rect, seed: Long) {
         const val GIFT_LOYALTY = 10
         /** Die Marionette eines Mitspielers greift seltener an als der freie Kult. */
         const val FOREIGN_RAID_SLOWER = 1.5f
+        /** Anführer der KI-Dörfer. */
+        val AI_NAMES = listOf("Morgra", "Bruk Eisenzahn", "Velka", "Thrain Asch", "Ossa die Graue", "Krell", "Ysolde", "Gorm Schädelspalter",
+            "Nim", "Haldra", "Vorn", "Saska Rußhand", "Tibbe", "Ulla Moorauge", "Drogan", "Ilse vom Schacht")
         /** Wer aus den Wellen kommen kann – je später, desto stärker. */
         private val CLAIMANTS = listOf(HeroType.KNAPPE, HeroType.BOGEN, HeroType.SCHILDRITTER, HeroType.PRIESTERIN, HeroType.PALADIN)
 

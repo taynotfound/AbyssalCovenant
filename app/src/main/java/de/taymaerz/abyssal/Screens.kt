@@ -59,6 +59,7 @@ import de.taymaerz.abyssal.core.sendSurfaceWave
 import de.taymaerz.abyssal.core.npcAssaultChance
 import de.taymaerz.abyssal.core.assaultNpc
 import de.taymaerz.abyssal.core.marchOnNpc
+import de.taymaerz.abyssal.core.marchOnPeer
 import de.taymaerz.abyssal.core.recallSortie
 import de.taymaerz.abyssal.core.npcLinked
 import de.taymaerz.abyssal.core.annexNpc
@@ -919,7 +920,7 @@ class Screens(private val a: MainActivity) {
     private var exStance = Stance.AUSGEWOGEN
     private val exTeam = mutableSetOf<Int>()
     /** Für einen Feldzug gegen den Kult dürfen mehr mit als auf eine Expedition. */
-    private val teamCap: Int get() = if (g.npc?.hostile == true && g.npcLinked()) de.taymaerz.abyssal.core.Warfront.SORTIE_MAX else 3
+    private val teamCap: Int get() = if (g.pvp != null || (g.npc?.hostile == true && g.npcLinked())) de.taymaerz.abyssal.core.Warfront.SORTIE_MAX else 3
 
     fun cells() {
         exTeam.retainAll(g.creatures.filter { it.available && !it.isHerald }.map { it.id }.toSet())
@@ -975,6 +976,7 @@ class Screens(private val a: MainActivity) {
                 exTeam.clear()
             }, 4f)
             rivalSection(s, team)
+            frontSection(s, team)
             npcSection(s, team)
             noMansSection(s, team)
         }
@@ -1017,6 +1019,53 @@ class Screens(private val a: MainActivity) {
         de.taymaerz.abyssal.core.SiteKind.ZOMBIEVIRUS -> tr("Erforschen (+200 Forschung, 40 % Seuche)", "Study it (+200 research, 40 % plague)") to tr("Vernichten (100 Essenz)", "Destroy it (100 essence)")
         de.taymaerz.abyssal.core.SiteKind.KAMPFSTOFF -> tr("Bergen (3 Wellen Gift, 30 % Leck)", "Recover it (3 waves of poison, 30 % leak)") to tr("Zumauern", "Wall it up")
         de.taymaerz.abyssal.core.SiteKind.YGGDRASIL -> tr("Pakt mit den Riesen (${de.taymaerz.abyssal.core.NoMansLand.GIANT_TRIBUTE.toInt()} Gold/Tag)", "Pact with the giants (${de.taymaerz.abyssal.core.NoMansLand.GIANT_TRIBUTE.toInt()} gold/day)") to tr("Ablehnen – drei Riesen greifen an", "Refuse – three giants attack")
+    }
+
+    /** PvP: Feldzüge gegen KI-Dörfer und Mitspieler – wer zuerst ein Dorf einnimmt, gewinnt. */
+    private fun frontSection(s: Sheet, team: List<de.taymaerz.abyssal.core.Creature>) {
+        if (g.pvp == null) return
+        val others = g.villages.filter { it.hostile } to g.peers.values.filter { !it.left }
+        if (others.first.isEmpty() && others.second.isEmpty()) return
+        s.section(tr("Front – Dorf einnehmen", "Front – take a village"))
+        val sortie = g.sortie
+        if (sortie != null && sortie.foe != g.npc) {
+            s.add(liveText({ val r = g.sortie; if (r == null) tr("Der Feldzug ist zurück.", "The campaign is back.") else {
+                val where = when (r.phase) {
+                    de.taymaerz.abyssal.core.RaidPhase.OUT -> tr("marschiert", "marching")
+                    de.taymaerz.abyssal.core.RaidPhase.SIEGE -> tr("kämpft in der Halle", "fighting in the hall")
+                    de.taymaerz.abyssal.core.RaidPhase.AWAY -> tr("stürmt das Dorf", "storming the village")
+                    de.taymaerz.abyssal.core.RaidPhase.HOME -> tr("auf dem Heimweg", "on the way home")
+                }
+                tr("Feldzug gegen ${r.target}: ${r.members.size} Kreaturen · $where · ${r.kills} erschlagen · ${r.heartDealt.toInt()} Schaden am Herzstein",
+                    "Campaign against ${r.target}: ${r.members.size} creatures · $where · ${r.kills} slain · ${r.heartDealt.toInt()} damage to the Heartstone") } }, 13f, Pal.GOLD))
+            s.add(Ui.button(a, tr("Zurückrufen", "Recall"), primary = false, enabled = sortie.phase == de.taymaerz.abyssal.core.RaidPhase.OUT || sortie.phase == de.taymaerz.abyssal.core.RaidPhase.SIEGE) {
+                act(g.recallSortie(), tr("Sie kehren um.", "They turn back."))
+            }, 4f)
+            return
+        }
+        s.para(if (team.isEmpty()) tr("Wähle oben bis zu ${de.taymaerz.abyssal.core.Warfront.SORTIE_MAX} Kreaturen. Sie ziehen durch die Stollen, schlagen die Wachen und zerschlagen den Herzstein – das Dorf ist eingenommen und die Partie gewonnen.",
+                "Choose up to ${de.taymaerz.abyssal.core.Warfront.SORTIE_MAX} creatures above. They march through the tunnels, beat the guards and shatter the Heartstone – the village is taken and the match is won.")
+            else tr("${team.size} Kreaturen bereit.", "${team.size} creatures ready."), Pal.MUTED, 12f)
+        for (v in others.first) {
+            val linked = g.npcLinked(v)
+            s.add(Ui.card(a, iconPreview(Icon.SKULL, null, Pal.DANGER), v.name,
+                tr("KI · Herzstein ${v.heartHp.toInt()}/${de.taymaerz.abyssal.core.Npc.HEART_HP.toInt()} · ${v.guards.size} Wachen · Stärke ${v.strength.toInt()}" + if (linked) "" else " · kein Stollen",
+                    "AI · Heartstone ${v.heartHp.toInt()}/${de.taymaerz.abyssal.core.Npc.HEART_HP.toInt()} · ${v.guards.size} guards · strength ${v.strength.toInt()}" + if (linked) "" else " · no tunnel"),
+                state = stateChip(tr("KI", "AI"), Pal.DANGER)) {})
+            s.add(Ui.button(a, tr("Feldzug gegen ${v.chief}", "Campaign against ${v.chief}"), enabled = team.isNotEmpty() && linked) {
+                act(g.marchOnNpc(team, v), tr("Der Feldzug bricht auf.", "The campaign sets out."), close = true)
+                exTeam.clear()
+            }, 4f)
+        }
+        for (p in others.second) {
+            s.add(Ui.card(a, iconPreview(Icon.FOLLOWERS, null, Pal.GOLD), p.name,
+                tr("Mitspieler · Herzstein ${p.heart} · Ruhm ${p.renown}", "Player · Heartstone ${p.heart} · renown ${p.renown}"),
+                state = stateChip(tr("Mensch", "human"), Pal.GOLD)) {})
+            s.add(Ui.button(a, tr("Feldzug gegen ${p.name}", "Campaign against ${p.name}"), enabled = team.isNotEmpty()) {
+                act(g.marchOnPeer(team, p.seat), tr("Der Feldzug bricht auf.", "The campaign sets out."), close = true)
+                exTeam.clear()
+            }, 4f)
+        }
     }
 
     /** PvP: der feindliche Kult im Neutrum – Angriff über die Treppe und die Wahl nach dem Sieg. */
@@ -1532,11 +1581,12 @@ class Screens(private val a: MainActivity) {
                 },
                 state = if (Coop.active) stateChip(tr("aktiv", "active"), Pal.GOOD, fill = true) else null,
             ) { coop() }
-            item(Icon.SWORD, tr("Multiplayer PvP", "Multiplayer PvP"),
+            item(Icon.SWORD, tr("Mehrspieler", "Multiplayer"),
                 when (Pvp.phase) {
+                    Pvp.Phase.SEARCH -> tr("Sucht Gegner … ${Pvp.waited} s", "Searching … ${Pvp.waited} s")
                     Pvp.Phase.LOBBY -> tr("Raum ${Pvp.code} · ${Pvp.players.size} Spieler · wartet auf Start", "Room ${Pvp.code} · ${Pvp.players.size} players · waiting to start")
                     Pvp.Phase.MATCH -> tr("Im Spiel · ${Pvp.players.size} Spieler", "In game · ${Pvp.players.size} players")
-                    Pvp.Phase.NONE -> tr("Jeder sein Gebiet, Neutren dazwischen. Bis zu ${de.taymaerz.abyssal.core.PvpLayout.MAX_PLAYERS} Spieler.", "Everyone their own territory, Neutra in between. Up to ${de.taymaerz.abyssal.core.PvpLayout.MAX_PLAYERS} players.")
+                    Pvp.Phase.NONE -> tr("Spiel suchen oder Raum öffnen. Nimm ein Dorf ein.", "Find a match or open a room. Take a village.")
                 },
                 state = if (Pvp.active) stateChip(tr("aktiv", "active"), Pal.GOOD, fill = true) else null,
             ) { pvp() }
@@ -1634,18 +1684,36 @@ class Screens(private val a: MainActivity) {
             "${p.seat + 1}. ${p.name}$me$host$state"
         }.ifEmpty { tr("Verbinde …", "Connecting …") }
         val n = de.taymaerz.abyssal.core.PvpLayout
+        val lengths = listOf("short" to tr("Kurz", "Short"), "normal" to tr("Normal", "Normal"), "long" to tr("Lang", "Long"), "epic" to tr("Episch", "Epic"))
+        var length = prefs.getString("mpLength", null) ?: "normal"
+        var size = prefs.getInt("mpSize", 2)
+        fun lengthLabel(k: String) = lengths.firstOrNull { it.first == k }?.second ?: k
         open(null) { s ->
-            s.header(Icon.SWORD, tr("Multiplayer PvP", "Multiplayer PvP"), tr("Vorerst wie das normale Spiel – auf einer gemeinsamen Karte.", "For now just like the normal game – on a shared map."))
+            s.header(Icon.SWORD, tr("Mehrspieler", "Multiplayer"), tr("Nimm ein Dorf ein – gegen Menschen oder KI.", "Take a village – against people or AI."))
             when (Pvp.phase) {
+                Pvp.Phase.SEARCH -> {
+                    s.para(tr("Suche Gegner auf deiner Stufe …", "Looking for opponents at your level …"), Pal.GOLD, 15f)
+                    s.add(liveText({ tr("Gewartet: ${Pvp.waited} s · Suchfenster ±${Pvp.window} Elo · ${Pvp.queue} in der Schlange\nNach 30 s füllt die KI die freien Plätze auf.",
+                        "Waited: ${Pvp.waited} s · search window ±${Pvp.window} Elo · ${Pvp.queue} in queue\nAfter 30 s the AI fills the free seats.") }, 13f))
+                    Pvp.problem?.let { s.para(it, Pal.EMBER, 12f) }
+                    s.add(Ui.button(a, tr("Suche abbrechen", "Cancel search"), primary = false) { Pvp.cancelSearch(); refresh() }, 6f)
+                }
                 Pvp.Phase.LOBBY -> {
                     s.add(Ui.text(a, Pvp.code, 40f, Pal.GOLD, bold = true).apply { gravity = android.view.Gravity.CENTER; letterSpacing = 0.2f })
-                    s.para(tr("Gib den Code weiter. Jeder spielt sein eigenes Gebiet wie im normalen Spiel; dazwischen liegen Neutren, die niemand abbauen oder bebauen kann.",
-                        "Share the code. Everyone plays their own territory like in the normal game; between them lie Neutra that nobody can dig or build on."), Pal.DIM, 13f)
+                    s.para(tr("Gib den Code weiter. Jeder baut sein Dorf; Stollen verbinden alle Dörfer mit dem Kult im Neutrum. Wer zuerst ein Dorf einnimmt, gewinnt.",
+                        "Share the code. Everyone builds a village; tunnels link every village to the cult in the Neutrum. Whoever takes a village first wins."), Pal.DIM, 13f)
                     s.section(tr("Spieler", "Players"))
-                    s.add(liveText({ roster() }, 14f))
-                    s.add(liveText({ val p = Pvp.players.size.coerceAtLeast(1); tr("Karte: $p Gebiete, ${n.neutrumCount(p)} Neutren", "Map: $p territories, ${n.neutrumCount(p)} Neutra") }, 12f))
+                    s.add(liveText({ roster() + (if (Pvp.ai > 0) "\n" + tr("+ ${Pvp.ai} KI-Dörfer", "+ ${Pvp.ai} AI villages") else "") }, 14f))
+                    s.add(liveText({ val p = (Pvp.players.size + Pvp.ai).coerceAtLeast(1); tr("Karte: $p Dörfer, ${n.neutrumCount(p)} Neutren · Länge ${lengthLabel(Pvp.length)}", "Map: $p villages, ${n.neutrumCount(p)} Neutra · length ${lengthLabel(Pvp.length)}") }, 12f))
                     Pvp.problem?.let { s.para(it, Pal.EMBER, 12f) }
-                    s.add(Ui.button(a, tr("Code teilen", "Share code"), primary = false) { TurnAlerts.share(a, Pvp.code, tr("Multiplayer PvP", "Multiplayer PvP")) }, 6f)
+                    if (Pvp.host) {
+                        s.section(tr("KI-Gegner", "AI opponents"))
+                        s.add(buttons(
+                            Ui.button(a, "−", primary = false, enabled = Pvp.ai > 0) { Pvp.setAi(Pvp.ai - 1) { err -> if (err != null) a.toast(err); refresh() } },
+                            Ui.button(a, "+", primary = false, enabled = Pvp.players.size + Pvp.ai < n.MAX_PLAYERS) { Pvp.setAi(Pvp.ai + 1) { err -> if (err != null) a.toast(err); refresh() } },
+                        ), 4f)
+                    }
+                    s.add(Ui.button(a, tr("Code teilen", "Share code"), primary = false) { TurnAlerts.share(a, Pvp.code, tr("Herzstein Mehrspieler", "Herzstein multiplayer")) }, 6f)
                     if (Pvp.host) s.add(Ui.button(a, tr("Spiel starten", "Start game")) {
                         Pvp.start { err -> if (err != null) a.toast(err) else a.toast(tr("Startet …", "Starting …")) }
                     }, 4f)
@@ -1653,26 +1721,33 @@ class Screens(private val a: MainActivity) {
                     s.add(Ui.button(a, tr("Raum verlassen", "Leave room"), primary = false) { a.leavePvp(); refresh() }, 4f)
                 }
                 Pvp.Phase.MATCH -> {
-                    s.para(tr("Dein Gebiet liegt ganz links. Rechts folgen Neutren und die Gebiete der anderen – sie aktualisieren sich alle paar Sekunden. Dein normaler Spielstand ruht so lange.",
-                        "Your territory is on the far left. To the right follow Neutra and the others' territories – they update every few seconds. Your normal save rests meanwhile."), Pal.DIM, 13f)
+                    s.para(tr("Ziel: Nimm ein Dorf ein – zerschlage seinen Herzstein. Stollen führen von jedem Dorf zum Kult im Neutrum und weiter zu allen anderen. Feldzüge schickst du im Zellen-Menü los.",
+                        "Goal: take a village – shatter its Heartstone. Tunnels lead from every village to the cult in the Neutrum and on to all the others. Send campaigns from the cells menu."), Pal.DIM, 13f)
                     s.section(tr("Spieler", "Players"))
-                    s.add(liveText({ roster() }, 14f))
+                    s.add(liveText({ roster() + g.villages.joinToString("") { "\n${it.seat + 1}. ${it.name} · " + (if (it.hostile) tr("Herz ${it.heartHp.toInt()}", "heart ${it.heartHp.toInt()}") else tr("erobert", "taken")) } }, 14f))
                     Pvp.problem?.let { s.para(it, Pal.EMBER, 12f) }
-                    s.add(Ui.button(a, tr("PvP verlassen und zum eigenen Bund", "Leave PvP and return to your Covenant")) { a.leavePvp(); a.sheet?.close() }, 6f)
+                    s.add(Ui.button(a, tr("Partie verlassen und zum eigenen Bund", "Leave the match and return to your Covenant")) { a.leavePvp(); a.sheet?.close() }, 6f)
                 }
                 Pvp.Phase.NONE -> {
-                    s.para(tr("Jeder führt seinen eigenen Bund in seinem Gebiet (26 × 38). Pro Mitspieler kommen ein Gebiet und Neutren (28 × 28) dazu: 2 Spieler → 3 Neutren, 3 → 4, 4 → 6. Ein Neutrum lässt sich weder abbauen noch bebauen.",
-                        "Everyone runs their own Covenant in their territory (26 × 38). Each player adds a territory and Neutra (28 × 28): 2 players → 3 Neutra, 3 → 4, 4 → 6. A Neutrum can be neither dug nor built on."), Pal.DIM, 12f)
                     s.section(tr("Dein Name", "Your name"))
-                    s.add(field(name, tr("Name", "Name"), 20, false) { name = it })
-                    s.section(tr("Raum öffnen", "Open a room"))
-                    s.add(Ui.button(a, tr("Als Gastgeber öffnen", "Open as host")) {
+                    s.add(field(name, tr("Name (zählt für die Rangliste)", "Name (counts for the leaderboard)"), 20, false) { name = it })
+                    s.section(tr("Spiellänge", "Game length"))
+                    for ((k, label) in lengths) s.add(Ui.button(a, label + (if (k == length) " ✓" else ""), primary = k == length) { length = k; prefs.edit().putString("mpLength", k).apply(); refresh() }, 4f)
+                    s.section(tr("Spieler je Partie", "Players per match"))
+                    s.add(buttons(*(2..n.MAX_PLAYERS).map { k -> Ui.button(a, "$k" + (if (k == size) " ✓" else ""), primary = k == size) { size = k; prefs.edit().putInt("mpSize", k).apply(); refresh() } }.toTypedArray()), 4f)
+                    s.add(Ui.button(a, tr("Spiel suchen", "Find a match")) {
                         remember(); a.prepareForPvp()
-                        Pvp.create(server, name.trim().ifEmpty { tr("Spieler 1", "Player 1") }) { err -> if (err != null) a.toast(err) else refresh() }
+                        Pvp.search(server, name.trim().ifEmpty { tr("Spieler", "Player") }, length, size) { err -> if (err != null) a.toast(err) else refresh() }
+                    }, 8f)
+                    s.para(tr("Gegner auf deiner Stufe (Elo). Findet sich nach 30 s niemand, übernehmen KI-Dörfer die freien Plätze – sie bauen, forschen und greifen an wie Menschen.",
+                        "Opponents at your level (Elo). If nobody turns up within 30 s, AI villages take the free seats – they build, research and attack like people."), Pal.DIM, 12f)
+                    s.section(tr("Eigener Raum", "Private room"))
+                    s.add(Ui.button(a, tr("Raum öffnen", "Open a room"), primary = false) {
+                        remember(); a.prepareForPvp()
+                        Pvp.create(server, name.trim().ifEmpty { tr("Spieler 1", "Player 1") }, length) { err -> if (err != null) a.toast(err) else refresh() }
                     }, 4f)
-                    s.section(tr("Beitreten", "Join"))
                     s.add(field(code, "ABCDE", 5, true) { code = it.uppercase() })
-                    s.add(Ui.button(a, tr("Beitreten", "Join")) {
+                    s.add(Ui.button(a, tr("Beitreten", "Join"), primary = false) {
                         if (code.trim().length != 5) { a.toast(tr("Der Code hat fünf Zeichen.", "The code has five characters.")); return@button }
                         remember(); a.prepareForPvp()
                         Pvp.join(server, code, name.trim().ifEmpty { tr("Spieler", "Player") }) { err -> if (err != null) a.toast(err) else refresh() }

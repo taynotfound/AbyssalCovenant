@@ -451,6 +451,20 @@ object Lab {
 }
 
 /** Eine gebastelte Kreatur ausbrüten. Braucht einen Fusionsaltar. */
+/** Spielbeginn (jeder Modus): Die Kreaturen aus deinem Labor ziehen mit – je Entwurf eine, höchstens [Lab.MAX_ALIVE]. */
+fun Game.bringLabCreatures(): Int {
+    var n = 0
+    for (d in designs.filter { it.problem() == null }.take(Lab.MAX_ALIVE)) {
+        val c = spawnCreature(d.look)
+        c.craft = Crafted(d)
+        c.hp = c.maxHp
+        n++
+    }
+    if (n > 0) cards.addLast(Card(tr("Aus dem Labor", "From the Lab"),
+        tr("$n deiner gebastelten Kreaturen ziehen mit in diese Partie.", "$n of your crafted creatures join you in this match."), CardKind.GOOD, "🧬"))
+    return n
+}
+
 fun Game.hatchDesign(d: CreatureDesign): String? {
     d.problem()?.let { return it }
     if (!roomWorks(RoomType.ALTAR)) return tr("Gebastelte Kreaturen entstehen am Fusionsaltar (mind. $MIN_ROOM_TILES Felder).", "Crafted creatures are made at the fusion altar (at least $MIN_ROOM_TILES tiles).")

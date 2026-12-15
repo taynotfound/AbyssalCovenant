@@ -640,7 +640,8 @@ enum class Difficulty(private val labelRaw: String, val heroes: Float, val hp: F
 enum class WinKind(private val labelRaw: String, private val infoRaw: String) {
     SURVIVE("Überleben|Survival", "Wehre alle Wellen der Lichtwacht ab.|Repel every wave of the Lightwatch."),
     TECHNOLOGY("Technologie|Technology", "Erforsche alle Technologien.|Research every technology."),
-    ECONOMY("Wirtschaft|Economy", "Nimm insgesamt Gold ein, bis der Berg reicher ist als die Oberwelt.|Take in gold until the mountain is richer than the surface.");
+    ECONOMY("Wirtschaft|Economy", "Nimm insgesamt Gold ein, bis der Berg reicher ist als die Oberwelt.|Take in gold until the mountain is richer than the surface."),
+    CONQUEST("Eroberung|Conquest", "Nimm im Mehrspieler ein Dorf ein: zerschlage seinen Herzstein.|Capture a village in multiplayer: shatter its Heartstone.");
     val label: String get() = bi(labelRaw)
     val info: String get() = bi(infoRaw)
 }

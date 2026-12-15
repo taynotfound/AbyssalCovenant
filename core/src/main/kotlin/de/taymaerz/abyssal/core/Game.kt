@@ -11,7 +11,7 @@ import kotlin.random.Random
  * Die komplette Simulation. Kennt keine Grafik: Die Darstellung schickt Befehle
  * (dig, paintRoom, castSpell, ...) und liest den Zustand.
  */
-class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0) {
+class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0, pvpAi: Int = 0) {
     companion object {
         /** Breite des eigenen Gebiets (im normalen Spiel die ganze Karte). */
         const val TW = 26
@@ -102,6 +102,11 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     /** Der feindliche Kult im PvP (null im normalen Spiel). */
     var npc: Npc? = null
         private set
+    /** KI-Dörfer auf den freien Sitzen (die letzten [pvpAi] Sitze): verhalten sich wie Mitspieler. */
+    val villages = mutableListOf<Npc>()
+    private val aiSeatCount = pvpAi
+    /** Alle feindlichen Kulte und Dörfer, die gerade angreifbar sind. */
+    val foes: List<Npc> get() = listOfNotNull(npc).filter { it.hostile } + villages.filter { it.hostile }
     // ---------- Oberwelt entdecken (siehe Surface) ----------
     var surfaceStarted = false
     /** Fortschritt in Prozent (0…100). */
@@ -110,6 +115,14 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     var surfaceWaves = 0
     val surfaceParties = mutableListOf<SurfaceParty>()
 
+    /** Mehrspieler: Sitze, deren Heer gerade in deinem Dorf kämpft. */
+    val invadersFrom = mutableSetOf<Int>()
+    /** Mehrspieler: Sitz des Siegers der Partie, sobald sie entschieden ist (-1: offen). */
+    var matchWinner = -1
+    /** Mehrspieler: Sitz des Dorfs, das du eingenommen hast (-1: keins). */
+    var conquered = -1
+    /** Mehrspieler: Sitz dessen, der dein Dorf eingenommen hat (-1: niemand). */
+    var fallenTo = -1
     /** Feldzug eigener Kreaturen gegen den Kult (siehe [Warfront]); null, wenn keiner unterwegs ist. */
     var sortie: Raid? = null
 
@@ -357,6 +370,10 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             }
             for (z in l.neutra) for (i in PvpLayout.cells(l, z)) tiles[i] = Tile.NEUTRUM
             npc = Npc(Npc.homeOf(l, startSeed), startSeed).also { it.setUp(this) }
+            for (st in (l.players - aiSeatCount).coerceAtLeast(0) until l.players) {
+                if (st == l.seat) continue
+                villages += Npc(l.territories[st], startSeed, st).also { it.setUp(this) }
+            }
         }
         layBiomes()
         if (l == null) placeVeins(Random(veinSeed), 0, 0, TW, TH) { _, _ -> true }
@@ -1615,6 +1632,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         applyBoonStats()
         updateDay(dt)
         npc?.update(this, dt)
+        for (v in villages) v.update(this, dt)
         NoMansLand.update(this, dt)
         updateSurface(dt)
         imps.forEach { updateImp(it, dt) }
@@ -2043,6 +2061,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     /** Der Bund hat gewonnen – egal auf welchem der drei Wege. */
     fun win(kind: WinKind) {
         if (victory || gameOver) return
+        // Im Mehrspieler entscheidet nur die Eroberung eines Dorfs.
+        if (pvp != null && kind != WinKind.CONQUEST) return
         victory = true
         winKind = kind
         val (title, text, icon) = when (kind) {
@@ -2058,6 +2078,12 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                     "The last technology is researched: digging, cult, fusion and war have become one. The Covenant no longer needs to fear the surface – it understands it. The Lightwatch knocks and asks for a parley."),
                 "🧠",
             )
+            WinKind.CONQUEST -> Triple(
+                tr("Das Dorf ist eingenommen", "The Village Is Taken"),
+                tr("Der Herzstein des Gegners ist zerschlagen, sein Volk beugt das Knie. Die Partie ist gewonnen – und Grubba hat schon angefangen, die Schatzkammer zu zählen.",
+                    "The enemy's Heartstone is shattered and its people bend the knee. The match is won – and Grubba has already started counting the treasury."),
+                "👑",
+            )
             WinKind.ECONOMY -> Triple(
                 tr("Reicher als die Oberwelt", "Richer Than the Surface"),
                 tr("${Balance.ECONOMY_GOAL.toInt()} Gold sind durch den Berg gegangen – Zehnt, Handel, Beute, Adern. Die Lichtwacht kann den Bund nicht aushungern, also kauft sie ihn. Grubba lässt sich das schriftlich geben.",
@@ -2072,6 +2098,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
 
     internal fun newDay() {
         npc?.newDay(this)
+        for (v in villages) v.newDay(this)
         NoMansLand.newDay(this)
         heroNewDay()
         dwellersNewDay()
@@ -2603,7 +2630,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             if (h.blind > 0) { h.blind -= dt; continue }
             val stats = h.type.stats
             if (h.boss) { updateAldric(h, dt); if (h !in heroes) continue }
-            val atk = stats.attack * (if (h.enraged) 1.5f else 1f)
+            val atk = stats.attack * h.atk * (if (h.enraged) 1.5f else 1f)
             val cd = stats.cooldown * (if (h.enraged) 0.7f else 1f)
             if (h.type.healPerSec > 0f && h.healBlock <= 0f) {
                 heroes.filter { dist(it.x, it.y, h.x, h.y) < 3f }.minByOrNull { it.hp / it.maxHp }
@@ -2667,7 +2694,11 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                     effects += Effect(EffectKind.HIT, h.x, h.y, heartX + 0.5f, heartY + 0.5f, 0xFFFF4040.toInt(), 0.2f)
                     if (heartHp <= 0f) {
                         gameOver = true
-                        cards.addLast(Card(tr("Der Herzstein ist gefallen", "The Heartstone Has Fallen"), tr("Die Lichtwacht hat den Herzstein zerschlagen. Der Schläfer dreht sich weg – diesmal.", "The Lightwatch has shattered the Heartstone. The Sleeper turns away – this time."), CardKind.MAJOR))
+                        // Mehrspieler: Wer den letzten Schlag führt, hat das Dorf eingenommen.
+                        if (pvp != null && h.npc && h.band >= 0) { fallenTo = h.band % Warfront.INVADER_BAND; matchWinner = fallenTo }
+                        if (fallenTo >= 0) cards.addLast(Card(tr("Dein Dorf ist eingenommen", "Your Village Is Taken"),
+                            tr("${peerName(fallenTo)} hat deinen Herzstein zerschlagen. Die Partie ist verloren.", "${peerName(fallenTo)} shattered your Heartstone. The match is lost."), CardKind.MAJOR))
+                        else cards.addLast(Card(tr("Der Herzstein ist gefallen", "The Heartstone Has Fallen"), tr("Die Lichtwacht hat den Herzstein zerschlagen. Der Schläfer dreht sich weg – diesmal.", "The Lightwatch has shattered the Heartstone. The Sleeper turns away – this time."), CardKind.MAJOR))
                     }
                 }
                 continue

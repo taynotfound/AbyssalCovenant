@@ -140,4 +140,75 @@ class WarfrontTest {
         assertEquals(Difficulty.SCHWER, back.difficulty)
         assertEquals(g.waves, back.waves)
     }
+
+    @Test
+    fun aiVillagesFillTheFreeSeats() {
+        val g = Game(8, pvpPlayers = 3, pvpSeat = 0, pvpAi = 2)
+        assertEquals(listOf(1, 2), g.villages.map { it.seat })
+        for (v in g.villages) {
+            assertTrue(v.village)
+            assertEquals(Tile.HEART, g.tiles[g.idx(v.heartX, v.heartY)])
+            assertTrue(g.npcLinked(v), "village ${v.seat} reachable")
+        }
+        assertEquals(3, g.foes.size)
+        // Sie graben und wachsen wie Mitspieler.
+        val dug = g.villages[0].dug
+        run(g, 20f)
+        assertTrue(g.villages[0].dug > dug)
+    }
+
+    @Test
+    fun takingAnAiVillageWinsTheMatch() {
+        val g = Game(8, pvpPlayers = 2, pvpSeat = 0, pvpAi = 1)
+        val v = g.villages.single()
+        v.digHallNow(g)
+        v.garrison = 0; v.attackTimer = 1e9f
+        g.npc!!.attackTimer = 1e9f
+        val team = List(6) { g.spawnCreature(Body.entries.first { it.tier == 3 && it != Body.VORBOTE }) }
+        team.forEach { it.upHp = 30f; it.hp = it.maxHp }
+        assertNull(g.marchOnNpc(team, v))
+        var t = 0f
+        while (!g.victory && t < 600f) { g.update(0.1f, 0L); t += 0.1f }
+        assertTrue(g.victory, "village heart ${v.heartHp}")
+        assertEquals(WinKind.CONQUEST, g.winKind)
+        assertEquals(1, g.conquered)
+    }
+
+    @Test
+    fun anArmyInvadesAnotherPlayersVillage() {
+        val a = Game(21, 2, 0); val b = Game(21, 2, 1)
+        a.npc!!.attackTimer = 1e9f; b.npc!!.attackTimer = 1e9f
+        fun sync() {
+            b.readPeer(0, "Anna", false, a.pvpInfo())
+            a.readPeer(1, "Ben", false, b.pvpInfo())
+        }
+        sync()
+        val team = List(3) { a.spawnCreature(Body.ROTZAHN) }
+        assertNull(a.marchOnPeer(team, 1))
+        var t = 0f
+        while (a.sortie?.phase != RaidPhase.AWAY && t < 400f) { a.update(0.1f, 0L); t += 0.1f }
+        assertEquals(RaidPhase.AWAY, a.sortie?.phase)
+        sync()
+        // Bei Ben marschieren sie als Eindringlinge herein.
+        val invaders = b.heroes.filter { it.band == Warfront.INVADER_BAND }
+        assertEquals(3, invaders.size)
+        assertTrue(invaders.all { it.look == Body.ROTZAHN })
+        // Ben schlägt sie zurück: Anna erfährt es, ihr Heer kehrt (verwundet) heim.
+        b.heroes.removeAll { it.band == Warfront.INVADER_BAND }
+        b.update(0.1f, 0L)
+        sync()
+        assertTrue(a.sortie == null || a.sortie?.phase == RaidPhase.HOME)
+    }
+
+    @Test
+    fun theFirstTakenVillageDecidesTheMatch() {
+        val a = Game(21, 3, 0); val c = Game(21, 3, 2)
+        // B (Sitz 1) meldet: Sein Dorf hat A eingenommen.
+        val fromB = org.json.JSONObject().put("fallenTo", 0).put("conquered", -1)
+        a.readPeer(1, "Ben", false, fromB)
+        assertTrue(a.victory)
+        assertEquals(WinKind.CONQUEST, a.winKind)
+        c.readPeer(0, "Anna", false, a.pvpInfo())
+        assertTrue(c.gameOver)
+    }
 }

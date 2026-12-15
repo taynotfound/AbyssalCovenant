@@ -41,6 +41,8 @@ class Raid(val target: String) {
     var own = false
     /** Schaden am Herzstein des Kults. */
     var heartDealt = 0f
+    /** Welcher Kult oder welches Dorf belagert wird (nicht gesichert; ohne Angabe der Kult im Neutrum). */
+    var foe: Npc? = null
 
     val alive: List<Creature> get() = members.filter { it.hp > 0f }
     val done: Boolean get() = if (own) false else kills >= Raids.KILLS || buildings >= 1 || heartDealt >= Warfront.GUILD_SIEGE_DAMAGE
@@ -117,12 +119,13 @@ internal fun Game.launchRaid() {
     val n = if (g.tier <= 1) 2 + rng.nextInt(2) else (4 + rng.nextInt(3)) * (if (grand) 2 else 1)
     val home = guildTile
     // Im PvP geht es bevorzugt gegen den Kult im Neutrum, wenn ein Stollen hinführt – sonst gegen einen Mitspieler.
-    val cult = npc?.takeIf { it.hostile && npcLinked() }
+    val cults = foes.filter { npcLinked(it) }
+    val cult = cults.randomOrNull(rng)
     val (target, _, seat) = if (cult != null && (livePeers.isEmpty() || rng.nextBoolean())) Triple(cult.name, 0f, -1) else raidTarget()
     val r = Raid(target)
     r.seat = seat
     when {
-        cult != null && seat < 0 && target == cult.name -> { r.siege = true; r.goal = Warfront.approach(this, cult) }
+        cult != null && seat < 0 && target == cult.name -> { r.siege = true; r.foe = cult; r.goal = Warfront.approach(this, cult) }
         seat >= 0 -> Warfront.approachPeer(this, seat).takeIf { it >= 0 && bfsPath(home, it).isNotEmpty() }?.let { r.goal = it }
     }
     fun place(c: Creature) {
@@ -194,13 +197,15 @@ private fun Game.march(r: Raid, dt: Float) {
     when (r.phase) {
         RaidPhase.AWAY -> {
             r.awayLeft -= dt
-            if (r.awayLeft <= 0f) fightAbroad(r)
+            // Ein eigenes Heer im fremden Dorf wartet auf die Antwort; bleibt sie aus, kehrt die Hälfte heim.
+            if (r.awayLeft <= 0f) { if (r.own && r.seat >= 0) finishInvasion(r, (r.members.size + 1) / 2) else fightAbroad(r) }
         }
         RaidPhase.SIEGE -> siegeHall(r, dt)
         RaidPhase.OUT, RaidPhase.HOME -> {
             val goal = if (r.phase == RaidPhase.OUT) (if (r.goal >= 0) r.goal else gateTile) else homeTile(r)
             var arrived = 0
-            val guards = npc?.guards.orEmpty()
+            val foe = r.foe ?: npc
+            val guards = foe?.guards.orEmpty()
             for (c in r.members) {
                 c.cooldown -= dt
                 if (c.attackAnim > 0f) c.attackAnim -= dt
@@ -245,7 +250,8 @@ private fun Game.march(r: Raid, dt: Float) {
                 r.stuck = 0f
                 r.members.forEach { it.path = emptyList() }
                 if (r.phase == RaidPhase.OUT) {
-                    if (r.siege && npc?.hostile == true) r.phase = RaidPhase.SIEGE
+                    if (r.own && r.seat >= 0) invade(r)
+                    else if (r.siege && foe?.hostile == true) r.phase = RaidPhase.SIEGE
                     else { r.phase = RaidPhase.AWAY; r.awayLeft = Raids.AWAY_SECONDS }
                 } else if (r.own) returnSortie(r) else returnHome(r)
             }
@@ -256,16 +262,17 @@ private fun Game.march(r: Raid, dt: Float) {
 private fun Game.homeTile(r: Raid): Int = if (r.own) idx(heartX, heartY - 2) else guildTile
 
 private fun Game.hitGuard(r: Raid, c: Creature, gd: Guard) {
+    val n = r.foe ?: npc ?: return
     c.facing = if (gd.x > c.x) 1f else -1f
     if (c.cooldown > 0f) return
     c.cooldown = c.stats.cooldown
     c.attackAnim = 0.25f
-    if (strikeGuard(gd, c.attack, c.damageType, c)) { r.kills++; r.value += marketValue(gd.type); if (r.own) gainXp(c, 10f) }
+    if (strikeGuard(n, gd, c.attack, c.damageType, c)) { r.kills++; r.value += marketValue(gd.type); if (r.own) gainXp(c, 10f) }
 }
 
 /** In der Halle des Kults: Wachen in der Nähe zuerst, sonst auf den Herzstein schlagen. */
 private fun Game.siegeHall(r: Raid, dt: Float) {
-    val n = npc
+    val n = r.foe ?: npc
     if (n == null || !n.hostile || r.done) {
         r.phase = RaidPhase.HOME; r.stuck = 0f; r.members.forEach { it.path = emptyList() }
         return
@@ -291,7 +298,7 @@ private fun Game.siegeHall(r: Raid, dt: Float) {
             if (c.cooldown <= 0f) {
                 c.cooldown = c.stats.cooldown
                 c.attackAnim = 0.25f
-                r.heartDealt += strikeNpcHeart(c.attack, c)
+                r.heartDealt += strikeNpcHeart(n, c.attack, c)
                 if (!n.hostile) { r.value += 300f; break }
             }
         } else {
@@ -309,8 +316,11 @@ private fun Game.returnSortie(r: Raid) {
     for (c in r.members) { c.state = CreatureState.AKTIV; c.path = emptyList() }
     val loot = r.value * Guild.LOOT_SHARE
     gold += loot
-    val n = npc
+    val peer = r.foe == null && r.seat >= 0
+    val n = if (peer) null else r.foe ?: npc
     val text = when {
+        peer -> tr("${r.members.size} kehren vom Dorf von ${r.target} heim: ${r.kills} Feinde erschlagen. Beute ${loot.toInt()} Gold.",
+            "${r.members.size} return from the village of ${r.target}: ${r.kills} foes slain. Spoils ${loot.toInt()} gold.")
         n != null && !n.hostile && r.heartDealt > 0f -> tr("Der Herzstein ist gefallen! Beute ${loot.toInt()} Gold.", "The Heartstone has fallen! Spoils ${loot.toInt()} gold.")
         else -> tr("${r.members.size} kehren heim: ${r.kills} Feinde erschlagen, ${r.heartDealt.toInt()} Schaden am Herzstein (noch ${n?.heartHp?.toInt() ?: 0}). Beute ${loot.toInt()} Gold.",
             "${r.members.size} return home: ${r.kills} foes slain, ${r.heartDealt.toInt()} damage to the Heartstone (${n?.heartHp?.toInt() ?: 0} left). Spoils ${loot.toInt()} gold.")

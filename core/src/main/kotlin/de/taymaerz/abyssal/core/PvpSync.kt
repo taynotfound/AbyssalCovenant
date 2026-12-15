@@ -23,6 +23,10 @@ class PvpAct(val id: Int, val to: Int, val kind: String, val name: String = "", 
     companion object {
         const val POACH = "poach"
         const val RAID = "raid"
+        /** Ein Heer steht vor dem Herzstein: [name] trägt die Kreaturen (Körper:Leben:Wucht;…). */
+        const val INVADE = "invade"
+        /** Antwort des Verteidigers: [kills] Überlebende des Heers kehren heim. */
+        const val INVADE_DONE = "invres"
         fun read(o: JSONObject) = PvpAct(o.optInt("id"), o.optInt("to", -1), o.optString("kind"), o.optString("name"), o.optBoolean("building"), o.optInt("kills"))
     }
 }
@@ -41,6 +45,7 @@ fun Game.pvpInfo(): JSONObject = JSONObject().apply {
     put("pop", herald.popularity); put("guild", guild.tier); put("rep", reputation)
     put("mercs", JSONArray(creatures.filter { it.mercName != null }.take(12).map { it.mercName }))
     put("acts", JSONArray(pvpOutbox.takeLast(PvpSync.OUTBOX).map { it.toJson() }))
+    put("fallenTo", fallenTo); put("conquered", conquered)
     npcShare()?.let { put("npc", it) }
 }
 
@@ -52,6 +57,7 @@ fun Game.readPeer(seat: Int, name: String, left: Boolean, info: JSONObject?) {
     peers[seat] = PeerInfo(seat, name, left, info?.optInt("renown") ?: 0, info?.optInt("pop") ?: 0, info?.optInt("guild") ?: 0,
         info?.optInt("rep") ?: 0, info?.optInt("heart") ?: 0, mercs)
     readNpcShare(seat, name, info?.optJSONObject("npc"))
+    info?.let { readConquest(seat, name, it.optInt("fallenTo", -1), it.optInt("conquered", -1)) }
     val acts = info?.optJSONArray("acts") ?: return
     for (k in 0 until acts.length()) {
         val act = PvpAct.read(acts.getJSONObject(k))
@@ -72,6 +78,8 @@ private fun Game.applyAct(from: Int, who: String, act: PvpAct) {
                 tr("${act.name} hat ein besseres Angebot von $who angenommen. $who ist beliebter als ${herald.name}.",
                     "${act.name} accepted a better offer from $who. $who is more popular than ${herald.name}."), CardKind.BAD, "💰"))
         }
+        PvpAct.INVADE -> receiveInvasion(from, who, act)
+        PvpAct.INVADE_DONE -> invasionReturned(from, act.kills)
         PvpAct.RAID -> {
             val what = if (act.building) {
                 val own = (0 until W * H).filter { building[it] >= 0 && own(it % W, it / W) && BuildingType.entries[building[it]] != BuildingType.SOELDNERGILDE }
