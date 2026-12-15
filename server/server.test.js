@@ -246,3 +246,145 @@ test('PvP: Lobby, Start, Gebiete austauschen', () => withServer(async (call) => 
   [, v] = await call('GET', `/pvp/${host.code}`);
   assert.equal(v.closed, true);
 }));
+
+test('PvP: KI-Sitze, allein mit KI starten, Länge', () => withServer(async (call) => {
+  const [, host] = await call('POST', '/pvp', { name: 'Tay', length: 'epic' });
+  let [, v] = await call('GET', `/pvp/${host.code}`);
+  assert.equal(v.length, 'epic');
+  assert.equal(v.ai, 0); assert.equal(v.seats, 1); assert.deepEqual(v.aiSeats, []);
+  assert.equal((await call('GET', `/pvp/${(await call('POST', '/pvp', { name: 'X', length: 'ewig' }))[1].code}`))[1].length, 'normal');
+
+  const [, mia] = await call('POST', `/pvp/${host.code}/join`, { name: 'Mia' });
+  assert.equal((await call('POST', `/pvp/${host.code}/ai`, { token: mia.token, ai: 1 }))[0], 403, 'nur der Gastgeber');
+  assert.equal((await call('POST', `/pvp/${host.code}/ai`, { token: host.token, ai: 4 }))[0], 400);
+  assert.equal((await call('POST', `/pvp/${host.code}/ai`, { token: host.token, ai: 3 }))[0], 409, 'mehr als 4 Sitze');
+  const [s, withAi] = await call('POST', `/pvp/${host.code}/ai`, { token: host.token, ai: 2 });
+  assert.equal(s, 200);
+  assert.equal(withAi.ai, 2); assert.equal(withAi.seats, 4); assert.deepEqual(withAi.aiSeats, [2, 3]);
+  assert.equal((await call('POST', `/pvp/${host.code}/join`, { name: 'Zu viel' }))[0], 409, 'KI belegt die Plätze');
+  // Mia geht – die KI-Sitze rücken nach.
+  await call('POST', `/pvp/${host.code}/close`, { token: mia.token });
+  [, v] = await call('GET', `/pvp/${host.code}`);
+  assert.deepEqual(v.aiSeats, [1, 2]); assert.equal(v.seats, 3);
+  await call('POST', `/pvp/${host.code}/ai`, { token: host.token, ai: 1 });
+  const [s2, st] = await call('POST', `/pvp/${host.code}/start`, { token: host.token });
+  assert.equal(s2, 200, 'allein mit KI erlaubt');
+  assert.equal(st.started, true); assert.ok(st.seed > 0); assert.deepEqual(st.aiSeats, [1]);
+  assert.equal((await call('POST', `/pvp/${host.code}/ai`, { token: host.token, ai: 2 }))[0], 409, 'nach dem Start fest');
+}));
+
+test('PvP: Ergebnis geht in die Rangliste', () => withServer(async (call) => {
+  const [, host] = await call('POST', '/pvp', { name: 'Tay' });
+  const [, mia] = await call('POST', `/pvp/${host.code}/join`, { name: 'Mia' });
+  await call('POST', `/pvp/${host.code}/ai`, { token: host.token, ai: 1 });
+  assert.equal((await call('POST', `/pvp/${host.code}/result`, { token: host.token, order: [1, 0, 2] }))[0], 409, 'erst nach dem Start');
+  await call('POST', `/pvp/${host.code}/start`, { token: host.token });
+  assert.equal((await call('POST', `/pvp/${host.code}/result`, { token: 'fremd', order: [1, 0, 2] }))[0], 403);
+  assert.equal((await call('POST', `/pvp/${host.code}/result`, { token: host.token, order: [1, 0] }))[0], 400);
+  assert.equal((await call('POST', `/pvp/${host.code}/result`, { token: host.token, order: [1, 1, 2] }))[0], 400);
+  assert.equal((await call('POST', `/pvp/${host.code}/result`, { token: host.token, order: [1, 0, 3] }))[0], 400);
+  assert.equal((await call('POST', `/pvp/${host.code}/result`, { token: host.token, order: 'x' }))[0], 400);
+  const [s, r] = await call('POST', `/pvp/${host.code}/result`, { token: mia.token, order: [1, 2, 0] });
+  assert.equal(s, 200);
+  assert.equal(r.leaderboard[0].name, 'Mia');
+  assert.ok(r.leaderboard[0].rating > 1000);
+  assert.ok(r.leaderboard[1].rating < 1000, 'Tay hinter der KI');
+  assert.equal(srv.board.KI.games, 1, 'KI-Sitz zählt als KI');
+  const [, again] = await call('POST', `/pvp/${host.code}/result`, { token: host.token, order: [0, 1, 2] });
+  assert.equal(again.already, true);
+  assert.equal((await call('GET', '/leaderboard'))[1].leaderboard[0].name, 'Mia');
+  assert.equal((await call('GET', `/pvp/${host.code}`))[1].finished, true);
+}));
+
+async function withClock(fn) {
+  let t = 1_000_000;
+  srv.setNow(() => t);
+  try { await fn((ms) => { t += ms; }); } finally { srv.setNow(null); }
+}
+
+test('Spielersuche: nahe Wertungen kommen in einen gestarteten Raum', () => withServer((call) => withClock(async () => {
+  srv.board.Tay = { rating: 1050, games: 3, wins: 2 };
+  const [s, a] = await call('POST', '/match', { name: 'Tay' });
+  assert.equal(s, 200);
+  assert.match(a.ticket, /^[0-9a-f]{32}$/);
+  let [, pa] = await call('GET', `/match/${a.ticket}`);
+  assert.equal(pa.status, 'waiting');
+  assert.equal(pa.window, 100); assert.equal(pa.queue, 1); assert.equal(pa.waited, 0);
+  assert.equal((await call('GET', '/health'))[1].queue, 1);
+  assert.equal((await call('GET', '/health'))[1].version, 5);
+
+  const [, b] = await call('POST', '/match', { name: 'Mia', length: 'normal', size: 2 });
+  [, pa] = await call('GET', `/match/${a.ticket}`);
+  const [, pb] = await call('GET', `/match/${b.ticket}`);
+  assert.equal(pa.status, 'matched'); assert.equal(pb.status, 'matched');
+  assert.equal(pa.code, pb.code);
+  assert.notEqual(pa.seat, pb.seat);
+  assert.notEqual(pa.token, pb.token);
+  assert.equal(pa.ai, 0);
+  assert.deepEqual(pa.players, ['Tay', 'Mia']);
+  const [, v] = await call('GET', `/pvp/${pa.code}?token=${pb.token}`);
+  assert.equal(v.started, true); assert.ok(v.seed > 0);
+  assert.equal(v.you, pb.seat); assert.equal(v.seats, 2); assert.equal(v.length, 'normal');
+  assert.equal((await call('POST', `/pvp/${pa.code}/state`, { token: pa.token, state: 'AAA' }))[0], 200);
+  assert.equal((await call('GET', '/health'))[1].queue, 0);
+})));
+
+test('Spielersuche: Fenster wächst, bis weit Entfernte zusammenpassen', () => withServer((call) => withClock(async (advance) => {
+  srv.board.Hoch = { rating: 1300, games: 10, wins: 8 };
+  const [, a] = await call('POST', '/match', { name: 'Hoch' });
+  const [, b] = await call('POST', '/match', { name: 'Neu' }); // 1000
+  assert.equal((await call('GET', `/match/${b.ticket}`))[1].status, 'waiting', '300 auseinander');
+  advance(10_000); // Fenster 200
+  let [, pa] = await call('GET', `/match/${a.ticket}`);
+  assert.equal(pa.status, 'waiting'); assert.equal(pa.window, 200); assert.equal(pa.waited, 10); assert.equal(pa.queue, 2);
+  await call('GET', `/match/${b.ticket}`);
+  advance(10_000); // 20 s → Fenster 300
+  [, pa] = await call('GET', `/match/${a.ticket}`);
+  assert.equal(pa.status, 'matched');
+  assert.equal(pa.ai, 0);
+  assert.equal((await call('GET', `/match/${b.ticket}`))[1].code, pa.code);
+})));
+
+test('Spielersuche: nach der Wartezeit füllt die KI auf', () => withServer((call) => withClock(async (advance) => {
+  srv.board.Weit = { rating: 2000, games: 50, wins: 40 };
+  const [, a] = await call('POST', '/match', { name: 'Tay', size: 3 });
+  const [, b] = await call('POST', '/match', { name: 'Mia', size: 4 });
+  const [, far] = await call('POST', '/match', { name: 'Weit', size: 3 });
+  assert.equal((await call('GET', `/match/${a.ticket}`))[1].status, 'waiting', 'nur zwei von drei');
+  advance(srv.MATCH.aiAfterMs - 1000);
+  assert.equal((await call('GET', `/match/${a.ticket}`))[1].status, 'waiting');
+  await call('GET', `/match/${b.ticket}`);
+  advance(1000);
+  const [, pa] = await call('GET', `/match/${a.ticket}`);
+  assert.equal(pa.status, 'matched');
+  assert.deepEqual(pa.players, ['Tay', 'Mia']);
+  assert.equal(pa.ai, 1, 'kleinste gewünschte Größe: 3');
+  const [, v] = await call('GET', `/pvp/${pa.code}`);
+  assert.equal(v.seats, 3); assert.deepEqual(v.aiSeats, [2]); assert.equal(v.started, true);
+  // Der Weitentfernte bekommt nach seiner eigenen Wartezeit KI-Gegner.
+  const [, pf] = await call('GET', `/match/${far.ticket}`);
+  assert.equal(pf.status, 'matched');
+  assert.deepEqual(pf.players, ['Weit']); assert.equal(pf.ai, 2); assert.equal(pf.seat, 0);
+})));
+
+test('Spielersuche: Abbrechen, Länge trennt, Verfall', () => withServer((call) => withClock(async (advance) => {
+  assert.equal((await call('POST', '/match', { name: 'A', size: 5 }))[0], 400);
+  assert.equal((await call('POST', '/match', { name: 'A', length: 'ewig' }))[0], 400);
+  const [, a] = await call('POST', '/match', { name: 'A', length: 'short' });
+  const [, b] = await call('POST', '/match', { name: 'B', length: 'long' });
+  assert.equal((await call('GET', `/match/${a.ticket}`))[1].status, 'waiting', 'andere Länge');
+  assert.equal((await call('GET', `/match/${a.ticket}`))[1].queue, 1);
+  assert.equal((await call('POST', `/match/${b.ticket}/cancel`))[0], 200);
+  assert.equal((await call('GET', `/match/${b.ticket}`))[0], 404);
+  const [, c] = await call('POST', '/match', { name: 'C', length: 'short' });
+  const [, pa] = await call('GET', `/match/${a.ticket}`);
+  assert.equal(pa.status, 'matched');
+  assert.equal((await call('GET', `/pvp/${pa.code}`))[1].length, 'short');
+  const [sc, cc] = await call('POST', `/match/${c.ticket}/cancel`);
+  assert.equal(sc, 409, 'schon vermittelt'); assert.equal(cc.code, pa.code);
+  // Wer 60 s nicht nachfragt, fliegt aus der Schlange.
+  const [, d] = await call('POST', '/match', { name: 'D', length: 'epic' });
+  advance(61_000);
+  assert.equal((await call('GET', `/match/${d.ticket}`))[0], 404);
+  assert.equal((await call('GET', '/health'))[1].queue, 0);
+})));

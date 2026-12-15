@@ -18,7 +18,7 @@ import kotlin.math.min
  *
  * Sie kämpfen, bis ein feindliches Bauwerk fällt oder fünf feindliche Einheiten tot sind; dann kehren sie um.
  */
-enum class RaidPhase { OUT, AWAY, HOME }
+enum class RaidPhase { OUT, AWAY, HOME, SIEGE }
 
 class Raid(val target: String) {
     var phase = RaidPhase.OUT
@@ -33,14 +33,23 @@ class Raid(val target: String) {
     var heroes: Int = 0
     /** Ziel im PvP: Sitz des Mitspielers, sonst -1. */
     var seat = -1
+    /** Feld, zu dem der Trupp wirklich marschiert (-1: nur bis zum Tor, dann wird der Kampf ausgewürfelt). */
+    var goal = -1
+    /** Am Ziel steht die Halle des Kults: Wachen bekämpfen, auf den Herzstein schlagen. */
+    var siege = false
+    /** Eigene Kreaturen (Feldzug) statt Söldner der Gilde. */
+    var own = false
+    /** Schaden am Herzstein des Kults. */
+    var heartDealt = 0f
 
     val alive: List<Creature> get() = members.filter { it.hp > 0f }
-    val done: Boolean get() = kills >= Raids.KILLS || buildings >= 1
+    val done: Boolean get() = if (own) false else kills >= Raids.KILLS || buildings >= 1 || heartDealt >= Warfront.GUILD_SIEGE_DAMAGE
     val power: Float get() = alive.sumOf { (it.body.goldValue / 20f * (1f + it.level * 0.2f) * (if (it.mercName != null) 4f else 1f)).toDouble() }.toFloat()
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("target", target); put("phase", phase.name); put("kills", kills); put("buildings", buildings)
         put("value", value.toDouble()); put("away", awayLeft.toDouble()); put("heroes", heroes); put("seat", seat)
+        put("goal", goal); put("siege", siege); put("heart", heartDealt.toDouble())
         put("members", JSONArray(members.filter { it.hp > 0f }.map { c ->
             JSONObject().apply {
                 put("body", c.body.name); put("x", c.x.toDouble()); put("y", c.y.toDouble()); put("hp", c.hp.toDouble()); put("xp", c.xp.toDouble())
@@ -55,6 +64,7 @@ class Raid(val target: String) {
             r.phase = runCatching { RaidPhase.valueOf(o.getString("phase")) }.getOrDefault(RaidPhase.OUT)
             r.kills = o.optInt("kills"); r.buildings = o.optInt("buildings"); r.heroes = o.optInt("heroes"); r.seat = o.optInt("seat", -1)
             r.value = o.optDouble("value", 0.0).toFloat(); r.awayLeft = o.optDouble("away", 0.0).toFloat()
+            r.goal = o.optInt("goal", -1); r.siege = o.optBoolean("siege"); r.heartDealt = o.optDouble("heart", 0.0).toFloat()
             val a = o.optJSONArray("members") ?: JSONArray()
             for (i in 0 until a.length()) {
                 val m = a.getJSONObject(i)
@@ -103,11 +113,18 @@ private val Game.gateTile: Int get() = idx(gateX, gateY)
 internal fun Game.launchRaid() {
     val g = guild
     val grand = g.tier >= 3
-    val n = (4 + rng.nextInt(3)) * (if (grand) 2 else 1)
-    val (target, _, seat) = raidTarget()
+    // Die einfache Gilde schickt einen kleinen Trupp, die Prunkvolle einen vollen, die Große einen doppelten.
+    val n = if (g.tier <= 1) 2 + rng.nextInt(2) else (4 + rng.nextInt(3)) * (if (grand) 2 else 1)
+    val home = guildTile
+    // Im PvP geht es bevorzugt gegen den Kult im Neutrum, wenn ein Stollen hinführt – sonst gegen einen Mitspieler.
+    val cult = npc?.takeIf { it.hostile && npcLinked() }
+    val (target, _, seat) = if (cult != null && (livePeers.isEmpty() || rng.nextBoolean())) Triple(cult.name, 0f, -1) else raidTarget()
     val r = Raid(target)
     r.seat = seat
-    val home = guildTile
+    when {
+        cult != null && seat < 0 && target == cult.name -> { r.siege = true; r.goal = Warfront.approach(this, cult) }
+        seat >= 0 -> Warfront.approachPeer(this, seat).takeIf { it >= 0 && bfsPath(home, it).isNotEmpty() }?.let { r.goal = it }
+    }
     fun place(c: Creature) {
         c.x = home % W + 0.2f + rng.nextFloat() * 0.6f; c.y = home / W + 0.2f + rng.nextFloat() * 0.6f
         c.hp = c.maxHp
@@ -129,7 +146,7 @@ internal fun Game.launchRaid() {
         }
     }
     g.raid = r
-    g.nextRaidDay = day + Guild.RAID_EVERY_DAYS
+    g.nextRaidDay = day + Guild.RAID_EVERY_DAYS * (if (g.tier <= 1) 2 else 1)
     log(tr("Die Gilde zieht auf Raubzug: ${r.members.size - r.heroes} Söldner" + (if (r.heroes > 0) " und ${r.heroes} Helden" else "") + " gegen $target.",
         "The guild sets out on a raid: ${r.members.size - r.heroes} mercenaries" + (if (r.heroes > 0) " and ${r.heroes} heroes" else "") + " against $target."))
 }
@@ -144,20 +161,52 @@ internal fun Game.updateGuild(dt: Float) {
             tr("Keiner der Söldner kehrt zurück. ${r.target} war zu stark.", "None of the mercenaries return. ${r.target} was too strong."), CardKind.BAD, "💰"))
         return
     }
+    march(r, dt)
+}
+
+/** Jedes Bild: der Feldzug eigener Kreaturen. Gefallene sind verwundet und erwachen daheim. */
+internal fun Game.updateSortie(dt: Float) {
+    val r = sortie ?: return
+    for (c in r.members.filter { it.hp <= 0f }) {
+        c.state = CreatureState.VERWUNDET
+        c.timer = Balance.WOUNDED_SECONDS
+        c.injuredUntilMs = 0L
+        c.x = heartX + 0.5f; c.y = heartY - 1.5f
+        c.path = emptyList()
+    }
+    r.members.removeAll { it.hp <= 0f }
+    if (r.members.isEmpty()) {
+        sortie = null
+        cards.addLast(Card(tr("Feldzug gescheitert", "Campaign failed"),
+            tr("Alle Kreaturen sind gefallen und kommen verwundet zurück. ${r.target} hält stand.", "Every creature fell and returns wounded. ${r.target} holds."), CardKind.BAD, "⚔"))
+        return
+    }
+    // Wankt der Feldzug, kehrt er von selbst um.
+    if (r.phase != RaidPhase.HOME && r.members.all { it.hp < it.maxHp * Warfront.RETREAT_AT }) {
+        r.phase = RaidPhase.HOME; r.stuck = 0f; r.members.forEach { it.path = emptyList() }
+        log(tr("Der Feldzug wankt und kehrt um.", "The campaign falters and turns back."))
+    }
+    march(r, dt)
+}
+
+/** Gemeinsamer Marsch: hin, am Ziel kämpfen (Halle des Kults oder ausgewürfelt), heim. */
+private fun Game.march(r: Raid, dt: Float) {
     when (r.phase) {
         RaidPhase.AWAY -> {
             r.awayLeft -= dt
             if (r.awayLeft <= 0f) fightAbroad(r)
         }
+        RaidPhase.SIEGE -> siegeHall(r, dt)
         RaidPhase.OUT, RaidPhase.HOME -> {
-            val goal = if (r.phase == RaidPhase.OUT) gateTile else guildTile
+            val goal = if (r.phase == RaidPhase.OUT) (if (r.goal >= 0) r.goal else gateTile) else homeTile(r)
             var arrived = 0
+            val guards = npc?.guards.orEmpty()
             for (c in r.members) {
                 c.cooldown -= dt
                 if (c.attackAnim > 0f) c.attackAnim -= dt
                 sufferHeroes(c, dt)
                 if (c.hp <= 0f) continue
-                // Unterwegs: Helden in der Nähe werden bekämpft (auf dem Heimweg nur, wenn sie im Weg stehen).
+                // Unterwegs: Helden und Kult-Trupps in der Nähe werden bekämpft (auf dem Heimweg nur, wenn sie im Weg stehen).
                 val reach = if (r.phase == RaidPhase.OUT) Raids.ENGAGE else c.range + 0.5f
                 val foe = heroes.filter { dist(it.x, it.y, c.x, c.y) <= reach }.minByOrNull { dist(it.x, it.y, c.x, c.y) }
                 if (foe != null) {
@@ -168,7 +217,7 @@ internal fun Game.updateGuild(dt: Float) {
                             c.attackAnim = 0.25f
                             c.facing = if (foe.x > c.x) 1f else -1f
                             strikeHero(foe, c.attack, c.damageType, c)
-                            if (foe.hp <= 0f) { r.kills++; r.value += marketValue(foe.type) }
+                            if (foe.hp <= 0f) { r.kills++; r.value += marketValue(foe.type); if (r.own) gainXp(c, 8f) }
                         }
                     } else {
                         if (c.path.isEmpty() || c.repath <= 0f) { c.path = bfsPath(tileOf(c.x, c.y), tileOf(foe.x, foe.y)).take(6); c.repath = 1f }
@@ -177,6 +226,9 @@ internal fun Game.updateGuild(dt: Float) {
                     }
                     continue
                 }
+                // Wachen, die schon vor der Halle stehen, werden ebenso bekämpft.
+                val gd = guards.filter { dist(it.x, it.y, c.x, c.y) <= c.range + 0.2f }.minByOrNull { dist(it.x, it.y, c.x, c.y) }
+                if (gd != null) { hitGuard(r, c, gd); continue }
                 if (tileOf(c.x, c.y) == goal) { arrived++; continue }
                 if (c.path.isEmpty() || c.path.last() != goal) c.path = bfsPath(tileOf(c.x, c.y), goal)
                 if (c.path.isEmpty()) { arrived++; continue } // kein Weg: gilt als angekommen
@@ -184,19 +236,86 @@ internal fun Game.updateGuild(dt: Float) {
             }
             r.stuck += dt
             val all = r.members.count { it.hp > 0f }
+            // Nah genug am Ziel zählt auch: ein Trupp drängt sich nicht auf ein einzelnes Feld.
+            val near = r.members.count { it.hp > 0f && dist(it.x, it.y, goal % W + 0.5f, goal / W + 0.5f) < 2.5f }
             if (r.phase == RaidPhase.OUT && r.done) {
                 // Schon unterwegs genug erschlagen: umkehren.
                 r.phase = RaidPhase.HOME; r.stuck = 0f; r.members.forEach { it.path = emptyList() }
-            } else if (arrived >= all || r.stuck >= Raids.STUCK_SECONDS) {
+            } else if (arrived >= all || (r.phase == RaidPhase.OUT && near >= all) || r.stuck >= Raids.STUCK_SECONDS * (if (r.goal >= 0) 4 else 1)) {
                 r.stuck = 0f
                 r.members.forEach { it.path = emptyList() }
                 if (r.phase == RaidPhase.OUT) {
-                    r.phase = RaidPhase.AWAY
-                    r.awayLeft = Raids.AWAY_SECONDS
-                } else returnHome(r)
+                    if (r.siege && npc?.hostile == true) r.phase = RaidPhase.SIEGE
+                    else { r.phase = RaidPhase.AWAY; r.awayLeft = Raids.AWAY_SECONDS }
+                } else if (r.own) returnSortie(r) else returnHome(r)
             }
         }
     }
+}
+
+private fun Game.homeTile(r: Raid): Int = if (r.own) idx(heartX, heartY - 2) else guildTile
+
+private fun Game.hitGuard(r: Raid, c: Creature, gd: Guard) {
+    c.facing = if (gd.x > c.x) 1f else -1f
+    if (c.cooldown > 0f) return
+    c.cooldown = c.stats.cooldown
+    c.attackAnim = 0.25f
+    if (strikeGuard(gd, c.attack, c.damageType, c)) { r.kills++; r.value += marketValue(gd.type); if (r.own) gainXp(c, 10f) }
+}
+
+/** In der Halle des Kults: Wachen in der Nähe zuerst, sonst auf den Herzstein schlagen. */
+private fun Game.siegeHall(r: Raid, dt: Float) {
+    val n = npc
+    if (n == null || !n.hostile || r.done) {
+        r.phase = RaidPhase.HOME; r.stuck = 0f; r.members.forEach { it.path = emptyList() }
+        return
+    }
+    val hx = n.heartX + 0.5f; val hy = n.heartY + 0.5f
+    for (c in r.members) {
+        c.cooldown -= dt
+        if (c.attackAnim > 0f) c.attackAnim -= dt
+        sufferHeroes(c, dt)
+        if (c.hp <= 0f) continue
+        val gd = n.guards.minByOrNull { dist(it.x, it.y, c.x, c.y) }?.takeIf { dist(it.x, it.y, c.x, c.y) < 5f }
+        if (gd != null) {
+            if (dist(gd.x, gd.y, c.x, c.y) <= c.range + 0.2f) hitGuard(r, c, gd)
+            else {
+                if (c.path.isEmpty() || c.repath <= 0f) { c.path = bfsPath(tileOf(c.x, c.y), tileOf(gd.x, gd.y)).take(6); c.repath = 0.8f }
+                c.repath -= dt
+                step(c, dt)
+            }
+            continue
+        }
+        if (dist(hx, hy, c.x, c.y) <= c.range + 1.5f) {
+            c.facing = if (hx > c.x) 1f else -1f
+            if (c.cooldown <= 0f) {
+                c.cooldown = c.stats.cooldown
+                c.attackAnim = 0.25f
+                r.heartDealt += strikeNpcHeart(c.attack, c)
+                if (!n.hostile) { r.value += 300f; break }
+            }
+        } else {
+            val goal = Warfront.approach(this, n)
+            if (c.path.isEmpty() || c.path.last() != goal) c.path = bfsPath(tileOf(c.x, c.y), goal)
+            if (c.path.isEmpty()) { c.x = goal % W + 0.5f; c.y = goal / W + 0.5f } else step(c, dt)
+        }
+    }
+    r.members.removeAll { !r.own && it.hp <= 0f }
+}
+
+/** Der Feldzug ist daheim: Kreaturen wieder frei, Beute für dich. */
+private fun Game.returnSortie(r: Raid) {
+    sortie = null
+    for (c in r.members) { c.state = CreatureState.AKTIV; c.path = emptyList() }
+    val loot = r.value * Guild.LOOT_SHARE
+    gold += loot
+    val n = npc
+    val text = when {
+        n != null && !n.hostile && r.heartDealt > 0f -> tr("Der Herzstein ist gefallen! Beute ${loot.toInt()} Gold.", "The Heartstone has fallen! Spoils ${loot.toInt()} gold.")
+        else -> tr("${r.members.size} kehren heim: ${r.kills} Feinde erschlagen, ${r.heartDealt.toInt()} Schaden am Herzstein (noch ${n?.heartHp?.toInt() ?: 0}). Beute ${loot.toInt()} Gold.",
+            "${r.members.size} return home: ${r.kills} foes slain, ${r.heartDealt.toInt()} damage to the Heartstone (${n?.heartHp?.toInt() ?: 0} left). Spoils ${loot.toInt()} gold.")
+    }
+    cards.addLast(Card(tr("Feldzug zurück", "Campaign returns"), text, CardKind.GOOD, "⚔"))
 }
 
 /** Ein Schritt den Pfad entlang, mit dem Straßenbonus. */

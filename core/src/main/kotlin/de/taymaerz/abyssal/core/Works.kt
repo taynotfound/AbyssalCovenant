@@ -197,7 +197,7 @@ fun Game.buyRumour(r: Rumour): Pair<Boolean, String> {
             tr("Ein Späher erzählt, was er gesehen hat – für ${Works.REVEAL_SECONDS.toInt()} Sekunden liegt das Gebiet offen.", "A scout tells what he has seen – for ${Works.REVEAL_SECONDS.toInt()} seconds the territory lies open.")
         }
         Rumour.WELLE -> {
-            val next = Waves.list.getOrNull(waveIndex) ?: return false to tr("Keine Welle mehr zu erwarten.", "No more waves to expect.")
+            val next = waves.getOrNull(waveIndex) ?: return false to tr("Keine Welle mehr zu erwarten.", "No more waves to expect.")
             val group = next.groupingBy { it }.eachCount().entries.joinToString(", ") { "${it.value}× ${it.key.label}" }
             tr("„Die nächste Welle? $group – und das sind nur die, von denen ich weiß.“", "“The next wave? $group – and those are just the ones I know of.”")
         }

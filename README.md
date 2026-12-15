@@ -118,6 +118,16 @@ Gastgeber startet. Jedes Gerät rechnet sein eigenes Spiel und lädt alle 2 s se
 Tag, Welle, Herzstein, Ruhm) auf den Raumserver; die Gebiete der anderen erscheinen auf der eigenen Karte. Der eigene
 normale Spielstand ruht so lange.
 
+**KI-Sitze, Spiellänge, Spielersuche:** Der Gastgeber kann im Warteraum 0–3 KI-Sitze festlegen
+(`POST /pvp/:code/ai {token, ai}`; Menschen + KI höchstens 4) und dann auch allein gegen die KI starten. Die Menschen
+sitzen auf 0…h−1, die KI auf den Sitzen danach (`aiSeats` in der Raumansicht). Beim Öffnen wählt er die Spiellänge
+(`short`, `normal`, `long`, `epic`). **Spielersuche:** `POST /match {name, length, size}` stellt in die Schlange,
+`GET /match/:ticket` fragt nach (alle paar Sekunden), `POST /match/:ticket/cancel` bricht ab. Zusammen kommen nur
+Spieler mit derselben Spiellänge, deren Elo-Werte (dieselbe Rangliste wie beim Krieg der Dörfer) im Suchfenster des
+jeweils anderen liegen: ±100, alle 5 s um 50 breiter. Nach 30 s Wartezeit geht es mit den passenden Wartenden los, die
+freien Plätze übernimmt die KI. Der Raum ist dann schon gestartet. Wer 60 s nicht nachfragt, fällt aus der Schlange. Das
+Ergebnis (`POST /pvp/:code/result {token, order}`, Sitze vom Sieger abwärts, KI eingeschlossen) geht in die Rangliste.
+
 **Karte:** Alle Spieler sehen dieselbe quadratische Karte. Jedes Gebiet hat so viele Felder wie die normale Karte
 (26 × 38 = 988), jedes **Neutrum** 28 × 28 = 784. Die Umrisse sind **frei geformt**: Buchten nach außen und innen, die
 Felderzahl bleibt gleich. Pro Spieler kommen ein Gebiet und ein Neutrum dazu; ab zwei Spielern wird die Zahl der

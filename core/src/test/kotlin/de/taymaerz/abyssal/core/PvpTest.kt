@@ -88,10 +88,9 @@ class PvpTest {
         assertNotNull(g.paintRoom(nx, ny, RoomType.FARM))
         assertNotNull(g.placeBuilding(nx, ny, BuildingType.entries.first()))
         g.setDigMark(nx, ny, true); assertTrue(!g.digMark[g.idx(nx, ny)])
-        // Gebiet des Mitspielers: derselbe Grundriss, aber gesperrt.
+        // Gebiet des Mitspielers: eigener Grundriss (mit eigenem Tor), aber gesperrt.
         val t = l.territories[0]
-        val rx = t.x0 + (g.gateX - g.ox)
-        assertEquals(Tile.GATE, g.tiles[g.idx(rx, t.y0)])
+        val rx = (t.x0 until t.x1).first { g.tiles[g.idx(it, t.y0)] == Tile.GATE }
         assertEquals(PvpLayout.Zone.RIVAL, l.zone(rx, t.y0 + 3))
         assertNotNull(g.placeBuilding(rx, t.y0 + 3, BuildingType.entries.first()))
         g.setDigMark(t.x0 + 5, t.y0 + 5, true); assertTrue(!g.digMark[g.idx(t.x0 + 5, t.y0 + 5)])
@@ -172,16 +171,17 @@ class NpcTest {
         while (!n.hallDone && t < 600f) { g.update(0.1f, 0L); t += 0.1f }
         assertTrue(n.hallDone)
         // Nur in seinem Neutrum hat sich etwas geändert.
-        for (i in g.tiles.indices) if (g.npcDug[i]) assertTrue(n.home.contains(i % g.W, i / g.W))
+        // (Die Stollen zu den Gebieten liegen schon seit Spielbeginn offen.)
+        for (i in g.tiles.indices) if (g.npcDug[i] && g.tiles[i] != before[i]) assertTrue(n.home.contains(i % g.W, i / g.W))
         for (i in g.tiles.indices) if (!n.home.contains(i % g.W, i / g.W) && g.tiles[i] != before[i]) {
             assertTrue(g.own(i % g.W, i / g.W), "außerhalb seines Gebiets verändert: ${i % g.W},${i / g.W}")
         }
-        // Seine Trupps steigen aus der Treppe an deinem Herzstein.
+        // Seine Trupps brechen in seiner Halle auf und laufen durch den Stollen.
         n.attackTimer = 0f
         g.update(0.1f, 0L)
         val squad = g.heroes.filter { it.npc }
         assertTrue(squad.isNotEmpty())
-        squad.forEach { assertTrue(kotlin.math.abs(it.x - (g.stairX + 0.5f)) < 1f) }
+        squad.forEach { assertTrue(kotlin.math.abs(it.x - (n.stairX + 0.5f)) < 1.5f) }
     }
 
     private fun beaten(seed: Long): Game {

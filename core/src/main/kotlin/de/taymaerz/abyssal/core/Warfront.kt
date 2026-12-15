@@ -1,0 +1,284 @@
+package de.taymaerz.abyssal.core
+
+import java.util.PriorityQueue
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.random.Random
+
+// =====================================================================
+// Die Front im PvP: Stollen, Wachen und Herzstein des Kults im Neutrum
+// =====================================================================
+
+/**
+ * Der Kult im Neutrum ist **direkt angebunden**: Von seiner Treppe aus führen gewundene Stollen durch das Niemandsland
+ * in jedes Spielergebiet. Seine Trupps laufen sichtbar hindurch, und durch dieselben Stollen ziehen deine Kreaturen und
+ * die Söldner der Gilde zu seiner Halle. Dort stehen seine **Wachen** wirklich – sie halten die Halle und schlagen zurück.
+ *
+ * Alles hier hängt nur am gemeinsamen Startwert, damit jedes Gerät dieselben Stollen gräbt.
+ */
+object Warfront {
+    /** Schaden, den ein Raubzug der Gilde am Herzstein anrichten will, bevor er mit der Beute heimkehrt. */
+    const val GUILD_SIEGE_DAMAGE = 120f
+    /** So weit verfolgen Wachen Eindringlinge von ihrem Posten aus. */
+    const val GUARD_LEASH = 6f
+    /** Ein Feldzug kehrt um, wenn alle Lebenden unter diesen Anteil ihres Lebens fallen. */
+    const val RETREAT_AT = 0.25f
+    /** Höchstens so viele Kreaturen ziehen auf einen Feldzug. */
+    const val SORTIE_MAX = 9
+
+    /**
+     * Gräbt die Stollen von der Treppe des Kults zu jedem Gebiet. Der Weg sucht den günstigsten Pfad mit verrauschten
+     * Kosten (so windet er sich jedes Mal anders), meidet Grenzgestein, fremde Neutren und fremde Gebiete und
+     * überbrückt Wasser. Jeder Stollen ist zwei Felder breit.
+     */
+    fun carveTunnels(g: Game, n: Npc) {
+        val l = g.pvp ?: return
+        val r = Random(g.layoutSeed xor 0x7E77E1L)
+        val noise = FloatArray(g.W * g.H) { r.nextFloat() * 2.5f }
+        val start = g.idx(n.stairX, n.stairY)
+        for (t in l.territories) {
+            val path = route(g, l, n, t, start, noise) ?: continue
+            for (i in path) {
+                open(g, i)
+                // Zweite Spur: das Nachbarfeld rechts oder unten, wo es dieselbe Zone hat.
+                val x = i % g.W; val y = i / g.W
+                val side = if ((x + y) % 2 == 0) g.idx(min(g.W - 2, x + 1), y) else g.idx(x, min(g.H - 2, y + 1))
+                if (l.zoneId(side % g.W, side / g.W) == l.zoneId(x, y) && passable(g, l, n, t, side)) open(g, side)
+            }
+        }
+        g.mapVersion++
+    }
+
+    private fun open(g: Game, i: Int) {
+        when (g.tiles[i]) {
+            Tile.WASSER -> g.tiles[i] = Tile.BRUECKE
+            Tile.ROCK, Tile.GOLD, Tile.CRYSTAL, Tile.NEUTRUM -> g.tiles[i] = Tile.FLOOR
+            else -> {}
+        }
+        g.npcDug[i] = true
+    }
+
+    private fun passable(g: Game, l: PvpLayout, n: Npc, t: PvpLayout.Rect, i: Int): Boolean {
+        val x = i % g.W; val y = i / g.W
+        if (x <= 0 || y <= 0 || x >= g.W - 1 || y >= g.H - 1) return false
+        val z = l.zoneId(x, y)
+        if (z >= PvpLayout.NEUTRUM_ID && z != n.home.id) return false
+        if (z in 0 until l.players && z != t.id) return false
+        return when (g.tiles[i]) { Tile.HARD, Tile.GRENZE, Tile.HEART -> false; else -> true }
+    }
+
+    private fun route(g: Game, l: PvpLayout, n: Npc, t: PvpLayout.Rect, start: Int, noise: FloatArray): List<Int>? {
+        // Ziel: nur Felder, die mit dem Herzstein des Gebiets verbunden sind (keine abgeschlossene Höhle).
+        val linked = BooleanArray(g.W * g.H)
+        val front = ArrayDeque<Int>()
+        val seed = g.idx(t.x0 + Game.HEART_X, t.y0 + Game.HEART_Y - 2)
+        if (g.walkable(seed)) { linked[seed] = true; front += seed }
+        while (front.isNotEmpty()) {
+            val i = front.removeFirst()
+            for ((dx, dy) in Lichtwacht.NEIGHBORS) {
+                val x = i % g.W + dx; val y = i / g.W + dy
+                if (!g.inside(x, y)) continue
+                val j = g.idx(x, y)
+                if (!linked[j] && g.walkable(j) && l.zoneId(x, y) == t.id) { linked[j] = true; front += j }
+            }
+        }
+        val cost = FloatArray(g.W * g.H) { Float.MAX_VALUE }
+        val prev = IntArray(g.W * g.H) { -1 }
+        val pq = PriorityQueue<Long>()
+        fun push(i: Int, c: Float) { cost[i] = c; pq.add((java.lang.Float.floatToIntBits(c).toLong() shl 32) or i.toLong()) }
+        push(start, 0f)
+        var end = -1
+        while (pq.isNotEmpty()) {
+            val e = pq.poll()
+            val i = (e and 0xffffffffL).toInt()
+            val c = java.lang.Float.intBitsToFloat((e ushr 32).toInt())
+            if (c > cost[i]) continue
+            val x = i % g.W; val y = i / g.W
+            // Ziel: ein begehbares Feld im Gebiet (sein Gang).
+            if (linked[i]) { end = i; break }
+            for ((dx, dy) in Lichtwacht.NEIGHBORS) {
+                val nx = x + dx; val ny = y + dy
+                if (!g.inside(nx, ny)) continue
+                val j = g.idx(nx, ny)
+                if (!passable(g, l, n, t, j)) continue
+                val step = when {
+                    g.tiles[j] == Tile.WASSER -> 6f
+                    l.zoneId(nx, ny) == t.id -> 2f
+                    else -> 1f
+                } + noise[j]
+                if (c + step < cost[j]) { prev[j] = i; push(j, c + step) }
+            }
+        }
+        if (end < 0) return null
+        val out = ArrayList<Int>()
+        var c = end
+        while (c >= 0 && c != start) { out += c; c = prev[c] }
+        return out
+    }
+
+    /** Ein freies Feld vor dem Herzstein des Kults – dorthin marschieren Angreifer. */
+    fun approach(g: Game, n: Npc): Int {
+        for (dy in 2..4) for (dx in listOf(0, -1, 1, -2, 2)) {
+            val x = n.heartX + dx; val y = n.heartY - dy
+            if (g.inside(x, y) && g.walkable(x, y)) return g.idx(x, y)
+        }
+        return g.idx(n.stairX, n.stairY)
+    }
+
+    /** Freies Feld vor dem Herzstein eines Mitspielers (auf der eigenen Karte), oder -1. */
+    fun approachPeer(g: Game, seat: Int): Int {
+        val l = g.pvp ?: return -1
+        val t = l.territories.getOrNull(seat) ?: return -1
+        for (dy in 2..5) for (dx in listOf(0, -1, 1, -2, 2)) {
+            val x = t.x0 + Game.HEART_X + dx; val y = t.y0 + Game.HEART_Y - dy
+            if (g.inside(x, y) && g.walkable(x, y)) return g.idx(x, y)
+        }
+        return -1
+    }
+}
+
+/** Eine Wache des Kults: hält ihren Posten in der Halle und stellt sich jedem Eindringling. */
+class Guard(val type: HeroType, var x: Float, var y: Float, val postX: Float, val postY: Float) {
+    var hp = type.stats.hp
+    val maxHp = type.stats.hp
+    var cooldown = 0.5f
+    var attackAnim = 0f
+    var facing = 1f
+    var path: List<Int> = emptyList()
+    /** Zeigt sie wie einen Helden (für den Renderer). */
+    val look: Hero get() = Hero(type, x, y).also { it.hp = hp; it.maxHp = maxHp; it.facing = facing; it.attackAnim = attackAnim; it.npc = true }
+}
+
+/** Ist der Kult über einen Stollen mit dem eigenen Herzstein verbunden? (Gecacht je Kartenstand.) */
+fun Game.npcLinked(): Boolean {
+    val n = npc ?: return false
+    if (n.linkVersion == mapVersion) return n.linked
+    n.linkVersion = mapVersion
+    n.linked = bfsPath(idx(n.stairX, n.stairY), idx(heartX, heartY - 2)).isNotEmpty()
+    return n.linked
+}
+
+/** Jede Spielsekunde: Wachen ergänzen, bewegen und zuschlagen lassen. */
+internal fun Game.updateGuards(dt: Float) {
+    val n = npc ?: return
+    if (!n.hostile || !n.hallDone) { if (n.guards.isNotEmpty() && !n.hostile) n.guards.clear(); return }
+    // Ergänzen: so viele Wachen wie Garnison, nur wenn gerade kein Kampf in der Halle tobt.
+    n.guardTimer -= dt
+    val intruders = intruders()
+    if (n.guardTimer <= 0f) {
+        n.guardTimer = 6f
+        if (n.guards.size < n.garrison && intruders.none { dist(it.x, it.y, n.heartX + 0.5f, n.heartY + 0.5f) < 9f }) {
+            val r = Random(n.dug * 31L + n.guards.size + day)
+            val type = when {
+                n.strength >= 9f && r.nextInt(3) == 0 -> HeroType.PALADIN
+                n.strength >= 6f && r.nextInt(3) == 0 -> HeroType.SCHILDRITTER
+                n.strength >= 4f && r.nextInt(2) == 0 -> HeroType.BOGEN
+                else -> HeroType.KNAPPE
+            }
+            val spot = n.guardPost(this, n.guards.size)
+            n.guards += Guard(type, spot % W + 0.5f, spot / W + 0.5f, spot % W + 0.5f, spot / W + 0.5f)
+        }
+    }
+    for (gd in n.guards) {
+        gd.cooldown -= dt
+        if (gd.attackAnim > 0f) gd.attackAnim -= dt
+        val foe = intruders.filter { dist(it.x, it.y, gd.postX, gd.postY) <= Warfront.GUARD_LEASH }.minByOrNull { dist(it.x, it.y, gd.x, gd.y) }
+        val st = gd.type.stats
+        val goal = if (foe != null) {
+            val d = dist(foe.x, foe.y, gd.x, gd.y)
+            if (d <= st.range + 0.2f) {
+                gd.facing = if (foe.x > gd.x) 1f else -1f
+                if (gd.cooldown <= 0f) {
+                    gd.cooldown = st.cooldown; gd.attackAnim = 0.25f
+                    foe.hp -= st.attack * DamageTable.factor(st.damageType, foe.armor)
+                    effects += Effect(EffectKind.HIT, gd.x, gd.y, foe.x, foe.y, 0xFFFFE080.toInt(), 0.2f)
+                }
+                continue
+            }
+            tileOf(foe.x, foe.y)
+        } else tileOf(gd.postX, gd.postY)
+        if (tileOf(gd.x, gd.y) == goal) continue
+        if (gd.path.isEmpty() || gd.path.last() != goal) gd.path = bfsPath(tileOf(gd.x, gd.y), goal).take(8)
+        val next = gd.path.firstOrNull() ?: continue
+        if (moveAlong(next, st.speed, dt, gd.x, gd.y) { x, y -> if (x != gd.x) gd.facing = if (x > gd.x) 1f else -1f; gd.x = x; gd.y = y }) gd.path = gd.path.drop(1)
+    }
+}
+
+/** Alle, die gerade gegen den Kult unterwegs sind: Söldner der Gilde und eigene Kreaturen auf Feldzug. */
+internal fun Game.intruders(): List<Creature> =
+    (guild.raid?.members.orEmpty() + sortie?.members.orEmpty()).filter { it.hp > 0f }
+
+/** Treffer auf eine Wache; fällt sie, schrumpft die Garnison. */
+internal fun Game.strikeGuard(gd: Guard, amount: Float, type: DamageType, source: Creature?): Boolean {
+    val n = npc ?: return false
+    val dmg = amount * DamageTable.factor(type, gd.type.stats.armor)
+    gd.hp -= dmg
+    if (source != null) effects += Effect(EffectKind.HIT, source.x, source.y, gd.x, gd.y, 0xFFFFFFFF.toInt(), 0.2f)
+    effects += Effect(EffectKind.TEXT, gd.x, gd.y - 0.4f, 0f, 0f, 0xFFFFFFFF.toInt(), 0.7f, 0f, dmg.toInt().coerceAtLeast(1).toString())
+    if (gd.hp > 0f) return false
+    n.guards.remove(gd)
+    n.garrison = max(0, n.garrison - 1)
+    effects += Effect(EffectKind.DEATH, gd.x, gd.y, 0f, 0f, 0xFFFFE080.toInt(), 0.6f, 0.6f)
+    return true
+}
+
+/** Schlag auf den Herzstein des Kults. Fällt er, ist der Kult besiegt. */
+internal fun Game.strikeNpcHeart(amount: Float, by: Creature?): Float {
+    val n = npc ?: return 0f
+    if (!n.hostile) return 0f
+    val dmg = min(n.heartHp, amount)
+    n.heartHp -= dmg
+    n.dealt += dmg
+    if (by != null) effects += Effect(EffectKind.HIT, by.x, by.y, n.heartX + 0.5f, n.heartY + 0.5f, 0xFFB060FF.toInt(), 0.2f)
+    if (n.heartHp <= 0f) defeatNpc()
+    return dmg
+}
+
+/** Der Herzstein des Kults ist gefallen: Wachen fliehen, du entscheidest über sein Schicksal. */
+internal fun Game.defeatNpc() {
+    val n = npc ?: return
+    n.heartHp = 0f
+    n.state = Npc.State.DEFEATED
+    n.guards.clear()
+    heroes.removeAll { it.npc }
+    gainRenown(5)
+    cards.addLast(Card(tr("Der Herzstein des Kults ist zerstört!", "The cult's Heartstone is destroyed!"),
+        tr("${n.name} liegt am Boden. Entscheide im Zellen-Menü über sein Schicksal: übernehmen, Marionettenstaat oder Vernichtung.",
+            "${n.name} lies broken. Decide its fate in the cells menu: annex, puppet state or annihilation."), CardKind.MAJOR, "👑"))
+}
+
+// ---------------------------------------------------------------------
+// Feldzug: eigene Kreaturen marschieren durch den Stollen zum Kult
+// ---------------------------------------------------------------------
+
+/** Ein Feldzug ist möglich: feindlicher Kult, Stollen offen, kein anderer Feldzug unterwegs. */
+fun Game.sortieProblem(team: List<Creature>): String? {
+    val n = npc ?: return tr("Hier gibt es keinen feindlichen Kult.", "There is no hostile cult here.")
+    if (!n.hostile) return tr("${n.name} ist kein Feind mehr.", "${n.name} is no longer an enemy.")
+    if (sortie != null) return tr("Ein Feldzug ist schon unterwegs.", "A campaign is already under way.")
+    if (!npcLinked()) return tr("Kein Stollen führt zum Kult.", "No tunnel leads to the cult.")
+    if (team.isEmpty() || team.size > Warfront.SORTIE_MAX) return tr("Ein Feldzug braucht 1 bis ${Warfront.SORTIE_MAX} Kreaturen.", "A campaign needs 1 to ${Warfront.SORTIE_MAX} creatures.")
+    if (team.any { !it.available }) return tr("Nicht alle Kreaturen sind verfügbar.", "Not all creatures are available.")
+    return null
+}
+
+/** Schickt [team] durch den Stollen gegen die Halle des Kults. */
+fun Game.marchOnNpc(team: List<Creature>): String? {
+    sortieProblem(team)?.let { return it }
+    val n = npc!!
+    val r = Raid(n.name)
+    r.own = true; r.siege = true
+    r.goal = Warfront.approach(this, n)
+    for (c in team) { c.state = CreatureState.EXPEDITION; c.path = emptyList(); r.members += c }
+    sortie = r
+    log(tr("Feldzug: ${team.size} Kreaturen ziehen durch den Stollen gegen ${n.name}.", "Campaign: ${team.size} creatures march through the tunnel against ${n.name}."))
+    return null
+}
+
+/** Ruft den Feldzug zurück: alle kehren um. */
+fun Game.recallSortie(): String? {
+    val r = sortie ?: return tr("Kein Feldzug unterwegs.", "No campaign under way.")
+    if (r.phase == RaidPhase.HOME) return tr("Sie sind schon auf dem Heimweg.", "They are already on their way home.")
+    r.phase = RaidPhase.HOME; r.stuck = 0f; r.members.forEach { it.path = emptyList() }
+    return null
+}

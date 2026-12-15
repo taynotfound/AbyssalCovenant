@@ -104,6 +104,12 @@ class Npc(val home: PvpLayout.Rect, seed: Long) {
     var loyalty = 100
     /** Tag des letzten Geschenks (eins pro Tag). */
     var giftDay = -1
+    /** Seine Wachen in der Halle (echte Figuren, siehe [Warfront]). */
+    val guards = mutableListOf<Guard>()
+    var guardTimer = 0f
+    /** Stollen zum eigenen Herzstein offen? (gecacht je Kartenstand) */
+    var linked = false
+    var linkVersion = -1
     private val plan = ArrayDeque<Int>()
     var hallDone = false
         private set
@@ -246,6 +252,9 @@ class Npc(val home: PvpLayout.Rect, seed: Long) {
             "${by.label.replaceFirstChar { it.uppercase() }} ($rulerName) claims the Heartstone and founds $name – neutral to everyone. Boons: ${st.label} – ${st.info} Loyalty towards you $loyalty %; at $JOIN_LOYALTY % it joins you.")
     }
 
+    /** Für Tests und den Schnellstart: die Halle sofort fertig graben. */
+    internal fun digHallNow(g: Game) { while (!hallDone && digNext(g)) {} }
+
     private fun digNext(g: Game): Boolean {
         val i = plan.removeFirstOrNull() ?: return false
         if (g.tiles[i] != Tile.NEUTRUM) return true
@@ -291,7 +300,16 @@ class Npc(val home: PvpLayout.Rect, seed: Long) {
         if (g.rivalRoom[near] < 0 && g.rivalBuilding[near] < 0) g.rivalBuilding[near] = b.ordinal
     }
 
-    /** Ein Trupp: steigt aus der Treppe an deinem Herzstein (ohne Treppe durchs Tor). */
+    /** Posten der [k]-ten Wache: verteilt in der Halle vor dem Herzstein. */
+    fun guardPost(g: Game, k: Int): Int {
+        val spots = (heartY - HALL_UP + 1..heartY - 1).flatMap { y -> (heartX - HALL_SIDE + 1..heartX + HALL_SIDE - 1).map { x -> x to y } }
+            .filter { (x, y) -> g.walkable(x, y) && g.rivalRoom[g.idx(x, y)] < 0 }
+        if (spots.isEmpty()) return g.idx(stairX, stairY)
+        val (x, y) = spots[(k * 7 + 3) % spots.size]
+        return g.idx(x, y)
+    }
+
+    /** Ein Trupp: läuft aus seiner Halle durch den Stollen; ohne Stollen steigt er aus der Treppe an deinem Herzstein. */
     private fun raid(g: Game) {
         raids++
         val r = Random(raids * 7919L + dug)
@@ -302,14 +320,20 @@ class Npc(val home: PvpLayout.Rect, seed: Long) {
             if (strength >= 6f) add(HeroType.SCHILDRITTER)
             if (strength >= 8f) add(HeroType.PRIESTERIN)
         }
+        val tunnel = g.npcLinked()
         val stairs = g.tiles[g.idx(g.stairX, g.stairY)] == Tile.TREPPE
-        repeat(n) {
-            val h = if (stairs) Hero(pool[r.nextInt(pool.size)], g.stairX + 0.5f, g.stairY + 0.5f)
-            else Hero(pool[r.nextInt(pool.size)], g.gateX + 0.5f, g.gateY + 0.5f)
+        repeat(n) { k ->
+            val h = when {
+                tunnel -> Hero(pool[r.nextInt(pool.size)], stairX + 0.5f + (k % 3 - 1) * 0.3f, stairY + 0.5f - (k / 3) * 0.3f)
+                stairs -> Hero(pool[r.nextInt(pool.size)], g.stairX + 0.5f, g.stairY + 0.5f)
+                else -> Hero(pool[r.nextInt(pool.size)], g.gateX + 0.5f, g.gateY + 0.5f)
+            }
             h.npc = true
             g.heroes += h
         }
-        g.log(tr("Ein Trupp von $name ($n) steigt aus der Treppe.", "A squad of $name ($n) climbs out of the stairs."))
+        if (tunnel) g.cards.addLast(Card(tr("Ein Trupp im Stollen", "A squad in the tunnel"),
+            tr("$n Krieger von $name marschieren durch den Stollen auf deinen Herzstein zu.", "$n warriors of $name march through the tunnel towards your Heartstone."), CardKind.BAD, "⚔"))
+        else g.log(tr("Ein Trupp von $name ($n) steigt aus der Treppe.", "A squad of $name ($n) climbs out of the stairs."))
     }
 
     // ------------------------------------------------------------------ nach dem Sieg
@@ -482,14 +506,8 @@ fun Game.assaultNpc(team: List<Creature>, nowMs: Long): String? {
         n.dealt += dmg
         n.garrison = (n.garrison - (1 + team.size / 2)).coerceAtLeast(0)
         team.forEach { it.xp += 10f }
-        if (n.heartHp <= 0f) {
-            n.heartHp = 0f
-            n.state = Npc.State.DEFEATED
-            gainRenown(5)
-            cards.addLast(Card(tr("Der Herzstein des Kults ist zerstört!", "The cult's Heartstone is destroyed!"),
-                tr("${n.name} liegt am Boden. Entscheide im Zellen-Menü über sein Schicksal: übernehmen, Marionettenstaat oder Vernichtung.",
-                    "${n.name} lies broken. Decide its fate in the cells menu: annex, puppet state or annihilation."), CardKind.MAJOR, "👑"))
-        } else {
+        if (n.heartHp <= 0f) defeatNpc()
+        else {
             cards.addLast(Card(tr("Angriff über die Treppe", "Assault via the stairs"),
                 tr("Deine Kreaturen brechen in die Halle ein und schlagen auf den Herzstein: −${dmg.toInt()} (noch ${n.heartHp.toInt()}).",
                     "Your creatures break into the hall and strike the Heartstone: −${dmg.toInt()} (${n.heartHp.toInt()} left)."), CardKind.GOOD, "⚔"))

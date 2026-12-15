@@ -58,6 +58,9 @@ import de.taymaerz.abyssal.core.startSurface
 import de.taymaerz.abyssal.core.sendSurfaceWave
 import de.taymaerz.abyssal.core.npcAssaultChance
 import de.taymaerz.abyssal.core.assaultNpc
+import de.taymaerz.abyssal.core.marchOnNpc
+import de.taymaerz.abyssal.core.recallSortie
+import de.taymaerz.abyssal.core.npcLinked
 import de.taymaerz.abyssal.core.annexNpc
 import de.taymaerz.abyssal.core.puppetNpc
 import de.taymaerz.abyssal.core.destroyNpc
@@ -915,6 +918,8 @@ class Screens(private val a: MainActivity) {
     private var exTarget = ExpeditionTarget.HELLBACH
     private var exStance = Stance.AUSGEWOGEN
     private val exTeam = mutableSetOf<Int>()
+    /** Für einen Feldzug gegen den Kult dürfen mehr mit als auf eine Expedition. */
+    private val teamCap: Int get() = if (g.npc?.hostile == true && g.npcLinked()) de.taymaerz.abyssal.core.Warfront.SORTIE_MAX else 3
 
     fun cells() {
         exTeam.retainAll(g.creatures.filter { it.available && !it.isHerald }.map { it.id }.toSet())
@@ -957,7 +962,7 @@ class Screens(private val a: MainActivity) {
                 val on = c.id in exTeam
                 s.add(Ui.card(a, creaturePreview(c), c.name, tr("Stärke ${c.power} · Leben ${c.hp.toInt()}/${c.maxHp.toInt()}", "Strength ${c.power} · health ${c.hp.toInt()}/${c.maxHp.toInt()}"),
                     state = if (on) stateChip(tr("dabei", "in"), Pal.GOLD, fill = true) else null, highlighted = on) {
-                    if (on) exTeam.remove(c.id) else if (exTeam.size < 3) exTeam += c.id else a.toast(tr("Höchstens drei Kreaturen.", "Three creatures at most."))
+                    if (on) exTeam.remove(c.id) else if (exTeam.size < teamCap) exTeam += c.id else a.toast(tr("Höchstens $teamCap Kreaturen.", "$teamCap creatures at most."))
                     refresh()
                 })
             }
@@ -1024,16 +1029,41 @@ class Screens(private val a: MainActivity) {
                     tr("Feindlich · Herzstein ${n.heartHp.toInt()}/${de.taymaerz.abyssal.core.Npc.HEART_HP.toInt()} · Stärke ${n.strength.toInt()} · Wachen ${n.garrison} · Forschung ${n.techs().size}",
                         "Hostile · Heartstone ${n.heartHp.toInt()}/${de.taymaerz.abyssal.core.Npc.HEART_HP.toInt()} · strength ${n.strength.toInt()} · guards ${n.garrison} · research ${n.techs().size}"),
                     state = stateChip(tr("Feind", "enemy"), Pal.DANGER)) {})
-                val done = n.assaultDay == g.day
-                s.para(when {
-                    done -> tr("Heute wurde schon angegriffen.", "An assault was already made today.")
-                    team.isEmpty() -> tr("Wähle oben 1–3 Kreaturen. Sie steigen über die Treppe in seine Halle und schlagen auf seinen Herzstein.", "Choose 1–3 creatures above. They climb the stairs into its hall and strike its Heartstone.")
-                    else -> tr("Angriff mit dieser Zelle: ${(g.npcAssaultChance(team) * 100).toInt()} % Erfolg. Scheitert er, kommt sie verwundet zurück.", "Assault with this cell: ${(g.npcAssaultChance(team) * 100).toInt()} % success. If it fails, the cell returns wounded.")
-                }, Pal.MUTED, 12f)
-                s.add(Ui.button(a, tr("Über die Treppe angreifen", "Assault via the stairs"), enabled = team.isNotEmpty() && !done) {
-                    act(g.assaultNpc(team, System.currentTimeMillis()), tr("Die Zelle steigt hinab.", "The cell descends."), close = true)
-                    exTeam.clear()
-                }, 4f)
+                val sortie = g.sortie
+                if (g.npcLinked()) {
+                    if (sortie != null) {
+                        val where = when (sortie.phase) {
+                            de.taymaerz.abyssal.core.RaidPhase.OUT -> tr("marschiert durch den Stollen", "marching through the tunnel")
+                            de.taymaerz.abyssal.core.RaidPhase.SIEGE -> tr("kämpft in seiner Halle", "fighting in its hall")
+                            else -> tr("auf dem Heimweg", "on the way home")
+                        }
+                        s.add(liveText({ val r = g.sortie; if (r == null) tr("Der Feldzug ist zurück.", "The campaign is back.") else
+                            tr("Feldzug: ${r.members.size} Kreaturen · $where · ${r.kills} erschlagen · ${r.heartDealt.toInt()} Schaden am Herzstein",
+                                "Campaign: ${r.members.size} creatures · $where · ${r.kills} slain · ${r.heartDealt.toInt()} damage to the Heartstone") }, 13f, Pal.GOLD))
+                        s.add(Ui.button(a, tr("Zurückrufen", "Recall"), primary = false, enabled = sortie.phase != de.taymaerz.abyssal.core.RaidPhase.HOME) {
+                            act(g.recallSortie(), tr("Sie kehren um.", "They turn back."))
+                        }, 4f)
+                    } else {
+                        s.para(if (team.isEmpty()) tr("Ein Stollen verbindet dein Gebiet mit seiner Halle. Wähle oben bis zu ${de.taymaerz.abyssal.core.Warfront.SORTIE_MAX} Kreaturen: Sie marschieren hindurch, kämpfen gegen seine Wachen und schlagen auf seinen Herzstein. Wer fällt, kommt verwundet heim.",
+                                "A tunnel links your land to its hall. Choose up to ${de.taymaerz.abyssal.core.Warfront.SORTIE_MAX} creatures above: they march through, fight its guards and strike its Heartstone. Whoever falls comes home wounded.")
+                            else tr("${team.size} Kreaturen bereit. ${n.guards.size} Wachen stehen in der Halle.", "${team.size} creatures ready. ${n.guards.size} guards stand in the hall."), Pal.MUTED, 12f)
+                        s.add(Ui.button(a, tr("Feldzug durch den Stollen", "March through the tunnel"), enabled = team.isNotEmpty()) {
+                            act(g.marchOnNpc(team), tr("Der Feldzug bricht auf.", "The campaign sets out."), close = true)
+                            exTeam.clear()
+                        }, 4f)
+                    }
+                } else {
+                    val done = n.assaultDay == g.day
+                    s.para(when {
+                        done -> tr("Heute wurde schon angegriffen.", "An assault was already made today.")
+                        team.isEmpty() -> tr("Kein Stollen führt hin. Wähle oben 1–3 Kreaturen: Sie steigen über die Treppe in seine Halle.", "No tunnel leads there. Choose 1–3 creatures above: they climb the stairs into its hall.")
+                        else -> tr("Angriff mit dieser Zelle: ${(g.npcAssaultChance(team) * 100).toInt()} % Erfolg. Scheitert er, kommt sie verwundet zurück.", "Assault with this cell: ${(g.npcAssaultChance(team) * 100).toInt()} % success. If it fails, the cell returns wounded.")
+                    }, Pal.MUTED, 12f)
+                    s.add(Ui.button(a, tr("Über die Treppe angreifen", "Assault via the stairs"), enabled = team.isNotEmpty() && !done) {
+                        act(g.assaultNpc(team, System.currentTimeMillis()), tr("Die Zelle steigt hinab.", "The cell descends."), close = true)
+                        exTeam.clear()
+                    }, 4f)
+                }
             }
             de.taymaerz.abyssal.core.Npc.State.DEFEATED -> {
                 s.para(tr("Sein Herzstein ist zerstört. Was geschieht mit ${n.name}?", "Its Heartstone is destroyed. What becomes of ${n.name}?"), Pal.GOLD, 14f)
@@ -1250,16 +1280,17 @@ class Screens(private val a: MainActivity) {
             s.para(tr("Die Gilde öffnet morgen früh ihre Tore.", "The guild opens its gates tomorrow morning."), Pal.MUTED, 12.5f)
             return
         }
-        // Raubzug
-        if (gd.tier >= 2) {
+        // Raubzug: schon die einfache Gilde zieht los (klein, jeden zweiten Tag)
+        if (gd.tier >= 1) {
             s.section(tr("Raubzüge", "Raids"))
             s.add(liveText({
                 val r = g.guild.raid
                 if (r != null) {
                     val n = r.alive.size
                     val where = when (r.phase) {
-                        de.taymaerz.abyssal.core.RaidPhase.OUT -> tr("ziehen zum Tor", "marching to the gate")
+                        de.taymaerz.abyssal.core.RaidPhase.OUT -> if (r.goal >= 0) tr("marschieren durch den Stollen", "marching through the tunnel") else tr("ziehen zum Tor", "marching to the gate")
                         de.taymaerz.abyssal.core.RaidPhase.AWAY -> tr("kämpfen im Feindesland (${r.awayLeft.toInt()} s)", "fighting in enemy land (${r.awayLeft.toInt()} s)")
+                        de.taymaerz.abyssal.core.RaidPhase.SIEGE -> tr("stürmen die Halle des Kults (${r.heartDealt.toInt()} Schaden)", "storming the cult's hall (${r.heartDealt.toInt()} damage)")
                         de.taymaerz.abyssal.core.RaidPhase.HOME -> tr("rennen heim", "running home")
                     }
                     tr("Gegen ${r.target}: $n Söldner $where · ${r.kills}/${de.taymaerz.abyssal.core.Raids.KILLS} erschlagen, ${r.buildings} Bauwerke · Marktwert ${r.value.toInt()} Gold",
@@ -1270,9 +1301,10 @@ class Screens(private val a: MainActivity) {
             }))
             s.para(tr("Erfolgreich: ${gd.runs}" + (if (gd.tier == 2) " von ${Guild.RUNS_TO_GRAND} bis zur Großen Gilde" else "") + ". Beute: ${(Guild.LOOT_SHARE * 100).toInt()} % des Werts, davon ${(Guild.PLAYER_SHARE * 100).toInt()} % für dich.",
                 "Successful: ${gd.runs}" + (if (gd.tier == 2) " of ${Guild.RUNS_TO_GRAND} to the Grand Guild" else "") + ". Spoils: ${(Guild.LOOT_SHARE * 100).toInt()} % of the value, ${(Guild.PLAYER_SHARE * 100).toInt()} % of that for you."), Pal.MUTED, 12f)
-        } else {
+        }
+        if (gd.tier == 1) {
             s.add(Ui.card(a, buildingPreview(BuildingType.SOELDNERGILDE), tr("Prunkvoll ausbauen", "Make it splendid"),
-                tr("13 Söldner zur Wahl und regelmäßige Raubzüge ins Feindesland. Die Gildenkasse zahlt mit.", "13 mercenaries to choose from and regular raids into enemy land. The guild chest chips in."),
+                tr("13 Söldner zur Wahl und tägliche, volle Raubzüge ins Feindesland. Die Gildenkasse zahlt mit.", "13 mercenaries to choose from and full daily raids into enemy land. The guild chest chips in."),
                 costs(gold = g.upgradePrice)) { act(g.upgradeGuild(), tr("Die Gilde glänzt.", "The guild gleams.")) })
         }
         s.section(tr("Söldner zum Anheuern", "Mercenaries for hire"))
@@ -1513,7 +1545,7 @@ class Screens(private val a: MainActivity) {
             item(Icon.CANDLE, tr("Tipps wiederholen", "Repeat tips"), tr("Grubba erklärt alles noch einmal.", "Grubba explains everything again.")) { a.resetTips(); a.sheet?.close(); a.toast(tr("Grubba erzählt wieder.", "Grubba is talking again.")) }
             item(Icon.MOON, tr("Titelbildschirm", "Title screen"), tr("Das Spiel wird gespeichert.", "The game is saved.")) { a.sheet?.close(); a.showTitle() }
             item(Icon.SKULL, tr("Neues Spiel", "New game"), tr("Beginnt einen neuen Bund. Der jetzige geht verloren.", "Starts a new Covenant. The current one is lost.")) {
-                confirm(tr("Neues Spiel beginnen?", "Start a new game?"), tr("Dein bisheriger Bund geht dabei verloren.", "Your current Covenant will be lost."), tr("Neu beginnen", "Start over")) { a.startNewGame() }
+                confirm(tr("Neues Spiel beginnen?", "Start a new game?"), tr("Dein bisheriger Bund geht dabei verloren.", "Your current Covenant will be lost."), tr("Neu beginnen", "Start over")) { newGameSetup { l, d -> a.startNewGame(l, d) } }
             }
         }
     }
@@ -2114,7 +2146,7 @@ class Screens(private val a: MainActivity) {
     fun goals() {
         open(null) { s ->
             s.header(Icon.BRAIN, tr("Siege", "Victory Paths"), tr("Drei Wege, den Berg zu gewinnen", "Three ways to win the mountain"))
-            val waves = de.taymaerz.abyssal.core.Waves.list.size
+            val waves = g.waveCount
             val chose = g.victory
             fun path(icon: Icon, kind: de.taymaerz.abyssal.core.WinKind, progress: String, extra: String) {
                 val won = chose && g.winKind == kind
@@ -2373,6 +2405,31 @@ class Screens(private val a: MainActivity) {
                 enabled = !bought && g.embassyBuilt(),
                 onClick = { act(g.buyPact(p), tr("Gekauft: ${p.label}", "Bought: ${p.label}")) },
             ))
+        }
+    }
+
+    /** Neues Spiel: Spiellänge und Schwierigkeit wählen (gemerkt für das nächste Mal). */
+    fun newGameSetup(onStart: (de.taymaerz.abyssal.core.GameLength, de.taymaerz.abyssal.core.Difficulty) -> Unit) {
+        val lengths = de.taymaerz.abyssal.core.GameLength.entries
+        val diffs = de.taymaerz.abyssal.core.Difficulty.entries
+        var len = lengths.firstOrNull { it.name == a.prefs.getString("newLength", null) } ?: de.taymaerz.abyssal.core.GameLength.KURZ
+        var diff = diffs.firstOrNull { it.name == a.prefs.getString("newDifficulty", null) } ?: de.taymaerz.abyssal.core.Difficulty.NORMAL
+        open(null) { s ->
+            s.header(Icon.SWORD, tr("Neues Spiel", "New Game"), tr("Wie lange und wie hart?", "How long and how hard?"))
+            s.section(tr("Spiellänge", "Game length"))
+            for (l in lengths) s.add(Ui.button(a, "${l.label} · ${tr("${l.waves} Wellen", "${l.waves} waves")}" + (if (l == len) " ✓" else ""), primary = l == len) { len = l; refresh() }, 4f)
+            s.para(tr("Klassisch ist die erzählte Kampagne. Längere Partien würfeln ihre Wellen aus und lassen Bruder Aldric alle 25 Wellen zurückkehren.",
+                "Classic is the narrated campaign. Longer games roll their waves at random and bring Brother Aldric back every 25 waves."), Pal.DIM, 12f)
+            s.section(tr("Schwierigkeit", "Difficulty"))
+            for (d in diffs) s.add(Ui.button(a, d.label + (if (d == diff) " ✓" else ""), primary = d == diff) { diff = d; refresh() }, 4f)
+            s.para(tr("Bestimmt Zahl, Zähigkeit und Wachstum der Helden je Welle.", "Sets the number, toughness and growth of heroes per wave."), Pal.DIM, 12f)
+            s.add(buttons(
+                Ui.button(a, tr("Abbrechen", "Cancel"), primary = false) { a.sheet?.close() },
+                Ui.button(a, tr("Beginnen", "Begin")) {
+                    a.prefs.edit().putString("newLength", len.name).putString("newDifficulty", diff.name).apply()
+                    a.sheet?.close(); onStart(len, diff)
+                },
+            ), 12f)
         }
     }
 

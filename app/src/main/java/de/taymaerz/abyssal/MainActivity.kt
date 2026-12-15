@@ -14,6 +14,8 @@ import de.taymaerz.abyssal.core.Aspect
 import de.taymaerz.abyssal.core.Card
 import de.taymaerz.abyssal.core.CardKind
 import de.taymaerz.abyssal.core.Game
+import de.taymaerz.abyssal.core.GameLength
+import de.taymaerz.abyssal.core.Difficulty
 import de.taymaerz.abyssal.core.adoptHero
 import de.taymaerz.abyssal.core.Hint
 import de.taymaerz.abyssal.core.Lore
@@ -321,8 +323,8 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         when (id) {
             "continue" -> enterGame()
             "new" -> if (prefs.contains("save") && titleView.scene is TitleView.Scene.Title) {
-                screens.confirm(tr("Neues Spiel beginnen?", "Start a new game?"), tr("Dein bisheriger Bund geht dabei verloren.", "Your current Covenant will be lost."), tr("Neu beginnen", "Start over")) { startNewGame() }
-            } else startNewGame()
+                screens.confirm(tr("Neues Spiel beginnen?", "Start a new game?"), tr("Dein bisheriger Bund geht dabei verloren.", "Your current Covenant will be lost."), tr("Neu beginnen", "Start over")) { screens.newGameSetup(::startNewGame) }
+            } else screens.newGameSetup(::startNewGame)
             "handbook" -> screens.handbook()
             "settings" -> screens.settings()
             "heroes" -> screens.heroForge()
@@ -339,10 +341,10 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         game.designs += screens.labDesigns()
     }
 
-    fun startNewGame() {
+    fun startNewGame(length: GameLength = GameLength.KURZ, difficulty: Difficulty = Difficulty.NORMAL) {
         if (Coop.active) leaveCoop()
         if (Pvp.active) leavePvp()
-        game = Game()
+        game = Game().also { it.length = length; it.difficulty = difficulty }
         screens.chosenHero()?.let { game.adoptHero(it) }
         syncDesigns()
         startTemplate = Game(game.layoutSeed)
@@ -521,7 +523,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
             sheet != null && !g.waveActive && screens.musicHint != null -> screens.musicHint!!
             g.waveActive && g.heroes.any { it.boss } -> Music.Track.ALDRIC
             g.waveActive -> if (waveClock > 70f || g.heartHp < g.heartMax * 0.4f ||
-                g.waveIndex >= de.taymaerz.abyssal.core.Waves.list.size - 1) Music.Track.SIEGE else Music.Track.WAVE
+                g.waveIndex >= g.waveCount - 1) Music.Track.SIEGE else Music.Track.WAVE
             g.isNight -> Music.Track.NIGHT
             else -> Music.Track.DAY
         }

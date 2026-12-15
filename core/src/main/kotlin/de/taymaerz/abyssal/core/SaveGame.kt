@@ -45,6 +45,8 @@ object SaveGame {
         o.put("dwellersMet", JSONArray(g.dwellersMet.toList()))
         o.put("works", g.worksJson())
         o.put("designs", org.json.JSONArray(g.designs.map { it.toJson() }))
+        // Ein laufender Feldzug wird nicht gesichert: Beim Laden stehen seine Kreaturen wieder daheim.
+        g.sortie?.let { r -> o.put("sortie", JSONArray(r.members.map { it.id })) }
         o.put("creatures", JSONArray(g.creatures.map { c ->
             JSONObject().apply {
                 put("id", c.id); put("body", c.body.name)
@@ -67,7 +69,7 @@ object SaveGame {
             }
         }))
         o.put("lastRaid", JSONArray(g.lastRaidMs.toList()))
-        o.put("day", g.day); o.put("dayTime", g.dayTime.toDouble()); o.put("waveIndex", g.waveIndex)
+        o.put("day", g.day); o.put("dayTime", g.dayTime.toDouble()); o.put("waveIndex", g.waveIndex); o.put("length", g.length.name); o.put("difficulty", g.difficulty.name)
         o.put("waveDoneToday", g.waveDoneToday); o.put("waveDelay", g.waveDelay.toDouble()); o.put("tradeUsedToday", g.tradeUsedToday)
         o.put("heartHp", g.heartHp.toDouble()); o.put("gameOver", g.gameOver); o.put("victory", g.victory)
         o.put("baseIntegrity", g.baseIntegrity.toDouble()); o.put("baseLives", g.baseLives)
@@ -246,6 +248,8 @@ object SaveGame {
         }
         o.getJSONArray("lastRaid").let { a -> for (i in g.lastRaidMs.indices) g.lastRaidMs[i] = a.getLong(i) }
         g.day = o.getInt("day"); g.dayTime = o.getDouble("dayTime").toFloat(); g.waveIndex = o.getInt("waveIndex")
+        g.length = runCatching { GameLength.valueOf(o.getString("length")) }.getOrDefault(GameLength.KLASSISCH)
+        g.difficulty = runCatching { Difficulty.valueOf(o.getString("difficulty")) }.getOrDefault(Difficulty.NORMAL)
         g.waveDoneToday = o.getBoolean("waveDoneToday"); g.waveDelay = o.getDouble("waveDelay").toFloat()
         g.tradeUsedToday = o.getBoolean("tradeUsedToday")
         g.heartHp = o.getDouble("heartHp").toFloat(); g.gameOver = o.getBoolean("gameOver"); g.victory = o.getBoolean("victory")
@@ -328,6 +332,10 @@ object SaveGame {
         g.dwellersMet.clear(); o.optJSONArray("dwellersMet")?.let { a -> for (i in 0 until a.length()) g.dwellersMet += a.getString(i) }
         g.applyBoonStats()
         g.applyChampionStats()
+        o.optJSONArray("sortie")?.let { ids ->
+            val set = (0 until ids.length()).map { ids.getInt(it) }.toSet()
+            g.creatures.filter { it.id in set && it.state == CreatureState.EXPEDITION }.forEach { it.state = CreatureState.AKTIV; it.x = g.heartX + 0.5f; it.y = g.heartY - 1.5f }
+        }
         g.creatures.filter { it.state == CreatureState.AKTIV }.forEach { it.hp = it.maxHp }
         g.mapVersion++
         // Kreaturen, die mitten im Kampf verwundet wurden, warten wieder ihre 30 s ab.

@@ -383,11 +383,12 @@ const server = http.createServer(async (req, res) => {
       return res.end();
     }
     if (req.method === 'GET' && (parts.length === 0 || parts[0] === 'health')) {
-      return send(res, 200, { ok: true, game: 'herzstein', rooms: rooms.size, coop: coops.size, pvp: pvps.size, version: 4, ntfy: NTFY_URL || null });
+      return send(res, 200, { ok: true, game: 'herzstein', rooms: rooms.size, coop: coops.size, pvp: pvps.size, queue: waiting().length, version: 5, ntfy: NTFY_URL || null });
     }
     if (req.method === 'GET' && parts[0] === 'leaderboard') return send(res, 200, { leaderboard: top(50) });
     if (parts[0] === 'coop') return coopRoute(req, res, parts, url);
     if (parts[0] === 'pvp') return pvpRoute(req, res, parts, url);
+    if (parts[0] === 'match') return matchRoute(req, res, parts);
     if (parts[0] !== 'rooms') return send(res, 404, { error: 'not_found' });
 
     if (parts.length === 1 && req.method === 'GET') { const [s, o] = lobby(); return send(res, s, o); }
@@ -510,6 +511,7 @@ async function coopRoute(req, res, parts, url) {
 const PVP_MAX_PLAYERS = 4;
 const PVP_BODY = 64 * 1024;
 const PVP_STATE = 32 * 1024;
+const PVP_LENGTHS = ['short', 'normal', 'long', 'epic'];
 let pvps = new Map();
 let pvpVersion = 0;
 
@@ -518,14 +520,55 @@ function pvpCreate(body) {
   for (let i = 0; i < 50 && !c; i++) { const n = newCode(); if (n && !pvps.has(n) && !coops.has(n)) c = n; }
   if (!c) return [503, { error: 'full' }];
   const host = { name: cleanName(body.name, 'Spieler 1'), token: token(), seat: 0, state: null, version: 0, left: false, info: null };
-  pvps.set(c, { code: c, players: [host], started: false, seed: 0, closed: false, touched: Date.now() });
+  pvps.set(c, { code: c, players: [host], started: false, seed: 0, closed: false, touched: Date.now(), ai: 0, length: pvpLength(body.length), result: null });
   return [200, { code: c, token: host.token, seat: 0 }];
+}
+
+/** Spiellänge eines Raums; Unbekanntes wird „normal“. */
+function pvpLength(v) { return PVP_LENGTHS.includes(v) ? v : 'normal'; }
+const pvpAiCount = (m) => m.ai || 0;
+const pvpSeats = (m) => m.players.length + pvpAiCount(m);
+
+/** Gastgeber legt im Warteraum die Zahl der KI-Sitze fest (0–3, zusammen mit Menschen höchstens 4). */
+function pvpAi(m, body) {
+  if (body.token !== m.players[0].token) return [403, { error: 'not_host' }];
+  if (m.closed) return [409, { error: 'closed' }];
+  if (m.started) return [409, { error: 'started' }];
+  const ai = Number(body.ai);
+  if (!Number.isInteger(ai) || ai < 0 || ai > PVP_MAX_PLAYERS - 1) return [400, { error: 'ai' }];
+  if (m.players.length + ai > PVP_MAX_PLAYERS) return [409, { error: 'full' }];
+  m.ai = ai;
+  return [200, pvpView(m, 0)];
+}
+
+function pvpBegin(m) {
+  m.started = true;
+  m.seed = crypto.randomInt(1, 2 ** 31 - 1);
+}
+
+/**
+ * Ergebnis einer PvP-Partie: Sitze vom Sieger abwärts, KI-Sitze eingeschlossen. Die erste gültige
+ * Meldung zählt; KI-Sitze gehen als ein Spieler „KI“ in die Elo ein (wie beim Krieg der Dörfer).
+ */
+function pvpResult(m, body) {
+  if (!m.players.some((p) => p.token === body.token)) return [403, { error: 'not_player' }];
+  if (!m.started) return [409, { error: 'not_started' }];
+  if (m.result) return [200, { already: true, leaderboard: top(20) }];
+  const n = pvpSeats(m);
+  const order = Array.isArray(body.order) ? body.order.map(Number) : [];
+  if (order.length !== n || new Set(order).size !== n || order.some((x) => !Number.isInteger(x) || x < 0 || x >= n)) {
+    return [400, { error: 'order' }];
+  }
+  m.result = { order, at: Date.now() };
+  rate(order.map((s) => (s < m.players.length ? m.players[s].name : AI_NAME)));
+  save();
+  return [200, { leaderboard: top(20) }];
 }
 
 function pvpJoin(m, body) {
   if (m.closed) return [409, { error: 'closed' }];
   if (m.started) return [409, { error: 'started' }];
-  if (m.players.length >= PVP_MAX_PLAYERS) return [409, { error: 'full' }];
+  if (pvpSeats(m) >= PVP_MAX_PLAYERS) return [409, { error: 'full' }];
   const p = { name: cleanName(body.name, `Spieler ${m.players.length + 1}`), token: token(), seat: m.players.length, state: null, version: 0, left: false, info: null };
   m.players.push(p);
   return [200, { token: p.token, seat: p.seat, host: m.players[0].name }];
@@ -535,9 +578,8 @@ function pvpStart(m, body) {
   if (body.token !== m.players[0].token) return [403, { error: 'not_host' }];
   if (m.closed) return [409, { error: 'closed' }];
   if (m.started) return [409, { error: 'started' }];
-  if (m.players.length < 2) return [409, { error: 'alone' }];
-  m.started = true;
-  m.seed = crypto.randomInt(1, 2 ** 31 - 1);
+  if (pvpSeats(m) < 2) return [409, { error: 'alone' }];
+  pvpBegin(m);
   return [200, pvpView(m, 0)];
 }
 
@@ -592,6 +634,9 @@ function pvpClose(m, body) {
 function pvpView(m, since) {
   return {
     code: m.code, started: m.started, seed: m.seed, closed: m.closed, version: pvpVersion,
+    length: m.length || 'normal', ai: pvpAiCount(m), seats: pvpSeats(m),
+    aiSeats: Array.from({ length: pvpAiCount(m) }, (_, i) => m.players.length + i),
+    finished: !!m.result,
     players: m.players.map((p) => ({ name: p.name, seat: p.seat, left: p.left, info: p.info })),
     states: m.players.filter((p) => p.state && p.version > since).map((p) => ({ seat: p.seat, state: p.state })),
   };
@@ -613,7 +658,7 @@ async function pvpRoute(req, res, parts, url) {
     return send(res, 200, v);
   }
   if (parts.length === 3 && req.method === 'POST') {
-    const handler = { join: pvpJoin, start: pvpStart, state: pvpState, close: pvpClose }[parts[2]];
+    const handler = { join: pvpJoin, start: pvpStart, state: pvpState, close: pvpClose, ai: pvpAi, result: pvpResult }[parts[2]];
     if (!handler) return send(res, 404, { error: 'not_found' });
     const [s, o] = handler(m, await readBody(req, parts[2] === 'state' ? PVP_BODY : MAX_BODY));
     if (s === 200) m.touched = Date.now();
@@ -622,12 +667,116 @@ async function pvpRoute(req, res, parts, url) {
   return send(res, 405, { error: 'method' });
 }
 
+// ---------------------------------------------------------------------------
+// Spielersuche (Matchmaking) für PvP: Tickets mit derselben Spiellänge und nahem Elo-Wert
+// (gemeinsame Rangliste mit dem Krieg der Dörfer) kommen in einen Raum, der gleich gestartet ist.
+// Das Suchfenster beginnt bei ±100 und wächst alle 5 s um 50. Wer 30 s gewartet hat, spielt mit
+// den passenden Wartenden, die es gibt; freie Sitze übernimmt die KI. Gesucht wird bei jeder
+// Anfrage, ein Zeitgeber ist nicht nötig. Nur im Speicher.
+// ---------------------------------------------------------------------------
+const MATCH = {
+  windowStart: 100,
+  windowStep: 50,
+  stepMs: 5000,
+  aiAfterMs: Number(process.env.MATCH_AI_AFTER_MS) || 30 * 1000,
+  expireMs: 60 * 1000, // so lange ohne Nachfrage → Ticket verfällt
+  maxTickets: 1000,
+};
+let tickets = new Map(); // id → { id, name, length, size, rating, created, polled, match }
+let clock = () => Date.now();
+
+const matchWindow = (t, now) => MATCH.windowStart + MATCH.windowStep * Math.floor(Math.max(0, now - t.created) / MATCH.stepMs);
+const fits = (a, b, now) => a.length === b.length && a.name !== b.name
+  && Math.abs(a.rating - b.rating) <= Math.min(matchWindow(a, now), matchWindow(b, now));
+const waiting = () => [...tickets.values()].filter((t) => !t.match);
+
+function matchRoom(group, ai) {
+  let c = null;
+  for (let i = 0; i < 50 && !c; i++) { const n = newCode(); if (n && !pvps.has(n) && !coops.has(n)) c = n; }
+  if (!c) return false;
+  const players = group.map((t, i) => ({ name: t.name, token: token(), seat: i, state: null, version: 0, left: false, info: null }));
+  const m = { code: c, players, started: false, seed: 0, closed: false, touched: Date.now(), ai, length: group[0].length, result: null };
+  pvpBegin(m);
+  pvps.set(c, m);
+  group.forEach((t, i) => { t.match = { code: c, token: players[i].token, seat: i, players: players.map((p) => p.name), ai }; });
+  return true;
+}
+
+function matchSweep() {
+  const now = clock();
+  for (const [id, t] of tickets) if (now - t.polled > MATCH.expireMs) tickets.delete(id);
+  const queue = waiting().sort((a, b) => a.created - b.created);
+  for (const anchor of queue) {
+    if (anchor.match) continue;
+    const group = [anchor];
+    let size = anchor.size;
+    for (const c of queue) {
+      if (c.match || group.includes(c) || group.length >= size) continue;
+      if (!group.every((g) => fits(g, c, now))) continue;
+      if (group.length + 1 > c.size) continue;
+      group.push(c);
+      size = Math.min(size, c.size);
+    }
+    if (group.length >= size) matchRoom(group, 0);
+    else if (now - anchor.created >= MATCH.aiAfterMs) matchRoom(group, size - group.length);
+  }
+}
+
+function matchQueue(body) {
+  matchSweep();
+  const size = body.size === undefined ? 2 : Number(body.size);
+  if (!Number.isInteger(size) || size < 2 || size > PVP_MAX_PLAYERS) return [400, { error: 'size' }];
+  if (body.length !== undefined && !PVP_LENGTHS.includes(body.length)) return [400, { error: 'length' }];
+  const name = cleanName(body.name, 'Spieler');
+  // Wer erneut sucht, ersetzt sein altes Ticket (die Elo hängt am Namen).
+  for (const t of waiting()) if (t.name === name) tickets.delete(t.id);
+  if (tickets.size >= MATCH.maxTickets) return [503, { error: 'full' }];
+  const now = clock();
+  const t = { id: token(), name, length: pvpLength(body.length), size, rating: board[name] ? board[name].rating : 1000, created: now, polled: now, match: null };
+  tickets.set(t.id, t);
+  matchSweep();
+  return [200, { ticket: t.id }];
+}
+
+function matchPoll(t) {
+  t.polled = clock();
+  matchSweep();
+  if (t.match) return [200, { status: 'matched', ...t.match }];
+  const now = clock();
+  return [200, {
+    status: 'waiting',
+    waited: Math.floor((now - t.created) / 1000),
+    window: matchWindow(t, now),
+    queue: waiting().filter((x) => x.length === t.length).length,
+  }];
+}
+
+function matchCancel(t) {
+  if (t.match) return [409, { error: 'matched', status: 'matched', ...t.match }];
+  tickets.delete(t.id);
+  return [200, { ok: true }];
+}
+
+async function matchRoute(req, res, parts) {
+  if (parts.length === 1 && req.method === 'POST') { const [s, o] = matchQueue(await readBody(req)); return send(res, s, o); }
+  matchSweep();
+  const t = tickets.get(String(parts[1] || ''));
+  if (!t) return send(res, 404, { error: 'no_ticket' });
+  if (parts.length === 2 && req.method === 'GET') { const [s, o] = matchPoll(t); return send(res, s, o); }
+  if (parts.length === 3 && parts[2] === 'cancel' && req.method === 'POST') { const [s, o] = matchCancel(t); return send(res, s, o); }
+  return send(res, 405, { error: 'method' });
+}
+
 /** Nur für Tests: Speicher leeren und neu laden. */
-function reset() { rooms = new Map(); board = {}; coops = new Map(); pvps = new Map(); }
+function reset() { rooms = new Map(); board = {}; coops = new Map(); pvps = new Map(); tickets = new Map(); }
+/** Nur für Tests: Uhr der Spielersuche ersetzen (null → echte Zeit). */
+function setNow(fn) { clock = fn || (() => Date.now()); }
+/** Zeiten der Spielersuche anpassen, z. B. { aiAfterMs: 1000 }. */
+function setMatchTiming(o) { Object.assign(MATCH, o || {}); }
 
 if (require.main === module) {
   load();
-  setInterval(() => { sweep(); coopSweep(); pvpSweep(); }, 60 * 1000).unref();
+  setInterval(() => { sweep(); coopSweep(); pvpSweep(); matchSweep(); }, 60 * 1000).unref();
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { flush(); process.exit(0); });
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`Herzstein room server on port ${PORT} (${rooms.size} rooms loaded)`);
@@ -636,4 +785,7 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, load, flush, reset, get rooms() { return rooms; }, get board() { return board; } };
+module.exports = {
+  server, load, flush, reset, setNow, setMatchTiming, MATCH,
+  get rooms() { return rooms; }, get board() { return board; }, get pvps() { return pvps; }, get tickets() { return tickets; },
+};

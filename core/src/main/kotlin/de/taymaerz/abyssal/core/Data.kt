@@ -572,6 +572,68 @@ object Waves {
         tr("Aldrics Leibwache hält die Mitte", "Aldric's bodyguard holds the middle"),
         tr("Der letzte Sturm: Aldric und die ganze Lichtwacht", "The final storm: Aldric and the whole Lightwatch"),
     )
+
+    /** Lehre zur Welle [i] von [n]: die acht Lehren über die ganze Partie verteilt. */
+    fun lesson(i: Int, n: Int): String = lessons[(i * lessons.size / n.coerceAtLeast(1)).coerceIn(0, lessons.size - 1)]
+
+    /** Kapitel der Geschichte nach Welle [i] von [n] (nur an den acht Meilensteinen), sonst null. */
+    fun storyAfter(i: Int, n: Int): Int? {
+        if (n == list.size) return i.takeIf { it in list.indices }
+        for (k in list.indices) if (i == ((k + 1) * n / list.size) - 1) return k
+        return null
+    }
+
+    /** Bosswellen: Bruder Aldric kommt in der letzten Welle und in langen Partien alle 25 Wellen. */
+    fun isBossWave(i: Int, n: Int): Boolean = i == n - 1 || (n > 25 && (i + 1) % 25 == 0)
+
+    /**
+     * Die Wellen einer Partie. Klassisch und Normal: genau die erzählte Kampagne. Sonst werden sie aus dem Startwert
+     * gewürfelt: Größe und Mischung wachsen mit dem Fortschritt, Schwierigkeit verschiebt beides.
+     */
+    fun build(length: GameLength, difficulty: Difficulty, seed: Long): List<List<HeroType>> {
+        if (length == GameLength.KLASSISCH && difficulty == Difficulty.NORMAL) return list
+        val n = length.waves
+        val r = kotlin.random.Random(seed xor 0x57A7E5L)
+        return List(n) { i ->
+            val p = if (n <= 1) 1f else i / (n - 1f)
+            // Grundgröße wie die Kampagne (3 → 12), dazu sanftes Wachstum über lange Partien.
+            val base = 3f + 9f * p + i * 0.06f * difficulty.growth
+            val size = (base * difficulty.heroes + r.nextFloat() * 1.5f).toInt().coerceIn(2, 40)
+            val weights = listOf(
+                HeroType.KNAPPE to (1f - p * 0.8f).coerceAtLeast(0.15f),
+                HeroType.BOGEN to if (p >= 0.08f) 0.5f else 0f,
+                HeroType.SCHILDRITTER to if (p >= 0.18f) 0.6f + p * 0.3f else 0f,
+                HeroType.PRIESTERIN to if (p >= 0.35f) 0.35f + p * 0.2f else 0f,
+                HeroType.PALADIN to if (p >= 0.5f) 0.2f + p * 0.5f else 0f,
+            )
+            val total = weights.sumOf { it.second.toDouble() }.toFloat()
+            val wave = MutableList(size) {
+                var x = r.nextFloat() * total
+                weights.first { (_, w) -> x -= w; x <= 0f }.first
+            }
+            if (isBossWave(i, n)) wave += HeroType.ALDRIC
+            wave
+        }
+    }
+}
+
+/** Spiellänge: wie viele Wellen die Lichtwacht schickt. Klassisch ist die erzählte Kampagne mit acht Wellen. */
+enum class GameLength(private val labelRaw: String, val waves: Int) {
+    KLASSISCH("Klassisch|Classic", 8),
+    KURZ("Kurz|Short", 25),
+    MITTEL("Mittel|Medium", 50),
+    LANG("Lang|Long", 100),
+    EPISCH("Episch|Epic", 150);
+    val label: String get() = bi(labelRaw)
+}
+
+/** Schwierigkeit: Zahl, Zähigkeit und Wachstum der Wellen. */
+enum class Difficulty(private val labelRaw: String, val heroes: Float, val hp: Float, val growth: Float) {
+    LEICHT("Leicht|Easy", 0.75f, 0.85f, 0.6f),
+    NORMAL("Normal|Normal", 1f, 1f, 1f),
+    SCHWER("Schwer|Hard", 1.3f, 1.15f, 1.4f),
+    ALPTRAUM("Albtraum|Nightmare", 1.6f, 1.3f, 1.9f);
+    val label: String get() = bi(labelRaw)
 }
 
 /** Die drei Wege, das Spiel zu gewinnen. */

@@ -40,8 +40,12 @@ class PvpLayout(val players: Int, val seat: Int = 0, seed: Long = 0L) {
         val n = neutrumCount(players)
         // Reihenfolge im Raster: Gebiet, Neutrum, Gebiet, Neutrum, … übrige Neutren hinten an.
         val order = mutableListOf<Int>()
-        for (s in 0 until players) { order += s; if (s < n) order += NEUTRUM_ID + s }
-        for (j in players until n) order += NEUTRUM_ID + j
+        // Wer welchen Platz im Raster bekommt und wie die Neutren verteilt sind, wird je Partie ausgelost.
+        val shuffle = Random(seed xor 0x5EA75L)
+        val seats = (0 until players).shuffled(shuffle)
+        val ns = (0 until n).shuffled(shuffle)
+        for ((k, s) in seats.withIndex()) { order += s; if (k < n) order += NEUTRUM_ID + ns[k] }
+        for (k in players until n) order += NEUTRUM_ID + ns[k]
         val cols = ceil(sqrt(order.size.toDouble())).toInt().coerceAtLeast(1)
         val rows = (order.size + cols - 1) / cols
         val cw = NEUTRUM + SPACING; val ch = Game.TH + SPACING
