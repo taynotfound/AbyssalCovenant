@@ -266,7 +266,7 @@ fun Game.marchOnPeer(team: List<Creature>, seat: Int): String? {
 
 /** Das Heer steht vor dem fremden Herzstein: Der Verteidiger kämpft es auf seinem Gerät aus. */
 internal fun Game.invade(r: Raid) {
-    val army = r.members.filter { it.hp > 0f }.joinToString(";") { "${it.body.name}:${it.maxHp.toInt()}:${it.attack.toInt().coerceAtLeast(1)}" }
+    val army = r.members.filter { it.hp > 0f }.joinToString(";") { "${it.body.name}:${it.maxHp.toInt()}:${(it.attack * (1f + mods.raid)).toInt().coerceAtLeast(1)}" }
     sendAct(r.seat, PvpAct.INVADE, name = army)
     r.phase = RaidPhase.AWAY
     r.awayLeft = Warfront.INVADE_WAIT

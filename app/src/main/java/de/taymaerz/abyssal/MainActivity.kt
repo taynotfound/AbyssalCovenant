@@ -591,6 +591,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         screens.works(b)
         return true
     }
+    override fun openEngine(i: Int): Boolean { screens.engine(i); return true }
     override fun openRoom(r: de.taymaerz.abyssal.core.RoomType): Boolean {
         if (r != de.taymaerz.abyssal.core.RoomType.ALTAR) return false
         screens.openFusion()
@@ -754,7 +755,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
             }
             Hint.ROOMS -> screens.build(1)
             Hint.BUILDINGS -> screens.build(2)
-            Hint.TRAPS -> screens.build(3)
+            Hint.TRAPS -> screens.build(4)
             Hint.RESEARCH -> screens.research()
             Hint.CULT -> screens.cult()
             Hint.CREATURES -> screens.creatures()

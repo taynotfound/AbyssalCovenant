@@ -59,6 +59,13 @@ import de.taymaerz.abyssal.core.sendSurfaceWave
 import de.taymaerz.abyssal.core.npcAssaultChance
 import de.taymaerz.abyssal.core.assaultNpc
 import de.taymaerz.abyssal.core.marchOnNpc
+import de.taymaerz.abyssal.core.Popularity
+import de.taymaerz.abyssal.core.popularityFactors
+import de.taymaerz.abyssal.core.rationLock
+import de.taymaerz.abyssal.core.titheLock
+import de.taymaerz.abyssal.core.structureMax
+import de.taymaerz.abyssal.core.engineUpgradeProblem
+import de.taymaerz.abyssal.core.upgradeEngine
 import de.taymaerz.abyssal.core.marchOnPeer
 import de.taymaerz.abyssal.core.recallSortie
 import de.taymaerz.abyssal.core.npcLinked
@@ -278,11 +285,12 @@ class Screens(private val a: MainActivity) {
         if (tab >= 0) buildTab = tab
         open(Dock.BUILD) { s ->
             s.header(Icon.HAMMER, tr("Bauen", "Build"), tr("${g.basalt.toInt()} Basalt · ${g.gold.toInt()} Gold · Stufe ${g.settlementName}", "${g.basalt.toInt()} basalt · ${g.gold.toInt()} gold · tier ${g.settlementName}"))
-            s.setTabs(listOf(tr("Graben", "Dig"), tr("Räume", "Rooms"), tr("Bauten", "Buildings"), tr("Fallen", "Traps")), buildTab) { buildTab = it; refresh(); s.scrollToTop() }
+            s.setTabs(listOf(tr("Graben", "Dig"), tr("Räume", "Rooms"), tr("Bauten", "Buildings"), tr("Wehr", "Defence"), tr("Fallen", "Traps")), buildTab) { buildTab = it; refresh(); s.scrollToTop() }
             when (buildTab) {
                 0 -> buildDig(s)
                 1 -> buildRooms(s)
                 2 -> buildBuildings(s)
+                3 -> buildDefences(s)
                 else -> buildTraps(s)
             }
         }
@@ -343,7 +351,7 @@ class Screens(private val a: MainActivity) {
         s.para(tr("Bauten stehen auf einem freien Gangfeld und wirken sofort: Unterhaltung hebt die Hingabe, Abschreckung die Furcht.", "Buildings stand on a free corridor tile and work at once: entertainment raises devotion, intimidation raises fear."))
         val houses = worksTypes.filter { g.buildingCount(it) > 0 }
         if (houses.isNotEmpty()) s.add(buttons(*houses.map { h -> Ui.button(a, h.label, primary = false) { works(h) } }.toTypedArray()))
-        for (b in BuildingType.entries.filter { it.faction == null || it.faction in g.ownedFactions() }.sortedBy { if (it.faction == null || it.faction == g.faction) 0 else 1 }) {
+        for (b in BuildingType.entries.filter { it.engine == null && (it.faction == null || it.faction in g.ownedFactions()) }.sortedBy { if (it.faction == null || it.faction == g.faction) 0 else 1 }) {
             foreignHeader(s, b.faction)
             val locked = b.requires?.let { !g.has(it) } ?: false
             val count = when (b) {
@@ -365,6 +373,47 @@ class Screens(private val a: MainActivity) {
                     else -> tr("Tippe auf ein freies Gangfeld.", "Tap a free corridor tile.")
                 })
             })
+        }
+    }
+
+    /** Wehr: Mauern, Tore und Geschütze. Mauern und Gräben zieht man als Linie. */
+    private fun buildDefences(s: Sheet) {
+        s.para(tr("Helden müssen Mauern und Tore erst einreißen. Kreaturen direkt an einer Mauer kämpfen vom Wehrgang: mehr Reichweite, weniger Schaden. Antippen eines Wehrbaus baut ihn aus (bis Stufe ${de.taymaerz.abyssal.core.Defenses.MAX_LEVEL + 1}).",
+            "Heroes must tear down walls and gates first. Creatures right at a wall fight from the wall-walk: more range, less damage. Tap a defence to upgrade it (up to level ${de.taymaerz.abyssal.core.Defenses.MAX_LEVEL + 1})."), Pal.DIM, 12f)
+        for (b in BuildingType.entries.filter { it.engine != null }) {
+            val locked = b.requires?.let { !g.has(it) } ?: false
+            val count = g.buildingCount(b)
+            val line = b.engine == de.taymaerz.abyssal.core.Engine.WALL || b.engine == de.taymaerz.abyssal.core.Engine.MOAT
+            s.add(Ui.card(a, buildingPreview(b), b.label,
+                b.info + tr(" · ${b.hp.toInt()} Leben", " · ${b.hp.toInt()} health") + (if (line) tr("\nAls Linie: Anfang und Ende antippen.", "\nAs a line: tap start and end.") else "") +
+                    (if (locked) tr("\nBraucht Forschung: ${b.requires!!.label}.", "\nNeeds research: ${b.requires!!.label}.") else ""),
+                costs(basalt = b.basalt, gold = b.gold),
+                state = if (locked) IconView(a, Icon.LOCK, Pal.MUTED).apply { layoutParams = LinearLayout.LayoutParams(dp(22f), dp(22f)) } else if (count > 0) stateChip("×$count", Pal.GOLD) else null,
+                enabled = !locked) {
+                if (locked) a.toast(tr("Erst erforschen: ${b.requires!!.label}.", "Research first: ${b.requires!!.label}."))
+                else pick(Mode.Build(b), if (line) tr("Tippe auf den Anfang der Linie, dann auf das Ende.", "Tap the start of the line, then the end.") else tr("Tippe auf ein freies Gangfeld.", "Tap a free corridor tile."))
+            })
+        }
+        s.para(tr("Feuerbecken entzünden Pechkessel, Speerschleudern und Torpfeile in ${de.taymaerz.abyssal.core.Defenses.BRAZIER_REACH.toInt()} Feldern Umkreis.", "Fire baskets ignite pitch cauldrons, bolt throwers and gate arrows within ${de.taymaerz.abyssal.core.Defenses.BRAZIER_REACH.toInt()} tiles."), Pal.MUTED, 12f)
+    }
+
+    /** Ein Wehrbau: Stufe, Leben, Ausbau. */
+    fun engine(i: Int) {
+        val b = g.building.getOrNull(i)?.takeIf { it >= 0 }?.let { BuildingType.entries[it] } ?: return
+        open(null) { s ->
+            s.header(Icon.HAMMER, b.label, b.info)
+            s.add(liveText({ tr("Stufe ${g.engineLevel[i] + 1} von ${de.taymaerz.abyssal.core.Defenses.MAX_LEVEL + 1} · Leben ${g.structureHp[i].toInt()}/${g.structureMax(i).toInt()}",
+                "Level ${g.engineLevel[i] + 1} of ${de.taymaerz.abyssal.core.Defenses.MAX_LEVEL + 1} · health ${g.structureHp[i].toInt()}/${g.structureMax(i).toInt()}") }, 14f, Pal.GOLD))
+            if (g.building[i] != b.ordinal) return@open
+            val problem = g.engineUpgradeProblem(i)
+            if (g.engineLevel[i] < de.taymaerz.abyssal.core.Defenses.MAX_LEVEL && b.engine != de.taymaerz.abyssal.core.Engine.MOAT && b.engine != de.taymaerz.abyssal.core.Engine.BRAZIER) {
+                val (cb, cg) = de.taymaerz.abyssal.core.Defenses.upgradeCost(b, g.engineLevel[i])
+                s.para(tr("Ausbau: +${(de.taymaerz.abyssal.core.Defenses.LEVEL_DAMAGE * 100).toInt()} % Schaden, +${(de.taymaerz.abyssal.core.Defenses.LEVEL_HP * 100).toInt()} % Leben, voll ausgebessert.",
+                    "Upgrade: +${(de.taymaerz.abyssal.core.Defenses.LEVEL_DAMAGE * 100).toInt()} % damage, +${(de.taymaerz.abyssal.core.Defenses.LEVEL_HP * 100).toInt()} % health, fully repaired."), Pal.DIM, 12f)
+                s.add(Ui.row(a, *costs(basalt = cb, gold = cg).toTypedArray()), 4f)
+                s.add(Ui.button(a, tr("Ausbauen", "Upgrade"), enabled = problem == null) { act(g.upgradeEngine(i), tr("Ausgebaut.", "Upgraded.")) }, 6f)
+                problem?.let { s.para(it, Pal.EMBER, 12f) }
+            } else s.para(tr("Voll ausgebaut.", "Fully upgraded."), Pal.MUTED, 12f)
         }
     }
 
@@ -721,30 +770,38 @@ class Screens(private val a: MainActivity) {
     // =====================================================================
 
     private var selectedTech: Tech? = null
+    private var techBranch = 0
 
     fun research() {
-        if (selectedTech == null || g.has(selectedTech!!)) selectedTech = Tech.entries.firstOrNull { g.canResearch(it) }
+        if (selectedTech == null || g.has(selectedTech!!)) selectedTech = Tech.entries.firstOrNull { g.canResearch(it) && it.branchIndex == techBranch } ?: Tech.entries.firstOrNull { g.canResearch(it) }
+        selectedTech?.let { techBranch = it.branchIndex }
         open(Dock.RESEARCH) { s ->
             s.header(Icon.RESEARCH, tr("Forschung", "Research"), null)
             s.add(Ui.row(a,
                 IconView(a, Icon.RESEARCH).apply { layoutParams = LinearLayout.LayoutParams(dp(18f), dp(18f)) },
                 liveText({ tr("${g.research.toInt()} Forschungspunkte · +${String.format("%.1f", g.researchRate() * 60)}/min", "${g.research.toInt()} research points · +${String.format("%.1f", g.researchRate() * 60)}/min") }, 13.5f, Pal.TEXT, bold = true),
             ))
-            s.add(TechTreeView(a, g, selectedTech) { selectedTech = it; refresh() }, 10f)
+            val names = Tech.branchNames.mapIndexed { k, n -> if (k == Tech.BRANCHES.size - 1) g.faction.techStrand else n }
+            s.add(Ui.segmented(a, names.map { n -> n.take(8) }, techBranch) { techBranch = it; selectedTech = Tech.entries.firstOrNull { t -> t.branchIndex == it && g.canResearch(t) }; refresh() }, 6f)
+            s.add(liveText({ val next = (4..6).firstOrNull { !g.eraOpen(it) }
+                if (next == null) tr("Alle Siegel der Tiefe sind gebrochen.", "All seals of the deep are broken.")
+                else tr("Nächstes Siegel: Ära ${Tech.eraNames[next - 1]} nach ${g.sealWaves(next)} Wellen (jetzt ${g.waveIndex}).", "Next seal: ${Tech.eraNames[next - 1]} era after ${g.sealWaves(next)} waves (now ${g.waveIndex}).") }, 12f, Pal.DIM), 4f)
+            s.add(TechTreeView(a, g, selectedTech, techBranch) { selectedTech = it; refresh() }, 10f)
             val t = selectedTech ?: run { s.para(tr("Alles erforscht. Der Bund weiß, was er wissen muss.", "Everything researched. The Covenant knows what it needs to know."), Pal.GOLD); surfaceSection(s); return@open }
             val panel = Ui.column(a).apply {
                 background = Ui.panelBg(a, 14f)
                 setPadding(dp(14f), dp(12f), dp(14f), dp(12f))
             }
             panel.addView(Ui.text(a, t.label, 18f, Pal.GOLD, serif = true))
-            panel.addView(Ui.text(a, tr("${t.branch} · Ära ${t.era}", "${t.branch} · era ${t.era}"), 12f, Pal.MUTED))
+            panel.addView(Ui.text(a, tr("${if (t.system != null) g.faction.techStrand else t.branch} · Ära ${t.era}", "${if (t.system != null) g.faction.techStrand else t.branch} · era ${t.era}") +
+                (t.requires2?.let { tr(" · braucht auch ${it.label}", " · also needs ${it.label}") } ?: ""), 12f, Pal.MUTED))
             panel.addView(Ui.text(a, t.effect, 14f, Pal.TEXT).apply { setPadding(0, dp(6f), 0, dp(8f)) })
             val done = g.has(t)
             val can = g.canResearch(t)
             val cost = g.researchCost(t)
             when {
                 done -> panel.addView(stateChip(tr("erforscht", "researched"), Pal.GOLD))
-                !can -> panel.addView(Ui.text(a, tr("Braucht zuerst: ${t.requires?.label}", "Needs first: ${t.requires?.label}"), 13f, Pal.EMBER))
+                !can -> panel.addView(Ui.text(a, g.techLock(t) ?: "", 13f, Pal.EMBER))
                 else -> {
                     if (cost < t.cost) panel.addView(Ui.text(a, tr("Halber Preis dank großer Pilzfarm!", "Half price thanks to a big mushroom farm!"), 12.5f, Pal.GOOD))
                     panel.addView(Ui.button(a, tr("Erforschen · $cost FP", "Research · $cost RP"), enabled = g.research >= cost) { act(g.learn(t), tr("Erforscht: ${t.label}", "Researched: ${t.label}")) },
@@ -882,11 +939,22 @@ class Screens(private val a: MainActivity) {
         s.add(liveText({ tr("Stimmung ${g.mood.toInt()} · ${g.moodLabel} · Arbeit ×${String.format("%.2f", g.workMultiplier)}", "Mood ${g.mood.toInt()} · ${g.moodLabel} · work ×${String.format("%.2f", g.workMultiplier)}") }, 13f, Pal.GOLD, bold = true).apply { setPadding(dp(4f), dp(8f), 0, 0) })
         s.para(tr("Unter 30 droht Unruhe, über 70 werden sie fanatisch.", "Below 30 unrest looms, above 70 they turn fanatical."), Pal.MUTED, 12f)
 
+        s.section(tr("Beliebtheit", "Popularity"))
+        moodRow(tr("Beliebtheit", "Popularity"), Icon.FOLLOWERS, { g.popularity }, Pal.GOOD)
+        s.add(liveText({
+            val f = g.popularityFactors()
+            val sum = f.sumOf { it.value.toDouble() }.toInt()
+            f.joinToString("\n") { (if (it.value > 0) "▲ +" else if (it.value < 0) "▼ " else "· ") + "${it.value.toInt()}  ${it.label}" } +
+                "\n" + tr("Summe ${if (sum >= 0) "+" else ""}$sum · Anhänger ${g.followers}/${g.followerCap}", "Total ${if (sum >= 0) "+" else ""}$sum · followers ${g.followers}/${g.followerCap}")
+        }, 12.5f))
+        s.para(tr("Über ${Popularity.ARRIVE_AT.toInt()} kommen Anwärter – je beliebter, desto schneller. Unter ${Popularity.LEAVE_AT.toInt()} laufen Anhänger davon. Speisen-Vielfalt bringt bis zu +3, Schenken und Tavernen bis zu +4, Glaube bis zu +4; Furcht kostet Beliebtheit, treibt aber die Arbeit an.",
+            "Above ${Popularity.ARRIVE_AT.toInt()} aspirants arrive – the more popular, the faster. Below ${Popularity.LEAVE_AT.toInt()} followers run away. Variety of food gives up to +3, taverns up to +4, faith up to +4; fear costs popularity but drives the work."), Pal.MUTED, 12f)
+
         s.section(tr("Ration", "Rations"))
-        s.add(Ui.segmented(a, Ration.entries.map { it.label.replaceFirstChar(Char::uppercase) }, g.ration.ordinal) { g.ration = Ration.entries[it]; refresh() })
+        s.add(Ui.segmented(a, Ration.entries.map { it.label.replaceFirstChar(Char::uppercase) }, g.ration.ordinal) { val r = Ration.entries[it]; val l = g.rationLock(r); if (l != null) a.toast(l) else g.ration = r; refresh() })
         s.para(tr("Mehr Essen macht froh, leert aber die Pilzfarm. Verbrauch ${String.format("%.1f", g.foodUse() * 60)}/min, Ertrag ${String.format("%.1f", g.foodRate() * 60)}/min.", "More food makes them happy but empties the farm. Use ${String.format("%.1f", g.foodUse() * 60)}/min, yield ${String.format("%.1f", g.foodRate() * 60)}/min."), Pal.DIM, 12f)
         s.section(tr("Zehnt", "Tithe"))
-        s.add(Ui.segmented(a, Tithe.entries.map { it.label.replaceFirstChar(Char::uppercase) }, g.tithe.ordinal) { g.tithe = Tithe.entries[it]; refresh() })
+        s.add(Ui.segmented(a, Tithe.entries.map { it.label.replaceFirstChar(Char::uppercase) }, g.tithe.ordinal) { val t = Tithe.entries[it]; val l = g.titheLock(t); if (l != null) a.toast(l) else g.tithe = t; refresh() })
         s.para(tr("Ein hoher Zehnt bringt Gold, kostet aber Hingabe. Gerade ${String.format("%.1f", g.goldRate() * 60)} Gold/min.", "A high tithe brings gold but costs devotion. Currently ${String.format("%.1f", g.goldRate() * 60)} gold/min."), Pal.DIM, 12f)
 
         s.section(tr("Aktionen", "Actions"))
@@ -2228,7 +2296,7 @@ class Screens(private val a: MainActivity) {
                 s.add(Ui.card(a, iconPreview(icon), kind.label, kind.info + " " + extra, state = stateChip(progress, if (won) Pal.GOOD else Pal.GOLD), sound = false) {})
             }
             path(Icon.SHIELD, de.taymaerz.abyssal.core.WinKind.SURVIVE, "${g.waveIndex}/$waves", tr("Abgewehrte Wellen: ${g.waveIndex} von $waves.", "Waves repelled: ${g.waveIndex} of $waves."))
-            path(Icon.BRAIN, de.taymaerz.abyssal.core.WinKind.TECHNOLOGY, "${g.techs.size}/${Tech.entries.size}", tr("Erforschte Technologien: ${g.techs.size} von ${Tech.entries.size}.", "Technologies researched: ${g.techs.size} of ${Tech.entries.size}."))
+            path(Icon.BRAIN, de.taymaerz.abyssal.core.WinKind.TECHNOLOGY, "${Tech.entries.count { g.has(it) && g.techAvailable(it) }}/${Tech.entries.count { g.techAvailable(it) }}", tr("Erforschte Technologien: ${Tech.entries.count { g.has(it) && g.techAvailable(it) }} von ${Tech.entries.count { g.techAvailable(it) }}.", "Technologies researched: ${Tech.entries.count { g.has(it) && g.techAvailable(it) }} of ${Tech.entries.count { g.techAvailable(it) }}."))
             path(Icon.GOLD, de.taymaerz.abyssal.core.WinKind.ECONOMY, "${g.goldEarned.toInt()}/${de.taymaerz.abyssal.core.Balance.ECONOMY_GOAL.toInt()}", tr("Eingenommenes Gold: ${g.goldEarned.toInt()} von ${de.taymaerz.abyssal.core.Balance.ECONOMY_GOAL.toInt()}.", "Gold taken in: ${g.goldEarned.toInt()} of ${de.taymaerz.abyssal.core.Balance.ECONOMY_GOAL.toInt()}."))
             s.para(tr("Der erste Weg, der das Ziel erreicht, beendet den Lauf – auch mitten in einer Welle. Der Wirtschaftssieg zählt alles Gold, das je hereinkam, nicht nur das, was gerade im Lager liegt.", "Whichever path reaches its goal first ends the run – even mid-wave. The economy victory counts all gold ever taken in, not just what is in the stores right now."), Pal.MUTED, 12f)
         }

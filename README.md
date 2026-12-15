@@ -112,7 +112,20 @@ Essenz und einem Bericht von oben zurück. Wie die Oberwelt aussieht, steht noch
 
 ## Multiplayer PvP
 
-Menü → **Multiplayer PvP**. Vorerst ein Abbild des normalen Spiels: Jeder Spieler führt seinen eigenen Bund in seinem
+Titelbild → **Mehrspieler** (oder Menü → Mehrspieler). **Ziel: ein Dorf einnehmen.** Wer zuerst den Herzstein eines
+anderen Dorfes zerschlägt, gewinnt die Partie; alle anderen verlieren. **Spiel suchen** stellt dich in die Schlange
+(Spiellänge und Spielerzahl wählbar); Gegner auf deiner Stufe (Elo) kommen zusammen, nach 30 s füllen **KI-Dörfer** die
+freien Plätze auf. KI-Dörfer verhalten sich wie Spieler: Sie graben doppelt so schnell, wachsen jeden Tag, stellen
+Wachen in ihre Halle und schicken Trupps durch die Stollen. Wer lieber mit Freunden spielt, öffnet einen **eigenen
+Raum** und stellt dort 0–3 KI-Gegner ein.
+
+**Die Front:** Von der Halle des Kults im Neutrum führen zwei Felder breite **Stollen** zu jedem Dorf. Im Zellen-Menü
+unter **Front – Dorf einnehmen** schickst du bis zu 9 Kreaturen als Feldzug los: gegen ein KI-Dorf (sie kämpfen sich
+durch seine Wachen und schlagen auf den Herzstein) oder gegen einen Mitspieler (dein Heer erscheint auf seinem Gerät an
+der Kultstiege und stürmt sein Dorf – er sieht deine eigenen Kreaturen, keine Helden). Gefallene kommen verwundet heim.
+Auch der feindliche Kult schickt Trupps durch die Stollen, und die Söldnergilde zieht ab Stufe 1 alle zwei Tage los.
+
+**Vorher (und darunter):** Jeder Spieler führt seinen eigenen Bund in seinem
 Gebiet – nur auf einer gemeinsamen Karte. Einer öffnet einen Raum, bis zu drei weitere treten per Code bei, der
 Gastgeber startet. Jedes Gerät rechnet sein eigenes Spiel und lädt alle 2 s sein Gebiet (Felder, Räume, Bauten, dazu
 Tag, Welle, Herzstein, Ruhm) auf den Raumserver; die Gebiete der anderen erscheinen auf der eigenen Karte. Der eigene
@@ -213,6 +226,57 @@ für alle Spieler:
   rechnet jeder Spieler für sich.
 
 Mythische Wesen und Fundorte gleichen sich über das Niemandsland ab (siehe „PvP-Abgleich“ unten).
+
+## Spiellänge und Schwierigkeit
+
+**Neues Spiel** fragt nach Länge und Schwierigkeit. Längen: **Klassisch** (8 Wellen mit Geschichte), **Kurz** (25),
+**Mittel** (50), **Lang** (100), **Episch** (150). Schwierigkeit **Leicht**, **Normal**, **Schwer**, **Alptraum**: mehr Helden
+je Welle, mehr Leben, schnelleres Wachstum. Lange Partien würfeln ihre Wellen aus dem Startwert; alle 25 Wellen und am
+Ende kommt eine Bosswelle mit Bruder Aldric. Die Geschichte erscheint an denselben Meilensteinen, auf die Länge
+verteilt. Jede Karte ist zufälliger: Seitengänge, Nischen und versteckte Höhlen, im Mehrspieler je Gebiet anders.
+Kreaturen aus dem **Kreaturenlabor** kommen in jedes neue Spiel und jede Mehrspieler-Partie mit.
+
+## Forschungsbaum
+
+Sieben Äste über sechs Ären – wie ein Fortschrittsbaum, der erst mit dem Vordringen aufgeht:
+
+| Ast | Wofür |
+|---|---|
+| Grabung | schneller graben, mehr Gold, zuletzt heilt der Herzstein selbst |
+| Kult | Essenz, Forschung, Hingabe |
+| Fusion | Bindung, billigere Fusion, zähere Kreaturen |
+| Krieg | Kreaturenschaden, Feldzüge schlagen härter |
+| **Wehr** | Mauern, Tore, Geschütze, Graben, Pech (siehe unten) |
+| **Volk** | Beliebtheit, Rationen „üppig“, Zehnt „grausam“, mehr Anhänger |
+| **Strang** | der eigene Ast der Fraktion: Stimmung, Glut oder Stille, mit dem Namen des Fraktionsstrangs |
+
+Die Ären I–III stehen sofort offen. **Siegel der Tiefe:** Ära IV öffnet nach einem Viertel der Wellen, V nach der
+Hälfte, VI nach drei Vierteln (bei Klassisch: 2, 4, 6 Wellen). Manche Forschungen brauchen zwei Wege (Querverbindungen
+zwischen Ästen). Der Technologiesieg zählt alle Forschungen des eigenen Baums; Spione bringen auch den Strang fremder
+Fraktionen heim.
+
+## Wehr: Mauern, Tore und Geschütze
+
+Inspiriert von klassischen Burgen-Aufbauspielen, mit eigenen Namen und Bildern. Neuer Reiter **Wehr** im Baumenü:
+
+- **Pfahlwerk** und **Quadermauer**: Helden müssen sie erst einreißen. Man zieht sie als **Linie** (Anfang und Ende antippen).
+- **Fallgattertor**: sehr zäh, aus den Schießscharten fliegen Pfeile.
+- **Speerschleuder**: schießt weit (6,5 Felder) und hart auf den stärksten Helden, der Bolzen fährt durch.
+- **Steinwerfer**: sehr weit (bis 8,5 Felder, nicht zu nah), trifft Gruppen und betäubt kurz.
+- **Wassergraben**: Helden waten langsam hindurch und können dabei nicht schlagen; einreißen können sie ihn nicht.
+- **Pechkessel**: gießt siedendes Pech auf Helden davor. Steht ein **Feuerbecken** in 4 Feldern, brennt es (doppelter
+  Schaden, Brand); das Becken entzündet auch Bolzen und Torpfeile.
+- **Wehrgang**: Kreaturen direkt an Mauer oder Tor kämpfen von oben: +1,5 Reichweite, nur 60 % Schaden.
+- **Ausbau**: Antippen eines Wehrbaus baut ihn bis Stufe 4 aus (+35 % Schaden, +25 % Leben je Stufe).
+- Falle **Pfahlgrube** für alle Fraktionen.
+
+## Beliebtheit
+
+Neben Hingabe und Furcht gibt es die **Beliebtheit** (0–100). Jede Sekunde wirkt die Summe ihrer Faktoren:
+Rationen (keine −8 … üppig +8), Vielfalt der Speisen (bis +3), Zehnt (Geschenke +7 … grausam −8), Schank aus Schenken und
+Tavernen (bis +4), Glaube (bis +4), Furcht (bis −4, treibt aber die Arbeit an), Enge, Unruhe und Forschung. Über 50
+kommen Anwärter – je beliebter, desto schneller –, unter 25 laufen Anhänger davon. Die Aufschlüsselung steht im Menü
+der Gemeinde über Ration und Zehnt.
 
 ## Koop-Kampagne
 

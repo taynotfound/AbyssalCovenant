@@ -21,12 +21,13 @@ object SaveGame {
         o.put("building", JSONArray(g.building.toList()))
         o.put("trap", JSONArray(g.trap.toList()))
         o.put("trapUses", JSONArray(g.trapUses.toList()))
+        o.put("engineLevel", g.engineLevel.joinToString("") { it.toString() })
         o.put("digMark", g.digMark.joinToString("") { if (it) "1" else "0" })
         o.put("gold", g.gold.toDouble()); o.put("basalt", g.basalt.toDouble()); o.put("food", g.food.toDouble())
         o.put("essence", g.essence.toDouble()); o.put("relics", g.relics); o.put("research", g.research.toDouble())
         o.put("techs", JSONArray(g.techs.map { it.name }))
         o.put("devotion", g.devotion.toDouble()); o.put("fear", g.fear.toDouble()); o.put("followers", g.followers)
-        o.put("ration", g.ration.name); o.put("tithe", g.tithe.name); o.put("relicBinding", g.relicBinding)
+        o.put("ration", g.ration.name); o.put("tithe", g.tithe.name); o.put("popularity", g.popularity.toDouble()); o.put("relicBinding", g.relicBinding)
         o.put("imps", g.imps.size)
         o.put("broodBody", g.broodBody.name)
         o.put("faction", g.faction.name)
@@ -165,6 +166,8 @@ object SaveGame {
         if (bs.isEmpty()) g.biome.fill(0) else for (oi in bs.indices) { val i = target(oi); if (i >= 0) g.biome[i] = bs[oi].digitToInt(36).toByte() }
         fun ints(key: String, into: IntArray) { val a = o.getJSONArray(key); for (oi in 0 until a.length()) { val i = target(oi); if (i >= 0) into[i] = a.getInt(oi) } }
         ints("room", g.room); ints("building", g.building); ints("trap", g.trap); ints("trapUses", g.trapUses)
+        val lv = o.optString("engineLevel", "")
+        if (lv.length == ow * oh) for (oi in lv.indices) { val i = target(oi); if (i >= 0) g.engineLevel[i] = lv[oi].digitToInt() }
         // Das Tor liegt, wo es im Stand liegt (ältere Stände: Mitte oben).
         (0 until Game.TW).firstOrNull { g.tiles[g.idx(it, 0)] == Tile.GATE }?.let { g.gateX = it }
         g.layoutSeed = o.optLong("layoutSeed", g.layoutSeed)
@@ -193,8 +196,11 @@ object SaveGame {
         g.essence = o.getDouble("essence").toFloat(); g.relics = o.getInt("relics"); g.research = o.getDouble("research").toFloat()
         g.techs.clear()
         o.getJSONArray("techs").let { a -> for (i in 0 until a.length()) g.techs += Tech.valueOf(a.getString(i)) }
+        // Mauern halten mit Forschung und Ausbau mehr aus – erst jetzt ist beides bekannt.
+        for (i in g.structureHp.indices) if (g.building[i] >= 0) g.structureHp[i] = g.structureMax(i)
         g.devotion = o.getDouble("devotion").toFloat(); g.fear = o.getDouble("fear").toFloat(); g.followers = o.getInt("followers")
         g.ration = Ration.valueOf(o.getString("ration")); g.tithe = Tithe.valueOf(o.getString("tithe"))
+        g.popularity = o.optDouble("popularity", Popularity.START.toDouble()).toFloat()
         g.relicBinding = o.optInt("relicBinding", 0)
         g.imps.clear()
         repeat(o.getInt("imps")) { g.imps += Imp(Game.HEART_X + 0.5f + (it % 4 - 1.5f), Game.HEART_Y - 1.5f) }

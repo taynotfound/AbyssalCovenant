@@ -27,6 +27,7 @@ import de.taymaerz.abyssal.core.Imp
 import de.taymaerz.abyssal.core.RoomType
 import de.taymaerz.abyssal.core.ShipType
 import de.taymaerz.abyssal.core.Tile
+import de.taymaerz.abyssal.core.structureMax
 import de.taymaerz.abyssal.core.DefenseKind
 import de.taymaerz.abyssal.core.TrapEffect
 import de.taymaerz.abyssal.core.TrapType
@@ -1169,15 +1170,20 @@ class Renderer {
         }
         for (y in ty0..ty1) for (x in tx0..tx1) {
             val i = g.idx(x, y)
-            if (g.building[i] >= 0) drawBuilding(c, x + 0.5f, y + 0.55f, BuildingType.entries[g.building[i]], time + i)
+            if (g.building[i] >= 0) {
+                drawBuilding(c, x + 0.5f, y + 0.55f, BuildingType.entries[g.building[i]], time + i)
+                // Ausbaustufe eines Wehrbaus: goldene Punkte über dem Bau.
+                val lv = g.engineLevel[i]
+                if (lv > 0) for (n in 0 until lv) { fill.color = Pal.GOLD; rect.set(snap(x + 0.32f + n * 0.14f), snap(y + 0.05f), snap(x + 0.32f + n * 0.14f) + 2 * P, snap(y + 0.05f) + 2 * P); c.drawRect(rect, fill) }
+            }
             else if (g.rivalBuilding[i] >= 0 && g.visible(x, y)) drawBuilding(c, x + 0.5f, y + 0.55f, BuildingType.entries[g.rivalBuilding[i]], time + i)
         }
         drawShips(c, g, time, tx0, ty0, tx1, ty1)
         // Belagerungsspuren: Risse an beschädigten Bauten, Trümmer an zerstörten Stellen.
         for (y in ty0..ty1) for (x in tx0..tx1) {
             val i = g.idx(x, y)
-            if (g.building[i] >= 0 && g.structureHp[i] < Balance.STRUCTURE_HP_BUILDING * 0.6f) {
-                drawCracks(c, x, y, g.structureHp[i] < Balance.STRUCTURE_HP_BUILDING * 0.3f)
+            if (g.building[i] >= 0 && g.structureHp[i] < g.structureMax(i) * 0.6f) {
+                drawCracks(c, x, y, g.structureHp[i] < g.structureMax(i) * 0.3f)
             }
             if (g.building[i] < 0 && g.room[i] < 0 && g.structureLost[i]) {
                 val lb = g.lostBuilding[i]; val lr = g.lostRoom[i]
@@ -2730,6 +2736,8 @@ class Renderer {
                 g.room[i] == RoomType.ALTAR.ordinal && hash(i, 98) % 3 == 0 -> lightAt(x + 0.5f, y + 0.5f, 2.2f, Pal.EMBER, 0.55f)
                 g.room[i] == RoomType.FARM.ordinal && hash(i, 99) % 4 == 0 -> lightAt(x + 0.5f, y + 0.5f, 1.6f, Pal.FUNGUS, 0.4f)
                 g.building[i] == BuildingType.WACHTURM.ordinal || g.building[i] == BuildingType.MAHNMAL.ordinal -> lightAt(x + 0.5f, y + 0.2f, 1.8f, Pal.VIOLET, 0.6f)
+                g.building[i] == BuildingType.FEUERBECKEN.ordinal -> lightAt(x + 0.5f, y + 0.2f, 3.2f + (if (sin(time * 11f + i) > 0.3f) 0.2f else 0f), col(0xFFFF9030), 0.9f)
+                g.building[i] == BuildingType.PECHKESSEL.ordinal -> lightAt(x + 0.5f, y + 0.5f, 1.4f, Pal.EMBER, 0.45f)
                 g.building[i] == BuildingType.BRUNNEN.ordinal -> lightAt(x + 0.5f, y + 0.5f, 2.2f, col(0xFFFF4030), 0.7f)
                 g.tiles[i] == Tile.CRYSTAL -> lightAt(x + 0.5f, y + 0.6f, 1.6f, Pal.VIOLET, 0.6f)
                 g.tiles[i] == Tile.GOLD && sin(time * 2f + i) > 0.7f -> lightAt(x + 0.5f, y + 0.5f, 1.0f, Pal.GOLD, 0.35f)

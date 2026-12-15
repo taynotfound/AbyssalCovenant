@@ -267,7 +267,7 @@ private fun Game.hitGuard(r: Raid, c: Creature, gd: Guard) {
     if (c.cooldown > 0f) return
     c.cooldown = c.stats.cooldown
     c.attackAnim = 0.25f
-    if (strikeGuard(n, gd, c.attack, c.damageType, c)) { r.kills++; r.value += marketValue(gd.type); if (r.own) gainXp(c, 10f) }
+    if (strikeGuard(n, gd, c.attack * (if (r.own) 1f + mods.raid else 1f), c.damageType, c)) { r.kills++; r.value += marketValue(gd.type); if (r.own) gainXp(c, 10f) }
 }
 
 /** In der Halle des Kults: Wachen in der Nähe zuerst, sonst auf den Herzstein schlagen. */
@@ -298,7 +298,7 @@ private fun Game.siegeHall(r: Raid, dt: Float) {
             if (c.cooldown <= 0f) {
                 c.cooldown = c.stats.cooldown
                 c.attackAnim = 0.25f
-                r.heartDealt += strikeNpcHeart(n, c.attack, c)
+                r.heartDealt += strikeNpcHeart(n, c.attack * (if (r.own) 1f + mods.raid else 1f), c)
                 if (!n.hostile) { r.value += 300f; break }
             }
         } else {

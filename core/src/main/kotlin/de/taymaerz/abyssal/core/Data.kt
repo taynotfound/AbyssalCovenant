@@ -34,29 +34,135 @@ enum class Tile { HARD, ROCK, FLOOR, GATE, HEART, GOLD, CRYSTAL, NEUTRUM, TREPPE
     /** Eine Brücke über tiefes Wasser: begehbar, Straßen dürfen darauf. */
     BRUECKE }
 
+/** Was ein Wehrbau tut: Mauer, Torhaus, Speerschleuder, Steinwerfer, Graben, Pechkessel, Feuerbecken. */
+enum class Engine { WALL, GATEHOUSE, BALLISTA, CATAPULT, MOAT, PITCH, BRAZIER }
+
 /** Fels, den Wichtel graben können (auch Adern). */
 val Tile.diggable: Boolean get() = this == Tile.ROCK || this == Tile.GOLD || this == Tile.CRYSTAL
 
+/**
+ * Der Forschungsbaum: sieben Äste über sechs Ären. Die ersten drei Ären stehen sofort offen,
+ * die tieferen erst, wenn genug Wellen geschlagen sind (Siegel der Tiefe). Der Ast „Strang“
+ * gehört zum System der eigenen Fraktion (Stimmung, Glut oder Stille).
+ */
 enum class Tech(
     private val labelRaw: String, private val eraRaw: String, private val branchRaw: String, val requires: Tech?, val cost: Int, private val effectRaw: String,
+    /** Zweite Voraussetzung (Querverbindung zwischen Ästen). */
+    val requires2: Tech? = null,
+    /** Nur für Fraktionen mit diesem System (null = alle). */
+    val system: FactionSystem? = null,
+    /** Dauerhafte Wirkung, sobald erforscht. */
+    val mods: Mods = Mods(),
 ) {
-    SPITZHACKE("Spitzhackenschliff|Honed Picks", "Erwachen|Awakening", "Grabung|Digging", null, 20, "Graben 25 % schneller|Digging 25 % faster"),
-    KERZENWACHS("Kerzenwachs|Candle Wax", "Erwachen|Awakening", "Kult|Cult", null, 20, "Tempel liefert mehr Essenz|Temples yield more essence"),
-    ERSTE_BINDUNG("Erste Bindung|First Binding", "Erwachen|Awakening", "Fusion|Fusion", null, 20, "Aspekte Klauen und Hornschädel|Aspects Claws and Horn Skull"),
-    FALLENBAU("Fallenbau|Trapcraft", "Erwachen|Awakening", "Krieg|War", null, 20, "Spießgrube, Funkenfeld|Spike Pit, Spark Field"),
-    STOLLENBAU("Stollenbau|Tunnelling", "Ausbau|Expansion", "Grabung|Digging", SPITZHACKE, 40, "Siedlungsstufe Halle (Tempel, Fusionsaltar)|Settlement tier Hall (Temple, Fusion Altar)"),
-    GESANGSKUNST("Gesangskunst|Chanting", "Ausbau|Expansion", "Kult|Cult", KERZENWACHS, 40, "Gesangshalle, Zehnt +10 %|Chant Hall, tithe +10 %"),
-    ZWEITE_BINDUNG("Zweite Bindung|Second Binding", "Ausbau|Expansion", "Fusion|Fusion", ERSTE_BINDUNG, 40, "Bindung +2, Flammenmaul, Kettenfäuste|Binding +2, Flame Maw, Chain Fists"),
-    NEBELKUNDE("Nebelkunde|Mistlore", "Ausbau|Expansion", "Krieg|War", FALLENBAU, 40, "Nebelkammer, Zauber Schattenschleier|Mist Chamber, spell Shadow Veil"),
-    TIEFENADER("Tiefenader|Deep Vein", "Erhebung|Ascension", "Grabung|Digging", STOLLENBAU, 80, "Basalt +25 %"),
-    MAHNMALE("Mahnmale|Monuments", "Erhebung|Ascension", "Kult|Cult", GESANGSKUNST, 80, "Abschreckungsbauten Stufe 2 (+50 %)|Fear buildings tier 2 (+50 %)"),
-    DRITTE_BINDUNG("Dritte Bindung|Third Binding", "Erhebung|Ascension", "Fusion|Fusion", ZWEITE_BINDUNG, 80, "Dritter Aspekt-Slot, Aschenschwingen, Glutpanzer|Third aspect slot, Ash Wings, Ember Plate"),
-    WURZELBUND("Wurzelbund|Root Pact", "Erhebung|Ascension", "Krieg|War", NEBELKUNDE, 80, "Zauber Wurzelsegen, Siedlungsstufe Zitadelle|Spell Root Blessing, settlement tier Citadel");
+    // ---------- Grabung ----------
+    SPITZHACKE("Spitzhackenschliff|Honed Picks", E1, DIG, null, 20, "Graben 25 % schneller|Digging 25 % faster"),
+    KERZENWACHS("Kerzenwachs|Candle Wax", E1, CULT, null, 20, "Tempel liefert mehr Essenz|Temples yield more essence"),
+    ERSTE_BINDUNG("Erste Bindung|First Binding", E1, FUSE, null, 20, "Aspekte Klauen und Hornschädel|Aspects Claws and Horn Skull"),
+    FALLENBAU("Fallenbau|Trapcraft", E1, WAR, null, 20, "Spießgrube, Funkenfeld|Spike Pit, Spark Field"),
+    STOLLENBAU("Stollenbau|Tunnelling", E2, DIG, SPITZHACKE, 40, "Siedlungsstufe Halle (Tempel, Fusionsaltar)|Settlement tier Hall (Temple, Fusion Altar)"),
+    GESANGSKUNST("Gesangskunst|Chanting", E2, CULT, KERZENWACHS, 40, "Gesangshalle, Zehnt +10 %|Chant Hall, tithe +10 %"),
+    ZWEITE_BINDUNG("Zweite Bindung|Second Binding", E2, FUSE, ERSTE_BINDUNG, 40, "Bindung +2, Flammenmaul, Kettenfäuste|Binding +2, Flame Maw, Chain Fists"),
+    NEBELKUNDE("Nebelkunde|Mistlore", E2, WAR, FALLENBAU, 40, "Nebelkammer, Zauber Schattenschleier|Mist Chamber, spell Shadow Veil"),
+    TIEFENADER("Tiefenader|Deep Vein", E3, DIG, STOLLENBAU, 80, "Basalt +25 %"),
+    MAHNMALE("Mahnmale|Monuments", E3, CULT, GESANGSKUNST, 80, "Abschreckungsbauten Stufe 2 (+50 %)|Fear buildings tier 2 (+50 %)"),
+    DRITTE_BINDUNG("Dritte Bindung|Third Binding", E3, FUSE, ZWEITE_BINDUNG, 80, "Dritter Aspekt-Slot, Aschenschwingen, Glutpanzer|Third aspect slot, Ash Wings, Ember Plate"),
+    WURZELBUND("Wurzelbund|Root Pact", E3, WAR, NEBELKUNDE, 80, "Zauber Wurzelsegen, Siedlungsstufe Zitadelle|Spell Root Blessing, settlement tier Citadel"),
+
+    // ---------- Grabung, tiefer ----------
+    KRISTALLSICHT("Kristallsicht|Crystal Sight", E2, DIG, SPITZHACKE, 40, "Gold +10 %|Gold +10 %", mods = Mods(gold = 0.1f)),
+    STUETZBALKEN("Stützbalken|Shoring", E3, DIG, STOLLENBAU, 80, "Graben weitere 25 % schneller|Digging another 25 % faster", mods = Mods(dig = 0.25f)),
+    ERZSCHMELZE("Erzschmelze|Ore Smelter", E4, DIG, TIEFENADER, 140, "Arbeit +10 %, Gold +10 %|Work +10 %, gold +10 %", mods = Mods(work = 0.1f, gold = 0.1f)),
+    TIEFENBOHRER("Tiefenbohrer|Deep Borer", E5, DIG, STUETZBALKEN, 220, "Graben +50 %|Digging +50 %", requires2 = ERZSCHMELZE, mods = Mods(dig = 0.5f)),
+    HERZ_DES_BERGES("Herz des Berges|Heart of the Mountain", E6, DIG, TIEFENBOHRER, 340, "Herzstein heilt 1,5/s außerhalb der Wellen, Mauern +25 %|Heartstone heals 1.5/s outside waves, walls +25 %", mods = Mods(heartRegen = 1.5f, wall = 0.25f)),
+
+    // ---------- Kult, tiefer ----------
+    OPFERGABE("Opfergabe|Offering", E2, CULT, KERZENWACHS, 40, "Essenz +20 %|Essence +20 %", mods = Mods(essence = 0.2f)),
+    HEILIGE_SCHRIFT("Heilige Schrift|Holy Writ", E3, CULT, GESANGSKUNST, 80, "Forschung +15 %|Research +15 %", mods = Mods(research = 0.15f)),
+    PROZESSION("Prozession|Procession", E4, CULT, MAHNMALE, 140, "Hingabe wächst schneller, Beliebtheit +2|Devotion grows faster, popularity +2", mods = Mods(devotion = 0.03f, popularity = 2f)),
+    STIMME_DES_SCHLAEFERS("Stimme des Schläfers|Voice of the Sleeper", E5, CULT, HEILIGE_SCHRIFT, 220, "Essenz +30 %, Forschung +20 %|Essence +30 %, research +20 %", requires2 = PROZESSION, mods = Mods(essence = 0.3f, research = 0.2f)),
+    ERWECKUNG("Erweckung|Rite of Waking", E6, CULT, STIMME_DES_SCHLAEFERS, 340, "Kreaturen +20 % Schaden, viel Hingabe|Creatures +20 % damage, much devotion", mods = Mods(creatureDamage = 0.2f, devotion = 0.05f)),
+
+    // ---------- Fusion, tiefer ----------
+    FLEISCHFORMEN("Fleischformen|Fleshshaping", E2, FUSE, ERSTE_BINDUNG, 40, "Fusion 15 % billiger|Fusion 15 % cheaper", mods = Mods(fusionCost = -0.15f)),
+    LEBENSFUNKE("Lebensfunke|Spark of Life", E3, FUSE, FLEISCHFORMEN, 80, "Bindung +1, Fusion weitere 15 % billiger|Binding +1, fusion another 15 % cheaper", mods = Mods(binding = 1, fusionCost = -0.15f)),
+    CHIMAERENKUNDE("Chimärenkunde|Chimerology", E4, FUSE, DRITTE_BINDUNG, 140, "Bindung +2, Kreaturen nehmen 10 % weniger Schaden|Binding +2, creatures take 10 % less damage", requires2 = LEBENSFUNKE, mods = Mods(binding = 2, creatureArmor = 0.1f)),
+    UNGEBORENE("Die Ungeborenen|The Unborn", E5, FUSE, CHIMAERENKUNDE, 220, "Bindung +3, Kreaturen +15 % Schaden|Binding +3, creatures +15 % damage", mods = Mods(binding = 3, creatureDamage = 0.15f)),
+    VOLLKOMMENE_FORM("Vollkommene Form|Perfect Form", E6, FUSE, UNGEBORENE, 340, "Kreaturen nehmen 20 % weniger Schaden und machen 15 % mehr|Creatures take 20 % less damage and deal 15 % more", mods = Mods(creatureArmor = 0.2f, creatureDamage = 0.15f)),
+
+    // ---------- Krieg, tiefer ----------
+    KLINGENDRILL("Klingendrill|Blade Drill", E2, WAR, FALLENBAU, 40, "Kreaturen +10 % Schaden|Creatures +10 % damage", mods = Mods(creatureDamage = 0.1f)),
+    FELDZUGLEHRE("Feldzuglehre|Art of Campaigns", E3, WAR, KLINGENDRILL, 80, "Expeditionen +20 %, Feldzüge schlagen 20 % härter|Expeditions +20 %, campaigns strike 20 % harder", mods = Mods(expedition = 0.2f, raid = 0.2f)),
+    KRIEGSTROMMELN("Kriegstrommeln|War Drums", E4, WAR, WURZELBUND, 140, "Kreaturen +15 % Schaden, Feldzüge +20 %|Creatures +15 % damage, campaigns +20 %", requires2 = FELDZUGLEHRE, mods = Mods(creatureDamage = 0.15f, raid = 0.2f)),
+    SCHRECKENSHEER("Schreckensheer|Host of Dread", E5, WAR, KRIEGSTROMMELN, 220, "Furcht wächst, Kreaturen nehmen 10 % weniger Schaden|Fear grows, creatures take 10 % less damage", mods = Mods(fear = 0.04f, creatureArmor = 0.1f)),
+    LETZTER_FELDZUG("Der letzte Feldzug|The Last Campaign", E6, WAR, SCHRECKENSHEER, 340, "Feldzüge +40 %, Kreaturen +20 % Schaden|Campaigns +40 %, creatures +20 % damage", mods = Mods(raid = 0.4f, creatureDamage = 0.2f)),
+
+    // ---------- Wehr: Mauern, Tore, Geschütze ----------
+    PFAHLBAU("Pfahlbau|Stakecraft", E1, WALL, null, 20, "Pfahlwerk (Wall), Pfahlgrube (Falle)|Stake Fence (wall), Stake Pit (trap)"),
+    MAUERWERK("Mauerwerk|Masonry", E2, WALL, PFAHLBAU, 40, "Quadermauer, alle Mauern +15 %|Ashlar Wall, all walls +15 %", mods = Mods(wall = 0.15f)),
+    GESCHUETZBAU("Geschützbau|Engines of War", E2, WALL, PFAHLBAU, 40, "Speerschleuder: weit, hart, ein Ziel|Bolt Thrower: long range, hard, one target"),
+    TORBAU("Torbau|Gatecraft", E3, WALL, MAUERWERK, 80, "Fallgattertor: sehr zäh, Schießscharten|Portcullis Gate: very tough, arrow slits"),
+    PECHSIEDEREI("Pechsiederei|Pitch Boiling", E3, WALL, GESCHUETZBAU, 80, "Pechkessel und Feuerbecken – das Becken entzündet Pech und Bolzen|Pitch Cauldron and Fire Basket – the basket ignites pitch and bolts"),
+    WURFMASCHINEN("Wurfmaschinen|Throwing Engines", E4, WALL, GESCHUETZBAU, 140, "Steinwerfer: sehr weit, trifft Gruppen|Rock Hurler: very long range, hits groups", requires2 = MAUERWERK),
+    GRABENBAU("Grabenbau|Moatworks", E4, WALL, TORBAU, 140, "Wassergraben: Helden waten und können dabei nicht schlagen|Moat: heroes wade and cannot strike while wading"),
+    BOLLWERKSKUNST("Bollwerkskunst|Bastion Lore", E5, WALL, TORBAU, 220, "Mauern +40 %, Geschütze +20 %|Walls +40 %, engines +20 %", requires2 = WURFMASCHINEN, mods = Mods(wall = 0.4f, tower = 0.2f)),
+    UNEINNEHMBAR("Uneinnehmbar|Impregnable", E6, WALL, BOLLWERKSKUNST, 340, "Geschütze +30 %, Fallen +30 %, Mauern +30 %|Engines +30 %, traps +30 %, walls +30 %", mods = Mods(tower = 0.3f, trap = 0.3f, wall = 0.3f)),
+
+    // ---------- Volk: Beliebtheit ----------
+    SPEISEKAMMER("Speisekammer|Larder", E1, FOLK, null, 20, "Nahrung +10 %, Ration „üppig“|Food +10 %, ration “lavish”", mods = Mods(food = 0.1f)),
+    BRAUKUNST("Braukunst|Brewing", E2, FOLK, SPEISEKAMMER, 40, "Schenken versorgen doppelt so viele, Beliebtheit +1|Taverns serve twice as many, popularity +1", mods = Mods(popularity = 1f)),
+    ZEHNTBUCH("Zehntbuch|Tithe Ledger", E2, FOLK, SPEISEKAMMER, 40, "Gold +10 %, Zehnt „grausam“|Gold +10 %, tithe “cruel”", mods = Mods(gold = 0.1f)),
+    FESTTAGE("Festtage|Feast Days", E3, FOLK, BRAUKUNST, 80, "Beliebtheit +2, Anhänger +4|Popularity +2, followers +4", mods = Mods(popularity = 2f, followerCap = 4)),
+    MARKTRECHT("Marktrecht|Market Charter", E4, FOLK, ZEHNTBUCH, 140, "Gold +15 %, Anhänger +6|Gold +15 %, followers +6", requires2 = FESTTAGE, mods = Mods(gold = 0.15f, followerCap = 6)),
+    VOLKSHELDEN("Volkshelden|Folk Heroes", E5, FOLK, MARKTRECHT, 220, "Beliebtheit +3, Arbeit +10 %|Popularity +3, work +10 %", mods = Mods(popularity = 3f, work = 0.1f)),
+    GOLDENES_ZEITALTER("Goldenes Zeitalter|Golden Age", E6, FOLK, VOLKSHELDEN, 340, "Beliebtheit +4, Gold +25 %, Anhänger +10|Popularity +4, gold +25 %, followers +10", mods = Mods(popularity = 4f, gold = 0.25f, followerCap = 10)),
+
+    // ---------- Strang der eigenen Fraktion: Stimmung ----------
+    GEMEINSCHAFTSMAHL("Gemeinschaftsmahl|Communal Feast", E2, STRAND, null, 40, "Nahrung +15 %, Beliebtheit +1|Food +15 %, popularity +1", system = FactionSystem.MOOD, mods = Mods(food = 0.15f, popularity = 1f)),
+    PILZPREDIGT("Pilzpredigt|Mushroom Sermon", E3, STRAND, GEMEINSCHAFTSMAHL, 80, "Hingabe wächst schneller|Devotion grows faster", system = FactionSystem.MOOD, mods = Mods(devotion = 0.03f)),
+    GROSSER_REIGEN("Großer Reigen|Great Round Dance", E4, STRAND, PILZPREDIGT, 140, "Arbeit +15 %|Work +15 %", system = FactionSystem.MOOD, mods = Mods(work = 0.15f)),
+    HERZ_DER_GEMEINDE("Herz der Gemeinde|Heart of the Flock", E5, STRAND, GROSSER_REIGEN, 220, "Herzstein heilt 1/s, Kreaturen nehmen 10 % weniger Schaden|Heartstone heals 1/s, creatures take 10 % less damage", system = FactionSystem.MOOD, mods = Mods(heartRegen = 1f, creatureArmor = 0.1f)),
+    // ---------- Strang: Glut ----------
+    GLUTSCHUEREN("Glutschüren|Stoking", E2, STRAND, null, 40, "Kreaturen +10 % Schaden|Creatures +10 % damage", system = FactionSystem.EMBER, mods = Mods(creatureDamage = 0.1f)),
+    BRANDSCHATZUNG("Brandschatzung|Fire Levy", E3, STRAND, GLUTSCHUEREN, 80, "Expeditionen +20 %, Feldzüge +15 %|Expeditions +20 %, campaigns +15 %", system = FactionSystem.EMBER, mods = Mods(expedition = 0.2f, raid = 0.15f)),
+    FEUERTAUFE("Feuertaufe|Baptism of Fire", E4, STRAND, BRANDSCHATZUNG, 140, "Geschütze +25 %, Fallen +15 %|Engines +25 %, traps +15 %", system = FactionSystem.EMBER, mods = Mods(tower = 0.25f, trap = 0.15f)),
+    WELTENBRAND("Weltenbrand|World Fire", E5, STRAND, FEUERTAUFE, 220, "Kreaturen +20 % Schaden, Feldzüge +20 %|Creatures +20 % damage, campaigns +20 %", system = FactionSystem.EMBER, mods = Mods(creatureDamage = 0.2f, raid = 0.2f)),
+    // ---------- Strang: Stille ----------
+    GRABESRUHE("Grabesruhe|Grave Rest", E2, STRAND, null, 40, "Furcht wächst schneller|Fear grows faster", system = FactionSystem.SILENCE, mods = Mods(fear = 0.03f)),
+    KNOCHENWERK("Knochenwerk|Bonework", E3, STRAND, GRABESRUHE, 80, "Mauern +40 %|Walls +40 %", system = FactionSystem.SILENCE, mods = Mods(wall = 0.4f)),
+    TOTENWACHE("Totenwache|Death Watch", E4, STRAND, KNOCHENWERK, 140, "Kreaturen nehmen 15 % weniger Schaden|Creatures take 15 % less damage", system = FactionSystem.SILENCE, mods = Mods(creatureArmor = 0.15f)),
+    EWIGE_STILLE("Ewige Stille|Eternal Silence", E5, STRAND, TOTENWACHE, 220, "Helden heilen 30 % weniger, Fallen +20 %|Heroes heal 30 % less, traps +20 %", system = FactionSystem.SILENCE, mods = Mods(heroHeal = -0.3f, trap = 0.2f));
+
     val label: String get() = bi(labelRaw)
     val era: String get() = bi(eraRaw)
     val branch: String get() = bi(branchRaw)
     val effect: String get() = bi(effectRaw)
+    /** 1–6: die Ära. Ab Ära 4 braucht es ein Siegel (geschlagene Wellen). */
+    val tier: Int get() = ERAS.indexOf(eraRaw) + 1
+    val branchIndex: Int get() = BRANCHES.indexOf(branchRaw)
+
+    companion object {
+        val ERAS = listOf(E1, E2, E3, E4, E5, E6)
+        val BRANCHES = listOf(DIG, CULT, FUSE, WAR, WALL, FOLK, STRAND)
+        val eraNames: List<String> get() = ERAS.map { bi(it) }
+        val branchNames: List<String> get() = BRANCHES.map { bi(it) }
+        /** Anteil der Wellen, die geschlagen sein müssen, damit eine Ära aufgeht. */
+        fun sealShare(tier: Int): Float = when (tier) { 4 -> 0.25f; 5 -> 0.5f; 6 -> 0.75f; else -> 0f }
+    }
 }
+
+private const val E1 = "Erwachen|Awakening"
+private const val E2 = "Ausbau|Expansion"
+private const val E3 = "Erhebung|Ascension"
+private const val E4 = "Vertiefung|Deepening"
+private const val E5 = "Herrschaft|Dominion"
+private const val E6 = "Abgrund|Abyss"
+private const val DIG = "Grabung|Digging"
+private const val CULT = "Kult|Cult"
+private const val FUSE = "Fusion|Fusion"
+private const val WAR = "Krieg|War"
+private const val WALL = "Wehr|Defence"
+private const val FOLK = "Volk|People"
+private const val STRAND = "Strang|Strand"
 
 enum class RoomType(
     private val labelRaw: String, val color: Int, val icon: String,
@@ -115,6 +221,10 @@ enum class BuildingType(
     val faction: Faction? = null,
     /** Wirkung eines Verteidigungsbauwerks. */
     val defense: DefenseKind? = null,
+    /** Mauern, Tore und Geschütze (Wehr). */
+    val engine: Engine? = null,
+    /** Lebenspunkte des Bauwerks (Mauern halten viel aus). */
+    val hp: Float = Balance.STRUCTURE_HP_BUILDING,
 ) {
     SCHENKE("Pilzschenke|Mushroom Tavern", "🍺", 30, 40, 0.06f, 0f, null, "+Hingabe, verbraucht Nahrung|+Devotion, uses food"),
     GESANG("Gesangshalle|Chant Hall", "🎶", 50, 0, 0.08f, 0f, Tech.GESANGSKUNST, "+Hingabe|+Devotion"),
@@ -166,9 +276,21 @@ enum class BuildingType(
     STRASSE("Straße|Road", "▦", 4, 0, 0f, 0f, null, "Auf Gang oder Brücke: eigene Einheiten +20 % Tempo, +5 % Verteidigung|On corridor or bridge: own units +20 % speed, +5 % defence"),
     MARKT("Markt|Market", "⚖", 50, 60, 0.01f, 0f, null, "Kauft und verkauft alle Rohstoffe|Buys and sells all resources"),
     TAVERNE("Taverne|Tavern", "🍻", 45, 50, 0.03f, 0f, null, "Verkauft Gerüchte: Fundorte, Feindesland, kommende Wellen|Sells rumours: sites, enemy land, coming waves"),
-    SOELDNERGILDE("Söldnergilde|Mercenary Guild", "💰", 90, 150, 0f, 0.02f, null, "Söldner, Raubzüge, Helden zum Anheuern und Abwerben|Mercenaries, raids, heroes to hire and poach");
+    SOELDNERGILDE("Söldnergilde|Mercenary Guild", "💰", 90, 150, 0f, 0.02f, null, "Söldner, Raubzüge, Helden zum Anheuern und Abwerben|Mercenaries, raids, heroes to hire and poach"),
+
+    // ---------- Wehr: Mauern, Tore und Geschütze (für alle) ----------
+    PFAHLWERK("Pfahlwerk|Stake Fence", "🪵", 12, 0, 0f, 0f, Tech.PFAHLBAU, "Billige Wand: Helden müssen sie erst einreißen|Cheap wall: heroes must tear it down first", engine = Engine.WALL, hp = 260f),
+    QUADERMAUER("Quadermauer|Ashlar Wall", "🧱", 30, 10, 0f, 0.01f, Tech.MAUERWERK, "Schwere Steinmauer, hält lange stand|Heavy stone wall, holds for a long time", engine = Engine.WALL, hp = 650f),
+    FALLGATTERTOR("Fallgattertor|Portcullis Gate", "🏯", 70, 40, 0f, 0.02f, Tech.TORBAU, "Sehr zäh; aus den Schießscharten fliegen Pfeile|Very tough; arrows fly from its slits", engine = Engine.GATEHOUSE, hp = 1000f),
+    SPEERSCHLEUDER("Speerschleuder|Bolt Thrower", "🏹", 50, 40, 0f, 0.02f, Tech.GESCHUETZBAU, "Schießt weit und hart auf den stärksten Helden|Shoots far and hard at the strongest hero", engine = Engine.BALLISTA, hp = 160f),
+    STEINWERFER("Steinwerfer|Rock Hurler", "🪨", 80, 60, 0f, 0.03f, Tech.WURFMASCHINEN, "Schleudert Felsen in Heldengruppen, betäubt kurz|Hurls rocks into groups of heroes, stuns briefly", engine = Engine.CATAPULT, hp = 160f),
+    WASSERGRABEN("Wassergraben|Moat", "🌊", 15, 0, 0f, 0f, Tech.GRABENBAU, "Helden waten langsam hindurch und können dabei nicht schlagen|Heroes wade slowly through and cannot strike meanwhile", engine = Engine.MOAT, hp = 80f),
+    PECHKESSEL("Pechkessel|Pitch Cauldron", "🫕", 40, 30, 0f, 0.02f, Tech.PECHSIEDEREI, "Gießt siedendes Pech auf Helden davor; mit Feuerbecken brennt es|Pours boiling pitch on heroes in front; with a fire basket it burns", engine = Engine.PITCH, hp = 140f),
+    FEUERBECKEN("Feuerbecken|Fire Basket", "🔥", 20, 10, 0.01f, 0f, Tech.PECHSIEDEREI, "Entzündet Pech, Bolzen und Pfeile in der Nähe|Ignites pitch, bolts and arrows nearby", engine = Engine.BRAZIER, hp = 100f);
     val label: String get() = bi(labelRaw)
     val info: String get() = bi(infoRaw)
+    /** Helden schlagen nicht darauf ein (sie waten hindurch). */
+    val trampled: Boolean get() = engine == Engine.MOAT
     /** Wird nicht als Bauwerk auf ein Feld gesetzt, sondern verändert das Feld (Brücke) oder legt sich darüber (Straße). */
     val overlay: Boolean get() = this == BRUECKE || this == STRASSE
     /** Muss an tiefem Wasser stehen. */
@@ -215,7 +337,8 @@ enum class TrapType(
     KOTFELD("Kotfeld|Guano Field", "☁", 25, 3, Tech.NEBELKUNDE, "Helden verlieren 4 s die Sicht|Heroes are blinded 4 s", TrapEffect.MIST, Faction.TAUBEN),
     SEHNSUCHTSNETZ("Sehnsuchtsnetz|Longing Snare", "💗", 28, 4, Tech.NEBELKUNDE, "Fesselt und raubt Heilung: 2 s Stun|Binds and steals healing: 2 s stun", TrapEffect.SNARE, Faction.LIEBESWESEN),
     JAGUARFALLE("Jaguarfalle|Jaguar Trap", "🐆", 28, 4, Tech.NEBELKUNDE, "Der Jaguargeist hält Helden fest und raubt Heilung|The jaguar spirit holds heroes and steals healing", TrapEffect.SNARE, Faction.LATEINAMERIKA),
-    BIERFALLE("Bierfalle|Beer Trap", "🍺", 29, 3, Tech.NEBELKUNDE, "Bierdunst: Helden irren 4 s|Beer fumes: heroes wander 4 s", TrapEffect.MIST, Faction.BAYERN);
+    BIERFALLE("Bierfalle|Beer Trap", "🍺", 29, 3, Tech.NEBELKUNDE, "Bierdunst: Helden irren 4 s|Beer fumes: heroes wander 4 s", TrapEffect.MIST, Faction.BAYERN),
+    PFAHLGRUBE("Pfahlgrube|Stake Pit", "⬇", 18, 4, Tech.PFAHLBAU, "Verdeckte Grube mit Pfählen: 30 Schaden|Covered pit with stakes: 30 damage", TrapEffect.SPIKES);
     val label: String get() = bi(labelRaw)
     val info: String get() = bi(infoRaw)
 }
@@ -646,13 +769,17 @@ enum class WinKind(private val labelRaw: String, private val infoRaw: String) {
     val info: String get() = bi(infoRaw)
 }
 
-enum class Ration(private val labelRaw: String, val foodPerFollower: Float, val devotion: Float) {
-    MAGER("mager|meagre", 0.004f, -0.06f), NORMAL("normal|normal", 0.008f, 0f), REICHLICH("reichlich|plentiful", 0.015f, 0.06f);
+/** Rationen je Anhänger: mehr Essen kostet Nahrung und macht beliebt (Beliebtheit −8 bis +8). */
+enum class Ration(private val labelRaw: String, val foodPerFollower: Float, val devotion: Float, val popularity: Float, val requires: Tech? = null) {
+    KEINE("keine|none", 0f, -0.08f, -8f), MAGER("mager|meagre", 0.004f, -0.06f, -4f), NORMAL("normal|normal", 0.008f, 0f, 0f),
+    REICHLICH("reichlich|plentiful", 0.015f, 0.06f, 4f), UEPPIG("üppig|lavish", 0.022f, 0.08f, 8f, Tech.SPEISEKAMMER);
     val label: String get() = bi(labelRaw)
 }
 
-enum class Tithe(private val labelRaw: String, val goldPerFollower: Float, val devotion: Float) {
-    NIEDRIG("niedrig|low", 0.012f, 0.04f), NORMAL("normal|normal", 0.022f, 0f), HOCH("hoch|high", 0.038f, -0.07f);
+/** Der Zehnt: Geschenke kosten Gold und machen beliebt, ein grausamer Zehnt füllt die Kasse und vertreibt die Leute. */
+enum class Tithe(private val labelRaw: String, val goldPerFollower: Float, val devotion: Float, val popularity: Float, val requires: Tech? = null) {
+    GESCHENKE("Geschenke|gifts", -0.012f, 0.06f, 7f), KEINER("keiner|none", 0f, 0.05f, 3f), NIEDRIG("niedrig|low", 0.012f, 0.04f, 1f),
+    NORMAL("normal|normal", 0.022f, 0f, 0f), HOCH("hoch|high", 0.038f, -0.07f, -4f), GRAUSAM("grausam|cruel", 0.055f, -0.1f, -8f, Tech.ZEHNTBUCH);
     val label: String get() = bi(labelRaw)
 }
 
@@ -828,12 +955,17 @@ data class Mods(
     val freeHand: Boolean = false,
     /** Aus der Diplomatie: mehr Forschungspunkte, Helden heilen weniger. */
     val research: Float = 0f, val heroHeal: Float = 0f,
+    /** Aus der Forschung: weniger Schaden für Kreaturen, stärkere Fallen, Geschütze und Mauern, Beliebtheit, Feldzüge, Herzheilung. */
+    val creatureArmor: Float = 0f, val trap: Float = 0f, val tower: Float = 0f, val wall: Float = 0f,
+    val popularity: Float = 0f, val raid: Float = 0f, val heartRegen: Float = 0f,
 ) {
     operator fun plus(o: Mods) = Mods(
         devotion + o.devotion, fear + o.fear, work + o.work, dig + o.dig, gold + o.gold, food + o.food,
         essence + o.essence, creatureDamage + o.creatureDamage, binding + o.binding, fusionCost + o.fusionCost,
         expedition + o.expedition, followerCap + o.followerCap, noTheft || o.noTheft, freeHand || o.freeHand,
         research + o.research, heroHeal + o.heroHeal,
+        creatureArmor + o.creatureArmor, trap + o.trap, tower + o.tower, wall + o.wall,
+        popularity + o.popularity, raid + o.raid, heartRegen + o.heartRegen,
     )
 }
 

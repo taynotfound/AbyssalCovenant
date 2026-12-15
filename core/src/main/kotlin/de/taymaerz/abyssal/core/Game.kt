@@ -72,6 +72,10 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     val tiles = Array(W * H) { Tile.ROCK }
     val room = IntArray(W * H) { -1 }
     val building = IntArray(W * H) { -1 }
+    /** Ausbaustufe eines Wehrbaus (0–3, siehe Defenses). */
+    val engineLevel = IntArray(W * H)
+    @Transient internal val engineCd = FloatArray(W * H)
+    @Transient internal var engineTick = 0f
     val trap = IntArray(W * H) { -1 }
     /** Straßen: eigene Einheiten laufen schneller und stehen fester. */
     val road = BooleanArray(W * H)
@@ -146,6 +150,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     var tithe = Tithe.NORMAL
     var unrestTimer = 0f
     var followerTimer = 0f
+    /** Beliebtheit 0–100 (siehe Popularity.kt). */
+    var popularity = Popularity.START
     var relicBinding = 0
     val commandments = mutableListOf<Commandment>()
     var commandmentDay = 0
@@ -782,7 +788,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (spyCooldown > 0f) return tr("Der nächste Spion ist in ${spyCooldown.toInt()} s bereit.", "The next spy is ready in ${spyCooldown.toInt()} s.")
         if (gold < Balance.SPY_GOLD) return tr("Braucht ${Balance.SPY_GOLD} Gold.", "Needs ${Balance.SPY_GOLD} gold.")
         if (essence < Balance.SPY_ESSENCE) return tr("Braucht ${Balance.SPY_ESSENCE} Essenz.", "Needs ${Balance.SPY_ESSENCE} essence.")
-        if (Tech.entries.all { it in techs }) return tr("Es gibt nichts mehr zu stehlen – du weißt bereits alles.", "There is nothing left to steal – you already know it all.")
+        if (Tech.entries.all { it in techs || it.system != null && it.system == faction.systemKind }) return tr("Es gibt nichts mehr zu stehlen – du weißt bereits alles.", "There is nothing left to steal – you already know it all.")
         return null
     }
 
@@ -802,7 +808,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
 
     /** Der Diebstahl selbst: eine noch unbekannte Technologie wandert in die eigene Werkstatt. */
     internal fun spySteals(f: Faction): Tech? {
-        val open = Tech.entries.filter { it !in techs }
+        // Spione bringen das Wissen der fremden Fraktion heim – auch ihren eigenen Strang.
+        val open = Tech.entries.filter { it !in techs && (it.system == null || it.system == f.systemKind) }
         if (open.isEmpty()) return null
         val t = open[rng.nextInt(open.size)]
         techs += t
@@ -856,12 +863,20 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
 
     val storage: Float get() = Balance.BASE_STORAGE + Balance.STORAGE_PER_TREASURY_TILE * roomTiles(RoomType.SCHATZ) + guild.tier * Guild.VAULT_PER_TIER
     val essenceCap: Float get() = 200f + 5f * roomTiles(RoomType.TEMPEL)
-    val followerCap: Int get() = max(5, 15 + roomTiles(RoomType.TEMPEL) + 3 * building.count { it >= 0 } + mods.followerCap)
+    val followerCap: Int get() = max(5, 15 + roomTiles(RoomType.TEMPEL) + 3 * building.count { it >= 0 && BuildingType.entries[it].engine == null } + mods.followerCap)
     val maxAspects: Int get() = if (has(Tech.DRITTE_BINDUNG)) 3 else 2
     val binding: Int get() = 2 + (if (has(Tech.ZWEITE_BINDUNG)) 2 else 0) + (if (has(Tech.DRITTE_BINDUNG)) 2 else 0) +
         roomTiles(RoomType.TEMPEL) / 18 + relicBinding + mods.binding
 
-    val mods: Mods get() = commandments.fold(Mods()) { acc, c -> acc + c.mods } +
+    private var techModsKey = -1
+    private var techModsCache = Mods()
+    /** Die Summe aller erforschten Wirkungen (zwischengespeichert, bis neue Forschung dazukommt). */
+    val techMods: Mods get() {
+        if (techModsKey != techs.size) { techModsKey = techs.size; techModsCache = techs.fold(Mods()) { acc, t -> acc + t.mods } }
+        return techModsCache
+    }
+
+    val mods: Mods get() = techMods + commandments.fold(Mods()) { acc, c -> acc + c.mods } +
         pacts.mapNotNull { Diplomacy.byKey(it) }.fold(Mods()) { acc, p -> acc + p.mods } +
         artifacts.fold(Mods()) { acc, a -> acc + a.mods } + herald.mods() +
         pets.fold(Mods()) { acc, p -> acc + p.mods }
@@ -982,7 +997,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (basalt < cost || gold < type.gold) return tr("Nicht genug Basalt oder Gold.", "Not enough basalt or gold.")
         basalt -= cost; gold -= type.gold
         building[i] = type.ordinal
-        structureHp[i] = Balance.STRUCTURE_HP_BUILDING
+        engineLevel[i] = 0
+        structureHp[i] = structureMax(i)
         // Wiederaufbau auf zerstörtem Grund bessert die Basis aus.
         if (structureLost[i]) {
             structureLost[i] = false; lostBuilding[i] = -1; lostRoom[i] = -1
@@ -1049,7 +1065,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         listOfNotNull(faction, npc?.takeIf { it.state == Npc.State.ANNEXED }?.faction).distinct()
 
     /** Die Treppe ist unzerstörbar – außer du hast alle Forschungen aller Fraktionen erforscht, die du besitzt. */
-    fun canDestroyStairs(): Boolean = ownedFactions().all { Tech.entries.all { t -> has(t) } }
+    fun canDestroyStairs(): Boolean = Tech.entries.all { t -> has(t) || !techAvailable(t) }
 
     /** Zerstört die eigene Treppe (nur mit [canDestroyStairs]). Danach kommen die Wellen wieder durchs Tor. */
     fun destroyStairs(x: Int, y: Int): String? {
@@ -1108,12 +1124,29 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         return null
     }
 
-    fun canResearch(t: Tech) = t !in techs && (t.requires == null || has(t.requires))
+    /** Gehört diese Forschung zum Baum dieser Partie (eigener Strang oder der einer übernommenen Fraktion)? */
+    fun techAvailable(t: Tech): Boolean = t.system == null || ownedFactions().any { it.systemKind == t.system }
+
+    /** Wie viele Wellen geschlagen sein müssen, damit die Ära [tier] aufgeht (Siegel der Tiefe). */
+    fun sealWaves(tier: Int): Int = if (tier <= 3) 0 else kotlin.math.ceil(waveCount * Tech.sealShare(tier)).toInt().coerceAtLeast(tier - 2)
+    fun eraOpen(tier: Int): Boolean = waveIndex >= sealWaves(tier)
+
+    /** Warum [t] noch nicht geht – oder null. */
+    fun techLock(t: Tech): String? = when {
+        t in techs -> null
+        !techAvailable(t) -> tr("Gehört zum Strang einer anderen Fraktion.", "Belongs to another faction's strand.")
+        !eraOpen(t.tier) -> tr("Siegel der Ära ${t.era}: erst nach ${sealWaves(t.tier)} geschlagenen Wellen (jetzt $waveIndex).", "Seal of the ${t.era} era: only after ${sealWaves(t.tier)} waves beaten (now $waveIndex).")
+        t.requires != null && !has(t.requires) -> tr("Braucht zuerst: ${t.requires.label}", "Needs first: ${t.requires.label}")
+        t.requires2 != null && !has(t.requires2) -> tr("Braucht auch: ${t.requires2.label}", "Also needs: ${t.requires2.label}")
+        else -> null
+    }
+
+    fun canResearch(t: Tech) = t !in techs && techLock(t) == null
     fun researchCost(t: Tech): Int =
         if (t == Tech.STOLLENBAU && roomTiles(RoomType.FARM) >= 27) t.cost / 2 else t.cost
 
     fun learn(t: Tech): String? {
-        if (!canResearch(t)) return tr("Voraussetzung fehlt.", "Prerequisite missing.")
+        if (!canResearch(t)) return techLock(t) ?: tr("Voraussetzung fehlt.", "Prerequisite missing.")
         val cost = researchCost(t)
         if (research < cost) return tr("Zu wenig Forschungspunkte.", "Not enough research points.")
         research -= cost
@@ -1650,6 +1683,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         updateDefenses(dt)
         updateHeroes(dt)
         updateTowers(dt)
+        updateEngines(dt)
         updateWells(dt)
     }
 
@@ -1665,6 +1699,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             val i = idx(x, y)
             if (i == tile) continue
             if (building[i] < 0 && room[i] < 0) continue
+            if (building[i] >= 0 && BuildingType.entries[building[i]].trampled) continue
             val d = dist(hx, hy, x + 0.5f, y + 0.5f)
             if (d < bestD) { bestD = d; best = i }
         }
@@ -1686,7 +1721,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     internal fun damageStructure(i: Int, amount: Float, h: Hero?) {
         if (i !in structureHp.indices) return
         if (building[i] < 0 && room[i] < 0) return
-        if (structureHp[i] <= 0f) structureHp[i] = if (building[i] >= 0) Balance.STRUCTURE_HP_BUILDING else Balance.STRUCTURE_HP_ROOM
+        if (structureHp[i] <= 0f) structureHp[i] = structureMax(i)
         structureHp[i] -= amount / biomeAt(i).structure
         effects += Effect(EffectKind.HIT, i % W + 0.5f, i / W + 0.5f, 0f, 0f, 0xFFFFC040.toInt(), 0.25f)
         if (structureHp[i] > 0f) return
@@ -1715,11 +1750,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     internal fun repairable(i: Int): Boolean {
         if (i !in structureHp.indices) return false
         if (trap[i] >= 0 && trapUses[i] <= 0) return true
-        val max = when {
-            building[i] >= 0 -> Balance.STRUCTURE_HP_BUILDING
-            room[i] >= 0 -> Balance.STRUCTURE_HP_ROOM
-            else -> 0f
-        }
+        val max = if (building[i] >= 0 || room[i] >= 0) structureMax(i) else 0f
         return max > 0f && structureHp[i] < max
     }
 
@@ -1731,7 +1762,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         basalt -= Balance.REPAIR_COST
         if (trap[i] >= 0 && trapUses[i] <= 0) trapUses[i] = TrapType.entries[trap[i]].uses
         if (building[i] >= 0) {
-            structureHp[i] = Balance.STRUCTURE_HP_BUILDING
+            structureHp[i] = structureMax(i)
             log(tr("${BuildingType.entries[building[i]].label} ausgebessert.", "${BuildingType.entries[building[i]].label} repaired."))
         }
         if (room[i] >= 0) structureHp[i] = Balance.STRUCTURE_HP_ROOM
@@ -1881,11 +1912,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             }
         } else unrestTimer = 0f
 
-        followerTimer += 1f
-        if (followerTimer >= 40f) {
-            followerTimer = 0f
-            if (mood >= 50f && followers < followerCap) { followers++; log(tr("Ein neuer Anwärter kommt in den Berg.", "A new aspirant comes into the mountain.")) }
-        }
+        popularitySecond()
+        if (!waveActive && mods.heartRegen > 0f) heartHp = min(heartMax, heartHp + mods.heartRegen)
 
         // Brutkammer
         val brut = roomTiles(RoomType.BRUT)
@@ -2054,7 +2082,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     /** Prüft die beiden friedlichen Siegwege: alle Technologien oder Reichtum. */
     internal fun checkVictory() {
         if (victory || gameOver) return
-        if (techs.containsAll(Tech.entries)) win(WinKind.TECHNOLOGY)
+        if (Tech.entries.all { it in techs || !techAvailable(it) }) win(WinKind.TECHNOLOGY)
         else if (goldEarned >= Balance.ECONOMY_GOAL) win(WinKind.ECONOMY)
     }
 
@@ -2479,6 +2507,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     /** Für Bataillonsfähigkeiten: ein Treffer wie ein normaler Angriff. */
     internal fun strikeHero(h: Hero, amount: Float, type: DamageType, source: Creature?) = damageHero(h, amount, type, source)
 
+    internal fun hurtHero(h: Hero, amount: Float, type: DamageType) = damageHero(h, amount, type, null)
+
     private fun damageHero(h: Hero, amount: Float, type: DamageType, source: Creature?) {
         val dmg = amount * DamageTable.factor(type, h.type.stats.armor) * biomeAt(h.x, h.y).damage(type)
         h.hp -= dmg
@@ -2523,7 +2553,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
 
     internal fun damageCreature(c: Creature, amount: Float, type: DamageType, source: Hero?) {
         if (rng.nextFloat() < c.dodge) return
-        val dmg = amount * (1f - (c.craft?.guard ?: 0f)) * DamageTable.factor(type, c.armor) * defenseShield(c.x, c.y) * biomeAt(c.x, c.y).damage(type) * strategistShield(c) * battalionGuard(c) * (if (onRoad(c.x, c.y)) 0.95f else 1f)
+        val dmg = amount * (1f - (c.craft?.guard ?: 0f)) * DamageTable.factor(type, c.armor) * defenseShield(c.x, c.y) * biomeAt(c.x, c.y).damage(type) * strategistShield(c) * battalionGuard(c) * (if (onRoad(c.x, c.y)) 0.95f else 1f) / (1f + mods.creatureArmor) * (if (c.onWall) Defenses.WALL_COVER else 1f)
         c.hp -= dmg
         if (c.hp <= 0f && battalionUnbreakable(c)) c.hp = 1f
         if (source != null) lichtwacht.recordDealt(source.type, dmg)
@@ -2738,7 +2768,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         }
     }
 
-    private val trapMult: Float get() = if (hasBoon(Boon.DORNEN)) 1.5f else 1f
+    private val trapMult: Float get() = (if (hasBoon(Boon.DORNEN)) 1.5f else 1f) * (1f + mods.trap)
 
     private var towerTimer = 0f
     private fun updateTowers(dt: Float) {
