@@ -1706,50 +1706,138 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         }
     }
 
-    /** Fraktionseigene Verteidigung: Dornen, Pech, Segen, Geschosse und Schrecken. */
+    /**
+     * Verteidigungsbauten: Dornen, Pech, Segen, Geschosse und Schrecken der Völker, dazu die Burganlagen
+     * (Tore, Türme, Belagerungsgerät, Öl, Feuerkorb, Hunde) und die sagenhafte Verteidigung.
+     * Alle 0,5 s ein Takt; langsame Geräte feuern nur jeden n-ten Takt, je Bau versetzt.
+     */
     private var defenseTimer = 0f
+    private var defenseTick = 0
 
     private fun updateDefenses(dt: Float) {
         defenseTimer += dt
         if (defenseTimer < 0.5f) return
         val span = defenseTimer
         defenseTimer = 0f
+        defenseTick++
         for (i in building.indices) {
             if (building[i] < 0) continue
-            val kind = BuildingType.entries[building[i]].defense ?: continue
+            val b = BuildingType.entries[building[i]]
+            val kind = b.defense ?: continue
+            val p = b.power
             val x = i % W + 0.5f; val y = i / W + 0.5f
+            /** Feuert nur jeden [n]-ten Takt; benachbarte Bauten feuern versetzt. */
+            fun every(n: Int) = (defenseTick + i) % n == 0
+            fun nearest(range: Float, minRange: Float = 0f) = heroes.filter { dist(it.x, it.y, x, y) in minRange..range }.minByOrNull { dist(it.x, it.y, x, y) }
             when (kind) {
                 DefenseKind.THORNS -> heroes.filter { dist(it.x, it.y, x, y) < 1.6f }.forEach {
                     effects += Effect(EffectKind.HIT, x, y, it.x, it.y, 0xFFFF8040.toInt(), 0.2f)
-                    damageHero(it, 6f * span, DamageType.HIEB, null)
+                    damageHero(it, 6f * p * span, DamageType.HIEB, null)
                 }
-                DefenseKind.TAR -> heroes.filter { dist(it.x, it.y, x, y) < 3f }.forEach { it.slow = max(it.slow, 1.2f) }
+                DefenseKind.TAR -> heroes.filter { dist(it.x, it.y, x, y) < 3f * p }.forEach { it.slow = max(it.slow, 1.2f) }
                 DefenseKind.HEAL -> creatures.filter { it.fighting && !sheltered(it) && dist(it.x, it.y, x, y) < 2.5f }
-                    .forEach { it.hp = min(it.maxHp, it.hp + 5f * span) }
+                    .forEach { it.hp = min(it.maxHp, it.hp + 5f * p * span) }
                 DefenseKind.VOLLEY -> {
-                    val h = heroes.minByOrNull { dist(it.x, it.y, x, y) }
-                    if (h != null && dist(h.x, h.y, x, y) <= 4.5f) {
+                    val h = nearest(4.5f + max(0f, p - 1f) * 1.5f)
+                    if (h != null) {
                         effects += Effect(EffectKind.HIT, x, y, h.x, h.y, 0xFFB060FF.toInt(), 0.25f)
-                        damageHero(h, 4f * span, DamageType.DUNKEL, null)
+                        damageHero(h, 4f * p * span, DamageType.DUNKEL, null)
                     }
                 }
-                DefenseKind.DREAD -> heroes.filter { dist(it.x, it.y, x, y) < 3.5f }.forEach {
+                DefenseKind.DREAD -> heroes.filter { dist(it.x, it.y, x, y) < 3.5f * p }.forEach {
                     it.confused = max(it.confused, 1.2f); it.wanderTarget = -1
                 }
                 // Schutzwall wirkt beim Schaden selbst (siehe [defenseShield]).
                 DefenseKind.SHIELD -> {}
+                DefenseKind.OIL -> if (every(4)) {
+                    val near = heroes.filter { dist(it.x, it.y, x, y) < 2f }
+                    if (near.isNotEmpty()) effects += Effect(EffectKind.SPELL, x, y, 0f, 0f, 0xFF3A2418.toInt(), 0.6f, 2f)
+                    near.forEach { it.burn = max(it.burn, 3f); it.burnTick = 0f; damageHero(it, 10f * p, DamageType.FEUER, null) }
+                }
+                DefenseKind.SIEGE -> if (every(6)) {
+                    val h = nearest(6.5f + (p - 1f) * 2f, 2f)
+                    if (h != null) {
+                        effects += Effect(EffectKind.IMPACT, h.x, h.y, 0f, 0f, 0xFFB8B8C4.toInt(), 0.5f, 1.3f)
+                        heroes.filter { dist(it.x, it.y, h.x, h.y) < 1.3f }.forEach { damageHero(it, 18f * p, DamageType.HIEB, null) }
+                    }
+                }
+                DefenseKind.BOLT, DefenseKind.FIREBOLT -> if (every(4)) {
+                    val h = nearest(7f)
+                    if (h != null) {
+                        val fire = kind == DefenseKind.FIREBOLT
+                        effects += Effect(EffectKind.HIT, x, y, h.x, h.y, if (fire) 0xFFFF8030.toInt() else 0xFFE8DCC2.toInt(), 0.3f)
+                        if (fire) { h.burn = max(h.burn, 3f); h.burnTick = 0f; damageHero(h, 10f * p, DamageType.FEUER, null) }
+                        else damageHero(h, 16f * p, DamageType.HIEB, null)
+                    }
+                }
+                DefenseKind.HOUNDS -> heroes.filter { dist(it.x, it.y, x, y) < 2.5f }.sortedBy { dist(it.x, it.y, x, y) }.take(2).forEach {
+                    effects += Effect(EffectKind.HIT, x, y, it.x, it.y, 0xFFD8483A.toInt(), 0.2f)
+                    it.slow = max(it.slow, 0.6f)
+                    damageHero(it, 5f * p * span, DamageType.HIEB, null)
+                }
+                DefenseKind.GATE -> if (every(6)) heroes.filter { dist(it.x, it.y, x, y) < 1.4f }.forEach {
+                    effects += Effect(EffectKind.IMPACT, x, y, 0f, 0f, 0xFF6E6E78.toInt(), 0.4f, 0.8f)
+                    it.stun = max(it.stun, 1f * p)
+                }
+                DefenseKind.BRAZIER -> heroes.filter { it.slow > 0f && it.burn <= 0f && dist(it.x, it.y, x, y) < 4f }.forEach {
+                    effects += Effect(EffectKind.HIT, x, y, it.x, it.y, 0xFFFFB347.toInt(), 0.3f)
+                    it.burn = 3f; it.burnTick = 0f
+                }
+                DefenseKind.LIGHTNING -> if (every(4)) {
+                    var from = x to y
+                    var dmg = 12f * p
+                    val hit = mutableSetOf<Hero>()
+                    repeat(3) {
+                        val h = heroes.filter { it !in hit && dist(it.x, it.y, from.first, from.second) <= (if (hit.isEmpty()) 5f else 3f) }
+                            .minByOrNull { dist(it.x, it.y, from.first, from.second) } ?: return@repeat
+                        effects += Effect(EffectKind.HIT, from.first, from.second, h.x, h.y, 0xFFD8C4FF.toInt(), 0.3f)
+                        damageHero(h, dmg, DamageType.DUNKEL, null)
+                        hit += h; from = h.x to h.y; dmg *= 0.7f
+                    }
+                }
+                DefenseKind.FROST -> heroes.filter { dist(it.x, it.y, x, y) < 3f }.forEach {
+                    it.slow = max(it.slow, 1.5f)
+                    damageHero(it, 2.5f * p * span, DamageType.DUNKEL, null)
+                }
+                DefenseKind.BREATH -> if (every(6)) {
+                    val h = nearest(5f)
+                    if (h != null) {
+                        effects += Effect(EffectKind.SPELL, h.x, h.y, 0f, 0f, 0xFFFF8030.toInt(), 0.7f, 1.6f)
+                        effects += Effect(EffectKind.HIT, x, y, h.x, h.y, 0xFFFFB347.toInt(), 0.4f)
+                        heroes.filter { dist(it.x, it.y, h.x, h.y) < 1.6f }.forEach {
+                            it.burn = max(it.burn, 3f); it.burnTick = 0f
+                            damageHero(it, 14f * p, DamageType.FEUER, null)
+                        }
+                    }
+                }
+                DefenseKind.CURSE -> heroes.filter { dist(it.x, it.y, x, y) < 3.5f }.forEach {
+                    it.healBlock = max(it.healBlock, 2f)
+                    damageHero(it, 1.5f * p * span, DamageType.DUNKEL, null)
+                }
+                DefenseKind.DRAIN -> {
+                    val h = nearest(4f)
+                    if (h != null) {
+                        val amount = 5f * p * span
+                        effects += Effect(EffectKind.HIT, h.x, h.y, x, y, 0xFF8E2A22.toInt(), 0.25f)
+                        damageHero(h, amount, DamageType.DUNKEL, null)
+                        creatures.filter { it.fighting && !sheltered(it) && it.hp < it.maxHp && dist(it.x, it.y, x, y) < 2.5f }
+                            .forEach { it.hp = min(it.maxHp, it.hp + amount) }
+                    }
+                }
             }
         }
     }
 
-    /** Schutzwall: Kreaturen im Umkreis eines solchen Baus nehmen 30 % weniger Schaden. */
+    /** Schutzwall: Kreaturen im Umkreis eines solchen Baus nehmen weniger Schaden (30 % bei Stärke 1, der stärkste Wall zählt). */
     fun defenseShield(x: Float, y: Float): Float {
+        var best = 1f
         for (i in building.indices) {
             if (building[i] < 0) continue
-            if (BuildingType.entries[building[i]].defense != DefenseKind.SHIELD) continue
-            if (dist(x, y, i % W + 0.5f, i / W + 0.5f) < 2.6f) return 0.7f
+            val b = BuildingType.entries[building[i]]
+            if (b.defense != DefenseKind.SHIELD) continue
+            if (dist(x, y, i % W + 0.5f, i / W + 0.5f) < 2.6f) best = min(best, 1f - 0.3f * b.power)
         }
-        return 1f
+        return best
     }
 
     private fun updateWells(dt: Float) {
@@ -2639,14 +2727,35 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         trapUses[i]--
         if (trapUses[i] <= 0) mapVersion++
         effects += Effect(EffectKind.SPELL, i % W + 0.5f, i / W + 0.5f, 0f, 0f, 0xFFFFA040.toInt(), 0.4f, 0.7f)
+        val m = trapMult * t.power
         when (t.effect) {
-            TrapEffect.SPIKES -> damageHero(h, 30f * trapMult, DamageType.HIEB, null)
-            TrapEffect.SPARK -> { h.slow = 3f; damageHero(h, 8f * trapMult, DamageType.FEUER, null) }
+            TrapEffect.SPIKES -> damageHero(h, 30f * m, DamageType.HIEB, null)
+            TrapEffect.SPARK -> { h.slow = 3f; damageHero(h, 8f * m, DamageType.FEUER, null) }
             TrapEffect.MIST -> { h.confused = 4f; h.wanderTarget = -1 }
-            TrapEffect.CHAIN -> { h.stun = max(h.stun, 2.5f); damageHero(h, 6f * trapMult, DamageType.HIEB, null) }
-            TrapEffect.BURN -> { h.burn = max(h.burn, 3f); h.burnTick = 0f; damageHero(h, 6f * trapMult, DamageType.FEUER, null) }
-            TrapEffect.SNARE -> { h.stun = max(h.stun, 2f); h.healBlock = max(h.healBlock, 5f); damageHero(h, 4f * trapMult, DamageType.DUNKEL, null) }
+            TrapEffect.CHAIN -> { h.stun = max(h.stun, 2.5f); damageHero(h, 6f * m, DamageType.HIEB, null) }
+            TrapEffect.BURN -> { h.burn = max(h.burn, 3f); h.burnTick = 0f; damageHero(h, 6f * m, DamageType.FEUER, null) }
+            TrapEffect.SNARE -> { h.stun = max(h.stun, 2f); h.healBlock = max(h.healBlock, 5f); damageHero(h, 4f * m, DamageType.DUNKEL, null) }
+            TrapEffect.PITCH -> {
+                h.slow = max(h.slow, 5f)
+                // Ein Feuerkorb in der Nähe entzündet das Pech sofort.
+                if (braziers(i % W + 0.5f, i / W + 0.5f, 5f)) {
+                    effects += Effect(EffectKind.SPELL, i % W + 0.5f, i / W + 0.5f, 0f, 0f, 0xFFFF8030.toInt(), 0.8f, 1.5f)
+                    h.burn = max(h.burn, 4f); h.burnTick = 0f
+                    heroes.filter { it !== h && dist(it.x, it.y, h.x, h.y) < 1.2f }.forEach { it.burn = max(it.burn, 4f); it.burnTick = 0f }
+                    damageHero(h, 12f * m, DamageType.FEUER, null)
+                } else damageHero(h, 2f * m, DamageType.HIEB, null)
+            }
+            TrapEffect.FROST -> { h.stun = max(h.stun, 1f); h.slow = max(h.slow, 4f); damageHero(h, 8f * m, DamageType.DUNKEL, null) }
         }
+    }
+
+    /** Steht ein Feuerkorb in Reichweite [r] von (x, y)? */
+    internal fun braziers(x: Float, y: Float, r: Float): Boolean {
+        for (j in building.indices) {
+            if (building[j] < 0 || BuildingType.entries[building[j]].defense != DefenseKind.BRAZIER) continue
+            if (dist(x, y, j % W + 0.5f, j / W + 0.5f) < r) return true
+        }
+        return false
     }
 
     private val trapMult: Float get() = if (hasBoon(Boon.DORNEN)) 1.5f else 1f

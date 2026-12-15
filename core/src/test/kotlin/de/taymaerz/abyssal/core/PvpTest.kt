@@ -114,7 +114,7 @@ class PvpTest {
         assertEquals(BuildingType.entries.last().ordinal, b.rivalBuilding[b.idx(a.gateX, a.oy + 5)])
         // Fremde Räume zählen nicht für das eigene Spiel.
         assertEquals(0, b.roomTiles(RoomType.FARM))
-        assertTrue(BuildingType.entries.size <= 62 && RoomType.entries.size <= 62)
+        assertTrue(BuildingType.entries.size <= PvpLayout.MAX_KINDS && RoomType.entries.size <= PvpLayout.MAX_KINDS)
     }
 
     @Test

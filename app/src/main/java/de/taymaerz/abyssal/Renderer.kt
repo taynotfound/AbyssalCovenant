@@ -867,6 +867,8 @@ class Renderer {
             TrapEffect.CHAIN -> sin(time * 4f + i) > 0.7f
             TrapEffect.BURN -> sin(time * 7f + i) > 0f
             TrapEffect.SNARE -> sin(time * 3f + i) > 0.5f
+            TrapEffect.PITCH -> sin(time * 2f + i) > 0.4f
+            TrapEffect.FROST -> sin(time * 2.5f + i) > 0.5f
         }
         val own = "t_" + t.name.lowercase()
         // Jede Fraktionsfalle hat ihr eigenes Bild; die allgemeinen nutzen eines von sechs Bildern je Wirkung.
@@ -877,6 +879,8 @@ class Renderer {
             TrapEffect.CHAIN -> if (active) "ketten#hot" else "ketten"
             TrapEffect.BURN -> if (active) "funken#hot" else "funken"
             TrapEffect.SNARE -> if (active) "ketten#cool" else "ketten"
+            TrapEffect.PITCH -> if (active) "nebel#cool" else "nebel"
+            TrapEffect.FROST -> if (active) "funken#cool" else "nebel#cool"
         }
         blit(c, Sprites.get(name), x.toFloat(), y.toFloat(), paint = if (broken) dimPaint else bmpPaint)
         if (broken) {
@@ -972,6 +976,10 @@ class Renderer {
                 DefenseKind.SHIELD -> "turm"
                 DefenseKind.VOLLEY -> "turm#hot"
                 DefenseKind.DREAD -> "mahnmal#cool"
+                DefenseKind.OIL, DefenseKind.BRAZIER, DefenseKind.BREATH -> "brunnen#hot"
+                DefenseKind.SIEGE, DefenseKind.BOLT, DefenseKind.FIREBOLT -> "anvil#hot"
+                DefenseKind.HOUNDS, DefenseKind.GATE -> "turm#cool"
+                DefenseKind.LIGHTNING, DefenseKind.FROST, DefenseKind.CURSE, DefenseKind.DRAIN -> "gesang#cool"
                 null -> "mahnmal"
             }
         }

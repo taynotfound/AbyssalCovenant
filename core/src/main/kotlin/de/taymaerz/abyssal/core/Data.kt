@@ -105,8 +105,38 @@ enum class RoomType(
 /** Raum wirkt erst ab 9 Feldern (entspricht 3 × 3). */
 const val MIN_ROOM_TILES = 9
 
-/** Die Wirkung eines fraktionseigenen Verteidigungsbauwerks. */
-enum class DefenseKind { THORNS, TAR, HEAL, SHIELD, VOLLEY, DREAD }
+/**
+ * Die Wirkung eines Verteidigungsbauwerks. Die ersten sechs nutzen die Bauten der Völker;
+ * die übrigen gehören zu den Burganlagen (Mauern, Türme, Belagerungsgerät, Pech und Öl)
+ * und zu den sagenhaften Verteidigungen (Zauberturm, Drachenhorst, Frost, Fluch, Blut).
+ */
+enum class DefenseKind {
+    THORNS, TAR, HEAL, SHIELD, VOLLEY, DREAD,
+    /** Siedendes Öl: verbrüht alle Helden dicht am Bau und setzt sie in Brand. */
+    OIL,
+    /** Steinschleuder, Tribok: wirft alle 3 s einen Stein mit Flächenschaden, trifft nicht im Nahbereich. */
+    SIEGE,
+    /** Balliste: schwerer Bolzen auf den nächsten Helden in großer Reichweite. */
+    BOLT,
+    /** Feuerballiste: brennender Bolzen. */
+    FIREBOLT,
+    /** Kampfhunde: beißen bis zu zwei Helden in der Nähe und bremsen sie. */
+    HOUNDS,
+    /** Torhaus, Fallgitter, Zugbrücke: hält Helden am Bau kurz fest. */
+    GATE,
+    /** Feuerkorb: entzündet verlangsamte Helden (in Pech, Graben, Schlamm) im Umkreis. */
+    BRAZIER,
+    /** Zauberturm: Blitz springt auf bis zu drei Helden über. */
+    LIGHTNING,
+    /** Frostturm: Kälte bremst und verletzt Helden im Umkreis. */
+    FROST,
+    /** Drachenhorst: Feueratem auf eine Heldengruppe. */
+    BREATH,
+    /** Hexenkessel: Fluch sperrt Heilung und zehrt an Helden im Umkreis. */
+    CURSE,
+    /** Blutturm: saugt dem nächsten Helden Leben aus und heilt damit Kreaturen. */
+    DRAIN,
+}
 
 enum class BuildingType(
     private val labelRaw: String, val icon: String, val basalt: Int, val gold: Int,
@@ -115,6 +145,8 @@ enum class BuildingType(
     val faction: Faction? = null,
     /** Wirkung eines Verteidigungsbauwerks. */
     val defense: DefenseKind? = null,
+    /** Stärke der Wirkung (1 = wie die Bauten der Völker). */
+    val power: Float = 1f,
 ) {
     SCHENKE("Pilzschenke|Mushroom Tavern", "🍺", 30, 40, 0.06f, 0f, null, "+Hingabe, verbraucht Nahrung|+Devotion, uses food"),
     GESANG("Gesangshalle|Chant Hall", "🎶", 50, 0, 0.08f, 0f, Tech.GESANGSKUNST, "+Hingabe|+Devotion"),
@@ -166,24 +198,66 @@ enum class BuildingType(
     STRASSE("Straße|Road", "▦", 4, 0, 0f, 0f, null, "Auf Gang oder Brücke: eigene Einheiten +20 % Tempo, +5 % Verteidigung|On corridor or bridge: own units +20 % speed, +5 % defence"),
     MARKT("Markt|Market", "⚖", 50, 60, 0.01f, 0f, null, "Kauft und verkauft alle Rohstoffe|Buys and sells all resources"),
     TAVERNE("Taverne|Tavern", "🍻", 45, 50, 0.03f, 0f, null, "Verkauft Gerüchte: Fundorte, Feindesland, kommende Wellen|Sells rumours: sites, enemy land, coming waves"),
-    SOELDNERGILDE("Söldnergilde|Mercenary Guild", "💰", 90, 150, 0f, 0.02f, null, "Söldner, Raubzüge, Helden zum Anheuern und Abwerben|Mercenaries, raids, heroes to hire and poach");
+    SOELDNERGILDE("Söldnergilde|Mercenary Guild", "💰", 90, 150, 0f, 0.02f, null, "Söldner, Raubzüge, Helden zum Anheuern und Abwerben|Mercenaries, raids, heroes to hire and poach"),
+
+    // ---------- Burganlagen: Mauern, Tore, Türme, Belagerungsgerät, Pech und Öl (für alle) ----------
+    HOLZPALISADE("Holzpalisade|Wooden Palisade", "🪵", 20, 0, 0f, 0.01f, null, "Billiger Schutz: Kreaturen im Umkreis nehmen 18 % weniger Schaden|Cheap cover: nearby creatures take 18 % less damage", null, DefenseKind.SHIELD, 0.6f),
+    ZINNENMAUER("Zinnenmauer|Crenellated Wall", "🧱", 45, 10, 0f, 0.02f, Tech.STOLLENBAU, "Kreaturen hinter den Zinnen nehmen 30 % weniger Schaden|Creatures behind the battlements take 30 % less damage", null, DefenseKind.SHIELD),
+    TORHAUS("Torhaus|Gatehouse", "🏰", 60, 30, 0f, 0.03f, Tech.FALLENBAU, "Hält Helden am Tor alle 3 s kurz fest|Holds heroes at the gate briefly every 3 s", null, DefenseKind.GATE),
+    FALLGITTER("Fallgitter|Portcullis", "🔒", 70, 40, 0f, 0.03f, Tech.NEBELKUNDE, "Rasselt herab: hält Helden länger fest|Slams down: holds heroes longer", null, DefenseKind.GATE, 1.5f),
+    ZUGBRUECKE("Zugbrücke|Drawbridge", "🌉", 55, 30, 0f, 0.02f, Tech.FALLENBAU, "Am Wasser: wird hochgezogen und hält Helden fest|By the water: is raised and holds heroes", null, DefenseKind.GATE, 1.2f),
+    BURGGRABEN("Burggraben|Moat", "🌊", 30, 0, 0f, 0.01f, null, "Helden waten langsam durch den Graben|Heroes wade slowly through the moat", null, DefenseKind.TAR, 1.3f),
+    AUSGUCK("Ausguck|Lookout Tower", "🔭", 30, 10, 0f, 0.02f, null, "Ein Schütze auf hohem Posten: schwache Pfeile|An archer on a high post: weak arrows", null, DefenseKind.VOLLEY, 0.8f),
+    MAUERTURM("Mauerturm|Perimeter Tower", "🗼", 50, 25, 0f, 0.03f, Tech.STOLLENBAU, "Pfeile auf den nächsten Helden, etwas weiter|Arrows at the nearest hero, a little further", null, DefenseKind.VOLLEY, 1.2f),
+    WEHRTURM("Wehrturm|Defence Turret", "🏯", 65, 35, 0f, 0.03f, Tech.FALLENBAU, "Mehr Schützen, mehr Pfeile|More archers, more arrows", null, DefenseKind.VOLLEY, 1.5f),
+    VIERECKTURM("Viereckturm|Square Tower", "🏛", 90, 50, 0f, 0.04f, Tech.NEBELKUNDE, "Starker Turm mit großer Reichweite|Strong tower with long reach", null, DefenseKind.VOLLEY, 2f),
+    RUNDTURM("Rundturm|Round Tower", "⛫", 120, 70, 0f, 0.05f, Tech.WURZELBUND, "Der stärkste Turm: Pfeilhagel weit ins Land|The strongest tower: hail of arrows far afield", null, DefenseKind.VOLLEY, 2.5f),
+    STEINSCHLEUDER("Steinschleuder|Mangonel", "🪨", 70, 40, 0f, 0.03f, Tech.FALLENBAU, "Wirft alle 3 s Steine auf Heldengruppen (nicht im Nahbereich)|Hurls stones at hero groups every 3 s (not up close)", null, DefenseKind.SIEGE),
+    TRIBOK("Tribok|Trebuchet", "⚖", 130, 80, 0f, 0.05f, Tech.WURZELBUND, "Riesige Steine, riesige Reichweite|Huge stones, huge reach", null, DefenseKind.SIEGE, 1.8f),
+    BALLISTE("Balliste|Ballista", "🏹", 60, 40, 0f, 0.03f, Tech.FALLENBAU, "Schwerer Bolzen alle 2 s auf den nächsten Helden|Heavy bolt every 2 s at the nearest hero", null, DefenseKind.BOLT),
+    FEUERBALLISTE("Feuerballiste|Fire Ballista", "☄", 80, 55, 0f, 0.04f, Tech.NEBELKUNDE, "Brennende Bolzen setzen Helden in Brand|Burning bolts set heroes alight", null, DefenseKind.FIREBOLT),
+    OELKESSEL("Ölkessel|Boiling Oil", "🫕", 55, 40, 0f, 0.03f, Tech.FALLENBAU, "Siedendes Öl verbrüht alle Helden dicht am Bau|Boiling oil scalds every hero close by", null, DefenseKind.OIL),
+    FEUERKORB("Feuerkorb|Brazier", "🔥", 15, 5, 0f, 0.01f, null, "Entzündet verlangsamte Helden: zusammen mit Pechgraben und Burggraben|Ignites slowed heroes: pair it with pitch ditches and moats", null, DefenseKind.BRAZIER),
+    HUNDEZWINGER("Hundezwinger|War Dog Kennel", "🐕", 45, 30, 0f, 0.03f, null, "Kampfhunde beißen Helden in der Nähe und bremsen sie|War dogs bite nearby heroes and slow them", null, DefenseKind.HOUNDS),
+    MOERDERLOECHER("Mörderlöcher|Murder Holes", "🕳", 60, 30, 0f, 0.03f, Tech.NEBELKUNDE, "Speere und Steine von oben auf Helden direkt am Bau|Spears and stones from above on heroes right at it", null, DefenseKind.THORNS, 1.8f),
+
+    // ---------- Sagenhafte Verteidigung: Zauber, Drachen, Frost, Fluch und Blut (für alle) ----------
+    ZAUBERTURM("Zauberturm|Wizard Tower", "🔮", 90, 80, 0.01f, 0.03f, Tech.NEBELKUNDE, "Ein Blitz springt auf bis zu drei Helden über|Lightning leaps between up to three heroes", null, DefenseKind.LIGHTNING),
+    STEINKREIS("Heiliger Steinkreis|Sacred Stone Circle", "🪬", 60, 40, 0.03f, 0f, Tech.GESANGSKUNST, "Alte Steine heilen Kreaturen kräftig|Ancient stones heal creatures strongly", null, DefenseKind.HEAL, 1.6f),
+    DRACHENHORST("Drachenhorst|Dragon Roost", "🐉", 150, 120, 0f, 0.06f, Tech.WURZELBUND, "Feueratem auf eine ganze Heldengruppe, alle 3 s|Fire breath on a whole hero group every 3 s", null, DefenseKind.BREATH),
+    FROSTTURM("Frostturm|Frost Tower", "❄", 70, 50, 0f, 0.03f, Tech.NEBELKUNDE, "Eisige Luft bremst und verletzt Helden im Umkreis|Icy air slows and hurts heroes nearby", null, DefenseKind.FROST),
+    EISWALL("Eiswall|Ice Wall", "🧊", 60, 30, 0f, 0.03f, Tech.NEBELKUNDE, "Dickes Eis: Kreaturen nehmen 40 % weniger Schaden|Thick ice: creatures take 40 % less damage", null, DefenseKind.SHIELD, 1.35f),
+    WOLFSBAU("Wolfsbau|Wolf Den", "🐺", 70, 45, 0f, 0.04f, Tech.NEBELKUNDE, "Ein Rudel Werwölfe fällt über Helden her|A pack of werewolves falls on heroes", null, DefenseKind.HOUNDS, 1.8f),
+    HEXENKESSEL("Hexenkessel|Witch's Cauldron", "🧪", 60, 50, 0f, 0.04f, Tech.NEBELKUNDE, "Fluch: Helden im Umkreis heilen nicht und siechen dahin|Curse: heroes nearby cannot heal and waste away", null, DefenseKind.CURSE),
+    BLUTTURM("Blutturm|Blood Tower", "🩸", 80, 60, 0f, 0.04f, Tech.KERZENWACHS, "Saugt dem nächsten Helden Blut aus und heilt damit Kreaturen|Drains the nearest hero's blood and heals creatures with it", null, DefenseKind.DRAIN),
+    PFAHLWALD("Pfahlwald|Forest of Stakes", "🪓", 70, 20, 0f, 0.07f, Tech.MAHNMALE, "Ein Wald aus Pfählen: Helden verletzen sich schwer, Feinde fürchten ihn|A forest of stakes: heroes are badly hurt, enemies dread it", null, DefenseKind.THORNS, 2.2f),
+    SPUKTURM("Spukturm|Haunted Tower", "👻", 65, 40, 0f, 0.05f, Tech.NEBELKUNDE, "Gespenster treiben Helden in weitem Umkreis in die Irre|Ghosts lead heroes astray over a wide area", null, DefenseKind.DREAD, 1.4f);
     val label: String get() = bi(labelRaw)
     val info: String get() = bi(infoRaw)
     /** Wird nicht als Bauwerk auf ein Feld gesetzt, sondern verändert das Feld (Brücke) oder legt sich darüber (Straße). */
     val overlay: Boolean get() = this == BRUECKE || this == STRASSE
     /** Muss an tiefem Wasser stehen. */
-    val needsWater: Boolean get() = this == WERFT || this == WASSERBRUT
+    val needsWater: Boolean get() = this == WERFT || this == WASSERBRUT || this == ZUGBRUECKE
+    /** Burganlage oder sagenhafte Verteidigung: ein Verteidigungsbau, den jede Fraktion errichten darf. */
+    val castle: Boolean get() = faction == null && defense != null
+    /** Sagenhafte Verteidigung (Zauber, Drachen, Frost, Fluch, Blut) – ein Teil der Burganlagen. */
+    val legend: Boolean get() = castle && ordinal >= ZAUBERTURM.ordinal
 }
 
 /** Der Gegenwert einer Einheit in Gold (für Söldnerpreise und Beute). */
 val Body.goldValue: Int get() = when (tier) { 1 -> 40; 2 -> 100; 3 -> 220; else -> 600 }
 
-/** Die Wirkung einer Falle. Alle Fraktions-Fallen nutzen eine dieser sechs Wirkungen. */
-enum class TrapEffect { SPIKES, SPARK, MIST, CHAIN, BURN, SNARE }
+/**
+ * Die Wirkung einer Falle. Alle Fraktions-Fallen nutzen eine der ersten sechs Wirkungen;
+ * PITCH (Pechgraben: brennt neben einem Feuerkorb) und FROST gehören zu den Burg- und Sagenfallen.
+ */
+enum class TrapEffect { SPIKES, SPARK, MIST, CHAIN, BURN, SNARE, PITCH, FROST }
 
 enum class TrapType(
     private val labelRaw: String, val icon: String, val basalt: Int, val uses: Int, val requires: Tech,
     private val infoRaw: String, val effect: TrapEffect, val faction: Faction? = null,
+    /** Schadensfaktor (1 = wie die Grundfallen). */
+    val power: Float = 1f,
 ) {
     SPIESS("Spießgrube|Spike Pit", "▲", 20, 3, Tech.FALLENBAU, "30 Schaden|30 damage", TrapEffect.SPIKES, Faction.BUND),
     FUNKEN("Funkenfeld|Spark Field", "✦", 25, 5, Tech.FALLENBAU, "Verlangsamt, 8 Feuerschaden|Slows, 8 fire damage", TrapEffect.SPARK),
@@ -215,7 +289,23 @@ enum class TrapType(
     KOTFELD("Kotfeld|Guano Field", "☁", 25, 3, Tech.NEBELKUNDE, "Helden verlieren 4 s die Sicht|Heroes are blinded 4 s", TrapEffect.MIST, Faction.TAUBEN),
     SEHNSUCHTSNETZ("Sehnsuchtsnetz|Longing Snare", "💗", 28, 4, Tech.NEBELKUNDE, "Fesselt und raubt Heilung: 2 s Stun|Binds and steals healing: 2 s stun", TrapEffect.SNARE, Faction.LIEBESWESEN),
     JAGUARFALLE("Jaguarfalle|Jaguar Trap", "🐆", 28, 4, Tech.NEBELKUNDE, "Der Jaguargeist hält Helden fest und raubt Heilung|The jaguar spirit holds heroes and steals healing", TrapEffect.SNARE, Faction.LATEINAMERIKA),
-    BIERFALLE("Bierfalle|Beer Trap", "🍺", 29, 3, Tech.NEBELKUNDE, "Bierdunst: Helden irren 4 s|Beer fumes: heroes wander 4 s", TrapEffect.MIST, Faction.BAYERN);
+    BIERFALLE("Bierfalle|Beer Trap", "🍺", 29, 3, Tech.NEBELKUNDE, "Bierdunst: Helden irren 4 s|Beer fumes: heroes wander 4 s", TrapEffect.MIST, Faction.BAYERN),
+
+    // ---------- Burgfallen (für alle) ----------
+    FALLGRUBE("Fallgrube|Killing Pit", "▼", 18, 2, Tech.FALLENBAU, "Verdeckte Grube: 36 Schaden|Hidden pit: 36 damage", TrapEffect.SPIKES, null, 1.2f),
+    PECHGRABEN("Pechgraben|Pitch Ditch", "🛢", 22, 4, Tech.FALLENBAU, "Pech bremst 5 s; mit Feuerkorb in der Nähe brennt es lichterloh|Pitch slows 5 s; with a brazier nearby it bursts into flame", TrapEffect.PITCH),
+    ROLLSTAEMME("Rollende Stämme|Rolling Logs", "🪵", 28, 2, Tech.FALLENBAU, "Brennende Stämme rollen heran: 42 Schaden|Logs roll down: 42 damage", TrapEffect.SPIKES, null, 1.4f),
+    BAERENFALLE("Bärenfalle|Bear Trap", "⛓", 20, 3, Tech.FALLENBAU, "Eisenzähne halten Helden 2,5 s fest|Iron jaws hold heroes 2.5 s", TrapEffect.CHAIN, null, 1.3f),
+    BRANDFASS("Brandfass|Fire Barrel", "🛢", 30, 2, Tech.NEBELKUNDE, "Explodiert: Helden brennen 3 s, 8 Feuerschaden sofort|Explodes: heroes burn 3 s, 8 fire damage at once", TrapEffect.BURN, null, 1.4f),
+
+    // ---------- Sagenfallen (für alle) ----------
+    FROSTRUNE("Frostrune|Frost Rune", "❄", 26, 4, Tech.NEBELKUNDE, "Friert Helden 1 s ein und bremst sie 4 s|Freezes heroes 1 s and slows them 4 s", TrapEffect.FROST),
+    FLUCHRUNE("Fluchrune|Curse Rune", "☠", 28, 4, Tech.NEBELKUNDE, "Lähmt 2 s, sperrt Heilung|Stuns 2 s, blocks healing", TrapEffect.SNARE, null, 1.3f),
+    FEUERRUNE("Feuerrune|Fire Rune", "🔥", 34, 3, Tech.WURZELBUND, "Runenfeuer: Helden brennen 3 s, starker Schaden|Rune fire: heroes burn 3 s, heavy damage", TrapEffect.BURN, null, 1.8f),
+    IRRLICHT("Irrlicht|Will-o'-the-Wisp", "✧", 26, 4, Tech.NEBELKUNDE, "Ein Licht lockt Helden 4 s in die Irre|A light lures heroes astray for 4 s", TrapEffect.MIST);
+    /** Burgfalle oder Sagenfalle (für alle Fraktionen). */
+    val castle: Boolean get() = ordinal >= FALLGRUBE.ordinal
+    val legend: Boolean get() = ordinal >= FROSTRUNE.ordinal
     val label: String get() = bi(labelRaw)
     val info: String get() = bi(infoRaw)
 }

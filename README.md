@@ -1026,6 +1026,40 @@ Die vorgefertigten Helden folgen derselben Rechnung. Du kannst bis zu 12 eigene 
 
 Noch nicht umgesetzt (Ideen für später): automatisches Matchmaking (Mitspieler treten bisher per Raumcode bei, freie Sitze übernimmt die KI) und Echtgeld gegen Technologiestrang.
 
+## Neu: Burganlagen und sagenhafte Verteidigung
+
+Im Baumenü stehen zwei neue Abschnitte, die **jede Fraktion** bauen darf – klassische Burgverteidigung nach dem Vorbild
+der Burgenbauspiele, dazu Sagenbauten mit Magie, Drachen, Frost, Fluch und Blut. Viele Anlagen brauchen Forschung
+(Fallenbau, Stollenbau, Nebelkunde, Gesangskunst, Mahnmale, Wurzelbund). Alle haben eigene Pixelbilder, die meisten
+mit zweitem Bild (Flammen, Wasser, Eis und Zauber flackern).
+
+**Burganlagen (19):**
+
+| Bau | Wirkung |
+|---|---|
+| Holzpalisade · Zinnenmauer | Kreaturen dahinter nehmen 18 % bzw. 30 % weniger Schaden (der stärkste Wall zählt) |
+| Torhaus · Zugbrücke · Fallgitter | halten Helden am Bau alle 3 s fest (1 s · 1,2 s · 1,5 s); die Zugbrücke steht am Wasser |
+| Burggraben | Helden waten langsam hindurch (weiter Umkreis) |
+| Ausguck · Mauerturm · Wehrturm · Viereckturm · Rundturm | Pfeile auf den nächsten Helden, je größer der Turm, desto stärker und weiter |
+| Steinschleuder · Tribok | alle 3 s ein Stein mit Flächenschaden auf Heldengruppen, trifft nicht im Nahbereich |
+| Balliste · Feuerballiste | schwerer Bolzen alle 2 s in großer Reichweite; die Feuerballiste setzt in Brand |
+| Ölkessel | siedendes Öl verbrüht alle Helden dicht am Bau und setzt sie in Brand |
+| Feuerkorb | entzündet verlangsamte Helden – zusammen mit Pechgraben, Burggraben oder Pechgrube |
+| Hundezwinger | Kampfhunde beißen bis zu zwei Helden und bremsen sie |
+| Mörderlöcher | Speere und Steine von oben auf Helden direkt am Bau |
+
+**Sagenhafte Verteidigung (10):** Zauberturm (Kettenblitz auf bis zu drei Helden), Heiliger Steinkreis (starke
+Heilung), Drachenhorst (Feueratem auf eine ganze Gruppe), Frostturm (Kälte bremst und verletzt), Eiswall (40 % weniger
+Schaden), Wolfsbau (Werwolfrudel), Hexenkessel (Fluch: keine Heilung, Siechtum), Blutturm (saugt Helden aus und heilt
+damit Kreaturen), Pfahlwald (schwere Dornen, viel Furcht), Spukturm (Gespenster verwirren im weiten Umkreis).
+
+**Neue Fallen (9):** Fallgrube (36 Schaden), **Pechgraben** (bremst 5 s – liegt ein Feuerkorb in 5 Feldern, geht das
+Pech in Flammen auf und steckt Nachbarn an), Rollende Stämme (42 Schaden), Bärenfalle, Brandfass, Frostrune (friert
+ein), Fluchrune, Feuerrune und Irrlicht.
+
+Im Online-Spiel überträgt jedes Gebiet jetzt bis zu 88 Bau- und Raumarten (vorher 62); ältere Fassungen sehen die neuen
+Bauten einfach als leeres Feld.
+
 ## Neu: Mechaniken, Figuren, Wendungen
 
 - **Adern im Fels:** Goldadern (+30 Gold) und Seelenkristalle (+20 Essenz, nähren den Traum) liegen verstreut im Berg.

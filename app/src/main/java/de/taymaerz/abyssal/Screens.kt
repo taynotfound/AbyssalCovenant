@@ -339,7 +339,15 @@ class Screens(private val a: MainActivity) {
         s.para(tr("Bauten stehen auf einem freien Gangfeld und wirken sofort: Unterhaltung hebt die Hingabe, Abschreckung die Furcht.", "Buildings stand on a free corridor tile and work at once: entertainment raises devotion, intimidation raises fear."))
         val houses = worksTypes.filter { g.buildingCount(it) > 0 }
         if (houses.isNotEmpty()) s.add(buttons(*houses.map { h -> Ui.button(a, h.label, primary = false) { works(h) } }.toTypedArray()))
-        for (b in BuildingType.entries.filter { it.faction == null || it.faction in g.ownedFactions() }.sortedBy { if (it.faction == null || it.faction == g.faction) 0 else 1 }) {
+        var group = 0
+        for (b in BuildingType.entries.filter { it.faction == null || it.faction in g.ownedFactions() }.sortedBy { buildingGroup(it) }) {
+            if (buildingGroup(b) != group) {
+                group = buildingGroup(b)
+                when (group) {
+                    1 -> s.section(tr("Burganlagen", "Castle Defences"))
+                    2 -> s.section(tr("Sagenhafte Verteidigung", "Legendary Defences"))
+                }
+            }
             foreignHeader(s, b.faction)
             val locked = b.requires?.let { !g.has(it) } ?: false
             val count = when (b) {
@@ -364,12 +372,35 @@ class Screens(private val a: MainActivity) {
         }
     }
 
+    /** Reihenfolge im Baumenü: eigene und allgemeine Bauten, Burganlagen, sagenhafte Verteidigung, übernommene Völker. */
+    private fun buildingGroup(b: BuildingType) = when {
+        b.legend -> 2
+        b.castle -> 1
+        b.faction == null || b.faction == g.faction -> 0
+        else -> 3
+    }
+
+    private fun trapGroup(t: TrapType) = when {
+        t.legend -> 2
+        t.castle -> 1
+        t.faction == null || t.faction == g.faction -> 0
+        else -> 3
+    }
+
     private fun buildTraps(s: Sheet) {
         lastForeign = null
         val workshop = g.roomWorks(RoomType.WERKSTATT)
         s.para(if (workshop) tr("Fallen liegen auf Gangfeldern und lösen bei Helden aus. Wichtel reparieren leere Fallen in der Werkstatt.", "Traps lie on corridor tiles and trigger on heroes. Imps repair spent traps in the workshop.")
         else tr("Fallen brauchen eine Werkstatt mit mindestens $MIN_ROOM_TILES Feldern.", "Traps need a workshop of at least $MIN_ROOM_TILES tiles."), if (workshop) Pal.DIM else Pal.EMBER)
-        for (t in TrapType.entries.filter { it.faction == null || it.faction in g.ownedFactions() }.sortedBy { if (it.faction == null || it.faction == g.faction) 0 else 1 }) {
+        var group = 0
+        for (t in TrapType.entries.filter { it.faction == null || it.faction in g.ownedFactions() }.sortedBy { trapGroup(it) }) {
+            if (trapGroup(t) != group) {
+                group = trapGroup(t)
+                when (group) {
+                    1 -> s.section(tr("Burgfallen", "Castle Traps"))
+                    2 -> s.section(tr("Sagenfallen", "Legendary Traps"))
+                }
+            }
             foreignHeader(s, t.faction)
             val locked = !g.has(t.requires) || !workshop
             s.add(Ui.card(a, trapPreview(t), t.label, tr("${t.info} · ${t.uses} Ladungen", "${t.info} · ${t.uses} charges") + if (!g.has(t.requires)) tr("\nBraucht Forschung: ${t.requires.label}.", "\nNeeds research: ${t.requires.label}.") else "",
