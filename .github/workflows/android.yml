@@ -34,6 +34,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: herzstein-apk
+          retention-days: 3
           path: abyssal-covenant-poc.apk
 
       - name: Versionsnummer für die Update-Prüfung berechnen
@@ -77,6 +78,7 @@ jobs:
         if: always()
         with:
           name: herzstein-screens
+          retention-days: 3
           path: |
             docs/screenshots
             app/build/gag-frames
