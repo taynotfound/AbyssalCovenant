@@ -248,7 +248,7 @@ Titelbild → **Krieg der Dörfer**. Gespielt wird auf einem Gerät, gegen die K
 - **KI-Sitze** zieht jedes verbundene Gerät, nicht nur der Gastgeber – verlässt der Gastgeber das Spiel, läuft der Krieg weiter.
 - **Lagerfeuer:** Chat mit Schnellrufen („Gnade!“, „Rache!“, „Gut gespielt“, „Verräter!“).
 - **Du bist am Zug:** eine Android-Benachrichtigung, solange die App im Hintergrund läuft; auf Wunsch zusätzlich ein eigenes **ntfy**-Thema für Push-Nachrichten bei geschlossener App.
-- **Rangliste:** Online-Kriege werden mit Elo gewertet (jeder Platz gegen jeden, die KI ist ein Gegner wie jeder andere).
+- **Rangliste:** Online-Kriege werden mit Elo gewertet (jeder Platz gegen jeden, die KI ist ein Gegner wie jeder andere). Gewertet wird, wenn alle Menschen am Tisch oder eine Mehrheit von mindestens zweien dasselbe Ergebnis melden.
 - **Zurück in Raum …** holt einen nach einem Neustart der App wieder in den eigenen Sitz.
 
 **So funktioniert online:** Der Server rechnet nichts vom Spiel. Er hält je Raum nur Seed, Regeln, Sitze, Chat und die
@@ -261,7 +261,9 @@ abgelaufener Zugzeit). Ein Test spielt einen ganzen Krieg mit zwei „Geräten�
 
 `server/index.js`, Node ≥ 18, keine Abhängigkeiten. Port aus `SERVER_PORT` (Pelican/Pterodactyl) oder `PORT`, sonst 2530.
 Räume und Rangliste liegen in `server/data/` (bzw. `DATA_DIR`) und überstehen Neustarts; Räume verschwinden nach drei
-Stunden ohne Bewegung, Fernpartien nach zwei Wochen. Für Zug-Nachrichten `NTFY_URL` (und bei geschütztem ntfy `NTFY_TOKEN`) setzen.
+Stunden ohne Bewegung, Fernpartien nach zwei Wochen, nie gestartete Räume nach 30 Minuten ohne jemanden in der Lobby. Eine
+Anfragebremse je Adresse schützt vor Fluten und dem Raten von Codes; `TRUST_PROXY=1` nur hinter einem eigenen Reverse-Proxy
+setzen (dann zählt die letzte Adresse aus `X-Forwarded-For`). Für Zug-Nachrichten `NTFY_URL` (und bei geschütztem ntfy `NTFY_TOKEN`) setzen.
 
 ```
 cd server && npm test && node index.js

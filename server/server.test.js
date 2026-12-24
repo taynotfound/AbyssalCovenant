@@ -12,10 +12,12 @@ async function withServer(fn) {
   srv.reset();
   await new Promise((r) => srv.server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${srv.server.address().port}`;
-  const call = async (method, p, body) => {
-    const res = await fetch(base + p, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const raw = async (method, p, body, headers = {}) => {
+    const res = await fetch(base + p, { method, headers: { 'Content-Type': 'application/json', ...headers }, body });
     return [res.status, await res.json()];
   };
+  const call = (method, p, body, headers) => raw(method, p, body ? JSON.stringify(body) : undefined, headers);
+  call.raw = raw;
   try { await fn(call); } finally { await new Promise((r) => srv.server.close(r)); }
 }
 
@@ -57,7 +59,7 @@ test('Raum erstellen, beitreten, starten, Züge in Reihenfolge', () => withServe
 
   const [, v] = await call('GET', `/rooms/${code}?since=1`);
   assert.equal(v.total, 3);
-  assert.deepEqual(v.moves, [{ seat: 1, move: 'pact:2' }, { seat: 2, move: 'muster' }]);
+  assert.deepEqual(v.moves, [{ seat: 1, move: 'pact:2' }, { seat: 2, move: 'muster', ai: true }], 'KI-Züge sind gekennzeichnet');
   const raw = JSON.stringify(v);
   assert.ok(!raw.includes(host.token) && !raw.includes(host.topic), 'keine Tokens und Themen nach außen');
 
@@ -118,14 +120,20 @@ test('Ergebnis und Rangliste', () => withServer(async (call) => {
   assert.equal((await call('POST', `/rooms/${code}/result`, { token: host.token, order: [1, 0, 2, 3] }))[0], 409, 'zu kurz');
   for (let i = 0; i < 8; i++) await call('POST', `/rooms/${code}/move`, { token: host.token, seat: 0, index: i, move: 'muster' });
   assert.equal((await call('POST', `/rooms/${code}/result`, { token: host.token, order: [1, 1, 2, 3] }))[0], 400);
-  const [s, r] = await call('POST', `/rooms/${code}/result`, { token: guest.token, order: [1, 0, 2, 3] });
+  // Eine Meldung allein wertet noch nichts – die Antwort hat aber dieselbe Form wie immer.
+  const [s1, first] = await call('POST', `/rooms/${code}/result`, { token: guest.token, order: [1, 0, 2, 3] });
+  assert.equal(s1, 200);
+  assert.deepEqual(first.leaderboard, []);
+  assert.equal((await call('POST', `/rooms/${code}/result`, { token: guest.token, order: [1, 0, 2, 3] }))[1].leaderboard.length, 0, 'dieselbe Stimme zählt nicht doppelt');
+  const [s, r] = await call('POST', `/rooms/${code}/result`, { token: host.token, order: [1, 0, 2, 3] });
   assert.equal(s, 200);
   assert.equal(r.leaderboard[0].name, 'Mia');
   assert.ok(r.leaderboard[0].rating > 1000);
   assert.equal(r.leaderboard[1].name, 'Tay');
   assert.ok(r.leaderboard[1].rating < r.leaderboard[0].rating, 'Platz 2 unter Platz 1');
   assert.ok(!r.leaderboard.some((e) => e.name === 'KI'), 'die KI steht nicht in der Rangliste');
-  // Zweite Meldung zählt nicht doppelt.
+  assert.deepEqual(Object.keys(r.leaderboard[0]).sort(), ['games', 'name', 'rating', 'wins']);
+  // Eine weitere Meldung zählt nicht doppelt.
   const before = r.leaderboard[0].rating;
   const [, again] = await call('POST', `/rooms/${code}/result`, { token: host.token, order: [0, 1, 2, 3] });
   assert.equal(again.already, true);
@@ -245,4 +253,212 @@ test('PvP: Lobby, Start, Gebiete austauschen', () => withServer(async (call) => 
   await call('POST', `/pvp/${host.code}/close`, { token: host.token });
   [, v] = await call('GET', `/pvp/${host.code}`);
   assert.equal(v.closed, true);
+}));
+
+/** Raum mit [names.length] Menschen, gestartet und mit genug Zügen für ein Ergebnis. */
+async function playedRoom(call, names, seats = names.map(() => ({}))) {
+  const [, host] = await call('POST', '/rooms', { name: names[0], seats });
+  const code = host.room.code;
+  const tokens = [host.token];
+  for (const name of names.slice(1)) tokens.push((await call('POST', `/rooms/${code}/join`, { name }))[1].token);
+  await call('POST', `/rooms/${code}/start`, { token: host.token });
+  for (let i = 0; i < seats.length * 2; i++) await call('POST', `/rooms/${code}/move`, { token: host.token, seat: 0, index: i, move: 'muster' });
+  const report = async (i, order) => (await call('POST', `/rooms/${code}/result`, { token: tokens[i], order }))[1];
+  return { code, tokens, report };
+}
+
+test('Kaputte Anfragen werden abgelehnt, der Server läuft weiter', () => withServer(async (call) => {
+  const code = (await room(call)).room.code;
+  const coop = (await call('POST', '/coop', { name: 'Tay' }))[1].code;
+  const pvp = (await call('POST', '/pvp', { name: 'Tay' }))[1].code;
+  const big = JSON.stringify({ name: 'x'.repeat(20000) });
+  const paths = ['/rooms', '/coop', '/pvp', `/rooms/${code}/join`, `/coop/${coop}/join`, `/pvp/${pvp}/join`];
+  for (const p of paths) for (const body of ['{', 'null', '[]', '[{}]', '"x"', '7', big]) {
+    const [s, o] = await call.raw('POST', p, body);
+    assert.equal(s, body === big ? 413 : 400, `${p} ${body.slice(0, 10)}`);
+    assert.equal(typeof o.error, 'string');
+    assert.equal((await call('GET', '/health'))[0], 200);
+  }
+  assert.equal((await call.raw('POST', `/coop/${coop}/state`, 'x'.repeat(900 * 1024)))[0], 413);
+  for (const p of [`/rooms/${code}`, `/coop/${coop}`, `/pvp/${pvp}`]) for (const word of ['toString', 'constructor', '__proto__', 'hasOwnProperty']) {
+    assert.equal((await call('POST', `${p}/${word}`, {}))[0], 404, `${p}/${word}`);
+    assert.equal((await call('GET', '/health'))[0], 200);
+  }
+  assert.equal((await call('POST', `/pvp/${pvp}/join`, { name: 'Mia' }))[0], 200);
+}));
+
+test('Rangliste: nur übereinstimmende Meldungen mehrerer Menschen zählen', () => withServer(async (call) => {
+  // Allein gegen die KI: beendet, aber nicht gewertet.
+  const solo = await playedRoom(call, ['Tay'], [{}, { ai: true }]);
+  assert.deepEqual((await solo.report(0, [0, 1])).leaderboard, []);
+  assert.equal((await call('GET', `/rooms/${solo.code}`))[1].finished, true);
+  // Zwei Menschen, zwei Meinungen: keine Wertung, auch nicht später.
+  const split = await playedRoom(call, ['Tay', 'Mia']);
+  await split.report(0, [0, 1]);
+  assert.deepEqual((await split.report(1, [1, 0])).leaderboard, []);
+  assert.equal((await split.report(1, [0, 1])).already, true);
+  // Drei Menschen: zwei gleiche Meldungen genügen, ein Lügner ändert nichts.
+  const three = await playedRoom(call, ['Tay', 'Mia', 'Ole']);
+  await three.report(2, [2, 0, 1]);
+  assert.equal((await three.report(0, [0, 1, 2])).leaderboard.length, 0);
+  const { leaderboard } = await three.report(1, [0, 1, 2]);
+  assert.deepEqual(leaderboard.map((e) => e.name), ['Tay', 'Mia', 'Ole']);
+  // Vier Menschen: zwei gleiche sind keine Mehrheit.
+  const four = await playedRoom(call, ['A', 'B', 'C', 'D']);
+  await four.report(0, [0, 1, 2, 3]);
+  assert.equal((await four.report(1, [0, 1, 2, 3])).pending, true);
+  assert.equal((await four.report(2, [0, 1, 2, 3])).pending, undefined);
+  assert.equal(srv.board.get('A').games, 1);
+}));
+
+test('Ein Sitz namens __proto__ ist nur ein Name', () => withServer(async (call) => {
+  for (const name of ['__proto__', 'constructor']) {
+    const r = await playedRoom(call, [name, 'Mia']);
+    await r.report(0, [0, 1]);
+    const { leaderboard } = await r.report(1, [0, 1]);
+    assert.ok(leaderboard.find((e) => e.name === name).rating > 1000);
+    assert.ok(leaderboard.every((e) => Number.isFinite(e.rating)));
+  }
+  assert.equal({}.rating, undefined);
+  assert.equal(Object.games, undefined);
+  const before = (await call('GET', '/leaderboard'))[1];
+  srv.flush(); srv.reset(); srv.load();
+  assert.deepEqual((await call('GET', '/leaderboard'))[1], before, 'übersteht Speichern und Laden');
+}));
+
+test('Alte und beschädigte Ranglisten werden gelesen, die Größe ist begrenzt', () => withServer(async (call) => {
+  const file = path.join(process.env.DATA_DIR, 'leaderboard.json');
+  const old = { Tay: { rating: 1100, games: 3, wins: 2 }, Kaputt: { rating: null, games: null, wins: 1 }, Leer: null };
+  for (let i = 0; i < 6000; i++) old[`n${i}`] = { rating: 1000, games: 1, wins: 0 };
+  fs.writeFileSync(file, JSON.stringify(old));
+  srv.load();
+  assert.deepEqual((await call('GET', '/leaderboard'))[1].leaderboard[0], { name: 'Tay', rating: 1100, games: 3, wins: 2 });
+  assert.equal(srv.board.get('Kaputt').rating, 1000);
+  const r = await playedRoom(call, ['Tay', 'Mia']);
+  await r.report(0, [1, 0]); await r.report(1, [1, 0]);
+  assert.equal(srv.board.size, 5000);
+  assert.equal(srv.board.get('Tay').games, 4, 'wer gerade gespielt hat, bleibt');
+  fs.unlinkSync(file);
+}));
+
+test('Anfragebremse: Eröffnen, Codes raten, Fluten – laufende Partien bleiben erreichbar', () => withServer(async (call) => {
+  const code = (await room(call)).room.code;
+  const other = (await call('POST', '/coop', { name: 'Tay' }))[1].code;
+  // Eröffnen: ein Vorrat von 20, davon höchstens 12 offene Koop-Partien
+  const made = [];
+  for (let i = 0; i < 25; i++) made.push((await call('POST', '/coop', { name: 'x' }))[0]);
+  assert.equal(made.filter((s) => s === 200).length, 11);
+  assert.ok(made.slice(11).every((s) => s === 429));
+  assert.equal(srv.coops.size, 12);
+  // Codes raten
+  const tries = [];
+  for (let i = 0; i < 40; i++) tries.push((await call('GET', `/rooms/ZZZ${'ABCDEFGH'[i >> 3]}${'ABCDEFGH'[i & 7]}`))[0]);
+  assert.equal(tries.filter((s) => s === 404).length, 30);
+  assert.equal(tries.at(-1), 429);
+  assert.equal((await call('GET', `/rooms/${code}`))[0], 200, 'der eigene Raum geht weiter');
+  assert.equal((await call('GET', `/coop/${other}`))[0], 200);
+  // Ein fremder Code verrät sich nicht: 429 wie bei einem falschen
+  srv.rooms.set('FREMD', { ...srv.rooms.get(code), code: 'FREMD' });
+  assert.equal((await call('GET', '/rooms/FREMD'))[0], 429);
+  srv.rooms.delete('FREMD');
+  // Fluten
+  let flooded = 0;
+  for (let i = 0; i < 1500; i++) if ((await call('GET', '/health'))[0] === 429) flooded++;
+  assert.ok(flooded > 0);
+}));
+
+test('Anfragebremse: vier Mitspieler hinter einem Anschluss merken nichts davon', () => withServer(async (call) => {
+  // Zehn Minuten Spiel zu viert: je Sekunde alle Abfragen der App plus reichlich Kartenbefehle, die Uhr läuft im Zeitraffer.
+  const real = Date.now;
+  let now = real();
+  Date.now = () => now;
+  try {
+    const [, host] = await call('POST', '/coop', { name: 'Tay' });
+    const [, g] = await call('POST', `/coop/${host.code}/join`, { name: 'Mia' });
+    for (let sec = 0; sec < 600; sec++) {
+      now += 1000;
+      const jobs = [call('POST', `/coop/${host.code}/state`, { token: host.token, state: 'x', after: 1e9 })];
+      for (let k = 0; k < 3; k++) jobs.push(call('GET', `/coop/${host.code}?since=0`));
+      for (let k = 0; k < 6; k++) jobs.push(call('POST', `/coop/${host.code}/cmd`, { token: g.token, cmd: 'dig:1,1,1' }));
+      for (const [s] of await Promise.all(jobs)) assert.equal(s, 200);
+    }
+  } finally { Date.now = real; }
+}));
+
+test('Adresse: X-Forwarded-For zählt nur mit TRUST_PROXY, IPv6 je /64, Speicher begrenzt', () => withServer(async (call) => {
+  const from = (remoteAddress, xff) => srv.addressOf({ socket: { remoteAddress }, headers: xff ? { 'x-forwarded-for': xff } : {} });
+  assert.equal(from('1.2.3.4', '9.9.9.9'), '1.2.3.4');
+  assert.equal(from('::ffff:1.2.3.4'), '1.2.3.4');
+  assert.equal(from('2001:db8:1:2:3:4:5:6'), from('2001:0DB8:1:2::9'));
+  assert.notEqual(from('2001:db8:1:2::1'), from('2001:db8:1:3::1'));
+  const { execFileSync } = require('child_process');
+  const script = "const s=require('./index.js');console.log(s.addressOf({socket:{remoteAddress:'10.0.0.1'},headers:{'x-forwarded-for':'6.6.6.6, 5.5.5.5'}}))";
+  const out = execFileSync(process.execPath, ['-e', script], { cwd: __dirname, env: { ...process.env, TRUST_PROXY: '1' } });
+  assert.equal(String(out).trim(), '5.5.5.5', 'die letzte Adresse stammt vom eigenen Proxy');
+  for (let i = 0; i < 10001; i++) srv.clients.set(`x${i}`, {});
+  await call('GET', '/health');
+  assert.ok(srv.clients.size <= 10002);
+}));
+
+test('Nie gestartete Räume verschwinden nach 30 Minuten, laufende Fernpartien nicht', () => withServer(async (call) => {
+  const old = 40 * 60 * 1000;
+  const idle = await room(call, { turnSeconds: 86400 });
+  const open = await room(call, { turnSeconds: 86400 });
+  const running = await room(call, { turnSeconds: 86400 });
+  await call('POST', `/rooms/${running.room.code}/start`, { token: running.token });
+  for (const h of [idle, open, running]) srv.rooms.get(h.room.code).touched -= old;
+  await call('GET', `/rooms/${open.room.code}`); // jemand wartet noch in der Lobby
+  await call('GET', '/rooms');
+  assert.deepEqual([...srv.rooms.keys()].sort(), [open.room.code, running.room.code].sort());
+  srv.rooms.get(running.room.code).touched -= 10 * 24 * 60 * 60 * 1000;
+  srv.sweep();
+  assert.ok(srv.rooms.has(running.room.code), 'zwei Wochen Frist');
+}));
+
+test('Zugflut: ein Gerät kann die Zugliste nicht füllen', () => withServer(async (call) => {
+  const [, host] = await call('POST', '/rooms', { name: 'Tay', seats: [{}, { ai: true }] });
+  await call('POST', `/rooms/${host.room.code}/start`, { token: host.token });
+  let ok = 0;
+  for (let i = 0; i < 600; i++) if ((await call('POST', `/rooms/${host.room.code}/move`, { token: host.token, seat: 1, index: ok, move: 'muster' }))[0] === 200) ok++;
+  assert.ok(ok >= 200 && ok < 300, `${ok} angenommen`);
+  // Auch mit Geduld: höchstens 400 am Stück für fremde Sitze, danach muss jemand anderes oder der eigene Sitz ziehen.
+  const real = Date.now;
+  let now = real();
+  Date.now = () => now;
+  try {
+    for (let i = 0; i < 400; i++) { now += 1000; if ((await call('POST', `/rooms/${host.room.code}/move`, { token: host.token, seat: 1, index: ok, move: 'muster' }))[0] === 200) ok++; }
+    assert.equal(ok, 400);
+    assert.equal((await call('POST', `/rooms/${host.room.code}/move`, { token: host.token, seat: 0, index: ok, move: 'muster' }))[0], 200);
+    assert.equal((await call('POST', `/rooms/${host.room.code}/move`, { token: host.token, seat: 1, index: ok + 1, move: 'muster' }))[0], 200);
+  } finally { Date.now = real; }
+}));
+
+test('PvP: Taten nur mit steigender Nummer und in Maßen; Token auch im Kopf', () => withServer(async (call) => {
+  const [, host] = await call('POST', '/pvp', { name: 'Tay' });
+  const [, mia] = await call('POST', `/pvp/${host.code}/join`, { name: 'Mia' });
+  assert.equal((await call('GET', `/pvp/${host.code}`, undefined, { 'X-Token': mia.token }))[1].you, 1);
+  assert.equal((await call('GET', `/pvp/${host.code}`, undefined, { 'X-Token': 'falsch' }))[1].you, undefined);
+  await call('POST', `/pvp/${host.code}/start`, { token: host.token });
+  const act = (id, name = '') => ({ id, to: 1, kind: 'raid', kills: 5, name });
+  const sync = async (acts) => {
+    const [s, v] = await call('POST', `/pvp/${host.code}/state`, { token: host.token, info: { day: 1, acts } });
+    assert.equal(s, 200);
+    return v.players[0].info.acts.map((a) => a.id);
+  };
+  const flood = Array.from({ length: 20 }, (_, i) => act(i + 1));
+  assert.deepEqual(await sync(flood), [1, 2, 3, 4], 'der Rest wird still zurückgestellt');
+  assert.deepEqual(await sync(flood), [1, 2, 3, 4]);
+  srv.pvps.get(host.code).players[0].actPace.at -= 10 * 1000;
+  assert.deepEqual(await sync(flood), [1, 2, 3, 4, 5], 'später geht die nächste durch');
+  srv.pvps.get(host.code).players[0].actPace.at -= 60 * 1000;
+  assert.deepEqual(await sync([act(3, 'anders'), act(9)]), [3, 9]);
+  assert.deepEqual(await sync([act(8), act(9)]), [9], 'kleinere Nummern kommen nicht nach');
+}));
+
+test('Koop: Budget für Stände bremst nur übergroße', () => withServer(async (call) => {
+  const [, host] = await call('POST', '/coop', { name: 'Tay' });
+  for (let i = 0; i < 90; i++) srv.coops.set(`F${i}`, { state: 'x'.repeat(750 * 1024), touched: Date.now(), guests: [], version: 1, host: {} });
+  const up = async (n) => (await call('POST', `/coop/${host.code}/state`, { token: host.token, state: 'x'.repeat(n) }))[0];
+  assert.equal(await up(20000), 200, 'ein echter Stand passt immer');
+  assert.equal(await up(700 * 1024), 503);
 }));

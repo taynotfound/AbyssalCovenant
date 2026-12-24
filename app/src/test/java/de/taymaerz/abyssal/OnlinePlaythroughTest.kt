@@ -75,7 +75,12 @@ class OnlinePlaythroughTest {
         fun sync(d: Device) {
             val r = Online.room(Online.request(url, "GET", "/rooms/$code?since=${d.applied}", null))
             assertEquals(d.applied, r.since)
-            for (m in r.moves) { d.war.play(m.seat, VillageWar.Move.decode(m.move)!!); d.applied++ }
+            for (m in r.moves) {
+                // Gerät b spielt den mitgeschickten Zug (ältere App), Gerät a rechnet KI-Züge selbst nach (neuere App).
+                val sent = VillageWar.Move.decode(m.move)!!
+                if (d.seat == 0 && m.ai) assertEquals("gleiche Lage, gleicher Zug", sent, VillageWarAi.decide(d.war))
+                d.war.play(m.seat, sent); d.applied++
+            }
         }
 
         var turns = 0
@@ -107,7 +112,9 @@ class OnlinePlaythroughTest {
         assertEquals(a.war.winner?.player, b.war.winner?.player)
 
         val order = JSONArray(a.war.standings().map { a.war.indexOf(it) })
-        val ranks = Online.request(url, "POST", "/rooms/$code/result", JSONObject().put("token", b.token).put("order", order)).getJSONArray("leaderboard")
+        fun report(d: Device) = Online.request(url, "POST", "/rooms/$code/result", JSONObject().put("token", d.token).put("order", order)).getJSONArray("leaderboard")
+        assertEquals("eine Meldung allein wertet nicht", 0, report(b).length())
+        val ranks = report(a)
         val names = (0 until ranks.length()).map { ranks.getJSONObject(it).getString("name") }
         assertTrue(names.containsAll(listOf("Tay", "Mia")))
     }

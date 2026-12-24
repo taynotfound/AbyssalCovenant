@@ -52,8 +52,17 @@ object TurnAlerts {
         ctx.getSystemService(NotificationManager::class.java)?.cancel(ID)
     }
 
+    private val TOPIC = Regex("herzstein-[0-9a-f]{32}")
+
+    /** Adresse und Thema kommen vom Raumserver: nur Web-Adressen mit Host und Themen in seinem Format öffnen. */
+    internal fun validTopic(ntfyBase: String, topic: String): Boolean {
+        val uri = Uri.parse(ntfyBase)
+        return uri.scheme?.lowercase() in setOf("http", "https") && !uri.host.isNullOrBlank() && TOPIC.matches(topic)
+    }
+
     /** Öffnet das eigene ntfy-Thema in der ntfy-App (oder im Browser, wenn sie fehlt). */
     fun subscribe(ctx: Context, ntfyBase: String, topic: String) {
+        if (!validTopic(ntfyBase, topic)) return
         val host = Uri.parse(ntfyBase).host ?: return
         val app = Intent(Intent.ACTION_VIEW, Uri.parse("ntfy://$host/$topic"))
         try {

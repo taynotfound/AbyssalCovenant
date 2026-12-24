@@ -7,6 +7,14 @@ import org.json.JSONObject
 object SaveGame {
     const val VERSION = 8
 
+    // Ein Koop-Stand kommt von einem fremden Gerät. Diese Grenzen erreicht kein echter Spielstand
+    // (höchstens 12 Wichtel, wenige Hundert Kreaturen, eine Handvoll Zusatzhelden).
+    private const val MAX_LIST = 1000
+    private const val MAX_IMPS = 64
+    private const val MAX_EXTRA_HEROES = 50
+    /** Länge einer Liste im Spielstand, gedeckelt auf [MAX_LIST]. */
+    private fun count(a: JSONArray): Int = minOf(a.length(), MAX_LIST)
+
     fun save(g: Game, nowMs: Long): String {
         val o = JSONObject()
         o.put("version", VERSION)
@@ -126,7 +134,7 @@ object SaveGame {
     /** Lädt einen Spielstand. Eine laufende Welle wird beim Laden auf den Wellenbeginn zurückgesetzt. */
     fun load(json: String): Pair<Game, Long> {
         val o = JSONObject(json)
-        val g = Game(pvpPlayers = o.optInt("pvpPlayers", 0), pvpSeat = o.optInt("pvpSeat", 0))
+        val g = o.optInt("pvpPlayers", 0).coerceIn(0, PvpLayout.MAX_PLAYERS).let { n -> Game(pvpPlayers = n, pvpSeat = o.optInt("pvpSeat", 0).coerceIn(0, maxOf(0, n - 1))) }
         // Ältere Spielstände haben die Karte 24 × 24 (ohne „w“/„h“): sie kommen als unterer Teil auf die
         // größere Karte, Herzstein auf Herzstein, ein gerader Gang führt vom neuen Tor hinunter.
         val ow = o.optInt("w", 24); val oh = o.optInt("h", 24)
@@ -150,9 +158,9 @@ object SaveGame {
         g.surfaceProgress = o.optDouble("surfaceProgress", 0.0).toFloat()
         g.surfaceWaves = o.optInt("surfaceWaves", 0)
         o.optJSONArray("surfaceParties")?.let { a ->
-            for (k in 0 until a.length()) {
+            for (k in 0 until count(a)) {
                 val p = a.getJSONObject(k)
-                val ids = p.getJSONArray("ids").let { x -> List(x.length()) { x.getInt(it) } }
+                val ids = p.getJSONArray("ids").let { x -> List(count(x)) { x.getInt(it) } }
                 g.surfaceParties += SurfaceParty(ids, p.optDouble("remaining", 0.0).toFloat(), p.optInt("power", 1))
             }
         }
@@ -195,7 +203,7 @@ object SaveGame {
         g.ration = Ration.valueOf(o.getString("ration")); g.tithe = Tithe.valueOf(o.getString("tithe"))
         g.relicBinding = o.optInt("relicBinding", 0)
         g.imps.clear()
-        repeat(o.getInt("imps")) { g.imps += Imp(Game.HEART_X + 0.5f + (it % 4 - 1.5f), Game.HEART_Y - 1.5f) }
+        repeat(o.getInt("imps").coerceIn(0, MAX_IMPS)) { g.imps += Imp(Game.HEART_X + 0.5f + (it % 4 - 1.5f), Game.HEART_Y - 1.5f) }
         g.broodBody = Body.valueOf(o.getString("broodBody"))
         g.faction = runCatching { Faction.valueOf(o.optString("faction", Faction.BUND.name)) }.getOrDefault(Faction.BUND)
         g.factionChosen = o.optBoolean("factionChosen", false)
@@ -214,11 +222,11 @@ object SaveGame {
             ?: run { g.herald.freePoints = (g.herald.level - 1) * Herald.POINTS_PER_LEVEL }
         g.creatures.clear()
         o.getJSONArray("creatures").let { a ->
-            for (i in 0 until a.length()) {
+            for (i in 0 until count(a)) {
                 val co = a.getJSONObject(i)
                 val c = Creature(co.getInt("id"), Body.valueOf(co.getString("body")))
-                co.getJSONArray("aspects").let { x -> for (k in 0 until x.length()) c.aspects += Aspect.valueOf(x.getString(k)) }
-                c.pendingAspects = co.getJSONArray("pending").let { x -> (0 until x.length()).map { Aspect.valueOf(x.getString(it)) } }
+                co.getJSONArray("aspects").let { x -> for (k in 0 until count(x)) c.aspects += Aspect.valueOf(x.getString(k)) }
+                c.pendingAspects = co.getJSONArray("pending").let { x -> (0 until count(x)).map { Aspect.valueOf(x.getString(it)) } }
                 c.trait = co.getString("trait").takeIf { it.isNotEmpty() }?.let { Trait.valueOf(it) }
                 c.x = co.getDouble("x").toFloat() + dx; c.y = co.getDouble("y").toFloat() + dy; c.hp = co.getDouble("hp").toFloat()
                 c.state = CreatureState.valueOf(co.getString("state")); c.timer = co.getDouble("timer").toFloat()
@@ -235,9 +243,9 @@ object SaveGame {
             }
         }
         o.getJSONArray("expeditions").let { a ->
-            for (i in 0 until a.length()) {
+            for (i in 0 until count(a)) {
                 val e = a.getJSONObject(i)
-                val ids = e.getJSONArray("ids").let { x -> (0 until x.length()).map { x.getInt(it) } }
+                val ids = e.getJSONArray("ids").let { x -> (0 until count(x)).map { x.getInt(it) } }
                 g.expeditions += Expedition(
                     ExpeditionTarget.valueOf(e.getString("target")), Stance.valueOf(e.getString("stance")), ids,
                     e.getLong("start"), e.getLong("duration"), e.getLong("seed"),
@@ -245,16 +253,16 @@ object SaveGame {
             }
         }
         o.getJSONArray("lastRaid").let { a -> for (i in g.lastRaidMs.indices) g.lastRaidMs[i] = a.getLong(i) }
-        g.day = o.getInt("day"); g.dayTime = o.getDouble("dayTime").toFloat(); g.waveIndex = o.getInt("waveIndex")
+        g.day = o.getInt("day"); g.dayTime = o.getDouble("dayTime").toFloat(); g.waveIndex = o.getInt("waveIndex").coerceIn(0, Waves.list.size)
         g.waveDoneToday = o.getBoolean("waveDoneToday"); g.waveDelay = o.getDouble("waveDelay").toFloat()
         g.tradeUsedToday = o.getBoolean("tradeUsedToday")
         g.heartHp = o.getDouble("heartHp").toFloat(); g.gameOver = o.getBoolean("gameOver"); g.victory = o.getBoolean("victory")
         g.testExpeditions = o.optBoolean("testExpeditions", false)
         o.optJSONArray("commandments")?.let { a ->
-            for (i in 0 until a.length()) runCatching { Commandment.valueOf(a.getString(i)) }.getOrNull()?.let { g.commandments += it }
+            for (i in 0 until count(a)) runCatching { Commandment.valueOf(a.getString(i)) }.getOrNull()?.let { g.commandments += it }
         }
         g.commandmentDay = o.optInt("commandmentDay", 0); g.renown = o.optInt("renown", 0)
-        g.objectiveIndex = o.optInt("objectiveIndex", 0); g.tilesDug = o.optInt("tilesDug", 0)
+        g.objectiveIndex = o.optInt("objectiveIndex", 0).coerceAtLeast(0); g.tilesDug = o.optInt("tilesDug", 0)
         g.handUses = o.optInt("handUses", 0); g.expeditionsSent = o.optInt("expeditionsSent", 0)
         o.optJSONArray("lwDanger")?.let { a -> for (oi in 0 until a.length()) { val i = target(oi); if (i >= 0) g.lichtwacht.danger[i] = a.optInt(oi) / 100f } }
         o.optJSONArray("lwWeights")?.let { a -> for (i in g.lichtwacht.weights.indices) g.lichtwacht.weights[i] = a.optDouble(i, 1.0).toFloat() }
@@ -266,7 +274,7 @@ object SaveGame {
             r.hostility = j.optDouble("hostility", 20.0).toFloat(); r.truceUntilDay = j.optInt("truce"); r.raidedDay = j.optInt("raided", -1)
             r.crushed = j.optBoolean("crushed"); r.playerWins = j.optInt("pw"); r.rivalWins = j.optInt("rw")
         }
-        fun names(key: String): List<String> = o.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
+        fun names(key: String): List<String> = o.optJSONArray(key)?.let { a -> (0 until count(a)).map { a.getString(it) } } ?: emptyList()
         g.dream = o.optDouble("dream", 0.0).toFloat()
         names("boons").forEach { n -> runCatching { Boon.valueOf(n) }.getOrNull()?.let { g.boons += it } }
         g.dreamChoices = names("dreamChoices").mapNotNull { n -> runCatching { Boon.valueOf(n) }.getOrNull() }
@@ -275,7 +283,7 @@ object SaveGame {
         g.eventsSeen += names("eventsSeen")
         g.pendingEvent = o.optString("pendingEvent", "").takeIf { it.isNotEmpty() && Events.byKey(it) != null }
         g.eventTimer = o.optDouble("eventTimer", 0.0).toFloat()
-        g.extraHeroes = o.optInt("extraHeroes", 0); g.sealBroken = o.optBoolean("sealBroken", false)
+        g.extraHeroes = o.optInt("extraHeroes", 0).coerceIn(0, MAX_EXTRA_HEROES); g.sealBroken = o.optBoolean("sealBroken", false)
         g.artifacts.clear()
         names("artifacts").forEach { n -> runCatching { Artifact.valueOf(n) }.getOrNull()?.let { g.artifacts += it } }
         g.marketMood = o.optDouble("marketMood", 1.0).toFloat().coerceIn(0.5f, 1.5f)
@@ -288,7 +296,7 @@ object SaveGame {
             o.optString("body", "").takeIf { it.isNotEmpty() }?.let { n -> runCatching { Body.valueOf(n) }.getOrNull() }
         g.marketListings.clear()
         o.optJSONArray("marketListings")?.let { a ->
-            for (i in 0 until a.length()) {
+            for (i in 0 until count(a)) {
                 val l = a.getJSONObject(i)
                 val art = art(l); val body = body(l)
                 if (art != null || body != null)
@@ -297,7 +305,7 @@ object SaveGame {
         }
         g.marketOffers.clear()
         o.optJSONArray("marketOffers")?.let { a ->
-            for (i in 0 until a.length()) {
+            for (i in 0 until count(a)) {
                 val l = a.getJSONObject(i)
                 val art = art(l); val body = body(l)
                 if (art != null || body != null)
@@ -306,7 +314,7 @@ object SaveGame {
         }
         g.marketOrders.clear()
         o.optJSONArray("marketOrders")?.let { a ->
-            for (i in 0 until a.length()) {
+            for (i in 0 until count(a)) {
                 val l = a.getJSONObject(i)
                 runCatching { Artifact.valueOf(l.getString("artifact")) }.getOrNull()?.let { art ->
                     g.marketOrders += MarketOrder(art, l.optDouble("price", 0.0).toFloat(), l.optInt("days", 1))
@@ -319,13 +327,13 @@ object SaveGame {
             g.creatures.firstOrNull { it.isHerald }?.let { g.championId = it.id } ?: g.spawnChampion()
         }
         g.applyUnitUpgrades()
-        g.readBattalions(o.optJSONArray("battalions"))
-        g.readWilds(o.optJSONArray("wilds"))
+        g.readBattalions(o.optJSONArray("battalions")?.takeIf { it.length() <= MAX_LIST })
+        g.readWilds(o.optJSONArray("wilds")?.takeIf { it.length() <= MAX_LIST })
         g.readWorks(o.optJSONObject("works"))
         g.designs.clear()
-        o.optJSONArray("designs")?.let { a -> for (i in 0 until a.length()) CreatureDesign.fromJson(a.getJSONObject(i))?.let { g.designs += it } }
-        g.pets.clear(); o.optJSONArray("pets")?.let { a -> for (i in 0 until a.length()) runCatching { g.pets += Animal.valueOf(a.getString(i)) } }
-        g.dwellersMet.clear(); o.optJSONArray("dwellersMet")?.let { a -> for (i in 0 until a.length()) g.dwellersMet += a.getString(i) }
+        o.optJSONArray("designs")?.let { a -> for (i in 0 until count(a)) CreatureDesign.fromJson(a.getJSONObject(i))?.let { g.designs += it } }
+        g.pets.clear(); o.optJSONArray("pets")?.let { a -> for (i in 0 until count(a)) runCatching { g.pets += Animal.valueOf(a.getString(i)) } }
+        g.dwellersMet.clear(); o.optJSONArray("dwellersMet")?.let { a -> for (i in 0 until count(a)) g.dwellersMet += a.getString(i) }
         g.applyBoonStats()
         g.applyChampionStats()
         g.creatures.filter { it.state == CreatureState.AKTIV }.forEach { it.hp = it.maxHp }

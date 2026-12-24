@@ -53,6 +53,13 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     private var appPaused = false
     private var pausedAt = 0L
 
+    /**
+     * In [game] liegt gerade nicht der eigene Bund, sondern der Berg eines Koop-Gastgebers oder ein PvP-Spiel.
+     * Solange das gilt, rührt niemand den eigenen Spielstand an. Gelöscht wird das Zeichen erst, wenn der eigene
+     * Stand wieder geladen ist ([restoreOwnGame]) – nicht schon, wenn die Verbindung endet.
+     */
+    private var foreignGame = false
+
     private val advisorQueue = ArrayDeque<AdvisorMsg>()
     override val advisor: AdvisorMsg? get() = if (inGame && sheet == null) advisorQueue.firstOrNull() else null
     private var lastObjective = -1
@@ -165,10 +172,8 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     }
 
     fun save() {
-        // Als Mitwächter gehört der Stand dem Gastgeber – der eigene Spielstand bleibt unberührt.
-        if (Coop.guest) return
-        // Im PvP ruht der eigene Spielstand ebenso.
-        if (Pvp.inMatch) return
+        // Als Mitwächter gehört der Stand dem Gastgeber, im PvP dem Match – der eigene Spielstand bleibt unberührt.
+        if (foreignGame) return
         if (!inGame || game.gameOver || game.victory) return
         prefs.edit().putString("save", SaveGame.save(game, System.currentTimeMillis())).apply()
     }
@@ -320,7 +325,8 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     override fun onTitleButton(id: String) {
         when (id) {
             "continue" -> enterGame()
-            "new" -> if (prefs.contains("save") && titleView.scene is TitleView.Scene.Title) {
+            // Nach einem PvP-Spiel ruht der eigene Bund noch – auch vom Endbild aus nicht ungefragt löschen.
+            "new" -> if (prefs.contains("save") && (titleView.scene is TitleView.Scene.Title || foreignGame)) {
                 screens.confirm(tr("Neues Spiel beginnen?", "Start a new game?"), tr("Dein bisheriger Bund geht dabei verloren.", "Your current Covenant will be lost."), tr("Neu beginnen", "Start over")) { startNewGame() }
             } else startNewGame()
             "handbook" -> screens.handbook()
@@ -342,6 +348,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     fun startNewGame() {
         if (Coop.active) leaveCoop()
         if (Pvp.active) leavePvp()
+        foreignGame = false
         game = Game()
         screens.chosenHero()?.let { game.adoptHero(it) }
         syncDesigns()
@@ -399,8 +406,8 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
             if (sec != lastTickSec && sec > 0) { lastTickSec = sec; Sfx.play(if (sec <= 3) Sfx.S.TOCK else Sfx.S.TICK, 0) }
         } else lastTickSec = -1
         // Koop: Stand hochladen bzw. holen. Mitwächter sehen keine Karten ihrer lokalen Zwischenrechnung.
-        Coop.tick(dt, { game }, ::replaceCoopGame, ::toast)
-        Pvp.tick(dt, { game }, ::beginPvp, ::toast)
+        Coop.tick(dt, { game }, ::replaceCoopGame, ::toast, ::sessionEnded)
+        Pvp.tick(dt, { game }, ::beginPvp, ::toast, ::sessionEnded)
         if (Coop.guest) g.cards.clear()
         // Karten der Simulation verteilen
         while (g.cards.isNotEmpty() && !storyOpen && inGame) {
@@ -571,7 +578,8 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         val stats = tr("\n\nTag ${game.day} · ${game.waveIndex} von 5 Wellen · Rang ${game.rank.label}", "\n\nDay ${game.day} · ${game.waveIndex} of 5 waves · Rank ${game.rank.label}")
         titleView.scene = TitleView.Scene.End(game.victory, card.title, card.text + stats)
         Music.jingle(if (game.victory) Music.Jingle.VICTORY else Music.Jingle.DEFEAT)
-        prefs.edit().remove("save").apply()
+        // Endet ein PvP-Spiel, bleibt der eigene Bund davon unberührt.
+        if (!foreignGame) prefs.edit().remove("save").apply()
         refreshPause()
     }
 
@@ -650,6 +658,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         if (gameView.holding) return
         val wasOver = game.gameOver || game.victory
         g.cards.clear()
+        foreignGame = true
         game = g
         if (!wasOver && (g.gameOver || g.victory)) toast(if (g.victory) tr("Sieg! Der Herzstein steht.", "Victory! The Heartstone stands.") else tr("Der Herzstein ist gefallen.", "The Heartstone has fallen."))
     }
@@ -659,6 +668,8 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         save()
         Coop.join(server, code, name) { err ->
             if (err == null) {
+                save()
+                foreignGame = true
                 userPaused = false; speedIndex = 0; gameView.speed = speed
                 if (!inGame) { titleView.visibility = View.GONE; inGame = true }
                 refreshPause()
@@ -670,12 +681,30 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     fun leaveCoop() {
         val wasGuest = Coop.guest
         Coop.leave()
-        if (wasGuest) {
-            game = loadGame() ?: Game()
-            startTemplate = Game(game.layoutSeed)
-            gameView.mode = Mode.Hand
-            if (!game.factionChosen) showTitle()
-        }
+        if (wasGuest) restoreOwnGame()
+    }
+
+    /** Der Gastgeber oder der Server hat die Partie beendet: zurück zum eigenen Bund wie beim Verlassen. */
+    private fun sessionEnded() {
+        if (!foreignGame) return
+        sheet?.close()
+        restoreOwnGame()
+    }
+
+    /** Holt den eigenen Spielstand zurück, nachdem ein fremdes Spiel zu Ende ist. */
+    private fun restoreOwnGame() {
+        if (!foreignGame) return
+        val pvp = game.pvp != null
+        val own = loadGame()
+        game = own ?: Game()
+        // Lässt sich ein vorhandener Stand nicht lesen, bleibt er liegen: Ein leeres Spiel darf ihn nicht ersetzen.
+        foreignGame = own == null && prefs.contains("save")
+        startTemplate = Game(game.layoutSeed)
+        endShown = false
+        gameView.mode = Mode.Hand
+        if (pvp) gameView.focus(game.heartX + 0.5f, game.heartY - 3f)
+        // Kein eigener Bund da: zum Titel, ohne das leere Spiel zu speichern
+        if (!game.factionChosen) { inGame = false; showTitle() }
     }
 
     // =====================================================================
@@ -695,6 +724,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         val g = Game(seed, players, seat)
         faction?.let { g.chooseFaction(it) }
         screens.chosenHero()?.let { g.adoptHero(it) }
+        foreignGame = true
         game = g
         syncDesigns()
         startTemplate = Game(seed, players, seat)
@@ -715,13 +745,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     fun leavePvp() {
         val wasMatch = Pvp.inMatch
         Pvp.leave()
-        if (wasMatch) {
-            game = loadGame() ?: Game()
-            startTemplate = Game(game.layoutSeed)
-            gameView.mode = Mode.Hand
-            gameView.focus(game.heartX + 0.5f, game.heartY - 3f)
-            if (!game.factionChosen) showTitle()
-        }
+        if (wasMatch) restoreOwnGame()
     }
 
     override fun onSpell(s: Spell) {
