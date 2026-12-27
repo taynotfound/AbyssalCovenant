@@ -21,12 +21,13 @@ object SaveGame {
         o.put("building", JSONArray(g.building.toList()))
         o.put("trap", JSONArray(g.trap.toList()))
         o.put("trapUses", JSONArray(g.trapUses.toList()))
+        o.put("engineLevel", g.engineLevel.joinToString("") { it.toString() })
         o.put("digMark", g.digMark.joinToString("") { if (it) "1" else "0" })
         o.put("gold", g.gold.toDouble()); o.put("basalt", g.basalt.toDouble()); o.put("food", g.food.toDouble())
         o.put("essence", g.essence.toDouble()); o.put("relics", g.relics); o.put("research", g.research.toDouble())
         o.put("techs", JSONArray(g.techs.map { it.name }))
         o.put("devotion", g.devotion.toDouble()); o.put("fear", g.fear.toDouble()); o.put("followers", g.followers)
-        o.put("ration", g.ration.name); o.put("tithe", g.tithe.name); o.put("relicBinding", g.relicBinding)
+        o.put("ration", g.ration.name); o.put("tithe", g.tithe.name); o.put("popularity", g.popularity.toDouble()); o.put("relicBinding", g.relicBinding)
         o.put("imps", g.imps.size)
         o.put("broodBody", g.broodBody.name)
         o.put("faction", g.faction.name)
@@ -45,6 +46,8 @@ object SaveGame {
         o.put("dwellersMet", JSONArray(g.dwellersMet.toList()))
         o.put("works", g.worksJson())
         o.put("designs", org.json.JSONArray(g.designs.map { it.toJson() }))
+        // Ein laufender Feldzug wird nicht gesichert: Beim Laden stehen seine Kreaturen wieder daheim.
+        g.sortie?.let { r -> o.put("sortie", JSONArray(r.members.map { it.id })) }
         o.put("creatures", JSONArray(g.creatures.map { c ->
             JSONObject().apply {
                 put("id", c.id); put("body", c.body.name)
@@ -67,7 +70,7 @@ object SaveGame {
             }
         }))
         o.put("lastRaid", JSONArray(g.lastRaidMs.toList()))
-        o.put("day", g.day); o.put("dayTime", g.dayTime.toDouble()); o.put("waveIndex", g.waveIndex)
+        o.put("day", g.day); o.put("dayTime", g.dayTime.toDouble()); o.put("waveIndex", g.waveIndex); o.put("length", g.length.name); o.put("difficulty", g.difficulty.name)
         o.put("waveDoneToday", g.waveDoneToday); o.put("waveDelay", g.waveDelay.toDouble()); o.put("tradeUsedToday", g.tradeUsedToday)
         o.put("heartHp", g.heartHp.toDouble()); o.put("gameOver", g.gameOver); o.put("victory", g.victory)
         o.put("baseIntegrity", g.baseIntegrity.toDouble()); o.put("baseLives", g.baseLives)
@@ -163,6 +166,8 @@ object SaveGame {
         if (bs.isEmpty()) g.biome.fill(0) else for (oi in bs.indices) { val i = target(oi); if (i >= 0) g.biome[i] = bs[oi].digitToInt(36).toByte() }
         fun ints(key: String, into: IntArray) { val a = o.getJSONArray(key); for (oi in 0 until a.length()) { val i = target(oi); if (i >= 0) into[i] = a.getInt(oi) } }
         ints("room", g.room); ints("building", g.building); ints("trap", g.trap); ints("trapUses", g.trapUses)
+        val lv = o.optString("engineLevel", "")
+        if (lv.length == ow * oh) for (oi in lv.indices) { val i = target(oi); if (i >= 0) g.engineLevel[i] = lv[oi].digitToInt() }
         // Das Tor liegt, wo es im Stand liegt (ältere Stände: Mitte oben).
         (0 until Game.TW).firstOrNull { g.tiles[g.idx(it, 0)] == Tile.GATE }?.let { g.gateX = it }
         g.layoutSeed = o.optLong("layoutSeed", g.layoutSeed)
@@ -191,8 +196,11 @@ object SaveGame {
         g.essence = o.getDouble("essence").toFloat(); g.relics = o.getInt("relics"); g.research = o.getDouble("research").toFloat()
         g.techs.clear()
         o.getJSONArray("techs").let { a -> for (i in 0 until a.length()) g.techs += Tech.valueOf(a.getString(i)) }
+        // Mauern halten mit Forschung und Ausbau mehr aus – erst jetzt ist beides bekannt.
+        for (i in g.structureHp.indices) if (g.building[i] >= 0) g.structureHp[i] = g.structureMax(i)
         g.devotion = o.getDouble("devotion").toFloat(); g.fear = o.getDouble("fear").toFloat(); g.followers = o.getInt("followers")
         g.ration = Ration.valueOf(o.getString("ration")); g.tithe = Tithe.valueOf(o.getString("tithe"))
+        g.popularity = o.optDouble("popularity", Popularity.START.toDouble()).toFloat()
         g.relicBinding = o.optInt("relicBinding", 0)
         g.imps.clear()
         repeat(o.getInt("imps")) { g.imps += Imp(Game.HEART_X + 0.5f + (it % 4 - 1.5f), Game.HEART_Y - 1.5f) }
@@ -246,6 +254,8 @@ object SaveGame {
         }
         o.getJSONArray("lastRaid").let { a -> for (i in g.lastRaidMs.indices) g.lastRaidMs[i] = a.getLong(i) }
         g.day = o.getInt("day"); g.dayTime = o.getDouble("dayTime").toFloat(); g.waveIndex = o.getInt("waveIndex")
+        g.length = runCatching { GameLength.valueOf(o.getString("length")) }.getOrDefault(GameLength.KLASSISCH)
+        g.difficulty = runCatching { Difficulty.valueOf(o.getString("difficulty")) }.getOrDefault(Difficulty.NORMAL)
         g.waveDoneToday = o.getBoolean("waveDoneToday"); g.waveDelay = o.getDouble("waveDelay").toFloat()
         g.tradeUsedToday = o.getBoolean("tradeUsedToday")
         g.heartHp = o.getDouble("heartHp").toFloat(); g.gameOver = o.getBoolean("gameOver"); g.victory = o.getBoolean("victory")
@@ -328,6 +338,10 @@ object SaveGame {
         g.dwellersMet.clear(); o.optJSONArray("dwellersMet")?.let { a -> for (i in 0 until a.length()) g.dwellersMet += a.getString(i) }
         g.applyBoonStats()
         g.applyChampionStats()
+        o.optJSONArray("sortie")?.let { ids ->
+            val set = (0 until ids.length()).map { ids.getInt(it) }.toSet()
+            g.creatures.filter { it.id in set && it.state == CreatureState.EXPEDITION }.forEach { it.state = CreatureState.AKTIV; it.x = g.heartX + 0.5f; it.y = g.heartY - 1.5f }
+        }
         g.creatures.filter { it.state == CreatureState.AKTIV }.forEach { it.hp = it.maxHp }
         g.mapVersion++
         // Kreaturen, die mitten im Kampf verwundet wurden, warten wieder ihre 30 s ab.

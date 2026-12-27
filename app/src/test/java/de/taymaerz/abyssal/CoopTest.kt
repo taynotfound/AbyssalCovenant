@@ -3,6 +3,7 @@ package de.taymaerz.abyssal
 import de.taymaerz.abyssal.core.Faction
 import de.taymaerz.abyssal.core.Game
 import de.taymaerz.abyssal.core.RoomType
+import de.taymaerz.abyssal.core.Tile
 import de.taymaerz.abyssal.core.SaveGame
 import org.json.JSONObject
 import org.junit.After
@@ -58,11 +59,17 @@ class CoopTest {
     @Test
     fun commandsRoundTrip() {
         val g = hostGame()
-        val cmds = listOf(Coop.dig(6, 18, true), Coop.room(10, 18, RoomType.SCHATZ), Coop.prod(1f, 1f), Coop.hand(0f, 0f, 1f, 1f), "unsinn:1,2", "dig:x")
+        // Die Höhle ist je Karte anders ausgefranst: ein Feld suchen, das wirklich noch Fels ist.
+        val rock = g.tiles.indices.first { i ->
+            val x = i % g.idx(0, 1); val y = i / g.idx(0, 1)
+            g.tiles[i] == Tile.ROCK && !g.digMark[i] && g.own(x, y) && g.locked(x, y) == null
+        }
+        val rx = rock % g.idx(0, 1); val ry = rock / g.idx(0, 1)
+        val cmds = listOf(Coop.dig(rx, ry, true), Coop.room(10, 18, RoomType.SCHATZ), Coop.prod(1f, 1f), Coop.hand(0f, 0f, 1f, 1f), "unsinn:1,2", "dig:x")
         assertTrue(Coop.apply(g, cmds[0]))
-        assertTrue(g.digMark[g.idx(6, 18)])
-        assertTrue(Coop.apply(g, Coop.dig(6, 18, false)))
-        assertFalse(g.digMark[g.idx(6, 18)])
+        assertTrue(g.digMark[g.idx(rx, ry)])
+        assertTrue(Coop.apply(g, Coop.dig(rx, ry, false)))
+        assertFalse(g.digMark[g.idx(rx, ry)])
         assertFalse("Unbekanntes wird verworfen", Coop.apply(g, cmds[4]))
         assertFalse("Kaputtes wird verworfen", Coop.apply(g, cmds[5]))
         assertFalse(Coop.apply(g, Coop.dig(99, 99, true)))

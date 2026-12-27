@@ -6,5 +6,5 @@ package de.taymaerz.abyssal
  * sobald es für ein Bauwerk, einen Raum oder eine Falle ein eigenes Bild gibt.
  */
 object FactionArt {
-    val SRC: Map<String, String> = BUILDINGS + ROOMS + TRAPS + BEASTS + ITEMS + BASEROOMS + ANIMALS + ARTMERC
+    val SRC: Map<String, String> = BUILDINGS + ROOMS + TRAPS + BEASTS + ITEMS + BASEROOMS + ANIMALS + ARTMERC + DEFENCES
 }

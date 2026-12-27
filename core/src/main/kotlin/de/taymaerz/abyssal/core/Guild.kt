@@ -125,7 +125,7 @@ internal fun Game.guildNewDay() {
     if (buildingCount(BuildingType.SOELDNERGILDE) == 0) { if (g.tier > 0) g.tier = 0; return }
     if (g.tier == 0) g.tier = 1
     refreshOffers()
-    if (g.tier >= 2 && g.raid == null && day >= g.nextRaidDay) launchRaid()
+    if (g.tier >= 1 && g.raid == null && day >= g.nextRaidDay) launchRaid()
     if (g.tier >= 3) {
         while (g.elite.size < 3) g.elite += randomUnit(3..3)
         if (day - g.heroOfferDay >= 7) {

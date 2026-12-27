@@ -58,6 +58,17 @@ import de.taymaerz.abyssal.core.startSurface
 import de.taymaerz.abyssal.core.sendSurfaceWave
 import de.taymaerz.abyssal.core.npcAssaultChance
 import de.taymaerz.abyssal.core.assaultNpc
+import de.taymaerz.abyssal.core.marchOnNpc
+import de.taymaerz.abyssal.core.Popularity
+import de.taymaerz.abyssal.core.popularityFactors
+import de.taymaerz.abyssal.core.rationLock
+import de.taymaerz.abyssal.core.titheLock
+import de.taymaerz.abyssal.core.structureMax
+import de.taymaerz.abyssal.core.engineUpgradeProblem
+import de.taymaerz.abyssal.core.upgradeEngine
+import de.taymaerz.abyssal.core.marchOnPeer
+import de.taymaerz.abyssal.core.recallSortie
+import de.taymaerz.abyssal.core.npcLinked
 import de.taymaerz.abyssal.core.annexNpc
 import de.taymaerz.abyssal.core.puppetNpc
 import de.taymaerz.abyssal.core.destroyNpc
@@ -274,11 +285,12 @@ class Screens(private val a: MainActivity) {
         if (tab >= 0) buildTab = tab
         open(Dock.BUILD) { s ->
             s.header(Icon.HAMMER, tr("Bauen", "Build"), tr("${g.basalt.toInt()} Basalt · ${g.gold.toInt()} Gold · Stufe ${g.settlementName}", "${g.basalt.toInt()} basalt · ${g.gold.toInt()} gold · tier ${g.settlementName}"))
-            s.setTabs(listOf(tr("Graben", "Dig"), tr("Räume", "Rooms"), tr("Bauten", "Buildings"), tr("Fallen", "Traps")), buildTab) { buildTab = it; refresh(); s.scrollToTop() }
+            s.setTabs(listOf(tr("Graben", "Dig"), tr("Räume", "Rooms"), tr("Bauten", "Buildings"), tr("Wehr", "Defence"), tr("Fallen", "Traps")), buildTab) { buildTab = it; refresh(); s.scrollToTop() }
             when (buildTab) {
                 0 -> buildDig(s)
                 1 -> buildRooms(s)
                 2 -> buildBuildings(s)
+                3 -> buildDefences(s)
                 else -> buildTraps(s)
             }
         }
@@ -339,7 +351,7 @@ class Screens(private val a: MainActivity) {
         s.para(tr("Bauten stehen auf einem freien Gangfeld und wirken sofort: Unterhaltung hebt die Hingabe, Abschreckung die Furcht.", "Buildings stand on a free corridor tile and work at once: entertainment raises devotion, intimidation raises fear."))
         val houses = worksTypes.filter { g.buildingCount(it) > 0 }
         if (houses.isNotEmpty()) s.add(buttons(*houses.map { h -> Ui.button(a, h.label, primary = false) { works(h) } }.toTypedArray()))
-        for (b in BuildingType.entries.filter { it.faction == null || it.faction in g.ownedFactions() }.sortedBy { if (it.faction == null || it.faction == g.faction) 0 else 1 }) {
+        for (b in BuildingType.entries.filter { it.engine == null && (it.faction == null || it.faction in g.ownedFactions()) }.sortedBy { if (it.faction == null || it.faction == g.faction) 0 else 1 }) {
             foreignHeader(s, b.faction)
             val locked = b.requires?.let { !g.has(it) } ?: false
             val count = when (b) {
@@ -361,6 +373,47 @@ class Screens(private val a: MainActivity) {
                     else -> tr("Tippe auf ein freies Gangfeld.", "Tap a free corridor tile.")
                 })
             })
+        }
+    }
+
+    /** Wehr: Mauern, Tore und Geschütze. Mauern und Gräben zieht man als Linie. */
+    private fun buildDefences(s: Sheet) {
+        s.para(tr("Helden müssen Mauern und Tore erst einreißen. Kreaturen direkt an einer Mauer kämpfen vom Wehrgang: mehr Reichweite, weniger Schaden. Antippen eines Wehrbaus baut ihn aus (bis Stufe ${de.taymaerz.abyssal.core.Defenses.MAX_LEVEL + 1}).",
+            "Heroes must tear down walls and gates first. Creatures right at a wall fight from the wall-walk: more range, less damage. Tap a defence to upgrade it (up to level ${de.taymaerz.abyssal.core.Defenses.MAX_LEVEL + 1})."), Pal.DIM, 12f)
+        for (b in BuildingType.entries.filter { it.engine != null }) {
+            val locked = b.requires?.let { !g.has(it) } ?: false
+            val count = g.buildingCount(b)
+            val line = b.engine == de.taymaerz.abyssal.core.Engine.WALL || b.engine == de.taymaerz.abyssal.core.Engine.MOAT
+            s.add(Ui.card(a, buildingPreview(b), b.label,
+                b.info + tr(" · ${b.hp.toInt()} Leben", " · ${b.hp.toInt()} health") + (if (line) tr("\nAls Linie: Anfang und Ende antippen.", "\nAs a line: tap start and end.") else "") +
+                    (if (locked) tr("\nBraucht Forschung: ${b.requires!!.label}.", "\nNeeds research: ${b.requires!!.label}.") else ""),
+                costs(basalt = b.basalt, gold = b.gold),
+                state = if (locked) IconView(a, Icon.LOCK, Pal.MUTED).apply { layoutParams = LinearLayout.LayoutParams(dp(22f), dp(22f)) } else if (count > 0) stateChip("×$count", Pal.GOLD) else null,
+                enabled = !locked) {
+                if (locked) a.toast(tr("Erst erforschen: ${b.requires!!.label}.", "Research first: ${b.requires!!.label}."))
+                else pick(Mode.Build(b), if (line) tr("Tippe auf den Anfang der Linie, dann auf das Ende.", "Tap the start of the line, then the end.") else tr("Tippe auf ein freies Gangfeld.", "Tap a free corridor tile."))
+            })
+        }
+        s.para(tr("Feuerbecken entzünden Pechkessel, Speerschleudern und Torpfeile in ${de.taymaerz.abyssal.core.Defenses.BRAZIER_REACH.toInt()} Feldern Umkreis.", "Fire baskets ignite pitch cauldrons, bolt throwers and gate arrows within ${de.taymaerz.abyssal.core.Defenses.BRAZIER_REACH.toInt()} tiles."), Pal.MUTED, 12f)
+    }
+
+    /** Ein Wehrbau: Stufe, Leben, Ausbau. */
+    fun engine(i: Int) {
+        val b = g.building.getOrNull(i)?.takeIf { it >= 0 }?.let { BuildingType.entries[it] } ?: return
+        open(null) { s ->
+            s.header(Icon.HAMMER, b.label, b.info)
+            s.add(liveText({ tr("Stufe ${g.engineLevel[i] + 1} von ${de.taymaerz.abyssal.core.Defenses.MAX_LEVEL + 1} · Leben ${g.structureHp[i].toInt()}/${g.structureMax(i).toInt()}",
+                "Level ${g.engineLevel[i] + 1} of ${de.taymaerz.abyssal.core.Defenses.MAX_LEVEL + 1} · health ${g.structureHp[i].toInt()}/${g.structureMax(i).toInt()}") }, 14f, Pal.GOLD))
+            if (g.building[i] != b.ordinal) return@open
+            val problem = g.engineUpgradeProblem(i)
+            if (g.engineLevel[i] < de.taymaerz.abyssal.core.Defenses.MAX_LEVEL && b.engine != de.taymaerz.abyssal.core.Engine.MOAT && b.engine != de.taymaerz.abyssal.core.Engine.BRAZIER) {
+                val (cb, cg) = de.taymaerz.abyssal.core.Defenses.upgradeCost(b, g.engineLevel[i])
+                s.para(tr("Ausbau: +${(de.taymaerz.abyssal.core.Defenses.LEVEL_DAMAGE * 100).toInt()} % Schaden, +${(de.taymaerz.abyssal.core.Defenses.LEVEL_HP * 100).toInt()} % Leben, voll ausgebessert.",
+                    "Upgrade: +${(de.taymaerz.abyssal.core.Defenses.LEVEL_DAMAGE * 100).toInt()} % damage, +${(de.taymaerz.abyssal.core.Defenses.LEVEL_HP * 100).toInt()} % health, fully repaired."), Pal.DIM, 12f)
+                s.add(Ui.row(a, *costs(basalt = cb, gold = cg).toTypedArray()), 4f)
+                s.add(Ui.button(a, tr("Ausbauen", "Upgrade"), enabled = problem == null) { act(g.upgradeEngine(i), tr("Ausgebaut.", "Upgraded.")) }, 6f)
+                problem?.let { s.para(it, Pal.EMBER, 12f) }
+            } else s.para(tr("Voll ausgebaut.", "Fully upgraded."), Pal.MUTED, 12f)
         }
     }
 
@@ -717,30 +770,38 @@ class Screens(private val a: MainActivity) {
     // =====================================================================
 
     private var selectedTech: Tech? = null
+    private var techBranch = 0
 
     fun research() {
-        if (selectedTech == null || g.has(selectedTech!!)) selectedTech = Tech.entries.firstOrNull { g.canResearch(it) }
+        if (selectedTech == null || g.has(selectedTech!!)) selectedTech = Tech.entries.firstOrNull { g.canResearch(it) && it.branchIndex == techBranch } ?: Tech.entries.firstOrNull { g.canResearch(it) }
+        selectedTech?.let { techBranch = it.branchIndex }
         open(Dock.RESEARCH) { s ->
             s.header(Icon.RESEARCH, tr("Forschung", "Research"), null)
             s.add(Ui.row(a,
                 IconView(a, Icon.RESEARCH).apply { layoutParams = LinearLayout.LayoutParams(dp(18f), dp(18f)) },
                 liveText({ tr("${g.research.toInt()} Forschungspunkte · +${String.format("%.1f", g.researchRate() * 60)}/min", "${g.research.toInt()} research points · +${String.format("%.1f", g.researchRate() * 60)}/min") }, 13.5f, Pal.TEXT, bold = true),
             ))
-            s.add(TechTreeView(a, g, selectedTech) { selectedTech = it; refresh() }, 10f)
+            val names = Tech.branchNames.mapIndexed { k, n -> if (k == Tech.BRANCHES.size - 1) g.faction.techStrand else n }
+            s.add(Ui.segmented(a, names.map { n -> n.take(8) }, techBranch) { techBranch = it; selectedTech = Tech.entries.firstOrNull { t -> t.branchIndex == it && g.canResearch(t) }; refresh() }, 6f)
+            s.add(liveText({ val next = (4..6).firstOrNull { !g.eraOpen(it) }
+                if (next == null) tr("Alle Siegel der Tiefe sind gebrochen.", "All seals of the deep are broken.")
+                else tr("Nächstes Siegel: Ära ${Tech.eraNames[next - 1]} nach ${g.sealWaves(next)} Wellen (jetzt ${g.waveIndex}).", "Next seal: ${Tech.eraNames[next - 1]} era after ${g.sealWaves(next)} waves (now ${g.waveIndex}).") }, 12f, Pal.DIM), 4f)
+            s.add(TechTreeView(a, g, selectedTech, techBranch) { selectedTech = it; refresh() }, 10f)
             val t = selectedTech ?: run { s.para(tr("Alles erforscht. Der Bund weiß, was er wissen muss.", "Everything researched. The Covenant knows what it needs to know."), Pal.GOLD); surfaceSection(s); return@open }
             val panel = Ui.column(a).apply {
                 background = Ui.panelBg(a, 14f)
                 setPadding(dp(14f), dp(12f), dp(14f), dp(12f))
             }
             panel.addView(Ui.text(a, t.label, 18f, Pal.GOLD, serif = true))
-            panel.addView(Ui.text(a, tr("${t.branch} · Ära ${t.era}", "${t.branch} · era ${t.era}"), 12f, Pal.MUTED))
+            panel.addView(Ui.text(a, tr("${if (t.system != null) g.faction.techStrand else t.branch} · Ära ${t.era}", "${if (t.system != null) g.faction.techStrand else t.branch} · era ${t.era}") +
+                (t.requires2?.let { tr(" · braucht auch ${it.label}", " · also needs ${it.label}") } ?: ""), 12f, Pal.MUTED))
             panel.addView(Ui.text(a, t.effect, 14f, Pal.TEXT).apply { setPadding(0, dp(6f), 0, dp(8f)) })
             val done = g.has(t)
             val can = g.canResearch(t)
             val cost = g.researchCost(t)
             when {
                 done -> panel.addView(stateChip(tr("erforscht", "researched"), Pal.GOLD))
-                !can -> panel.addView(Ui.text(a, tr("Braucht zuerst: ${t.requires?.label}", "Needs first: ${t.requires?.label}"), 13f, Pal.EMBER))
+                !can -> panel.addView(Ui.text(a, g.techLock(t) ?: "", 13f, Pal.EMBER))
                 else -> {
                     if (cost < t.cost) panel.addView(Ui.text(a, tr("Halber Preis dank großer Pilzfarm!", "Half price thanks to a big mushroom farm!"), 12.5f, Pal.GOOD))
                     panel.addView(Ui.button(a, tr("Erforschen · $cost FP", "Research · $cost RP"), enabled = g.research >= cost) { act(g.learn(t), tr("Erforscht: ${t.label}", "Researched: ${t.label}")) },
@@ -878,11 +939,22 @@ class Screens(private val a: MainActivity) {
         s.add(liveText({ tr("Stimmung ${g.mood.toInt()} · ${g.moodLabel} · Arbeit ×${String.format("%.2f", g.workMultiplier)}", "Mood ${g.mood.toInt()} · ${g.moodLabel} · work ×${String.format("%.2f", g.workMultiplier)}") }, 13f, Pal.GOLD, bold = true).apply { setPadding(dp(4f), dp(8f), 0, 0) })
         s.para(tr("Unter 30 droht Unruhe, über 70 werden sie fanatisch.", "Below 30 unrest looms, above 70 they turn fanatical."), Pal.MUTED, 12f)
 
+        s.section(tr("Beliebtheit", "Popularity"))
+        moodRow(tr("Beliebtheit", "Popularity"), Icon.FOLLOWERS, { g.popularity }, Pal.GOOD)
+        s.add(liveText({
+            val f = g.popularityFactors()
+            val sum = f.sumOf { it.value.toDouble() }.toInt()
+            f.joinToString("\n") { (if (it.value > 0) "▲ +" else if (it.value < 0) "▼ " else "· ") + "${it.value.toInt()}  ${it.label}" } +
+                "\n" + tr("Summe ${if (sum >= 0) "+" else ""}$sum · Anhänger ${g.followers}/${g.followerCap}", "Total ${if (sum >= 0) "+" else ""}$sum · followers ${g.followers}/${g.followerCap}")
+        }, 12.5f))
+        s.para(tr("Über ${Popularity.ARRIVE_AT.toInt()} kommen Anwärter – je beliebter, desto schneller. Unter ${Popularity.LEAVE_AT.toInt()} laufen Anhänger davon. Speisen-Vielfalt bringt bis zu +3, Schenken und Tavernen bis zu +4, Glaube bis zu +4; Furcht kostet Beliebtheit, treibt aber die Arbeit an.",
+            "Above ${Popularity.ARRIVE_AT.toInt()} aspirants arrive – the more popular, the faster. Below ${Popularity.LEAVE_AT.toInt()} followers run away. Variety of food gives up to +3, taverns up to +4, faith up to +4; fear costs popularity but drives the work."), Pal.MUTED, 12f)
+
         s.section(tr("Ration", "Rations"))
-        s.add(Ui.segmented(a, Ration.entries.map { it.label.replaceFirstChar(Char::uppercase) }, g.ration.ordinal) { g.ration = Ration.entries[it]; refresh() })
+        s.add(Ui.segmented(a, Ration.entries.map { it.label.replaceFirstChar(Char::uppercase) }, g.ration.ordinal) { val r = Ration.entries[it]; val l = g.rationLock(r); if (l != null) a.toast(l) else g.ration = r; refresh() })
         s.para(tr("Mehr Essen macht froh, leert aber die Pilzfarm. Verbrauch ${String.format("%.1f", g.foodUse() * 60)}/min, Ertrag ${String.format("%.1f", g.foodRate() * 60)}/min.", "More food makes them happy but empties the farm. Use ${String.format("%.1f", g.foodUse() * 60)}/min, yield ${String.format("%.1f", g.foodRate() * 60)}/min."), Pal.DIM, 12f)
         s.section(tr("Zehnt", "Tithe"))
-        s.add(Ui.segmented(a, Tithe.entries.map { it.label.replaceFirstChar(Char::uppercase) }, g.tithe.ordinal) { g.tithe = Tithe.entries[it]; refresh() })
+        s.add(Ui.segmented(a, Tithe.entries.map { it.label.replaceFirstChar(Char::uppercase) }, g.tithe.ordinal) { val t = Tithe.entries[it]; val l = g.titheLock(t); if (l != null) a.toast(l) else g.tithe = t; refresh() })
         s.para(tr("Ein hoher Zehnt bringt Gold, kostet aber Hingabe. Gerade ${String.format("%.1f", g.goldRate() * 60)} Gold/min.", "A high tithe brings gold but costs devotion. Currently ${String.format("%.1f", g.goldRate() * 60)} gold/min."), Pal.DIM, 12f)
 
         s.section(tr("Aktionen", "Actions"))
@@ -915,6 +987,8 @@ class Screens(private val a: MainActivity) {
     private var exTarget = ExpeditionTarget.HELLBACH
     private var exStance = Stance.AUSGEWOGEN
     private val exTeam = mutableSetOf<Int>()
+    /** Für einen Feldzug gegen den Kult dürfen mehr mit als auf eine Expedition. */
+    private val teamCap: Int get() = if (g.pvp != null || (g.npc?.hostile == true && g.npcLinked())) de.taymaerz.abyssal.core.Warfront.SORTIE_MAX else 3
 
     fun cells() {
         exTeam.retainAll(g.creatures.filter { it.available && !it.isHerald }.map { it.id }.toSet())
@@ -957,7 +1031,7 @@ class Screens(private val a: MainActivity) {
                 val on = c.id in exTeam
                 s.add(Ui.card(a, creaturePreview(c), c.name, tr("Stärke ${c.power} · Leben ${c.hp.toInt()}/${c.maxHp.toInt()}", "Strength ${c.power} · health ${c.hp.toInt()}/${c.maxHp.toInt()}"),
                     state = if (on) stateChip(tr("dabei", "in"), Pal.GOLD, fill = true) else null, highlighted = on) {
-                    if (on) exTeam.remove(c.id) else if (exTeam.size < 3) exTeam += c.id else a.toast(tr("Höchstens drei Kreaturen.", "Three creatures at most."))
+                    if (on) exTeam.remove(c.id) else if (exTeam.size < teamCap) exTeam += c.id else a.toast(tr("Höchstens $teamCap Kreaturen.", "$teamCap creatures at most."))
                     refresh()
                 })
             }
@@ -970,6 +1044,7 @@ class Screens(private val a: MainActivity) {
                 exTeam.clear()
             }, 4f)
             rivalSection(s, team)
+            frontSection(s, team)
             npcSection(s, team)
             noMansSection(s, team)
         }
@@ -1014,6 +1089,53 @@ class Screens(private val a: MainActivity) {
         de.taymaerz.abyssal.core.SiteKind.YGGDRASIL -> tr("Pakt mit den Riesen (${de.taymaerz.abyssal.core.NoMansLand.GIANT_TRIBUTE.toInt()} Gold/Tag)", "Pact with the giants (${de.taymaerz.abyssal.core.NoMansLand.GIANT_TRIBUTE.toInt()} gold/day)") to tr("Ablehnen – drei Riesen greifen an", "Refuse – three giants attack")
     }
 
+    /** PvP: Feldzüge gegen KI-Dörfer und Mitspieler – wer zuerst ein Dorf einnimmt, gewinnt. */
+    private fun frontSection(s: Sheet, team: List<de.taymaerz.abyssal.core.Creature>) {
+        if (g.pvp == null) return
+        val others = g.villages.filter { it.hostile } to g.peers.values.filter { !it.left }
+        if (others.first.isEmpty() && others.second.isEmpty()) return
+        s.section(tr("Front – Dorf einnehmen", "Front – take a village"))
+        val sortie = g.sortie
+        if (sortie != null && sortie.foe != g.npc) {
+            s.add(liveText({ val r = g.sortie; if (r == null) tr("Der Feldzug ist zurück.", "The campaign is back.") else {
+                val where = when (r.phase) {
+                    de.taymaerz.abyssal.core.RaidPhase.OUT -> tr("marschiert", "marching")
+                    de.taymaerz.abyssal.core.RaidPhase.SIEGE -> tr("kämpft in der Halle", "fighting in the hall")
+                    de.taymaerz.abyssal.core.RaidPhase.AWAY -> tr("stürmt das Dorf", "storming the village")
+                    de.taymaerz.abyssal.core.RaidPhase.HOME -> tr("auf dem Heimweg", "on the way home")
+                }
+                tr("Feldzug gegen ${r.target}: ${r.members.size} Kreaturen · $where · ${r.kills} erschlagen · ${r.heartDealt.toInt()} Schaden am Herzstein",
+                    "Campaign against ${r.target}: ${r.members.size} creatures · $where · ${r.kills} slain · ${r.heartDealt.toInt()} damage to the Heartstone") } }, 13f, Pal.GOLD))
+            s.add(Ui.button(a, tr("Zurückrufen", "Recall"), primary = false, enabled = sortie.phase == de.taymaerz.abyssal.core.RaidPhase.OUT || sortie.phase == de.taymaerz.abyssal.core.RaidPhase.SIEGE) {
+                act(g.recallSortie(), tr("Sie kehren um.", "They turn back."))
+            }, 4f)
+            return
+        }
+        s.para(if (team.isEmpty()) tr("Wähle oben bis zu ${de.taymaerz.abyssal.core.Warfront.SORTIE_MAX} Kreaturen. Sie ziehen durch die Stollen, schlagen die Wachen und zerschlagen den Herzstein – das Dorf ist eingenommen und die Partie gewonnen.",
+                "Choose up to ${de.taymaerz.abyssal.core.Warfront.SORTIE_MAX} creatures above. They march through the tunnels, beat the guards and shatter the Heartstone – the village is taken and the match is won.")
+            else tr("${team.size} Kreaturen bereit.", "${team.size} creatures ready."), Pal.MUTED, 12f)
+        for (v in others.first) {
+            val linked = g.npcLinked(v)
+            s.add(Ui.card(a, iconPreview(Icon.SKULL, null, Pal.DANGER), v.name,
+                tr("KI · Herzstein ${v.heartHp.toInt()}/${de.taymaerz.abyssal.core.Npc.HEART_HP.toInt()} · ${v.guards.size} Wachen · Stärke ${v.strength.toInt()}" + if (linked) "" else " · kein Stollen",
+                    "AI · Heartstone ${v.heartHp.toInt()}/${de.taymaerz.abyssal.core.Npc.HEART_HP.toInt()} · ${v.guards.size} guards · strength ${v.strength.toInt()}" + if (linked) "" else " · no tunnel"),
+                state = stateChip(tr("KI", "AI"), Pal.DANGER)) {})
+            s.add(Ui.button(a, tr("Feldzug gegen ${v.chief}", "Campaign against ${v.chief}"), enabled = team.isNotEmpty() && linked) {
+                act(g.marchOnNpc(team, v), tr("Der Feldzug bricht auf.", "The campaign sets out."), close = true)
+                exTeam.clear()
+            }, 4f)
+        }
+        for (p in others.second) {
+            s.add(Ui.card(a, iconPreview(Icon.FOLLOWERS, null, Pal.GOLD), p.name,
+                tr("Mitspieler · Herzstein ${p.heart} · Ruhm ${p.renown}", "Player · Heartstone ${p.heart} · renown ${p.renown}"),
+                state = stateChip(tr("Mensch", "human"), Pal.GOLD)) {})
+            s.add(Ui.button(a, tr("Feldzug gegen ${p.name}", "Campaign against ${p.name}"), enabled = team.isNotEmpty()) {
+                act(g.marchOnPeer(team, p.seat), tr("Der Feldzug bricht auf.", "The campaign sets out."), close = true)
+                exTeam.clear()
+            }, 4f)
+        }
+    }
+
     /** PvP: der feindliche Kult im Neutrum – Angriff über die Treppe und die Wahl nach dem Sieg. */
     private fun npcSection(s: Sheet, team: List<de.taymaerz.abyssal.core.Creature>) {
         val n = g.npc ?: return
@@ -1024,16 +1146,41 @@ class Screens(private val a: MainActivity) {
                     tr("Feindlich · Herzstein ${n.heartHp.toInt()}/${de.taymaerz.abyssal.core.Npc.HEART_HP.toInt()} · Stärke ${n.strength.toInt()} · Wachen ${n.garrison} · Forschung ${n.techs().size}",
                         "Hostile · Heartstone ${n.heartHp.toInt()}/${de.taymaerz.abyssal.core.Npc.HEART_HP.toInt()} · strength ${n.strength.toInt()} · guards ${n.garrison} · research ${n.techs().size}"),
                     state = stateChip(tr("Feind", "enemy"), Pal.DANGER)) {})
-                val done = n.assaultDay == g.day
-                s.para(when {
-                    done -> tr("Heute wurde schon angegriffen.", "An assault was already made today.")
-                    team.isEmpty() -> tr("Wähle oben 1–3 Kreaturen. Sie steigen über die Treppe in seine Halle und schlagen auf seinen Herzstein.", "Choose 1–3 creatures above. They climb the stairs into its hall and strike its Heartstone.")
-                    else -> tr("Angriff mit dieser Zelle: ${(g.npcAssaultChance(team) * 100).toInt()} % Erfolg. Scheitert er, kommt sie verwundet zurück.", "Assault with this cell: ${(g.npcAssaultChance(team) * 100).toInt()} % success. If it fails, the cell returns wounded.")
-                }, Pal.MUTED, 12f)
-                s.add(Ui.button(a, tr("Über die Treppe angreifen", "Assault via the stairs"), enabled = team.isNotEmpty() && !done) {
-                    act(g.assaultNpc(team, System.currentTimeMillis()), tr("Die Zelle steigt hinab.", "The cell descends."), close = true)
-                    exTeam.clear()
-                }, 4f)
+                val sortie = g.sortie
+                if (g.npcLinked()) {
+                    if (sortie != null) {
+                        val where = when (sortie.phase) {
+                            de.taymaerz.abyssal.core.RaidPhase.OUT -> tr("marschiert durch den Stollen", "marching through the tunnel")
+                            de.taymaerz.abyssal.core.RaidPhase.SIEGE -> tr("kämpft in seiner Halle", "fighting in its hall")
+                            else -> tr("auf dem Heimweg", "on the way home")
+                        }
+                        s.add(liveText({ val r = g.sortie; if (r == null) tr("Der Feldzug ist zurück.", "The campaign is back.") else
+                            tr("Feldzug: ${r.members.size} Kreaturen · $where · ${r.kills} erschlagen · ${r.heartDealt.toInt()} Schaden am Herzstein",
+                                "Campaign: ${r.members.size} creatures · $where · ${r.kills} slain · ${r.heartDealt.toInt()} damage to the Heartstone") }, 13f, Pal.GOLD))
+                        s.add(Ui.button(a, tr("Zurückrufen", "Recall"), primary = false, enabled = sortie.phase != de.taymaerz.abyssal.core.RaidPhase.HOME) {
+                            act(g.recallSortie(), tr("Sie kehren um.", "They turn back."))
+                        }, 4f)
+                    } else {
+                        s.para(if (team.isEmpty()) tr("Ein Stollen verbindet dein Gebiet mit seiner Halle. Wähle oben bis zu ${de.taymaerz.abyssal.core.Warfront.SORTIE_MAX} Kreaturen: Sie marschieren hindurch, kämpfen gegen seine Wachen und schlagen auf seinen Herzstein. Wer fällt, kommt verwundet heim.",
+                                "A tunnel links your land to its hall. Choose up to ${de.taymaerz.abyssal.core.Warfront.SORTIE_MAX} creatures above: they march through, fight its guards and strike its Heartstone. Whoever falls comes home wounded.")
+                            else tr("${team.size} Kreaturen bereit. ${n.guards.size} Wachen stehen in der Halle.", "${team.size} creatures ready. ${n.guards.size} guards stand in the hall."), Pal.MUTED, 12f)
+                        s.add(Ui.button(a, tr("Feldzug durch den Stollen", "March through the tunnel"), enabled = team.isNotEmpty()) {
+                            act(g.marchOnNpc(team), tr("Der Feldzug bricht auf.", "The campaign sets out."), close = true)
+                            exTeam.clear()
+                        }, 4f)
+                    }
+                } else {
+                    val done = n.assaultDay == g.day
+                    s.para(when {
+                        done -> tr("Heute wurde schon angegriffen.", "An assault was already made today.")
+                        team.isEmpty() -> tr("Kein Stollen führt hin. Wähle oben 1–3 Kreaturen: Sie steigen über die Treppe in seine Halle.", "No tunnel leads there. Choose 1–3 creatures above: they climb the stairs into its hall.")
+                        else -> tr("Angriff mit dieser Zelle: ${(g.npcAssaultChance(team) * 100).toInt()} % Erfolg. Scheitert er, kommt sie verwundet zurück.", "Assault with this cell: ${(g.npcAssaultChance(team) * 100).toInt()} % success. If it fails, the cell returns wounded.")
+                    }, Pal.MUTED, 12f)
+                    s.add(Ui.button(a, tr("Über die Treppe angreifen", "Assault via the stairs"), enabled = team.isNotEmpty() && !done) {
+                        act(g.assaultNpc(team, System.currentTimeMillis()), tr("Die Zelle steigt hinab.", "The cell descends."), close = true)
+                        exTeam.clear()
+                    }, 4f)
+                }
             }
             de.taymaerz.abyssal.core.Npc.State.DEFEATED -> {
                 s.para(tr("Sein Herzstein ist zerstört. Was geschieht mit ${n.name}?", "Its Heartstone is destroyed. What becomes of ${n.name}?"), Pal.GOLD, 14f)
@@ -1250,16 +1397,17 @@ class Screens(private val a: MainActivity) {
             s.para(tr("Die Gilde öffnet morgen früh ihre Tore.", "The guild opens its gates tomorrow morning."), Pal.MUTED, 12.5f)
             return
         }
-        // Raubzug
-        if (gd.tier >= 2) {
+        // Raubzug: schon die einfache Gilde zieht los (klein, jeden zweiten Tag)
+        if (gd.tier >= 1) {
             s.section(tr("Raubzüge", "Raids"))
             s.add(liveText({
                 val r = g.guild.raid
                 if (r != null) {
                     val n = r.alive.size
                     val where = when (r.phase) {
-                        de.taymaerz.abyssal.core.RaidPhase.OUT -> tr("ziehen zum Tor", "marching to the gate")
+                        de.taymaerz.abyssal.core.RaidPhase.OUT -> if (r.goal >= 0) tr("marschieren durch den Stollen", "marching through the tunnel") else tr("ziehen zum Tor", "marching to the gate")
                         de.taymaerz.abyssal.core.RaidPhase.AWAY -> tr("kämpfen im Feindesland (${r.awayLeft.toInt()} s)", "fighting in enemy land (${r.awayLeft.toInt()} s)")
+                        de.taymaerz.abyssal.core.RaidPhase.SIEGE -> tr("stürmen die Halle des Kults (${r.heartDealt.toInt()} Schaden)", "storming the cult's hall (${r.heartDealt.toInt()} damage)")
                         de.taymaerz.abyssal.core.RaidPhase.HOME -> tr("rennen heim", "running home")
                     }
                     tr("Gegen ${r.target}: $n Söldner $where · ${r.kills}/${de.taymaerz.abyssal.core.Raids.KILLS} erschlagen, ${r.buildings} Bauwerke · Marktwert ${r.value.toInt()} Gold",
@@ -1270,9 +1418,10 @@ class Screens(private val a: MainActivity) {
             }))
             s.para(tr("Erfolgreich: ${gd.runs}" + (if (gd.tier == 2) " von ${Guild.RUNS_TO_GRAND} bis zur Großen Gilde" else "") + ". Beute: ${(Guild.LOOT_SHARE * 100).toInt()} % des Werts, davon ${(Guild.PLAYER_SHARE * 100).toInt()} % für dich.",
                 "Successful: ${gd.runs}" + (if (gd.tier == 2) " of ${Guild.RUNS_TO_GRAND} to the Grand Guild" else "") + ". Spoils: ${(Guild.LOOT_SHARE * 100).toInt()} % of the value, ${(Guild.PLAYER_SHARE * 100).toInt()} % of that for you."), Pal.MUTED, 12f)
-        } else {
+        }
+        if (gd.tier == 1) {
             s.add(Ui.card(a, buildingPreview(BuildingType.SOELDNERGILDE), tr("Prunkvoll ausbauen", "Make it splendid"),
-                tr("13 Söldner zur Wahl und regelmäßige Raubzüge ins Feindesland. Die Gildenkasse zahlt mit.", "13 mercenaries to choose from and regular raids into enemy land. The guild chest chips in."),
+                tr("13 Söldner zur Wahl und tägliche, volle Raubzüge ins Feindesland. Die Gildenkasse zahlt mit.", "13 mercenaries to choose from and full daily raids into enemy land. The guild chest chips in."),
                 costs(gold = g.upgradePrice)) { act(g.upgradeGuild(), tr("Die Gilde glänzt.", "The guild gleams.")) })
         }
         s.section(tr("Söldner zum Anheuern", "Mercenaries for hire"))
@@ -1500,11 +1649,12 @@ class Screens(private val a: MainActivity) {
                 },
                 state = if (Coop.active) stateChip(tr("aktiv", "active"), Pal.GOOD, fill = true) else null,
             ) { coop() }
-            item(Icon.SWORD, tr("Multiplayer PvP", "Multiplayer PvP"),
+            item(Icon.SWORD, tr("Mehrspieler", "Multiplayer"),
                 when (Pvp.phase) {
+                    Pvp.Phase.SEARCH -> tr("Sucht Gegner … ${Pvp.waited} s", "Searching … ${Pvp.waited} s")
                     Pvp.Phase.LOBBY -> tr("Raum ${Pvp.code} · ${Pvp.players.size} Spieler · wartet auf Start", "Room ${Pvp.code} · ${Pvp.players.size} players · waiting to start")
                     Pvp.Phase.MATCH -> tr("Im Spiel · ${Pvp.players.size} Spieler", "In game · ${Pvp.players.size} players")
-                    Pvp.Phase.NONE -> tr("Jeder sein Gebiet, Neutren dazwischen. Bis zu ${de.taymaerz.abyssal.core.PvpLayout.MAX_PLAYERS} Spieler.", "Everyone their own territory, Neutra in between. Up to ${de.taymaerz.abyssal.core.PvpLayout.MAX_PLAYERS} players.")
+                    Pvp.Phase.NONE -> tr("Spiel suchen oder Raum öffnen. Nimm ein Dorf ein.", "Find a match or open a room. Take a village.")
                 },
                 state = if (Pvp.active) stateChip(tr("aktiv", "active"), Pal.GOOD, fill = true) else null,
             ) { pvp() }
@@ -1513,7 +1663,7 @@ class Screens(private val a: MainActivity) {
             item(Icon.CANDLE, tr("Tipps wiederholen", "Repeat tips"), tr("Grubba erklärt alles noch einmal.", "Grubba explains everything again.")) { a.resetTips(); a.sheet?.close(); a.toast(tr("Grubba erzählt wieder.", "Grubba is talking again.")) }
             item(Icon.MOON, tr("Titelbildschirm", "Title screen"), tr("Das Spiel wird gespeichert.", "The game is saved.")) { a.sheet?.close(); a.showTitle() }
             item(Icon.SKULL, tr("Neues Spiel", "New game"), tr("Beginnt einen neuen Bund. Der jetzige geht verloren.", "Starts a new Covenant. The current one is lost.")) {
-                confirm(tr("Neues Spiel beginnen?", "Start a new game?"), tr("Dein bisheriger Bund geht dabei verloren.", "Your current Covenant will be lost."), tr("Neu beginnen", "Start over")) { a.startNewGame() }
+                confirm(tr("Neues Spiel beginnen?", "Start a new game?"), tr("Dein bisheriger Bund geht dabei verloren.", "Your current Covenant will be lost."), tr("Neu beginnen", "Start over")) { newGameSetup { l, d -> a.startNewGame(l, d) } }
             }
         }
     }
@@ -1602,18 +1752,36 @@ class Screens(private val a: MainActivity) {
             "${p.seat + 1}. ${p.name}$me$host$state"
         }.ifEmpty { tr("Verbinde …", "Connecting …") }
         val n = de.taymaerz.abyssal.core.PvpLayout
+        val lengths = listOf("short" to tr("Kurz", "Short"), "normal" to tr("Normal", "Normal"), "long" to tr("Lang", "Long"), "epic" to tr("Episch", "Epic"))
+        var length = prefs.getString("mpLength", null) ?: "normal"
+        var size = prefs.getInt("mpSize", 2)
+        fun lengthLabel(k: String) = lengths.firstOrNull { it.first == k }?.second ?: k
         open(null) { s ->
-            s.header(Icon.SWORD, tr("Multiplayer PvP", "Multiplayer PvP"), tr("Vorerst wie das normale Spiel – auf einer gemeinsamen Karte.", "For now just like the normal game – on a shared map."))
+            s.header(Icon.SWORD, tr("Mehrspieler", "Multiplayer"), tr("Nimm ein Dorf ein – gegen Menschen oder KI.", "Take a village – against people or AI."))
             when (Pvp.phase) {
+                Pvp.Phase.SEARCH -> {
+                    s.para(tr("Suche Gegner auf deiner Stufe …", "Looking for opponents at your level …"), Pal.GOLD, 15f)
+                    s.add(liveText({ tr("Gewartet: ${Pvp.waited} s · Suchfenster ±${Pvp.window} Elo · ${Pvp.queue} in der Schlange\nNach 30 s füllt die KI die freien Plätze auf.",
+                        "Waited: ${Pvp.waited} s · search window ±${Pvp.window} Elo · ${Pvp.queue} in queue\nAfter 30 s the AI fills the free seats.") }, 13f))
+                    Pvp.problem?.let { s.para(it, Pal.EMBER, 12f) }
+                    s.add(Ui.button(a, tr("Suche abbrechen", "Cancel search"), primary = false) { Pvp.cancelSearch(); refresh() }, 6f)
+                }
                 Pvp.Phase.LOBBY -> {
                     s.add(Ui.text(a, Pvp.code, 40f, Pal.GOLD, bold = true).apply { gravity = android.view.Gravity.CENTER; letterSpacing = 0.2f })
-                    s.para(tr("Gib den Code weiter. Jeder spielt sein eigenes Gebiet wie im normalen Spiel; dazwischen liegen Neutren, die niemand abbauen oder bebauen kann.",
-                        "Share the code. Everyone plays their own territory like in the normal game; between them lie Neutra that nobody can dig or build on."), Pal.DIM, 13f)
+                    s.para(tr("Gib den Code weiter. Jeder baut sein Dorf; Stollen verbinden alle Dörfer mit dem Kult im Neutrum. Wer zuerst ein Dorf einnimmt, gewinnt.",
+                        "Share the code. Everyone builds a village; tunnels link every village to the cult in the Neutrum. Whoever takes a village first wins."), Pal.DIM, 13f)
                     s.section(tr("Spieler", "Players"))
-                    s.add(liveText({ roster() }, 14f))
-                    s.add(liveText({ val p = Pvp.players.size.coerceAtLeast(1); tr("Karte: $p Gebiete, ${n.neutrumCount(p)} Neutren", "Map: $p territories, ${n.neutrumCount(p)} Neutra") }, 12f))
+                    s.add(liveText({ roster() + (if (Pvp.ai > 0) "\n" + tr("+ ${Pvp.ai} KI-Dörfer", "+ ${Pvp.ai} AI villages") else "") }, 14f))
+                    s.add(liveText({ val p = (Pvp.players.size + Pvp.ai).coerceAtLeast(1); tr("Karte: $p Dörfer, ${n.neutrumCount(p)} Neutren · Länge ${lengthLabel(Pvp.length)}", "Map: $p villages, ${n.neutrumCount(p)} Neutra · length ${lengthLabel(Pvp.length)}") }, 12f))
                     Pvp.problem?.let { s.para(it, Pal.EMBER, 12f) }
-                    s.add(Ui.button(a, tr("Code teilen", "Share code"), primary = false) { TurnAlerts.share(a, Pvp.code, tr("Multiplayer PvP", "Multiplayer PvP")) }, 6f)
+                    if (Pvp.host) {
+                        s.section(tr("KI-Gegner", "AI opponents"))
+                        s.add(buttons(
+                            Ui.button(a, "−", primary = false, enabled = Pvp.ai > 0) { Pvp.setAi(Pvp.ai - 1) { err -> if (err != null) a.toast(err); refresh() } },
+                            Ui.button(a, "+", primary = false, enabled = Pvp.players.size + Pvp.ai < n.MAX_PLAYERS) { Pvp.setAi(Pvp.ai + 1) { err -> if (err != null) a.toast(err); refresh() } },
+                        ), 4f)
+                    }
+                    s.add(Ui.button(a, tr("Code teilen", "Share code"), primary = false) { TurnAlerts.share(a, Pvp.code, tr("Herzstein Mehrspieler", "Herzstein multiplayer")) }, 6f)
                     if (Pvp.host) s.add(Ui.button(a, tr("Spiel starten", "Start game")) {
                         Pvp.start { err -> if (err != null) a.toast(err) else a.toast(tr("Startet …", "Starting …")) }
                     }, 4f)
@@ -1621,26 +1789,33 @@ class Screens(private val a: MainActivity) {
                     s.add(Ui.button(a, tr("Raum verlassen", "Leave room"), primary = false) { a.leavePvp(); refresh() }, 4f)
                 }
                 Pvp.Phase.MATCH -> {
-                    s.para(tr("Dein Gebiet liegt ganz links. Rechts folgen Neutren und die Gebiete der anderen – sie aktualisieren sich alle paar Sekunden. Dein normaler Spielstand ruht so lange.",
-                        "Your territory is on the far left. To the right follow Neutra and the others' territories – they update every few seconds. Your normal save rests meanwhile."), Pal.DIM, 13f)
+                    s.para(tr("Ziel: Nimm ein Dorf ein – zerschlage seinen Herzstein. Stollen führen von jedem Dorf zum Kult im Neutrum und weiter zu allen anderen. Feldzüge schickst du im Zellen-Menü los.",
+                        "Goal: take a village – shatter its Heartstone. Tunnels lead from every village to the cult in the Neutrum and on to all the others. Send campaigns from the cells menu."), Pal.DIM, 13f)
                     s.section(tr("Spieler", "Players"))
-                    s.add(liveText({ roster() }, 14f))
+                    s.add(liveText({ roster() + g.villages.joinToString("") { "\n${it.seat + 1}. ${it.name} · " + (if (it.hostile) tr("Herz ${it.heartHp.toInt()}", "heart ${it.heartHp.toInt()}") else tr("erobert", "taken")) } }, 14f))
                     Pvp.problem?.let { s.para(it, Pal.EMBER, 12f) }
-                    s.add(Ui.button(a, tr("PvP verlassen und zum eigenen Bund", "Leave PvP and return to your Covenant")) { a.leavePvp(); a.sheet?.close() }, 6f)
+                    s.add(Ui.button(a, tr("Partie verlassen und zum eigenen Bund", "Leave the match and return to your Covenant")) { a.leavePvp(); a.sheet?.close() }, 6f)
                 }
                 Pvp.Phase.NONE -> {
-                    s.para(tr("Jeder führt seinen eigenen Bund in seinem Gebiet (26 × 38). Pro Mitspieler kommen ein Gebiet und Neutren (28 × 28) dazu: 2 Spieler → 3 Neutren, 3 → 4, 4 → 6. Ein Neutrum lässt sich weder abbauen noch bebauen.",
-                        "Everyone runs their own Covenant in their territory (26 × 38). Each player adds a territory and Neutra (28 × 28): 2 players → 3 Neutra, 3 → 4, 4 → 6. A Neutrum can be neither dug nor built on."), Pal.DIM, 12f)
                     s.section(tr("Dein Name", "Your name"))
-                    s.add(field(name, tr("Name", "Name"), 20, false) { name = it })
-                    s.section(tr("Raum öffnen", "Open a room"))
-                    s.add(Ui.button(a, tr("Als Gastgeber öffnen", "Open as host")) {
+                    s.add(field(name, tr("Name (zählt für die Rangliste)", "Name (counts for the leaderboard)"), 20, false) { name = it })
+                    s.section(tr("Spiellänge", "Game length"))
+                    for ((k, label) in lengths) s.add(Ui.button(a, label + (if (k == length) " ✓" else ""), primary = k == length) { length = k; prefs.edit().putString("mpLength", k).apply(); refresh() }, 4f)
+                    s.section(tr("Spieler je Partie", "Players per match"))
+                    s.add(buttons(*(2..n.MAX_PLAYERS).map { k -> Ui.button(a, "$k" + (if (k == size) " ✓" else ""), primary = k == size) { size = k; prefs.edit().putInt("mpSize", k).apply(); refresh() } }.toTypedArray()), 4f)
+                    s.add(Ui.button(a, tr("Spiel suchen", "Find a match")) {
                         remember(); a.prepareForPvp()
-                        Pvp.create(server, name.trim().ifEmpty { tr("Spieler 1", "Player 1") }) { err -> if (err != null) a.toast(err) else refresh() }
+                        Pvp.search(server, name.trim().ifEmpty { tr("Spieler", "Player") }, length, size) { err -> if (err != null) a.toast(err) else refresh() }
+                    }, 8f)
+                    s.para(tr("Gegner auf deiner Stufe (Elo). Findet sich nach 30 s niemand, übernehmen KI-Dörfer die freien Plätze – sie bauen, forschen und greifen an wie Menschen.",
+                        "Opponents at your level (Elo). If nobody turns up within 30 s, AI villages take the free seats – they build, research and attack like people."), Pal.DIM, 12f)
+                    s.section(tr("Eigener Raum", "Private room"))
+                    s.add(Ui.button(a, tr("Raum öffnen", "Open a room"), primary = false) {
+                        remember(); a.prepareForPvp()
+                        Pvp.create(server, name.trim().ifEmpty { tr("Spieler 1", "Player 1") }, length) { err -> if (err != null) a.toast(err) else refresh() }
                     }, 4f)
-                    s.section(tr("Beitreten", "Join"))
                     s.add(field(code, "ABCDE", 5, true) { code = it.uppercase() })
-                    s.add(Ui.button(a, tr("Beitreten", "Join")) {
+                    s.add(Ui.button(a, tr("Beitreten", "Join"), primary = false) {
                         if (code.trim().length != 5) { a.toast(tr("Der Code hat fünf Zeichen.", "The code has five characters.")); return@button }
                         remember(); a.prepareForPvp()
                         Pvp.join(server, code, name.trim().ifEmpty { tr("Spieler", "Player") }) { err -> if (err != null) a.toast(err) else refresh() }
@@ -2114,14 +2289,14 @@ class Screens(private val a: MainActivity) {
     fun goals() {
         open(null) { s ->
             s.header(Icon.BRAIN, tr("Siege", "Victory Paths"), tr("Drei Wege, den Berg zu gewinnen", "Three ways to win the mountain"))
-            val waves = de.taymaerz.abyssal.core.Waves.list.size
+            val waves = g.waveCount
             val chose = g.victory
             fun path(icon: Icon, kind: de.taymaerz.abyssal.core.WinKind, progress: String, extra: String) {
                 val won = chose && g.winKind == kind
                 s.add(Ui.card(a, iconPreview(icon), kind.label, kind.info + " " + extra, state = stateChip(progress, if (won) Pal.GOOD else Pal.GOLD), sound = false) {})
             }
             path(Icon.SHIELD, de.taymaerz.abyssal.core.WinKind.SURVIVE, "${g.waveIndex}/$waves", tr("Abgewehrte Wellen: ${g.waveIndex} von $waves.", "Waves repelled: ${g.waveIndex} of $waves."))
-            path(Icon.BRAIN, de.taymaerz.abyssal.core.WinKind.TECHNOLOGY, "${g.techs.size}/${Tech.entries.size}", tr("Erforschte Technologien: ${g.techs.size} von ${Tech.entries.size}.", "Technologies researched: ${g.techs.size} of ${Tech.entries.size}."))
+            path(Icon.BRAIN, de.taymaerz.abyssal.core.WinKind.TECHNOLOGY, "${Tech.entries.count { g.has(it) && g.techAvailable(it) }}/${Tech.entries.count { g.techAvailable(it) }}", tr("Erforschte Technologien: ${Tech.entries.count { g.has(it) && g.techAvailable(it) }} von ${Tech.entries.count { g.techAvailable(it) }}.", "Technologies researched: ${Tech.entries.count { g.has(it) && g.techAvailable(it) }} of ${Tech.entries.count { g.techAvailable(it) }}."))
             path(Icon.GOLD, de.taymaerz.abyssal.core.WinKind.ECONOMY, "${g.goldEarned.toInt()}/${de.taymaerz.abyssal.core.Balance.ECONOMY_GOAL.toInt()}", tr("Eingenommenes Gold: ${g.goldEarned.toInt()} von ${de.taymaerz.abyssal.core.Balance.ECONOMY_GOAL.toInt()}.", "Gold taken in: ${g.goldEarned.toInt()} of ${de.taymaerz.abyssal.core.Balance.ECONOMY_GOAL.toInt()}."))
             s.para(tr("Der erste Weg, der das Ziel erreicht, beendet den Lauf – auch mitten in einer Welle. Der Wirtschaftssieg zählt alles Gold, das je hereinkam, nicht nur das, was gerade im Lager liegt.", "Whichever path reaches its goal first ends the run – even mid-wave. The economy victory counts all gold ever taken in, not just what is in the stores right now."), Pal.MUTED, 12f)
         }
@@ -2373,6 +2548,31 @@ class Screens(private val a: MainActivity) {
                 enabled = !bought && g.embassyBuilt(),
                 onClick = { act(g.buyPact(p), tr("Gekauft: ${p.label}", "Bought: ${p.label}")) },
             ))
+        }
+    }
+
+    /** Neues Spiel: Spiellänge und Schwierigkeit wählen (gemerkt für das nächste Mal). */
+    fun newGameSetup(onStart: (de.taymaerz.abyssal.core.GameLength, de.taymaerz.abyssal.core.Difficulty) -> Unit) {
+        val lengths = de.taymaerz.abyssal.core.GameLength.entries
+        val diffs = de.taymaerz.abyssal.core.Difficulty.entries
+        var len = lengths.firstOrNull { it.name == a.prefs.getString("newLength", null) } ?: de.taymaerz.abyssal.core.GameLength.KURZ
+        var diff = diffs.firstOrNull { it.name == a.prefs.getString("newDifficulty", null) } ?: de.taymaerz.abyssal.core.Difficulty.NORMAL
+        open(null) { s ->
+            s.header(Icon.SWORD, tr("Neues Spiel", "New Game"), tr("Wie lange und wie hart?", "How long and how hard?"))
+            s.section(tr("Spiellänge", "Game length"))
+            for (l in lengths) s.add(Ui.button(a, "${l.label} · ${tr("${l.waves} Wellen", "${l.waves} waves")}" + (if (l == len) " ✓" else ""), primary = l == len) { len = l; refresh() }, 4f)
+            s.para(tr("Klassisch ist die erzählte Kampagne. Längere Partien würfeln ihre Wellen aus und lassen Bruder Aldric alle 25 Wellen zurückkehren.",
+                "Classic is the narrated campaign. Longer games roll their waves at random and bring Brother Aldric back every 25 waves."), Pal.DIM, 12f)
+            s.section(tr("Schwierigkeit", "Difficulty"))
+            for (d in diffs) s.add(Ui.button(a, d.label + (if (d == diff) " ✓" else ""), primary = d == diff) { diff = d; refresh() }, 4f)
+            s.para(tr("Bestimmt Zahl, Zähigkeit und Wachstum der Helden je Welle.", "Sets the number, toughness and growth of heroes per wave."), Pal.DIM, 12f)
+            s.add(buttons(
+                Ui.button(a, tr("Abbrechen", "Cancel"), primary = false) { a.sheet?.close() },
+                Ui.button(a, tr("Beginnen", "Begin")) {
+                    a.prefs.edit().putString("newLength", len.name).putString("newDifficulty", diff.name).apply()
+                    a.sheet?.close(); onStart(len, diff)
+                },
+            ), 12f)
         }
     }
 

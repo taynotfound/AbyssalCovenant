@@ -11,7 +11,7 @@ import kotlin.random.Random
  * Die komplette Simulation. Kennt keine Grafik: Die Darstellung schickt Befehle
  * (dig, paintRoom, castSpell, ...) und liest den Zustand.
  */
-class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0) {
+class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0, pvpAi: Int = 0) {
     companion object {
         /** Breite des eigenen Gebiets (im normalen Spiel die ganze Karte). */
         const val TW = 26
@@ -44,6 +44,21 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     val gateY: Int get() = oy
 
     var rng = Random(seed)
+    /** Spiellänge und Schwierigkeit (bestimmen die Wellen; im Spielstand gesichert). */
+    var length: GameLength = GameLength.KLASSISCH
+        set(v) { field = v; wavesCache = null }
+    var difficulty: Difficulty = Difficulty.NORMAL
+        set(v) { field = v; wavesCache = null }
+    private var wavesCache: List<List<HeroType>>? = null
+    private var wavesSeed = 0L
+    /** Die Wellen dieser Partie (aus dem Kartenstartwert, damit sie nach dem Laden gleich bleiben). */
+    val waves: List<List<HeroType>> get() {
+        if (wavesCache == null || wavesSeed != layoutSeed) { wavesSeed = layoutSeed; wavesCache = Waves.build(length, difficulty, layoutSeed) }
+        return wavesCache!!
+    }
+    val waveCount: Int get() = waves.size
+    /** Zähigkeit der Helden in Welle [i]: Schwierigkeit und in langen Partien langsames Wachstum. */
+    fun waveHpMult(i: Int = waveIndex): Float = difficulty.hp * (1f + max(0, i - 7) * 0.025f * difficulty.growth)
     private val veinSeed = seed xor 0x5EED
     private val startSeed = seed
     /** Startwert, aus dem Tor und Wege dieser Partie entstanden sind (für Vorlage und Spielstand). */
@@ -57,6 +72,10 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     val tiles = Array(W * H) { Tile.ROCK }
     val room = IntArray(W * H) { -1 }
     val building = IntArray(W * H) { -1 }
+    /** Ausbaustufe eines Wehrbaus (0–3, siehe Defenses). */
+    val engineLevel = IntArray(W * H)
+    @Transient internal val engineCd = FloatArray(W * H)
+    @Transient internal var engineTick = 0f
     val trap = IntArray(W * H) { -1 }
     /** Straßen: eigene Einheiten laufen schneller und stehen fester. */
     val road = BooleanArray(W * H)
@@ -87,6 +106,11 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     /** Der feindliche Kult im PvP (null im normalen Spiel). */
     var npc: Npc? = null
         private set
+    /** KI-Dörfer auf den freien Sitzen (die letzten [pvpAi] Sitze): verhalten sich wie Mitspieler. */
+    val villages = mutableListOf<Npc>()
+    private val aiSeatCount = pvpAi
+    /** Alle feindlichen Kulte und Dörfer, die gerade angreifbar sind. */
+    val foes: List<Npc> get() = listOfNotNull(npc).filter { it.hostile } + villages.filter { it.hostile }
     // ---------- Oberwelt entdecken (siehe Surface) ----------
     var surfaceStarted = false
     /** Fortschritt in Prozent (0…100). */
@@ -94,6 +118,17 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     /** Wie viele Wellen schon nach oben gegangen sind. */
     var surfaceWaves = 0
     val surfaceParties = mutableListOf<SurfaceParty>()
+
+    /** Mehrspieler: Sitze, deren Heer gerade in deinem Dorf kämpft. */
+    val invadersFrom = mutableSetOf<Int>()
+    /** Mehrspieler: Sitz des Siegers der Partie, sobald sie entschieden ist (-1: offen). */
+    var matchWinner = -1
+    /** Mehrspieler: Sitz des Dorfs, das du eingenommen hast (-1: keins). */
+    var conquered = -1
+    /** Mehrspieler: Sitz dessen, der dein Dorf eingenommen hat (-1: niemand). */
+    var fallenTo = -1
+    /** Feldzug eigener Kreaturen gegen den Kult (siehe [Warfront]); null, wenn keiner unterwegs ist. */
+    var sortie: Raid? = null
 
     /** Neutrum, das dir nach dem Sieg über den Kult gehört (übernommen oder behalten). */
     var annexed: PvpLayout.Rect? = null
@@ -115,6 +150,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     var tithe = Tithe.NORMAL
     var unrestTimer = 0f
     var followerTimer = 0f
+    /** Beliebtheit 0–100 (siehe Popularity.kt). */
+    var popularity = Popularity.START
     var relicBinding = 0
     val commandments = mutableListOf<Commandment>()
     var commandmentDay = 0
@@ -339,6 +376,10 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             }
             for (z in l.neutra) for (i in PvpLayout.cells(l, z)) tiles[i] = Tile.NEUTRUM
             npc = Npc(Npc.homeOf(l, startSeed), startSeed).also { it.setUp(this) }
+            for (st in (l.players - aiSeatCount).coerceAtLeast(0) until l.players) {
+                if (st == l.seat) continue
+                villages += Npc(l.territories[st], startSeed, st).also { it.setUp(this) }
+            }
         }
         layBiomes()
         if (l == null) placeVeins(Random(veinSeed), 0, 0, TW, TH) { _, _ -> true }
@@ -346,6 +387,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             val r = Random(veinSeed)
             for (t in l.territories) placeVeins(r, t.x0, t.y0, TW, TH) { x, y -> l.owns(t, x, y) }
             NoMansLand.lay(this, l, Random(layoutSeed xor 0x4E4D4CL))
+            npc?.let { Warfront.carveTunnels(this, it) }
         }
         repeat(4) { imps += Imp(heartX + 0.5f + (it - 1.5f), heartY - 1.5f) }
         repeat(2) { spawnCreature(Body.ROTZAHN) }
@@ -359,7 +401,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         }
         // Tor und Riss werden je Partie zufällig gelegt, damit es keine Einheitsstrategie gibt.
         // Alle Gebiete einer Partie haben denselben Grundriss – kein Spieler ist bevorzugt.
-        val r = Random(layoutSeed xor 0x9A7E5EEDL)
+        // Im PvP hat jedes Gebiet seinen eigenen Grundriss (aus Startwert und Lage – auf allen Geräten gleich).
+        val r = Random(layoutSeed xor 0x9A7E5EEDL xor (if (pvp != null) x0 * 7919L + y0 * 104729L else 0L))
         val gx = 3 + r.nextInt(TW - 6)
         if (x0 == ox && y0 == oy) gateX = x0 + gx
         tiles[idx(x0 + gx, y0)] = Tile.GATE
@@ -384,7 +427,40 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             if (k == points.size - 1 || r.nextBoolean()) { carve(ax, ay, bx, ay); carve(bx, ay, bx, by) } else { carve(ax, ay, ax, by); carve(ax, by, bx, by) }
         }
         carve(10, 31, 16, TH - 2)
+        roughen(x0, y0, r)
         for (y in HEART_Y - 1..HEART_Y + 1) for (x in HEART_X - 1..HEART_X + 1) tiles[idx(x0 + x, y0 + y)] = Tile.HEART
+    }
+
+    /**
+     * Mehr Zufall im Grundriss: tote Seitengänge vom Hauptgang, Nischen an seinen Rändern und abgeschlossene Höhlen,
+     * die man erst beim Graben findet. Der Bereich um den Herzstein bleibt frei.
+     */
+    private fun roughen(x0: Int, y0: Int, r: Random) {
+        fun open(x: Int, y: Int) = tiles[idx(x0 + x, y0 + y)] == Tile.FLOOR
+        fun dig(x: Int, y: Int) { if (x in 1..TW - 2 && y in 2..28) tiles[idx(x0 + x, y0 + y)] = Tile.FLOOR }
+        val corridor = (2..28).flatMap { y -> (1..TW - 2).filter { x -> open(x, y) }.map { x -> x to y } }
+        if (corridor.isEmpty()) return
+        // Seitengänge: 1–4 tote Enden, quer oder schräg, 3–8 Felder lang.
+        repeat(1 + r.nextInt(4)) {
+            var (x, y) = corridor[r.nextInt(corridor.size)]
+            val dx = if (r.nextBoolean()) 1 else -1
+            val dy = r.nextInt(3) - 1
+            repeat(3 + r.nextInt(6)) { x += dx; if (r.nextInt(3) == 0) y += dy; dig(x, y) }
+        }
+        // Nischen: ausgebrochene Kanten entlang des Gangs.
+        repeat(2 + r.nextInt(5)) {
+            val (x, y) = corridor[r.nextInt(corridor.size)]
+            dig(x + r.nextInt(3) - 1, y + r.nextInt(3) - 1)
+        }
+        // Verborgene Höhlen: 0–3 Hohlräume ohne Verbindung, mindestens drei Felder vom Gang entfernt.
+        var caves = r.nextInt(4); var tries = 0
+        while (caves > 0 && tries++ < 60) {
+            val cx = 3 + r.nextInt(TW - 6); val cy = 4 + r.nextInt(22)
+            if ((cx - 3..cx + 3).any { x -> (cy - 3..cy + 3).any { y -> x in 0 until TW && y in 0 until TH && open(x, y) } }) continue
+            caves--
+            val rad = 1 + r.nextInt(2)
+            for (y in cy - rad..cy + rad) for (x in cx - rad..cx + rad) if (r.nextInt(4) != 0 || (x == cx && y == cy)) dig(x, y)
+        }
     }
 
     /** Biome über die ganze Karte; Fels um jeden Herzstein. Tiefe Seen werden zu Wasser. */
@@ -712,7 +788,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (spyCooldown > 0f) return tr("Der nächste Spion ist in ${spyCooldown.toInt()} s bereit.", "The next spy is ready in ${spyCooldown.toInt()} s.")
         if (gold < Balance.SPY_GOLD) return tr("Braucht ${Balance.SPY_GOLD} Gold.", "Needs ${Balance.SPY_GOLD} gold.")
         if (essence < Balance.SPY_ESSENCE) return tr("Braucht ${Balance.SPY_ESSENCE} Essenz.", "Needs ${Balance.SPY_ESSENCE} essence.")
-        if (Tech.entries.all { it in techs }) return tr("Es gibt nichts mehr zu stehlen – du weißt bereits alles.", "There is nothing left to steal – you already know it all.")
+        if (Tech.entries.all { it in techs || it.system != null && it.system == faction.systemKind }) return tr("Es gibt nichts mehr zu stehlen – du weißt bereits alles.", "There is nothing left to steal – you already know it all.")
         return null
     }
 
@@ -732,7 +808,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
 
     /** Der Diebstahl selbst: eine noch unbekannte Technologie wandert in die eigene Werkstatt. */
     internal fun spySteals(f: Faction): Tech? {
-        val open = Tech.entries.filter { it !in techs }
+        // Spione bringen das Wissen der fremden Fraktion heim – auch ihren eigenen Strang.
+        val open = Tech.entries.filter { it !in techs && (it.system == null || it.system == f.systemKind) }
         if (open.isEmpty()) return null
         val t = open[rng.nextInt(open.size)]
         techs += t
@@ -786,12 +863,20 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
 
     val storage: Float get() = Balance.BASE_STORAGE + Balance.STORAGE_PER_TREASURY_TILE * roomTiles(RoomType.SCHATZ) + guild.tier * Guild.VAULT_PER_TIER
     val essenceCap: Float get() = 200f + 5f * roomTiles(RoomType.TEMPEL)
-    val followerCap: Int get() = max(5, 15 + roomTiles(RoomType.TEMPEL) + 3 * building.count { it >= 0 } + mods.followerCap)
+    val followerCap: Int get() = max(5, 15 + roomTiles(RoomType.TEMPEL) + 3 * building.count { it >= 0 && BuildingType.entries[it].engine == null } + mods.followerCap)
     val maxAspects: Int get() = if (has(Tech.DRITTE_BINDUNG)) 3 else 2
     val binding: Int get() = 2 + (if (has(Tech.ZWEITE_BINDUNG)) 2 else 0) + (if (has(Tech.DRITTE_BINDUNG)) 2 else 0) +
         roomTiles(RoomType.TEMPEL) / 18 + relicBinding + mods.binding
 
-    val mods: Mods get() = commandments.fold(Mods()) { acc, c -> acc + c.mods } +
+    private var techModsKey = -1
+    private var techModsCache = Mods()
+    /** Die Summe aller erforschten Wirkungen (zwischengespeichert, bis neue Forschung dazukommt). */
+    val techMods: Mods get() {
+        if (techModsKey != techs.size) { techModsKey = techs.size; techModsCache = techs.fold(Mods()) { acc, t -> acc + t.mods } }
+        return techModsCache
+    }
+
+    val mods: Mods get() = techMods + commandments.fold(Mods()) { acc, c -> acc + c.mods } +
         pacts.mapNotNull { Diplomacy.byKey(it) }.fold(Mods()) { acc, p -> acc + p.mods } +
         artifacts.fold(Mods()) { acc, a -> acc + a.mods } + herald.mods() +
         pets.fold(Mods()) { acc, p -> acc + p.mods }
@@ -829,7 +914,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     }
     private val waveTime: Float get() = Balance.DAY_SECONDS * (if (day == 1) 0.85f else Balance.WAVE_AT) + waveDelay
     val secondsToWave: Float get() =
-        if (waveDoneToday || waveIndex >= Waves.list.size) -1f
+        if (waveDoneToday || waveIndex >= waveCount) -1f
         else max(0f, waveTime - dayTime)
 
     // Produktionsraten pro Sekunde (auch für die Offline-Berechnung)
@@ -912,7 +997,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (basalt < cost || gold < type.gold) return tr("Nicht genug Basalt oder Gold.", "Not enough basalt or gold.")
         basalt -= cost; gold -= type.gold
         building[i] = type.ordinal
-        structureHp[i] = Balance.STRUCTURE_HP_BUILDING
+        engineLevel[i] = 0
+        structureHp[i] = structureMax(i)
         // Wiederaufbau auf zerstörtem Grund bessert die Basis aus.
         if (structureLost[i]) {
             structureLost[i] = false; lostBuilding[i] = -1; lostRoom[i] = -1
@@ -979,7 +1065,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         listOfNotNull(faction, npc?.takeIf { it.state == Npc.State.ANNEXED }?.faction).distinct()
 
     /** Die Treppe ist unzerstörbar – außer du hast alle Forschungen aller Fraktionen erforscht, die du besitzt. */
-    fun canDestroyStairs(): Boolean = ownedFactions().all { Tech.entries.all { t -> has(t) } }
+    fun canDestroyStairs(): Boolean = Tech.entries.all { t -> has(t) || !techAvailable(t) }
 
     /** Zerstört die eigene Treppe (nur mit [canDestroyStairs]). Danach kommen die Wellen wieder durchs Tor. */
     fun destroyStairs(x: Int, y: Int): String? {
@@ -1038,12 +1124,29 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         return null
     }
 
-    fun canResearch(t: Tech) = t !in techs && (t.requires == null || has(t.requires))
+    /** Gehört diese Forschung zum Baum dieser Partie (eigener Strang oder der einer übernommenen Fraktion)? */
+    fun techAvailable(t: Tech): Boolean = t.system == null || ownedFactions().any { it.systemKind == t.system }
+
+    /** Wie viele Wellen geschlagen sein müssen, damit die Ära [tier] aufgeht (Siegel der Tiefe). */
+    fun sealWaves(tier: Int): Int = if (tier <= 3) 0 else kotlin.math.ceil(waveCount * Tech.sealShare(tier)).toInt().coerceAtLeast(tier - 2)
+    fun eraOpen(tier: Int): Boolean = waveIndex >= sealWaves(tier)
+
+    /** Warum [t] noch nicht geht – oder null. */
+    fun techLock(t: Tech): String? = when {
+        t in techs -> null
+        !techAvailable(t) -> tr("Gehört zum Strang einer anderen Fraktion.", "Belongs to another faction's strand.")
+        !eraOpen(t.tier) -> tr("Siegel der Ära ${t.era}: erst nach ${sealWaves(t.tier)} geschlagenen Wellen (jetzt $waveIndex).", "Seal of the ${t.era} era: only after ${sealWaves(t.tier)} waves beaten (now $waveIndex).")
+        t.requires != null && !has(t.requires) -> tr("Braucht zuerst: ${t.requires.label}", "Needs first: ${t.requires.label}")
+        t.requires2 != null && !has(t.requires2) -> tr("Braucht auch: ${t.requires2.label}", "Also needs: ${t.requires2.label}")
+        else -> null
+    }
+
+    fun canResearch(t: Tech) = t !in techs && techLock(t) == null
     fun researchCost(t: Tech): Int =
         if (t == Tech.STOLLENBAU && roomTiles(RoomType.FARM) >= 27) t.cost / 2 else t.cost
 
     fun learn(t: Tech): String? {
-        if (!canResearch(t)) return tr("Voraussetzung fehlt.", "Prerequisite missing.")
+        if (!canResearch(t)) return techLock(t) ?: tr("Voraussetzung fehlt.", "Prerequisite missing.")
         val cost = researchCost(t)
         if (research < cost) return tr("Zu wenig Forschungspunkte.", "Not enough research points.")
         research -= cost
@@ -1562,6 +1665,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         applyBoonStats()
         updateDay(dt)
         npc?.update(this, dt)
+        for (v in villages) v.update(this, dt)
         NoMansLand.update(this, dt)
         updateSurface(dt)
         imps.forEach { updateImp(it, dt) }
@@ -1574,9 +1678,12 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         updateDwellers(dt)
         updateWorks(dt)
         updateGuild(dt)
+        updateSortie(dt)
+        updateGuards(dt)
         updateDefenses(dt)
         updateHeroes(dt)
         updateTowers(dt)
+        updateEngines(dt)
         updateWells(dt)
     }
 
@@ -1592,6 +1699,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             val i = idx(x, y)
             if (i == tile) continue
             if (building[i] < 0 && room[i] < 0) continue
+            if (building[i] >= 0 && BuildingType.entries[building[i]].trampled) continue
             val d = dist(hx, hy, x + 0.5f, y + 0.5f)
             if (d < bestD) { bestD = d; best = i }
         }
@@ -1613,7 +1721,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     internal fun damageStructure(i: Int, amount: Float, h: Hero?) {
         if (i !in structureHp.indices) return
         if (building[i] < 0 && room[i] < 0) return
-        if (structureHp[i] <= 0f) structureHp[i] = if (building[i] >= 0) Balance.STRUCTURE_HP_BUILDING else Balance.STRUCTURE_HP_ROOM
+        if (structureHp[i] <= 0f) structureHp[i] = structureMax(i)
         structureHp[i] -= amount / biomeAt(i).structure
         effects += Effect(EffectKind.HIT, i % W + 0.5f, i / W + 0.5f, 0f, 0f, 0xFFFFC040.toInt(), 0.25f)
         if (structureHp[i] > 0f) return
@@ -1642,11 +1750,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     internal fun repairable(i: Int): Boolean {
         if (i !in structureHp.indices) return false
         if (trap[i] >= 0 && trapUses[i] <= 0) return true
-        val max = when {
-            building[i] >= 0 -> Balance.STRUCTURE_HP_BUILDING
-            room[i] >= 0 -> Balance.STRUCTURE_HP_ROOM
-            else -> 0f
-        }
+        val max = if (building[i] >= 0 || room[i] >= 0) structureMax(i) else 0f
         return max > 0f && structureHp[i] < max
     }
 
@@ -1658,7 +1762,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         basalt -= Balance.REPAIR_COST
         if (trap[i] >= 0 && trapUses[i] <= 0) trapUses[i] = TrapType.entries[trap[i]].uses
         if (building[i] >= 0) {
-            structureHp[i] = Balance.STRUCTURE_HP_BUILDING
+            structureHp[i] = structureMax(i)
             log(tr("${BuildingType.entries[building[i]].label} ausgebessert.", "${BuildingType.entries[building[i]].label} repaired."))
         }
         if (room[i] >= 0) structureHp[i] = Balance.STRUCTURE_HP_ROOM
@@ -1808,11 +1912,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             }
         } else unrestTimer = 0f
 
-        followerTimer += 1f
-        if (followerTimer >= 40f) {
-            followerTimer = 0f
-            if (mood >= 50f && followers < followerCap) { followers++; log(tr("Ein neuer Anwärter kommt in den Berg.", "A new aspirant comes into the mountain.")) }
-        }
+        popularitySecond()
+        if (!waveActive && mods.heartRegen > 0f) heartHp = min(heartMax, heartHp + mods.heartRegen)
 
         // Brutkammer
         val brut = roomTiles(RoomType.BRUT)
@@ -1843,7 +1944,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     }
 
     private fun updateEvents() {
-        if (pendingEvent != null || dreamChoices.isNotEmpty() || waveActive || waveIndex >= Waves.list.size) return
+        if (pendingEvent != null || dreamChoices.isNotEmpty() || waveActive || waveIndex >= waveCount) return
         eventTimer += 1f
         if (eventTimer < 50f) return
         val story = Events.list.firstOrNull { e -> (e.key == "haendler" || e.key !in eventsSeen) && e.canFire(this) }
@@ -1907,24 +2008,24 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                 spawnTimer = 1.6f
                 // Im PvP kommen die Wellen aus der Treppe am Herzstein, sonst durchs Tor.
                 val h = if (pvp != null && tiles[idx(stairX, stairY)] == Tile.TREPPE) Hero(waveQueue.removeAt(0), stairX + 0.5f, stairY + 0.5f) else Hero(waveQueue.removeAt(0), gateX + 0.5f, gateY + 0.5f)
-                h.maxHp = h.type.stats.hp * (if (bloodMoon) 1.25f else 1f) * (if (h.boss && sealBroken) 1.3f else 1f)
+                h.maxHp = h.type.stats.hp * waveHpMult() * (if (bloodMoon) 1.25f else 1f) * (if (h.boss && sealBroken) 1.3f else 1f)
                 h.hp = h.maxHp
                 if (h.boss) cards.addLast(Card(tr("Bruder Aldric betritt den Berg", "Brother Aldric Enters the Mountain"), tr("Der Anführer der Lichtwacht selbst. Sein Lichtstoß heilt die Helden um ihn und versengt deine Kreaturen. Fällt er unter die Hälfte, schwört er Rache.", "The leader of the Lightwatch himself. His holy pulse heals the heroes around him and scorches your creatures. Below half health he swears vengeance."), CardKind.BAD, "👑"))
                 lichtwacht.recordSpawn(h.type)
                 heroes += h
             }
-            if (waveQueue.isEmpty() && heroes.isEmpty()) finishWave()
+            if (waveQueue.isEmpty() && heroes.none { !it.npc }) finishWave()
             return
         }
         dayTime += dt
-        if (!waveDoneToday && waveIndex < Waves.list.size && dayTime >= waveTime) {
+        if (!waveDoneToday && waveIndex < waveCount && dayTime >= waveTime) {
             startWave()
         }
         if (dayTime >= Balance.DAY_SECONDS) newDay()
     }
 
     fun startWave() {
-        if (waveActive || waveIndex >= Waves.list.size) return
+        if (waveActive || waveIndex >= waveCount) return
         waveCallEvents++
         waveActive = true
         val extra = lichtwacht.reinforcements(waveIndex, rng) + List(extraHeroes) { HeroType.KNAPPE }
@@ -1935,14 +2036,14 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             log(tr("Die Sturmglocke läutet: Blutrausch!", "The storm bell rings: berserk!"))
         }
         // Gebündelt: Frontkämpfer zuerst, Fernkämpfer und Heiler dahinter
-        waveQueue = (Waves.list[waveIndex] + extra).sortedBy { if (it == HeroType.ALDRIC) 9 else it.stats.role.ordinal }.toMutableList()
+        waveQueue = (waves[waveIndex] + extra).sortedBy { if (it == HeroType.ALDRIC) 9 else it.stats.role.ordinal }.toMutableList()
         if (extra.isNotEmpty()) log(tr("Verstärkung: ${extra.joinToString { it.label }}", "Reinforcements: ${extra.joinToString { it.label }}"))
         spawnTimer = 0f
         npc?.sendAllies(this)
         // Pakt mit den Riesen: zwei kämpfen zu jeder Welle mit (sie ziehen danach wieder ab).
         if (noMans.giantPact) repeat(if (herald.has(HeraldAbility.RIESENFREUND)) 3 else 2) { spawnCreature(Body.MAER_RIESE).allied = true }
         log(tr("Welle ${waveIndex + 1}: Die Lichtwacht steht am Tor!", "Wave ${waveIndex + 1}: the Lightwatch is at the gate!"))
-        cards.addLast(Card(tr("Welle ${waveIndex + 1}: Die Lichtwacht greift an!", "Wave ${waveIndex + 1}: the Lightwatch attacks!"), Waves.lessons[waveIndex] + (if (bloodMoon) tr("\n\nBlutmond: Die Helden sind zäher, ihre Beute doppelt.", "\n\nBlood Moon: the heroes are tougher, their loot doubled.") else ""), CardKind.BAD, "⚔"))
+        cards.addLast(Card(tr("Welle ${waveIndex + 1}: Die Lichtwacht greift an!", "Wave ${waveIndex + 1}: the Lightwatch attacks!"), Waves.lesson(waveIndex, waveCount) + (if (bloodMoon) tr("\n\nBlutmond: Die Helden sind zäher, ihre Beute doppelt.", "\n\nBlood Moon: the heroes are tougher, their loot doubled.") else ""), CardKind.BAD, "⚔"))
     }
 
     internal fun finishWave() {
@@ -1958,15 +2059,15 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         devotion += 4f
         val report = lichtwacht.endWave()
         fields.clear()
-        val (title, text) = Lore.afterWave[waveIndex]
+        val story = Waves.storyAfter(waveIndex, waveCount)?.let { Lore.afterWave[it] }
         waveIndex++
         addRenown(2)
         cards.addLast(Card(tr("Welle $waveIndex abgewehrt", "Wave $waveIndex repelled"), tr("+${loot.toInt()} Gold, +10 Essenz", "+${loot.toInt()} gold, +10 essence"), CardKind.GOOD, "🛡"))
-        if (waveIndex < Waves.list.size) cards.addLast(Card(tr("Die Lichtwacht lernt", "The Lightwatch Learns"), report, CardKind.INFO, "🧠"))
-        cards.addLast(Card(title, text, if (waveIndex >= Waves.list.size) CardKind.MAJOR else CardKind.STORY))
+        if (waveIndex < waveCount) cards.addLast(Card(tr("Die Lichtwacht lernt", "The Lightwatch Learns"), report, CardKind.INFO, "🧠"))
+        story?.let { (title, text) -> cards.addLast(Card(title, text, if (waveIndex >= waveCount) CardKind.MAJOR else CardKind.STORY)) }
         heartHp = min(heartMax, heartHp + 150f)
         addDream(30f)
-        if (waveIndex >= Waves.list.size) win(WinKind.SURVIVE)
+        if (waveIndex >= waveCount) win(WinKind.SURVIVE)
         clampResources()
     }
 
@@ -1981,20 +2082,22 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     /** Prüft die beiden friedlichen Siegwege: alle Technologien oder Reichtum. */
     internal fun checkVictory() {
         if (victory || gameOver) return
-        if (techs.containsAll(Tech.entries)) win(WinKind.TECHNOLOGY)
+        if (Tech.entries.all { it in techs || !techAvailable(it) }) win(WinKind.TECHNOLOGY)
         else if (goldEarned >= Balance.ECONOMY_GOAL) win(WinKind.ECONOMY)
     }
 
     /** Der Bund hat gewonnen – egal auf welchem der drei Wege. */
     fun win(kind: WinKind) {
         if (victory || gameOver) return
+        // Im Mehrspieler entscheidet nur die Eroberung eines Dorfs.
+        if (pvp != null && kind != WinKind.CONQUEST) return
         victory = true
         winKind = kind
         val (title, text, icon) = when (kind) {
             WinKind.SURVIVE -> Triple(
                 tr("Der Berg ist unser", "The Mountain Is Ours"),
-                tr("Alle ${Waves.list.size} Wellen sind abgewehrt. Die Lichtwacht hat aufgehört zu zählen, Grubba hat aufgehört zu rennen, und der Schläfer dreht sich zufrieden um. Karrak Ul gehört dem Bund der Tiefe.",
-                    "All ${Waves.list.size} waves are repelled. The Lightwatch stopped counting, Grubba stopped running, and the Sleeper turns over, content. Karrak Ul belongs to the Covenant of the Deep."),
+                tr("Alle ${waveCount} Wellen sind abgewehrt. Die Lichtwacht hat aufgehört zu zählen, Grubba hat aufgehört zu rennen, und der Schläfer dreht sich zufrieden um. Karrak Ul gehört dem Bund der Tiefe.",
+                    "All ${waveCount} waves are repelled. The Lightwatch stopped counting, Grubba stopped running, and the Sleeper turns over, content. Karrak Ul belongs to the Covenant of the Deep."),
                 "🛡",
             )
             WinKind.TECHNOLOGY -> Triple(
@@ -2002,6 +2105,12 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                 tr("Die letzte Technologie ist erforscht: Grabung, Kult, Fusion und Krieg sind eins geworden. Der Bund braucht die Oberwelt nicht mehr zu fürchten – er versteht sie. Die Lichtwacht klopft an und bittet um eine Unterredung.",
                     "The last technology is researched: digging, cult, fusion and war have become one. The Covenant no longer needs to fear the surface – it understands it. The Lightwatch knocks and asks for a parley."),
                 "🧠",
+            )
+            WinKind.CONQUEST -> Triple(
+                tr("Das Dorf ist eingenommen", "The Village Is Taken"),
+                tr("Der Herzstein des Gegners ist zerschlagen, sein Volk beugt das Knie. Die Partie ist gewonnen – und Grubba hat schon angefangen, die Schatzkammer zu zählen.",
+                    "The enemy's Heartstone is shattered and its people bend the knee. The match is won – and Grubba has already started counting the treasury."),
+                "👑",
             )
             WinKind.ECONOMY -> Triple(
                 tr("Reicher als die Oberwelt", "Richer Than the Surface"),
@@ -2017,6 +2126,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
 
     internal fun newDay() {
         npc?.newDay(this)
+        for (v in villages) v.newDay(this)
         NoMansLand.newDay(this)
         heroNewDay()
         dwellersNewDay()
@@ -2397,6 +2507,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     /** Für Bataillonsfähigkeiten: ein Treffer wie ein normaler Angriff. */
     internal fun strikeHero(h: Hero, amount: Float, type: DamageType, source: Creature?) = damageHero(h, amount, type, source)
 
+    internal fun hurtHero(h: Hero, amount: Float, type: DamageType) = damageHero(h, amount, type, null)
+
     private fun damageHero(h: Hero, amount: Float, type: DamageType, source: Creature?) {
         val dmg = amount * DamageTable.factor(type, h.type.stats.armor) * biomeAt(h.x, h.y).damage(type)
         h.hp -= dmg
@@ -2441,7 +2553,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
 
     internal fun damageCreature(c: Creature, amount: Float, type: DamageType, source: Hero?) {
         if (rng.nextFloat() < c.dodge) return
-        val dmg = amount * (1f - (c.craft?.guard ?: 0f)) * DamageTable.factor(type, c.armor) * defenseShield(c.x, c.y) * biomeAt(c.x, c.y).damage(type) * strategistShield(c) * battalionGuard(c) * (if (onRoad(c.x, c.y)) 0.95f else 1f)
+        val dmg = amount * (1f - (c.craft?.guard ?: 0f)) * DamageTable.factor(type, c.armor) * defenseShield(c.x, c.y) * biomeAt(c.x, c.y).damage(type) * strategistShield(c) * battalionGuard(c) * (if (onRoad(c.x, c.y)) 0.95f else 1f) / (1f + mods.creatureArmor) * (if (c.onWall) Defenses.WALL_COVER else 1f)
         c.hp -= dmg
         if (c.hp <= 0f && battalionUnbreakable(c)) c.hp = 1f
         if (source != null) lichtwacht.recordDealt(source.type, dmg)
@@ -2525,7 +2637,9 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         fieldTimer -= dt
         if (fieldTimer <= 0f || fields.isEmpty()) { fieldTimer = 0.5f; computeHeroFields() }
         // Zusammenhalt: Wer weit vor der Gruppe ist, wartet.
-        val groupProgress = heroes.map { progressOf(it) }.average().toFloat()
+        // Kult-Trupps und Lichtwacht halten je für sich zusammen.
+        val waveProgress = heroes.filter { !it.npc }.map { progressOf(it) }.average().toFloat()
+        val npcProgress = heroes.filter { it.npc }.map { progressOf(it) }.average().toFloat()
         val healer = heroes.firstOrNull { it.type.healPerSec > 0f && it.type == HeroType.PRIESTERIN }
         // „Katze“: Kreaturen unter Dach (auf Raumfeldern) sind für Helden nicht erreichbar.
         val fighters = creatures.filter { it.fighting && !sheltered(it) }
@@ -2546,7 +2660,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             if (h.blind > 0) { h.blind -= dt; continue }
             val stats = h.type.stats
             if (h.boss) { updateAldric(h, dt); if (h !in heroes) continue }
-            val atk = stats.attack * (if (h.enraged) 1.5f else 1f)
+            val atk = stats.attack * h.atk * (if (h.enraged) 1.5f else 1f)
             val cd = stats.cooldown * (if (h.enraged) 0.7f else 1f)
             if (h.type.healPerSec > 0f && h.healBlock <= 0f) {
                 heroes.filter { dist(it.x, it.y, h.x, h.y) < 3f }.minByOrNull { it.hp / it.maxHp }
@@ -2610,13 +2724,18 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                     effects += Effect(EffectKind.HIT, h.x, h.y, heartX + 0.5f, heartY + 0.5f, 0xFFFF4040.toInt(), 0.2f)
                     if (heartHp <= 0f) {
                         gameOver = true
-                        cards.addLast(Card(tr("Der Herzstein ist gefallen", "The Heartstone Has Fallen"), tr("Die Lichtwacht hat den Herzstein zerschlagen. Der Schläfer dreht sich weg – diesmal.", "The Lightwatch has shattered the Heartstone. The Sleeper turns away – this time."), CardKind.MAJOR))
+                        // Mehrspieler: Wer den letzten Schlag führt, hat das Dorf eingenommen.
+                        if (pvp != null && h.npc && h.band >= 0) { fallenTo = h.band % Warfront.INVADER_BAND; matchWinner = fallenTo }
+                        if (fallenTo >= 0) cards.addLast(Card(tr("Dein Dorf ist eingenommen", "Your Village Is Taken"),
+                            tr("${peerName(fallenTo)} hat deinen Herzstein zerschlagen. Die Partie ist verloren.", "${peerName(fallenTo)} shattered your Heartstone. The match is lost."), CardKind.MAJOR))
+                        else cards.addLast(Card(tr("Der Herzstein ist gefallen", "The Heartstone Has Fallen"), tr("Die Lichtwacht hat den Herzstein zerschlagen. Der Schläfer dreht sich weg – diesmal.", "The Lightwatch has shattered the Heartstone. The Sleeper turns away – this time."), CardKind.MAJOR))
                     }
                 }
                 continue
             }
             // Heiler bleibt hinter der Front, Verwundete ziehen sich zum Heiler zurück.
             val prog = progressOf(h)
+            val groupProgress = if (h.npc) npcProgress else waveProgress
             if (h.type == HeroType.PRIESTERIN && heroes.size > 1 && prog > groupProgress - 0.03f) continue
             if (healer != null && healer !== h && h.hp < stats.hp * 0.3f && dist(healer.x, healer.y, h.x, h.y) > 1.5f) {
                 val r = retreatTile(tile, 2 * h.x - healer.x, 2 * h.y - healer.y)
@@ -2649,7 +2768,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         }
     }
 
-    private val trapMult: Float get() = if (hasBoon(Boon.DORNEN)) 1.5f else 1f
+    private val trapMult: Float get() = (if (hasBoon(Boon.DORNEN)) 1.5f else 1f) * (1f + mods.trap)
 
     private var towerTimer = 0f
     private fun updateTowers(dt: Float) {

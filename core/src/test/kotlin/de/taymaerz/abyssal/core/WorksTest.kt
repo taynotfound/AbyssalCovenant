@@ -225,6 +225,9 @@ class WorksTest {
         val (x, y) = freeFloor(g)
         assertNull(g.placeBuilding(x, y, BuildingType.SOELDNERGILDE))
         g.newDay()
+        // Schon die einfache Gilde zieht los, mit einem kleinen Trupp.
+        assertTrue(assertNotNull(g.guild.raid).members.size in 2..3, "kleiner Trupp der einfachen Gilde")
+        g.guild.raid = null
         g.gold = 5000f
         assertNull(g.upgradeGuild())
         g.newDay()

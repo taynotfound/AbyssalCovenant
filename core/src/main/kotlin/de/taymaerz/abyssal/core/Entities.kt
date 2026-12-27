@@ -72,6 +72,8 @@ class Creature(val id: Int, val body: Body) {
     var upDamage = 1f
     var upSpeed = 1f
     var upRange = 0f
+    /** Steht gerade auf dem Wehrgang einer Mauer oder eines Torhauses (mehr Reichweite, Deckung). */
+    @Transient var onWall = false
 
     val level: Int get() = Veterancy.level(xp)
     val rankName: String get() = Veterancy.names[level]
@@ -99,7 +101,7 @@ class Creature(val id: Int, val body: Body) {
         stats.range + gift(GiftKind.REICHWEITE) + (craft?.itemRange ?: 0f),
         if (Aspect.FLAMMENMAUL in aspects) 3f else 0f,
         if (Aspect.KETTENFAEUSTE in aspects) 2f else 0f,
-    ) + upRange
+    ) + upRange + (if (onWall) Defenses.WALL_RANGE else 0f)
     val attack: Float get() {
         var a = stats.attack + (craft?.itemAtk ?: 0f)
         a *= 1f + gift(GiftKind.WUCHT) + gift(GiftKind.FEUER) + gift(GiftKind.DUNKEL)
@@ -126,6 +128,12 @@ class Hero(val type: HeroType, var x: Float, var y: Float) {
     var hp = type.stats.hp
     /** Gehört zum feindlichen Kult im PvP, nicht zur Lichtwacht. */
     var npc = false
+    /** Wer ihn geschickt hat: -1 der Kult im Neutrum, sonst der Sitz eines KI-Dorfs oder eines Mitspielers. */
+    var band = -1
+    /** Eindringling eines Mitspielers: sieht aus wie diese Kreatur. */
+    var look: Body? = null
+    /** Schadensfaktor (Eindringlinge tragen die Wucht ihrer Kreatur mit). */
+    var atk = 1f
     var cooldown = 0.5f
     var slow = 0f
     var blind = 0f

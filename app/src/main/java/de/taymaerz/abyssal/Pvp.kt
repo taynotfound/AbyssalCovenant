@@ -21,7 +21,10 @@ import java.util.concurrent.Executors
  * eigenen Karte angezeigt. Der eigene normale Spielstand ruht so lange.
  */
 object Pvp {
-    enum class Phase { NONE, LOBBY, MATCH }
+    enum class Phase { NONE, SEARCH, LOBBY, MATCH }
+
+    /** Wie eine Partie beginnt: Startwert, Zahl der Sitze (mit KI), eigener Sitz, KI-Sitze am Ende, Spiellänge. */
+    data class Start(val seed: Long, val seats: Int, val seat: Int, val ai: Int, val length: String)
 
     data class Player(val name: String, val seat: Int, val left: Boolean, val day: Int, val wave: Int, val heart: Int, val renown: Int, val over: Boolean)
 
@@ -38,6 +41,20 @@ object Pvp {
         private set
     var problem: String? = null
         private set
+    /** KI-Sitze im Raum (am Ende der Sitzreihe) und Spiellänge (short, normal, long, epic). */
+    var ai = 0
+        private set
+    var length = "normal"
+        private set
+    /** Matchmaking: Warten in der Schlange. */
+    var waited = 0
+        private set
+    var window = 0
+        private set
+    var queue = 0
+        private set
+    private var ticket = ""
+    private var reported = false
     val host: Boolean get() = seat == 0 && phase != Phase.NONE
     val inMatch: Boolean get() = phase == Phase.MATCH
     val active: Boolean get() = phase != Phase.NONE
@@ -71,8 +88,8 @@ object Pvp {
 
     // ------------------------------------------------------------------ Lobby
 
-    fun create(server: String, name: String, done: (String?) -> Unit) = bg {
-        val r = runCatching { Online.request(server, "POST", "/pvp", JSONObject().put("name", name)) }
+    fun create(server: String, name: String, length: String = "normal", done: (String?) -> Unit) = bg {
+        val r = runCatching { Online.request(server, "POST", "/pvp", JSONObject().put("name", name).put("length", length)) }
         ui {
             r.onSuccess {
                 reset(); phase = Phase.LOBBY; this.server = server; token = it.getString("token"); code = it.getString("code"); seat = 0
@@ -91,6 +108,73 @@ object Pvp {
                 done(null)
             }.onFailure { done(why(it)) }
         }
+    }
+
+    /** Nur der Gastgeber: Zahl der KI-Dörfer im Raum (0–3). */
+    fun setAi(n: Int, done: (String?) -> Unit) {
+        if (!host || phase != Phase.LOBBY) return
+        val s = server; val c = code; val t = token
+        bg {
+            val r = runCatching { Online.request(s, "POST", "/pvp/$c/ai", JSONObject().put("token", t).put("ai", n)) }
+            ui { r.onSuccess { ai = it.optInt("ai", n); done(null) }.onFailure { done(why(it)) } }
+        }
+    }
+
+    /** Matchmaking: in die Schlange (nach Elo). Wer zu lange wartet, bekommt KI-Gegner. */
+    fun search(server: String, name: String, length: String, size: Int, done: (String?) -> Unit) = bg {
+        val r = runCatching { Online.request(server, "POST", "/match", JSONObject().put("name", name).put("length", length).put("size", size)) }
+        ui {
+            r.onSuccess {
+                reset(); phase = Phase.SEARCH; this.server = server; ticket = it.getString("ticket"); this.length = length
+                done(null)
+            }.onFailure { done(why(it)) }
+        }
+    }
+
+    /** Die Suche abbrechen. */
+    fun cancelSearch() {
+        if (phase != Phase.SEARCH) return
+        val s = server; val t = ticket
+        bg { runCatching { Online.request(s, "POST", "/match/$t/cancel", JSONObject()) } }
+        reset()
+    }
+
+    private fun pollSearch(notice: (String) -> Unit) {
+        val s = server; val t = ticket
+        busy = true
+        bg {
+            val r = runCatching { Online.request(s, "GET", "/match/$t", null) }
+            ui {
+                busy = false
+                if (phase != Phase.SEARCH || ticket != t) return@ui
+                r.onSuccess { o ->
+                    failures = 0; problem = null
+                    if (o.optString("status") == "matched") {
+                        code = o.getString("code"); token = o.getString("token"); seat = o.getInt("seat"); ai = o.optInt("ai")
+                        phase = Phase.LOBBY; timer = LOBBY_EVERY
+                        val names = o.optJSONArray("players")
+                        val list = if (names == null) emptyList() else (0 until names.length()).map { names.optString(it) }
+                        notice(tr("Gegner gefunden: ", "Opponents found: ") + (list.filterIndexed { i, _ -> i != seat } + List(ai) { tr("KI", "AI") }).joinToString(", "))
+                    } else {
+                        waited = o.optInt("waited"); window = o.optInt("window"); queue = o.optInt("queue")
+                    }
+                }.onFailure { failed(it, notice) }
+            }
+        }
+    }
+
+    /** Einmal je Partie: das Ergebnis für die Rangliste melden (Sieger zuerst). */
+    fun report(g: Game) {
+        if (reported || phase != Phase.MATCH) return
+        val l = g.pvp ?: return
+        reported = true
+        val me = l.seat
+        val winner = if (g.victory) me else g.matchWinner
+        val renown = (0 until l.players).associateWith { s -> if (s == me) g.renown else players.firstOrNull { it.seat == s }?.renown ?: 0 }
+        val rest = (0 until l.players).filter { it != winner }.sortedByDescending { renown[it] ?: 0 }
+        val order = if (winner >= 0) listOf(winner) + rest else rest
+        val s = server; val c = code; val t = token
+        bg { runCatching { Online.request(s, "POST", "/pvp/$c/result", JSONObject().put("token", t).put("order", org.json.JSONArray(order))) } }
     }
 
     /** Nur der Gastgeber: startet das Spiel für alle im Raum. */
@@ -113,6 +197,7 @@ object Pvp {
     private fun reset() {
         phase = Phase.NONE; code = ""; token = ""; seat = 0; players = emptyList(); problem = null
         since = 0L; failures = 0; busy = false; timer = 0f
+        ai = 0; length = "normal"; ticket = ""; reported = false; waited = 0; window = 0; queue = 0
     }
 
     // ------------------------------------------------------------------ Abgleich
@@ -121,10 +206,11 @@ object Pvp {
      * Einmal pro Bild. In der Lobby wartet es auf den Start und ruft dann [begin] mit Startwert,
      * Spielerzahl und eigenem Sitz. Im Spiel lädt es das eigene Gebiet hoch und legt die der anderen auf [game].
      */
-    fun tick(dt: Float, game: () -> Game, begin: (Long, Int, Int) -> Unit, notice: (String) -> Unit) {
+    fun tick(dt: Float, game: () -> Game, begin: (Start) -> Unit, notice: (String) -> Unit) {
         if (!active || busy) return
         timer += dt
         when (phase) {
+            Phase.SEARCH -> if (timer >= 2f) { timer = 0f; pollSearch(notice) }
             Phase.LOBBY -> if (timer >= LOBBY_EVERY) { timer = 0f; poll(begin, notice) }
             Phase.MATCH -> if (timer >= SYNC_EVERY) { timer = 0f; sync(game(), notice) }
             Phase.NONE -> {}
@@ -143,7 +229,7 @@ object Pvp {
         }
     }
 
-    private fun poll(begin: (Long, Int, Int) -> Unit, notice: (String) -> Unit) {
+    private fun poll(begin: (Start) -> Unit, notice: (String) -> Unit) {
         val s = server; val c = code; val t = token
         busy = true
         bg {
@@ -159,9 +245,12 @@ object Pvp {
                     // Wer vor dem Start geht, rückt die Sitze nach: der Server nennt den eigenen Sitz.
                     if (o.has("you")) seat = o.optInt("you", seat)
                     if (o.optBoolean("closed")) { notice(tr("Der Gastgeber hat den PvP-Raum geschlossen.", "The host closed the PvP room.")); reset(); return@ui }
+                    ai = o.optInt("ai", ai)
+                    length = o.optString("length", length)
                     if (o.optBoolean("started")) {
                         phase = Phase.MATCH; timer = SYNC_EVERY
-                        begin(o.optLong("seed"), players.size.coerceIn(1, PvpLayout.MAX_PLAYERS), seat)
+                        val seats = o.optInt("seats", players.size + ai).coerceIn(1, PvpLayout.MAX_PLAYERS)
+                        begin(Start(o.optLong("seed"), seats, seat, ai, length))
                     }
                 }.onFailure { failed(it, notice) }
             }

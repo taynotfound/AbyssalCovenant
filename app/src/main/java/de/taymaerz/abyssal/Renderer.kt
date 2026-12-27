@@ -27,6 +27,7 @@ import de.taymaerz.abyssal.core.Imp
 import de.taymaerz.abyssal.core.RoomType
 import de.taymaerz.abyssal.core.ShipType
 import de.taymaerz.abyssal.core.Tile
+import de.taymaerz.abyssal.core.structureMax
 import de.taymaerz.abyssal.core.DefenseKind
 import de.taymaerz.abyssal.core.TrapEffect
 import de.taymaerz.abyssal.core.TrapType
@@ -1169,15 +1170,20 @@ class Renderer {
         }
         for (y in ty0..ty1) for (x in tx0..tx1) {
             val i = g.idx(x, y)
-            if (g.building[i] >= 0) drawBuilding(c, x + 0.5f, y + 0.55f, BuildingType.entries[g.building[i]], time + i)
+            if (g.building[i] >= 0) {
+                drawBuilding(c, x + 0.5f, y + 0.55f, BuildingType.entries[g.building[i]], time + i)
+                // Ausbaustufe eines Wehrbaus: goldene Punkte über dem Bau.
+                val lv = g.engineLevel[i]
+                if (lv > 0) for (n in 0 until lv) { fill.color = Pal.GOLD; rect.set(snap(x + 0.32f + n * 0.14f), snap(y + 0.05f), snap(x + 0.32f + n * 0.14f) + 2 * P, snap(y + 0.05f) + 2 * P); c.drawRect(rect, fill) }
+            }
             else if (g.rivalBuilding[i] >= 0 && g.visible(x, y)) drawBuilding(c, x + 0.5f, y + 0.55f, BuildingType.entries[g.rivalBuilding[i]], time + i)
         }
         drawShips(c, g, time, tx0, ty0, tx1, ty1)
         // Belagerungsspuren: Risse an beschädigten Bauten, Trümmer an zerstörten Stellen.
         for (y in ty0..ty1) for (x in tx0..tx1) {
             val i = g.idx(x, y)
-            if (g.building[i] >= 0 && g.structureHp[i] < Balance.STRUCTURE_HP_BUILDING * 0.6f) {
-                drawCracks(c, x, y, g.structureHp[i] < Balance.STRUCTURE_HP_BUILDING * 0.3f)
+            if (g.building[i] >= 0 && g.structureHp[i] < g.structureMax(i) * 0.6f) {
+                drawCracks(c, x, y, g.structureHp[i] < g.structureMax(i) * 0.3f)
             }
             if (g.building[i] < 0 && g.room[i] < 0 && g.structureLost[i]) {
                 val lb = g.lostBuilding[i]; val lr = g.lostRoom[i]
@@ -1209,7 +1215,18 @@ class Renderer {
         for (cr in g.creatures) if (!cr.held && cr.state != CreatureState.EXPEDITION && !(cr.state == CreatureState.VERWUNDET && cr.injuredUntilMs > 0))
             drawables += cr.y to { drawCreature(c, cr, cr.x, cr.y, 1f, time) }
         // Söldner auf Raubzug: echte Truppen der Gilde, mit einer goldenen Münze über dem Kopf
-        g.guild.raid?.takeIf { it.phase != de.taymaerz.abyssal.core.RaidPhase.AWAY }?.members?.forEach { m ->
+        // Eigener Feldzug gegen den Kult: mit einem roten Banner über dem Kopf
+        g.sortie?.members?.forEach { m ->
+            if (m.hp > 0f) drawables += m.y to {
+                drawCreature(c, m, m.x, m.y, 1f, time)
+                pixel(c, snap(m.x), snap(m.y - 1.05f), Pal.DANGER); pixel(c, snap(m.x + P), snap(m.y - 1.05f), Pal.DANGER)
+                pixel(c, snap(m.x), snap(m.y - 1.05f + P), Pal.DANGER)
+            }
+        }
+        // Wachen des Kults in seiner Halle
+        g.npc?.guards?.forEach { gd -> drawables += gd.y to { drawHero(c, gd.look, time) } }
+        for (v in g.villages) v.guards.forEach { gd -> drawables += gd.y to { drawHero(c, gd.look, time) } }
+        g.guild.raid?.takeIf { it.phase != de.taymaerz.abyssal.core.RaidPhase.AWAY || it.goal >= 0 }?.members?.forEach { m ->
             if (m.hp > 0f) drawables += m.y to {
                 drawCreature(c, m, m.x, m.y, 1f, time)
                 val bob = if (sin(time * 5f + m.id) > 0f) P else 0f
@@ -1217,7 +1234,7 @@ class Renderer {
                 pixel(c, snap(m.x), snap(m.y - 1.05f - P) + bob, Pal.GOLD)
             }
         }
-        for (hero in g.heroes) drawables += hero.y to { drawHero(c, hero, time) }
+        for (hero in g.heroes) drawables += hero.y to { if (hero.look != null) drawInvader(c, hero, time) else drawHero(c, hero, time) }
         for (w in g.wilds) if (w.alive) drawables += w.y to { drawWild(c, w, time) }
         for (cp in corpses) drawables += cp.y to { drawCorpse(c, cp) }
         drawables.sortBy { it.first }
@@ -1262,6 +1279,21 @@ class Renderer {
         c.drawOval(rect, fill)
         drawCreature(c, fake, w.x, w.y, dwellerScale(w.kind), time)
         if (w.kind.nature == de.taymaerz.abyssal.core.Nature.FEIND && w.hp < w.kind.hp) bar(c, w.x, w.y - 0.6f, 0.5f, w.hp / w.kind.hp, Pal.DANGER)
+    }
+
+    private val invaderBodies = HashMap<de.taymaerz.abyssal.core.Hero, Creature>()
+
+    /** PvP: das Heer eines Mitspielers – seine eigenen Kreaturen, mit rotem Ring und Lebensbalken. */
+    private fun drawInvader(c: Canvas, h: de.taymaerz.abyssal.core.Hero, time: Float) {
+        val body = h.look ?: return
+        if (invaderBodies.size > 48) invaderBodies.keys.retainAll { it.hp > 0f }
+        val fake = invaderBodies.getOrPut(h) { Creature(-5000 - invaderBodies.size, body) }
+        fake.x = h.x; fake.y = h.y
+        fill.color = (Pal.DANGER and 0x00FFFFFF) or 0x80000000.toInt()
+        rect.set(snap(h.x) - 6 * P, snap(h.y + 0.3f) - 2 * P, snap(h.x) + 6 * P, snap(h.y + 0.3f) + 2 * P)
+        c.drawOval(rect, fill)
+        drawCreature(c, fake, h.x, h.y, 1f, time)
+        if (h.hp < h.maxHp) bar(c, h.x, h.y - 0.7f, 0.5f, h.hp / h.maxHp, Pal.DANGER)
     }
 
     /** Bataillone: ein Banner über dem Bannerträger (Pips = Stärke), farbige Schimmer bei wirkenden Fähigkeiten. */
@@ -2350,7 +2382,11 @@ class Renderer {
     private fun drawHeart(c: Canvas, g: Game, time: Float) {
         drawHeartAt(c, time, g.heartX, g.heartY, (g.heartHp / Balance.HEART_HP).coerceIn(0f, 1f), "", factionRecolor('h', g.faction))
         // PvP: die Herzsteine der Mitspieler und der kalt glimmende des feindlichen Kults.
-        g.pvp?.let { l -> for (s in l.rivals) drawHeartAt(c, time, l.territories[s].x0 + Game.HEART_X, l.territories[s].y0 + Game.HEART_Y, 1f, "") }
+        g.pvp?.let { l -> for (s in l.rivals) {
+            val v = g.villages.firstOrNull { it.seat == s }
+            if (v != null && g.tiles[g.idx(v.heartX, v.heartY)] != de.taymaerz.abyssal.core.Tile.HEART) continue
+            drawHeartAt(c, time, l.territories[s].x0 + Game.HEART_X, l.territories[s].y0 + Game.HEART_Y, v?.let { (it.heartHp / de.taymaerz.abyssal.core.Npc.HEART_HP).coerceIn(0f, 1f) } ?: 1f, "")
+        } }
         drawNoMansLand(c, g, time)
         g.npc?.takeIf { g.tiles[g.idx(it.heartX, it.heartY)] == de.taymaerz.abyssal.core.Tile.HEART }?.let {
             drawHeartAt(c, time, it.heartX, it.heartY, 1f, if (it.state == de.taymaerz.abyssal.core.Npc.State.PUPPET) "" else "#cool")
@@ -2700,6 +2736,8 @@ class Renderer {
                 g.room[i] == RoomType.ALTAR.ordinal && hash(i, 98) % 3 == 0 -> lightAt(x + 0.5f, y + 0.5f, 2.2f, Pal.EMBER, 0.55f)
                 g.room[i] == RoomType.FARM.ordinal && hash(i, 99) % 4 == 0 -> lightAt(x + 0.5f, y + 0.5f, 1.6f, Pal.FUNGUS, 0.4f)
                 g.building[i] == BuildingType.WACHTURM.ordinal || g.building[i] == BuildingType.MAHNMAL.ordinal -> lightAt(x + 0.5f, y + 0.2f, 1.8f, Pal.VIOLET, 0.6f)
+                g.building[i] == BuildingType.FEUERBECKEN.ordinal -> lightAt(x + 0.5f, y + 0.2f, 3.2f + (if (sin(time * 11f + i) > 0.3f) 0.2f else 0f), col(0xFFFF9030), 0.9f)
+                g.building[i] == BuildingType.PECHKESSEL.ordinal -> lightAt(x + 0.5f, y + 0.5f, 1.4f, Pal.EMBER, 0.45f)
                 g.building[i] == BuildingType.BRUNNEN.ordinal -> lightAt(x + 0.5f, y + 0.5f, 2.2f, col(0xFFFF4030), 0.7f)
                 g.tiles[i] == Tile.CRYSTAL -> lightAt(x + 0.5f, y + 0.6f, 1.6f, Pal.VIOLET, 0.6f)
                 g.tiles[i] == Tile.GOLD && sin(time * 2f + i) > 0.7f -> lightAt(x + 0.5f, y + 0.5f, 1.0f, Pal.GOLD, 0.35f)

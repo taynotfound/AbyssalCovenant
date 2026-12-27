@@ -14,7 +14,10 @@ import de.taymaerz.abyssal.core.Aspect
 import de.taymaerz.abyssal.core.Card
 import de.taymaerz.abyssal.core.CardKind
 import de.taymaerz.abyssal.core.Game
+import de.taymaerz.abyssal.core.GameLength
+import de.taymaerz.abyssal.core.Difficulty
 import de.taymaerz.abyssal.core.adoptHero
+import de.taymaerz.abyssal.core.bringLabCreatures
 import de.taymaerz.abyssal.core.Hint
 import de.taymaerz.abyssal.core.Lore
 import de.taymaerz.abyssal.core.MIN_ROOM_TILES
@@ -370,12 +373,13 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         when (id) {
             "continue" -> enterGame()
             "new" -> if (prefs.contains("save") && titleView.scene is TitleView.Scene.Title) {
-                screens.confirm(tr("Neues Spiel beginnen?", "Start a new game?"), tr("Dein bisheriger Bund geht dabei verloren.", "Your current Covenant will be lost."), tr("Neu beginnen", "Start over")) { startNewGame() }
-            } else startNewGame()
+                screens.confirm(tr("Neues Spiel beginnen?", "Start a new game?"), tr("Dein bisheriger Bund geht dabei verloren.", "Your current Covenant will be lost."), tr("Neu beginnen", "Start over")) { screens.newGameSetup(::startNewGame) }
+            } else screens.newGameSetup(::startNewGame)
             "handbook" -> screens.handbook()
             "settings" -> screens.settings()
             "heroes" -> screens.heroForge()
             "lab" -> screens.creatureLab()
+            "multiplayer" -> screens.pvp()
             "villagewar" -> showVillageWar()
             "look" -> { titleView.visibility = View.GONE; inGame = true; refreshPause() }
         }
@@ -388,12 +392,13 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         game.designs += screens.labDesigns()
     }
 
-    fun startNewGame() {
+    fun startNewGame(length: GameLength = GameLength.KURZ, difficulty: Difficulty = Difficulty.NORMAL) {
         if (Coop.active) leaveCoop()
         if (Pvp.active) leavePvp()
-        game = Game()
+        game = Game().also { it.length = length; it.difficulty = difficulty }
         screens.chosenHero()?.let { game.adoptHero(it) }
         syncDesigns()
+        game.bringLabCreatures()
         startTemplate = Game(game.layoutSeed)
         advisorQueue.clear()
         lastObjective = -1
@@ -450,6 +455,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         // Koop: Stand hochladen bzw. holen. Mitwächter sehen keine Karten ihrer lokalen Zwischenrechnung.
         Coop.tick(dt, { game }, ::replaceCoopGame, ::toast)
         Pvp.tick(dt, { game }, ::beginPvp, ::toast)
+        if (Pvp.inMatch && (game.victory || game.matchWinner >= 0)) Pvp.report(game)
         if (Coop.guest) g.cards.clear()
         // Karten der Simulation verteilen
         while (g.cards.isNotEmpty() && !storyOpen && inGame) {
@@ -570,7 +576,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
             sheet != null && !g.waveActive && screens.musicHint != null -> screens.musicHint!!
             g.waveActive && g.heroes.any { it.boss } -> Music.Track.ALDRIC
             g.waveActive -> if (waveClock > 70f || g.heartHp < g.heartMax * 0.4f ||
-                g.waveIndex >= de.taymaerz.abyssal.core.Waves.list.size - 1) Music.Track.SIEGE else Music.Track.WAVE
+                g.waveIndex >= g.waveCount - 1) Music.Track.SIEGE else Music.Track.WAVE
             g.isNight -> Music.Track.NIGHT
             else -> Music.Track.DAY
         }
@@ -635,6 +641,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         screens.works(b)
         return true
     }
+    override fun openEngine(i: Int): Boolean { screens.engine(i); return true }
     override fun openRoom(r: de.taymaerz.abyssal.core.RoomType): Boolean {
         if (r != de.taymaerz.abyssal.core.RoomType.ALTAR) return false
         screens.openFusion()
@@ -739,15 +746,18 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     }
 
     /** Der Gastgeber hat gestartet: ein frisches Spiel wie das normale, auf der gemeinsamen PvP-Karte. */
-    private fun beginPvp(seed: Long, players: Int, seat: Int) {
+    private fun beginPvp(start: Pvp.Start) {
+        val seed = start.seed; val players = start.seats; val seat = start.seat
         save()
         val faction = game.faction.takeIf { game.factionChosen }
-        val g = Game(seed, players, seat)
+        val g = Game(seed, players, seat, start.ai)
+        g.length = when (start.length) { "short" -> GameLength.KURZ; "long" -> GameLength.LANG; "epic" -> GameLength.EPISCH; else -> GameLength.MITTEL }
         faction?.let { g.chooseFaction(it) }
         screens.chosenHero()?.let { g.adoptHero(it) }
         game = g
         syncDesigns()
-        startTemplate = Game(seed, players, seat)
+        g.bringLabCreatures()
+        startTemplate = Game(seed, players, seat, start.ai)
         advisorQueue.clear()
         lastObjective = -1
         endShown = false
@@ -795,7 +805,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
             }
             Hint.ROOMS -> screens.build(1)
             Hint.BUILDINGS -> screens.build(2)
-            Hint.TRAPS -> screens.build(3)
+            Hint.TRAPS -> screens.build(4)
             Hint.RESEARCH -> screens.research()
             Hint.CULT -> screens.cult()
             Hint.CREATURES -> screens.creatures()

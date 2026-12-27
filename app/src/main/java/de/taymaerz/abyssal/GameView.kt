@@ -1,5 +1,6 @@
 package de.taymaerz.abyssal
 
+import de.taymaerz.abyssal.core.placeWallLine
 import de.taymaerz.abyssal.core.tr
 import android.annotation.SuppressLint
 import android.content.Context
@@ -43,11 +44,16 @@ class GameView(context: Context, private val host: Host) : View(context) {
         fun highlightTiles(): List<Int>
         /** Öffnet das Menü eines Hauses (Werft, Markt, …); false, wenn es keins hat. */
         fun openBuilding(b: BuildingType): Boolean = false
+        /** Wehrbau auf Feld [i]: Stufe, Leben, Ausbau. */
+        fun openEngine(i: Int): Boolean = false
         /** Öffnet das Menü eines Raums (Fusionsaltar → Fusion); false, wenn es keins hat. */
         fun openRoom(r: RoomType): Boolean = false
     }
 
     var mode: Mode = Mode.Hand
+        set(v) { field = v; lineAnchor = -1 }
+    /** Anfang einer Mauerlinie (Feldindex) oder −1. */
+    var lineAnchor = -1
     var speed = 1f
     var paused = false
     var showDanger = false
@@ -311,7 +317,21 @@ class GameView(context: Context, private val host: Host) : View(context) {
         val wx = worldX(sx); val wy = worldY(sy)
         val tx = wx.toInt(); val ty = wy.toInt()
         val err: String? = when (val m = mode) {
-            is Mode.Build -> g.placeBuilding(tx, ty, m.type)
+            // Mauern und Gräben zieht man als Linie: erst Anfang, dann Ende antippen.
+            is Mode.Build -> if (m.type.engine == de.taymaerz.abyssal.core.Engine.WALL || m.type.engine == de.taymaerz.abyssal.core.Engine.MOAT) {
+                if (!g.inside(tx, ty)) return
+                val anchor = lineAnchor
+                if (anchor < 0) { lineAnchor = g.idx(tx, ty); host.toast(tr("Anfang gesetzt – jetzt das Ende der Linie antippen.", "Start set – now tap the end of the line.")); buzz(HapticFeedbackConstants.CLOCK_TICK); return }
+                lineAnchor = -1
+                val (n, e) = g.placeWallLine(anchor % g.W, anchor / g.W, tx, ty, m.type)
+                if (n > 0) {
+                    if (Coop.guest) for ((x, y) in de.taymaerz.abyssal.core.wallLine(anchor % g.W, anchor / g.W, tx, ty)) if (g.inside(x, y) && g.building[g.idx(x, y)] == m.type.ordinal) Coop.send(Coop.build(x, y, m.type))
+                    host.toast(tr("${m.type.label}: $n Felder gesetzt.", "${m.type.label}: $n tiles placed."))
+                    buzz(HapticFeedbackConstants.VIRTUAL_KEY); Sfx.play(Sfx.S.BUILD)
+                    return
+                }
+                e
+            } else g.placeBuilding(tx, ty, m.type)
             is Mode.Trap -> g.placeTrap(tx, ty, m.type)
             is Mode.Cast -> g.castSpell(wx, wy, m.spell)
             Mode.Demolish -> g.locked(tx, ty) ?: (if (g.inside(tx, ty) && g.tiles[g.idx(tx, ty)] == de.taymaerz.abyssal.core.Tile.TREPPE) g.destroyStairs(tx, ty) else run { g.demolish(tx, ty); null })
@@ -372,7 +392,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
                 if (n >= de.taymaerz.abyssal.core.MIN_ROOM_TILES && host.openRoom(type)) return
                 host.toast(tr("${type.label}: $n Felder", "${type.label}: $n tiles") + if (n < de.taymaerz.abyssal.core.MIN_ROOM_TILES) tr(" – zu klein, braucht 9", " – too small, needs 9") else " – ${type.info}")
             }
-            g.building[i] >= 0 -> BuildingType.entries[g.building[i]].let { if (!host.openBuilding(it)) host.toast("${it.label}: ${it.info}") }
+            g.building[i] >= 0 -> BuildingType.entries[g.building[i]].let { if (it.engine != null && host.openEngine(i)) return; if (!host.openBuilding(it)) host.toast("${it.label}: ${it.info}") }
             g.trap[i] >= 0 -> host.toast(TrapType.entries[g.trap[i]].let { tr("${it.label}: ${it.info} · Ladungen ${g.trapUses[i]}", "${it.label}: ${it.info} · Charges ${g.trapUses[i]}") })
             g.tiles[i] == de.taymaerz.abyssal.core.Tile.HEART -> host.toast(tr("Der Herzstein: ${g.heartHp.toInt()} Leben. Fällt er, ist alles verloren. Basis: ${g.baseLives} Aufbauten übrig, Integrität ${g.baseIntegrity.toInt()} %.", "The Heartstone: ${g.heartHp.toInt()} health. If it falls, all is lost. Base: ${g.baseLives} rebuilds left, integrity ${g.baseIntegrity.toInt()} %."))
             g.tiles[i] == de.taymaerz.abyssal.core.Tile.TREPPE -> host.toast(if (g.canDestroyStairs()) tr("Die Treppe. Hier steigen die Wellen herauf. Du hast alles erforscht: Mit Abreißen lässt sie sich zum Einsturz bringen.", "The stairs. The waves climb up here. You have researched everything: demolish to collapse them.") else tr("Die Treppe. Hier steigen die Wellen herauf. Unzerstörbar, bis alle Forschungen deiner Fraktionen erforscht sind.", "The stairs. The waves climb up here. Indestructible until every research of your factions is complete."))
