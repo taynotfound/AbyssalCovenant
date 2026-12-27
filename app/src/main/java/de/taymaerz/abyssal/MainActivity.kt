@@ -31,6 +31,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     lateinit var titleView: TitleView
     lateinit var root: FrameLayout
     lateinit var screens: Screens
+    private lateinit var feedbackButton: FeedbackButton
 
     /** Die Karte zu Spielbeginn: daran erkennt das Tutorial neu gegrabene Felder. */
     var startTemplate = Game(0)
@@ -107,6 +108,8 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         root.addView(gameView, full())
         root.addView(overlay, full())
         root.addView(titleView, full())
+        feedbackButton = FeedbackButton(this, prefs) { showFeedback() }
+        root.addView(feedbackButton, FrameLayout.LayoutParams(dp(44f), dp(48f), android.view.Gravity.TOP or android.view.Gravity.END))
         titleView.scene = TitleView.Scene.Title(prefs.contains("save"))
         root.setOnApplyWindowInsetsListener { _, ins ->
             if (Build.VERSION.SDK_INT >= 30) {
@@ -120,6 +123,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
             }
             overlay.insetTop = insetTop; overlay.insetBottom = insetBottom
             titleView.insetTop = insetTop; titleView.insetBottom = insetBottom
+            feedbackButton.insetTop = insetTop; feedbackButton.insetBottom = insetBottom; feedbackButton.place()
             overlay.invalidate(); titleView.invalidate()
             ins
         }
@@ -128,6 +132,8 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         root.post { handleLink(intent) }
         // Nach dem Start einmal still nach einem neueren Build fragen.
         root.postDelayed({ checkForUpdates(silent = true) }, 1500L)
+        // Feedback, das beim letzten Mal kein Netz hatte
+        Feedback.flush(prefs)
     }
 
     private fun setupWindow() {
@@ -197,7 +203,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     }
 
     fun refreshPause() {
-        gameView.paused = userPaused || appPaused || sheet != null || !inGame || storyOpen || updatePopup != null || villageWar != null
+        gameView.paused = userPaused || appPaused || sheet != null || !inGame || storyOpen || updatePopup != null || villageWar != null || feedbackPopup != null
     }
 
     // =====================================================================
@@ -277,6 +283,48 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         refreshPause()
     }
 
+    // =====================================================================
+    // Feedback-Box
+    // =====================================================================
+
+    private var feedbackPopup: FeedbackPopup? = null
+
+    fun showFeedback() {
+        if (feedbackPopup != null) return
+        val popup = FeedbackPopup(this, prefs.getString("mpName", null) ?: "", feedbackInfo(), onSend = { kind, text, name, info ->
+            if (!Feedback.enqueue(prefs, Feedback.entry(kind, text, name, info))) {
+                toast(tr("Es wartet schon zu viel Feedback auf Internet.", "Too much feedback is already waiting for a connection."))
+            } else {
+                dismissFeedback()
+                Feedback.flush(prefs) { sent ->
+                    toast(
+                        if (sent) tr("Danke! Dein Feedback ist angekommen.", "Thank you! Your feedback has arrived.")
+                        else tr("Gespeichert – wird später gesendet.", "Saved – will be sent later."),
+                    )
+                }
+            }
+        }, onClose = { dismissFeedback() })
+        feedbackPopup = popup
+        root.addView(popup, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        refreshPause()
+    }
+
+    private fun dismissFeedback() {
+        feedbackPopup?.let { root.removeView(it) }
+        feedbackPopup = null
+        refreshPause()
+    }
+
+    /** Was mitgeschickt wird, wenn der Spieler es erlaubt – im Formular genau so zu lesen. */
+    private fun feedbackInfo(): String {
+        val where = when {
+            villageWar != null -> tr("Krieg der Dörfer", "War of the villages")
+            inGame -> "${game.faction.label} · " + tr("Tag ${game.day}", "Day ${game.day}")
+            else -> tr("Titelbild", "Title screen")
+        }
+        return "${BuildConfig.VERSION_NAME} · Android ${Build.VERSION.RELEASE} · $where"
+    }
+
     private fun openUrl(url: String) {
         val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
         try {
@@ -289,6 +337,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         when {
+            feedbackPopup != null -> feedbackPopup?.close()
             villageWar != null -> dismissVillageWar()
             updatePopup != null -> dismissUpdate()
             sheet != null -> sheet?.close()
@@ -530,6 +579,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
 
     /** Nach dem Sprachwechsel: Texte, die schon im Speicher liegen, neu aufbauen. */
     fun languageChanged() {
+        feedbackButton.languageChanged()
         val pending = advisorQueue.map { it.id }.toSet()
         advisorQueue.removeAll { it.id.startsWith("obj") || it.id == "mood" }
         advisorQueue.removeAll { m -> m.id.startsWith("tip_") }

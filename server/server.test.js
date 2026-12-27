@@ -6,6 +6,17 @@ const os = require('os');
 const path = require('path');
 
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'herzstein-'));
+// Ein falsches Discord nimmt das Feedback entgegen.
+const http = require('http');
+const discord = { got: [], status: 204 };
+const fakeDiscord = http.createServer((req, res) => {
+  let b = '';
+  req.on('data', (c) => { b += c; });
+  req.on('end', () => { if (discord.status < 300) discord.got.push(JSON.parse(b)); res.writeHead(discord.status); res.end(); });
+});
+process.env.FEEDBACK_WEBHOOK = 'http://127.0.0.1:25399/hook';
+test.before(() => new Promise((r) => fakeDiscord.listen(25399, '127.0.0.1', r)));
+test.after(() => { fakeDiscord.closeAllConnections(); fakeDiscord.close(); });
 const srv = require('./index.js');
 
 async function withServer(fn) {
@@ -245,4 +256,45 @@ test('PvP: Lobby, Start, Gebiete austauschen', () => withServer(async (call) => 
   await call('POST', `/pvp/${host.code}/close`, { token: host.token });
   [, v] = await call('GET', `/pvp/${host.code}`);
   assert.equal(v.closed, true);
+}));
+
+async function until(fn) {
+  for (let i = 0; i < 100 && !fn(); i++) await new Promise((r) => setTimeout(r, 20));
+  assert.ok(fn(), 'Zeit abgelaufen');
+}
+
+test('Feedback: geht an Discord, ohne Erwähnungen, doppelt nur einmal', () => withServer(async (call) => {
+  discord.got = []; discord.status = 204;
+  const entry = { id: 'a1', kind: 'idea', text: 'Rätsel!\n@everyone', name: 'David', info: 'v0.3 · Tag 4' };
+  assert.equal((await call('POST', '/feedback', entry))[0], 200);
+  assert.equal((await call('POST', '/feedback', entry))[0], 200);
+  await until(() => discord.got.length === 1 && srv.feedbackPending.length === 0);
+  const m = discord.got[0];
+  assert.deepEqual(m.allowed_mentions, { parse: [] });
+  assert.equal(m.embeds[0].description, 'Rätsel!\n@everyone');
+  assert.equal(m.embeds[0].author.name, 'David');
+  assert.equal(m.embeds[0].footer.text, 'v0.3 · Tag 4');
+  const [, health] = await call('GET', '/health');
+  assert.equal(health.feedback, true);
+  assert.ok(!JSON.stringify(health).includes('25399'), 'Webhook bleibt geheim');
+}));
+
+test('Feedback: Unsinn abgelehnt, zu viel gebremst', () => withServer(async (call) => {
+  discord.got = []; discord.status = 204;
+  assert.equal((await call('POST', '/feedback', { kind: 'idea', text: '  ' }))[0], 400);
+  assert.equal((await call('POST', '/feedback', { kind: 'constructor', text: 'Hallo' }))[0], 400);
+  assert.equal((await call('GET', '/feedback'))[0], 405);
+  for (let i = 0; i < 10; i++) assert.equal((await call('POST', '/feedback', { kind: 'bug', text: `Fehler ${i}` }))[0], 200);
+  assert.equal((await call('POST', '/feedback', { kind: 'bug', text: 'noch einer' }))[0], 429);
+  await until(() => discord.got.length === 10);
+}));
+
+test('Feedback: bleibt gespeichert, wenn Discord ausfällt', () => withServer(async (call) => {
+  discord.got = []; discord.status = 500;
+  assert.equal((await call('POST', '/feedback', { id: 'b1', kind: 'praise', text: 'Schön hier unten' }))[0], 200);
+  await new Promise((r) => setTimeout(r, 100));
+  srv.reset();
+  srv.feedbackLoad();
+  assert.equal(srv.feedbackPending[0].text, 'Schön hier unten');
+  assert.equal(discord.got.length, 0);
 }));

@@ -262,12 +262,23 @@ abgelaufener Zugzeit). Ein Test spielt einen ganzen Krieg mit zwei „Geräten�
 `server/index.js`, Node ≥ 18, keine Abhängigkeiten. Port aus `SERVER_PORT` (Pelican/Pterodactyl) oder `PORT`, sonst 2530.
 Räume und Rangliste liegen in `server/data/` (bzw. `DATA_DIR`) und überstehen Neustarts; Räume verschwinden nach drei
 Stunden ohne Bewegung, Fernpartien nach zwei Wochen. Für Zug-Nachrichten `NTFY_URL` (und bei geschütztem ntfy `NTFY_TOKEN`) setzen.
+Für die Feedback-Box `FEEDBACK_WEBHOOK` auf eine Discord-Webhook-Adresse setzen (oder `"feedbackWebhook"` in
+`server/config.json`). Die Adresse ist geheim und gehört weder ins Repo noch in die App.
 
 ```
 cd server && npm test && node index.js
 ```
 
 Die App nutzt standardmäßig die Adresse aus `Online.DEFAULT_SERVER`; im Spiel lässt sie sich unter **Krieg der Dörfer → Server** ändern.
+
+### Feedback-Box
+
+Der halb durchsichtige Knopf am rechten Rand ist immer da: Tippen öffnet das Formular (Idee, Fehler, Balance, Lob),
+senkrecht ziehen schiebt ihn aus dem Weg. Version, Android, Volk und Tag gehen nur mit, wenn der Schalter an ist.
+Die App schickt an `POST /feedback` des Raumservers, der reicht es an Discord weiter. Ohne Netz wartet der Eintrag auf dem
+Gerät, bei einem Ausfall von Discord auf dem Server.
+
+![Feedback-Box](docs/screenshots/feedback.png)
 
 ### Grundregeln
 

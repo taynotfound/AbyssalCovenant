@@ -14,6 +14,7 @@
 // Räume und Rangliste liegen in data/*.json und überstehen einen Neustart.
 // Keine Abhängigkeiten, nur Node ≥ 18. Port aus SERVER_PORT (Pelican/Pterodactyl) oder PORT.
 // Optional: NTFY_URL (z. B. https://ntfy.example.com) und NTFY_TOKEN für „Du bist dran“-Nachrichten.
+// Optional: FEEDBACK_WEBHOOK (Discord) für die Feedback-Box der App. Die Adresse ist geheim und gehört nie ins Repo.
 
 'use strict';
 const http = require('http');
@@ -22,12 +23,13 @@ const fs = require('fs');
 const path = require('path');
 
 // Optional config.json neben dieser Datei (für Hoster ohne eigene Umgebungsvariablen):
-// { "ntfyUrl": "https://ntfy.example.com", "ntfyToken": "tk_…" }
+// { "ntfyUrl": "https://ntfy.example.com", "ntfyToken": "tk_…", "feedbackWebhook": "https://discord.com/api/webhooks/…" }
 const CONFIG = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'config.json'), 'utf8')); } catch { return {}; } })();
 const PORT = Number(process.env.SERVER_PORT || process.env.PORT || 2530);
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const NTFY_URL = (process.env.NTFY_URL || CONFIG.ntfyUrl || '').replace(/\/+$/, '');
 const NTFY_TOKEN = process.env.NTFY_TOKEN || CONFIG.ntfyToken || '';
+const FEEDBACK_WEBHOOK = process.env.FEEDBACK_WEBHOOK || CONFIG.feedbackWebhook || '';
 const MIN_SEATS = 2;
 const MAX_SEATS = 12;
 const MAX_ROOMS = 500;
@@ -383,9 +385,10 @@ const server = http.createServer(async (req, res) => {
       return res.end();
     }
     if (req.method === 'GET' && (parts.length === 0 || parts[0] === 'health')) {
-      return send(res, 200, { ok: true, game: 'herzstein', rooms: rooms.size, coop: coops.size, pvp: pvps.size, version: 4, ntfy: NTFY_URL || null });
+      return send(res, 200, { ok: true, game: 'herzstein', rooms: rooms.size, coop: coops.size, pvp: pvps.size, version: 4, ntfy: NTFY_URL || null, feedback: !!FEEDBACK_WEBHOOK });
     }
     if (req.method === 'GET' && parts[0] === 'leaderboard') return send(res, 200, { leaderboard: top(50) });
+    if (parts[0] === 'feedback') return feedbackRoute(req, res, parts);
     if (parts[0] === 'coop') return coopRoute(req, res, parts, url);
     if (parts[0] === 'pvp') return pvpRoute(req, res, parts, url);
     if (parts[0] !== 'rooms') return send(res, 404, { error: 'not_found' });
@@ -622,12 +625,125 @@ async function pvpRoute(req, res, parts, url) {
   return send(res, 405, { error: 'method' });
 }
 
+// ---------------------------------------------------------------------------
+// Feedback-Box: Die App schickt Ideen, Fehler und Lob, der Server reicht sie an Discord weiter.
+// Was noch nicht zugestellt ist, liegt in data/feedback.json und wird erneut versucht.
+// ---------------------------------------------------------------------------
+const FEEDBACK_KINDS = { idea: ['💡 Idee', 0xe8b04a], bug: ['🐞 Fehler', 0xc0392b], balance: ['⚖️ Balance', 0x8a63d2], praise: ['❤️ Lob', 0x5fa85a] };
+const FEEDBACK_TEXT = 1500;
+const FEEDBACK_PENDING = 500;
+const FEEDBACK_WINDOW_MS = 10 * 60 * 1000;
+const FEEDBACK_PER_IP = 10;
+const FEEDBACK_RETRY_MS = 30 * 1000;
+let feedbackPending = [];
+let feedbackSeen = new Set(); // Kennungen, damit ein wiederholtes Senden nicht doppelt ankommt
+let feedbackHits = new Map(); // IP → Zeitpunkte
+let feedbackBusy = false;
+let feedbackTimer = null;
+
+function feedbackLoad() {
+  try { feedbackPending = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'feedback.json'), 'utf8')) || []; } catch { feedbackPending = []; }
+  feedbackSeen = new Set(feedbackPending.map((f) => f.id));
+}
+
+function feedbackSave() {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  writeAtomic('feedback.json', JSON.stringify(feedbackPending));
+}
+
+function feedbackAdd(body, ip) {
+  // Zeilenumbrüche bleiben erhalten, andere Steuerzeichen fallen weg.
+  const text = String(body.text ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').trim().slice(0, FEEDBACK_TEXT);
+  if (text.length < 3) return [400, { error: 'empty' }];
+  if (!Object.hasOwn(FEEDBACK_KINDS, body.kind)) return [400, { error: 'bad_kind' }];
+  const id = clean(body.id, 40) || token();
+  if (feedbackSeen.has(id)) return [200, { ok: true }];
+  const now = Date.now();
+  const hits = (feedbackHits.get(ip) || []).filter((t) => now - t < FEEDBACK_WINDOW_MS);
+  if (hits.length >= FEEDBACK_PER_IP) return [429, { error: 'busy' }];
+  if (feedbackPending.length >= FEEDBACK_PENDING) return [503, { error: 'full' }];
+  feedbackPending.push({ id, kind: body.kind, text, name: clean(body.name, 20), info: clean(body.info, 200), at: now });
+  // Erst sichern, dann zusagen: Schlägt das Speichern fehl, behält die App den Eintrag.
+  try { feedbackSave(); } catch (e) {
+    feedbackPending.pop();
+    console.error('feedback save failed:', e.message);
+    return [503, { error: 'save' }];
+  }
+  hits.push(now);
+  feedbackHits.set(ip, hits);
+  feedbackSeen.add(id);
+  if (feedbackSeen.size > 2000) feedbackSeen.delete(feedbackSeen.values().next().value);
+  feedbackDeliver();
+  return [200, { ok: true }];
+}
+
+function feedbackMessage(f) {
+  const [title, color] = FEEDBACK_KINDS[f.kind];
+  return {
+    username: 'Herzstein Feedback',
+    allowed_mentions: { parse: [] }, // niemand kann über das Feedback @everyone auslösen
+    embeds: [{
+      title, color, description: f.text, timestamp: new Date(f.at).toISOString(),
+      author: { name: f.name || 'Anonym' },
+      ...(f.info ? { footer: { text: f.info } } : {}),
+    }],
+  };
+}
+
+/** Schickt Wartendes der Reihe nach an Discord; bei Fehlern später noch einmal. */
+async function feedbackDeliver() {
+  if (feedbackBusy || feedbackTimer || !FEEDBACK_WEBHOOK) return;
+  feedbackBusy = true;
+  let wait = 0;
+  try {
+    while (feedbackPending.length && !wait) {
+      const f = feedbackPending[0];
+      const res = await fetch(FEEDBACK_WEBHOOK, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(feedbackMessage(f)), signal: AbortSignal.timeout(10000),
+      });
+      await res.arrayBuffer();
+      if (res.ok || res.status === 400) {
+        // 400: Discord nimmt genau diesen Eintrag nie an – er darf die anderen nicht aufhalten.
+        if (!res.ok) console.error('feedback rejected by Discord:', JSON.stringify(f));
+        feedbackPending = feedbackPending.filter((x) => x !== f);
+        feedbackSave();
+      } else {
+        console.error('feedback delivery failed: HTTP', res.status);
+        wait = Math.max(FEEDBACK_RETRY_MS, (Number(res.headers.get('retry-after')) || 0) * 1000);
+      }
+    }
+  } catch (e) {
+    console.error('feedback delivery failed:', e.name);
+    wait = FEEDBACK_RETRY_MS;
+  }
+  feedbackBusy = false;
+  if (wait) {
+    feedbackTimer = setTimeout(() => { feedbackTimer = null; feedbackDeliver(); }, wait);
+    feedbackTimer.unref?.();
+  }
+}
+
+function feedbackSweep() {
+  const now = Date.now();
+  for (const [ip, hits] of feedbackHits) if (hits.every((t) => now - t >= FEEDBACK_WINDOW_MS)) feedbackHits.delete(ip);
+}
+
+async function feedbackRoute(req, res, parts) {
+  if (parts.length !== 1 || req.method !== 'POST') return send(res, 405, { error: 'method' });
+  let body;
+  try { body = await readBody(req); } catch (e) { return send(res, 400, { error: e.message }); }
+  const [s, o] = feedbackAdd(body && typeof body === 'object' ? body : {}, req.socket.remoteAddress || '');
+  return send(res, s, o);
+}
+
 /** Nur für Tests: Speicher leeren und neu laden. */
-function reset() { rooms = new Map(); board = {}; coops = new Map(); pvps = new Map(); }
+function reset() { feedbackPending = []; feedbackSeen = new Set(); feedbackHits = new Map(); clearTimeout(feedbackTimer); feedbackTimer = null; rooms = new Map(); board = {}; coops = new Map(); pvps = new Map(); }
 
 if (require.main === module) {
   load();
-  setInterval(() => { sweep(); coopSweep(); pvpSweep(); }, 60 * 1000).unref();
+  feedbackLoad();
+  feedbackDeliver();
+  setInterval(() => { sweep(); coopSweep(); pvpSweep(); feedbackSweep(); }, 60 * 1000).unref();
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { flush(); process.exit(0); });
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`Herzstein room server on port ${PORT} (${rooms.size} rooms loaded)`);
@@ -636,4 +752,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, load, flush, reset, get rooms() { return rooms; }, get board() { return board; } };
+module.exports = { server, load, flush, reset, feedbackLoad, get feedbackPending() { return feedbackPending; }, get rooms() { return rooms; }, get board() { return board; } };
