@@ -591,7 +591,9 @@ class VillageWarPopup(private val act: Context, private val onClose: () -> Unit)
         syncSeats(r)
         if (r.since == applied) {
             for (m in r.moves) {
-                val move = VillageWar.Move.decode(m.move)
+                // Für KI-Sitze und Säumige rechnet jedes Gerät den Zug selbst (gleiche Lage, gleicher Zug) und glaubt
+                // nicht dem Absender. Vor dem Log-Eintrag unten, denn die KI würfelt auch nach der Länge des Logs.
+                val move = if (m.ai || m.timeout) VillageWarAi.decide(war) else VillageWar.Move.decode(m.move)
                 if (move != null) {
                     if (m.timeout) war.log += tr("Zeit abgelaufen – die KI zieht für ${war.villages.getOrNull(m.seat)?.name ?: "?"}.", "Time ran out – the AI moves for ${war.villages.getOrNull(m.seat)?.name ?: "?"}.")
                     val outcome = war.play(m.seat, move)

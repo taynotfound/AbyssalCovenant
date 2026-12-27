@@ -6,8 +6,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Nur der Job, der veröffentlicht, darf schreiben – Builds (auch von Pull Requests) lesen nur.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -37,12 +38,23 @@ jobs:
           retention-days: 3
           path: abyssal-covenant-poc.apk
 
+  # Eigener Job, damit weder Gradle noch der Code eines Pull Requests ein Schreibrecht sieht.
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: herzstein-apk
+
       - name: Versionsnummer für die Update-Prüfung berechnen
         id: vc
         run: echo "code=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_OUTPUT"
 
       - name: Als „latest“-Vorabversion veröffentlichen
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest

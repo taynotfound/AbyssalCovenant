@@ -65,9 +65,22 @@ object Coop {
         return "gz:" + java.util.Base64.getEncoder().encodeToString(bytes.toByteArray())
     }
 
+    /** So groß darf ein entpackter Stand höchstens sein. Echte Stände haben 20 KB, im größten PvP-Berg rund 500 KB. */
+    const val MAX_STATE = 4 * 1024 * 1024
+
     fun unpack(state: String): Game {
         val json = if (state.startsWith("gz:")) {
-            java.util.zip.GZIPInputStream(java.util.Base64.getDecoder().decode(state.substring(3)).inputStream()).use { it.readBytes().toString(Charsets.UTF_8) }
+            val out = java.io.ByteArrayOutputStream()
+            java.util.zip.GZIPInputStream(java.util.Base64.getDecoder().decode(state.substring(3)).inputStream()).use { gz ->
+                val buf = ByteArray(16 * 1024)
+                while (true) {
+                    val n = gz.read(buf)
+                    if (n < 0) break
+                    require(out.size() + n <= MAX_STATE) { "state too large" }
+                    out.write(buf, 0, n)
+                }
+            }
+            String(out.toByteArray(), Charsets.UTF_8)
         } else state
         return SaveGame.load(json).first
     }
@@ -153,18 +166,21 @@ object Coop {
         lastCmd = 0L; version = 0; failures = 0; busy = false; timer = 0f
     }
 
-    /** Einmal pro Bild. [game] liefert den aktuellen Stand, [replace] tauscht ihn beim Mitwächter aus. */
-    fun tick(dt: Float, game: () -> Game, replace: (Game) -> Unit, notice: (String) -> Unit) {
+    /**
+     * Einmal pro Bild. [game] liefert den aktuellen Stand, [replace] tauscht ihn beim Mitwächter aus.
+     * [ended] meldet einem Mitwächter, dass die Partie von außen beendet ist und der eigene Stand zurück muss.
+     */
+    fun tick(dt: Float, game: () -> Game, replace: (Game) -> Unit, notice: (String) -> Unit, ended: () -> Unit = {}) {
         if (!active || busy) return
         timer += dt
         when (role) {
-            Role.HOST -> if (timer >= HOST_EVERY) { timer = 0f; hostSync(game, notice) }
-            Role.GUEST -> if (timer >= GUEST_EVERY) { timer = 0f; guestSync(replace, notice) }
+            Role.HOST -> if (timer >= HOST_EVERY) { timer = 0f; hostSync(game, notice, ended) }
+            Role.GUEST -> if (timer >= GUEST_EVERY) { timer = 0f; guestSync(replace, notice, ended) }
             Role.NONE -> {}
         }
     }
 
-    private fun hostSync(game: () -> Game, notice: (String) -> Unit) {
+    private fun hostSync(game: () -> Game, notice: (String) -> Unit, ended: () -> Unit) {
         val state = pack(game())
         val s = server; val c = code; val body = JSONObject().put("token", token).put("state", state).put("after", lastCmd)
         busy = true
@@ -184,12 +200,12 @@ object Coop {
                         lastCmd = maxOf(lastCmd, e.getLong("id"))
                         apply(game(), e.getString("cmd"))
                     }
-                }.onFailure { failed(it, notice) }
+                }.onFailure { failed(it, notice, ended) }
             }
         }
     }
 
-    private fun guestSync(replace: (Game) -> Unit, notice: (String) -> Unit) {
+    private fun guestSync(replace: (Game) -> Unit, notice: (String) -> Unit, ended: () -> Unit) {
         val s = server; val c = code; val since = version
         busy = true
         bg {
@@ -206,20 +222,27 @@ object Coop {
                     guests = o.optJSONArray("guests")?.let { a -> List(a.length()) { a.getString(it) } } ?: emptyList()
                     if (o.optBoolean("closed")) {
                         notice(tr("$hostName hat die Koop-Partie beendet.", "$hostName has ended the co-op game."))
-                        reset(); return@ui
+                        finish(ended); return@ui
                     }
                     if (g != null) { version = v; replace(g) }
-                }.onFailure { failed(it, notice) }
+                }.onFailure { failed(it, notice, ended) }
             }
         }
     }
 
-    private fun failed(e: Throwable, notice: (String) -> Unit) {
+    /** Von außen beendet: Rolle ablegen und, nur beim Mitwächter, den eigenen Stand zurückholen lassen. */
+    private fun finish(ended: () -> Unit) {
+        val wasGuest = guest
+        reset()
+        if (wasGuest) ended()
+    }
+
+    private fun failed(e: Throwable, notice: (String) -> Unit, ended: () -> Unit) {
         failures++
         problem = why(e)
         if (e is Online.Failure && e.status == 404) {
             notice(tr("Die Koop-Partie gibt es nicht mehr.", "The co-op game no longer exists."))
-            reset()
+            finish(ended)
         } else if (failures == 3) notice(tr("Koop: Verbindung stockt – ${problem}", "Co-op: connection stalling – ${problem}"))
     }
 

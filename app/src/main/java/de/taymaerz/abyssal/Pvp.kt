@@ -205,14 +205,15 @@ object Pvp {
     /**
      * Einmal pro Bild. In der Lobby wartet es auf den Start und ruft dann [begin] mit Startwert,
      * Spielerzahl und eigenem Sitz. Im Spiel lädt es das eigene Gebiet hoch und legt die der anderen auf [game].
+     * [ended] meldet, dass ein laufendes Spiel von außen beendet ist und der eigene Stand zurück muss.
      */
-    fun tick(dt: Float, game: () -> Game, begin: (Start) -> Unit, notice: (String) -> Unit) {
+    fun tick(dt: Float, game: () -> Game, begin: (Start) -> Unit, notice: (String) -> Unit, ended: () -> Unit = {}) {
         if (!active || busy) return
         timer += dt
         when (phase) {
             Phase.SEARCH -> if (timer >= 2f) { timer = 0f; pollSearch(notice) }
             Phase.LOBBY -> if (timer >= LOBBY_EVERY) { timer = 0f; poll(begin, notice) }
-            Phase.MATCH -> if (timer >= SYNC_EVERY) { timer = 0f; sync(game(), notice) }
+            Phase.MATCH -> if (timer >= SYNC_EVERY) { timer = 0f; sync(game(), notice, ended) }
             Phase.NONE -> {}
         }
     }
@@ -233,7 +234,11 @@ object Pvp {
         val s = server; val c = code; val t = token
         busy = true
         bg {
-            val r = runCatching { Online.request(s, "GET", "/pvp/$c?token=$t", null) }
+            val r = runCatching {
+                // Das Token reist im Kopf. Ältere Server kennen es nur in der Adresse und nennen sonst keinen Sitz.
+                val o = Online.request(s, "GET", "/pvp/$c", null, t)
+                if (o.has("you")) o else Online.request(s, "GET", "/pvp/$c?token=$t", null)
+            }
             ui {
                 busy = false
                 if (phase != Phase.LOBBY || code != c) return@ui
@@ -257,7 +262,7 @@ object Pvp {
         }
     }
 
-    private fun sync(g: Game, notice: (String) -> Unit) {
+    private fun sync(g: Game, notice: (String) -> Unit, ended: () -> Unit) {
         val l = g.pvp ?: return
         val body = JSONObject().put("token", token).put("since", since).put("state", PvpLayout.pack(g)).put("info", g.pvpInfo())
         val s = server; val c = code
@@ -285,17 +290,19 @@ object Pvp {
                         if (st == seat || st !in 0 until l.players) continue
                         PvpLayout.unpack(g, st, e.optString("state"))
                     }
-                }.onFailure { failed(it, notice) }
+                }.onFailure { failed(it, notice, ended) }
             }
         }
     }
 
-    private fun failed(e: Throwable, notice: (String) -> Unit) {
+    private fun failed(e: Throwable, notice: (String) -> Unit, ended: () -> Unit = {}) {
         failures++
         problem = why(e)
         if (e is Online.Failure && e.status == 404) {
             notice(tr("Das PvP-Spiel gibt es nicht mehr.", "The PvP game no longer exists."))
+            val wasMatch = inMatch
             reset()
+            if (wasMatch) ended()
         } else if (failures == 3) notice(tr("PvP: Verbindung stockt – $problem", "PvP: connection stalling – $problem"))
     }
 }

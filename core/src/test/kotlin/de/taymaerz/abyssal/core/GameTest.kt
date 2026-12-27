@@ -294,4 +294,22 @@ class LichtwachtTest {
         kotlin.test.assertEquals(2.5f, l.lichtwacht.weights[2], 0.001f)
         kotlin.test.assertEquals(2, l.lichtwacht.wavesLearned)
     }
+
+    /** Ein Koop-Stand kommt von einem fremden Gerät: absurde Zahlen und Listen dürfen das eigene nicht lahmlegen. */
+    @Test
+    fun hostileSaveIsClamped() {
+        val o = org.json.JSONObject(SaveGame.save(Game(5), now))
+        o.put("imps", 50_000_000).put("extraHeroes", 50_000_000).put("waveIndex", -3).put("objectiveIndex", -1)
+        val one = o.getJSONArray("creatures").getJSONObject(0)
+        o.put("creatures", org.json.JSONArray(List(5000) { one }))
+        val (g, _) = SaveGame.load(o.toString())
+        assertTrue(g.imps.size <= 64)
+        assertTrue(g.creatures.size <= 1001)
+        assertTrue(g.extraHeroes <= 50)
+        assertEquals(0, g.waveIndex)
+        assertEquals(0, g.objectiveIndex)
+        o.put("pvpPlayers", 4000).put("pvpSeat", 77)
+        assertTrue((SaveGame.load(SaveGame.save(Game(5, 4, 3), now)).first.pvp?.players ?: 0) == 4, "ein echter PvP-Berg lädt unverändert")
+        runCatching { SaveGame.load(o.toString()) }.getOrNull()?.let { assertTrue((it.first.pvp?.players ?: 0) <= 4) }
+    }
 }

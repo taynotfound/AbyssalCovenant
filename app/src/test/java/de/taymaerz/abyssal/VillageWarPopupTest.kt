@@ -5,6 +5,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
 import de.taymaerz.abyssal.core.Lang
+import de.taymaerz.abyssal.core.VillageWar
+import de.taymaerz.abyssal.core.VillageWarAi
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,6 +26,41 @@ import java.io.FileOutputStream
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class VillageWarPopupTest {
+
+    /**
+     * Züge für KI-Sitze und Säumige rechnet das Gerät selbst: Ein gefälschter Zug ändert nichts, und mit ehrlichen
+     * Zügen kommt derselbe Krieg heraus wie in einer älteren App, die sie wörtlich nachspielt.
+     */
+    @Test
+    fun forgedAiMovesAreReplacedByTheRealOnes() {
+        val ctx = RuntimeEnvironment.getApplication()
+        Settings.load(ctx.getSharedPreferences("abyssal-war-ai", Context.MODE_PRIVATE))
+        Music.enabled = false
+        Sfx.enabled = false
+        Pal.init(ctx)
+        val rules = VillageWar.Rules(ai = VillageWar.AiLevel.EASY) // die leichte KI würfelt, auch nach der Länge des Logs
+        val honest = VillageWar(77L, rules).also { it.start(4) }
+        val real = mutableListOf<Online.MoveEntry>()
+        while (!honest.over && real.size < 400) {
+            val seat = honest.turn
+            val move = VillageWarAi.decide(honest)!!
+            // Sitz 0 zieht selbst, Sitz 1 verschläft jeden Zug, 2 und 3 sind KI. Der Hinweis zählt im Log mit.
+            if (seat == 1) honest.log += "Zeit abgelaufen"
+            honest.play(seat, move)
+            real += Online.MoveEntry(seat, move.encode(), timeout = seat == 1, ai = seat >= 2)
+        }
+        assertTrue(honest.over)
+        val forged = real.map { if (it.ai || it.timeout) it.copy(move = "attack:0") else it }
+        for (moves in listOf(real, forged)) {
+            val popup = VillageWarPopup(ctx) {}
+            val seats = List(4) { Online.Seat(it, "S$it", it >= 2, it < 2) }
+            val room = Online.Room("K7QMX", 77L, true, seats, 0, moves.size, moves, rules = rules.encode())
+            VillageWarPopup::class.java.getDeclaredMethod("onRoom", Online.Room::class.java).apply { isAccessible = true }.invoke(popup, room)
+            assertEquals(honest.log.size, popup.war.log.size)
+            assertEquals(honest.winner?.player, popup.war.winner?.player)
+            assertEquals(honest.villages.map { v -> v.gold to v.warriors.map { it.hp } }, popup.war.villages.map { v -> v.gold to v.warriors.map { it.hp } })
+        }
+    }
 
     @Test
     fun allPhasesRender() {

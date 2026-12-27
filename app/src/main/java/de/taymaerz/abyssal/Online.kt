@@ -21,7 +21,8 @@ object Online {
     val TURN_CHOICES = listOf(0, 60, 300, 3600, 86400)
 
     data class Seat(val seat: Int, val name: String, val ai: Boolean, val taken: Boolean)
-    data class MoveEntry(val seat: Int, val move: String, val timeout: Boolean = false)
+    /** Ein Zug; [ai] und [timeout] setzt der Server, wenn ihn jemand für einen KI-Sitz oder einen Säumigen schickte. */
+    data class MoveEntry(val seat: Int, val move: String, val timeout: Boolean = false, val ai: Boolean = false)
     data class ChatLine(val seat: Int, val name: String, val text: String)
 
     /** Sicht auf einen Raum; [moves] beginnt bei Zug Nummer [since], [chat] bei Zeile [chatSince]. */
@@ -125,7 +126,7 @@ object Online {
             total = o.optInt("total"),
             moves = (0 until moves.length()).map { i ->
                 val m = moves.getJSONObject(i)
-                MoveEntry(m.getInt("seat"), m.getString("move"), m.optBoolean("timeout"))
+                MoveEntry(m.getInt("seat"), m.getString("move"), m.optBoolean("timeout"), m.optBoolean("ai"))
             },
             rules = o.optString("rules"),
             title = o.optString("title"),
@@ -172,8 +173,8 @@ object Online {
         }.apply { isDaemon = true }.start()
     }
 
-    /** Synchron, für Tests und den Hintergrund-Thread. */
-    internal fun request(server: String, method: String, path: String, body: JSONObject?): JSONObject {
+    /** Synchron, für Tests und den Hintergrund-Thread. [token] geht als Kopfzeile mit, damit es nicht in der Adresse steht. */
+    internal fun request(server: String, method: String, path: String, body: JSONObject?, token: String? = null): JSONObject {
         val base = server.trim().trimEnd('/').let { if (it.startsWith("http")) it else "http://$it" }
         val conn = URL(base + path).openConnection() as HttpURLConnection
         try {
@@ -181,6 +182,7 @@ object Online {
             conn.connectTimeout = 6000
             conn.readTimeout = 8000
             conn.setRequestProperty("Accept", "application/json")
+            if (token != null) conn.setRequestProperty("X-Token", token)
             if (body != null) {
                 conn.doOutput = true
                 conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -213,6 +215,7 @@ object Online {
         "full" -> tr("Der Raum ist voll.", "The room is full.")
         "started" -> tr("Das Spiel in diesem Raum läuft schon – du kannst zuschauen.", "The game in this room has already started – you can watch.")
         "server_full" -> tr("Der Server ist gerade voll. Später erneut versuchen.", "The server is full right now. Try again later.")
+        "rate_limited", "too_many_rooms" -> tr("Zu viele Anfragen. Kurz warten und erneut versuchen.", "Too many requests. Wait a moment and try again.")
         "out_of_order" -> tr("Jemand war schneller – Stand wird geladen.", "Someone was quicker – reloading.")
         "not_your_seat" -> tr("Das ist nicht dein Dorf.", "That is not your village.")
         "not_in_room" -> tr("Du sitzt nicht in diesem Raum.", "You do not have a seat in this room.")
