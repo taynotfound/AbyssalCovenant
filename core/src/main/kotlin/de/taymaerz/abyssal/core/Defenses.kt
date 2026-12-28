@@ -12,8 +12,8 @@ import kotlin.math.min
  *   von oben – mehr Reichweite und Deckung.
  * - Die Speerschleuder trifft weit und hart, der Steinwerfer trifft ganze Gruppen.
  * - Der Wassergraben lässt Helden waten; dabei können sie nicht schlagen.
- * - Der Pechkessel gießt siedendes Pech; ein Feuerbecken in der Nähe entzündet es
- *   und lässt Bolzen und Pfeile brennen.
+ * - Der Pechkessel gießt siedendes Pech; ein Feuerbecken oder Feuerkorb in der Nähe entzündet es,
+ *   das Feuerbecken lässt außerdem Bolzen und Pfeile brennen.
  * - Wehrbauten lassen sich in drei Stufen ausbauen; Mauern zieht man als ganze Linie.
  */
 object Defenses {
@@ -110,7 +110,8 @@ internal fun Game.updateEngines(dt: Float) {
             Engine.PITCH -> if (engineTimers[i] <= 0f) {
                 if (heroes.none { dist(it.x, it.y, x, y) <= 1.6f }) continue
                 engineTimers[i] = 14f
-                val fire = lit(i)
+                // Pech fängt auch am Feuerkorb der Burganlagen Feuer; Bolzen und Pfeile brauchen das Feuerbecken.
+                val fire = braziers(x, y, Defenses.BRAZIER_REACH)
                 effects += Effect(EffectKind.SPELL, x, y, 0f, 0f, if (fire) 0xFFFF6020.toInt() else 0xFF3A2418.toInt(), 0.8f, 1.8f)
                 for (o in heroes.toList()) if (dist(o.x, o.y, x, y) <= 1.8f) {
                     o.slow = max(o.slow, 3f)

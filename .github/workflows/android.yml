@@ -30,13 +30,17 @@ jobs:
         run: ./gradlew :app:assembleRelease
 
       - name: APK umbenennen
-        run: cp app/build/outputs/apk/release/app-release.apk abyssal-covenant-poc.apk
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk abyssal-covenant-poc.apk
+          jq -r '.elements[0].versionName' app/build/outputs/apk/release/output-metadata.json > version.txt
 
       - uses: actions/upload-artifact@v4
         with:
           name: herzstein-apk
           retention-days: 3
-          path: abyssal-covenant-poc.apk
+          path: |
+            abyssal-covenant-poc.apk
+            version.txt
 
   # Eigener Job, damit weder Gradle noch der Code eines Pull Requests ein Schreibrecht sieht.
   release:
@@ -46,6 +50,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - uses: actions/download-artifact@v4
         with:
           name: herzstein-apk
@@ -67,6 +75,21 @@ jobs:
             versionCode: ${{ steps.vc.outputs.code }}
             APK auf dem Handy herunterladen und installieren (Installation aus unbekannten Quellen erlauben).
             Die App erkennt die Zeile „versionCode“ und bietet den neuen Build selbst zum Herunterladen an.
+
+      # Eine richtige Version erscheint nur, wenn ein Push RELEASE_NOTES.md ändert; der Text wird zur Beschreibung.
+      - name: Version veröffentlichen, wenn es neue Release-Notizen gibt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+          CODE: ${{ steps.vc.outputs.code }}
+        run: |
+          if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then echo "Kein Vergleichsstand."; exit 0; fi
+          if git diff --quiet "$BEFORE" "$GITHUB_SHA" -- RELEASE_NOTES.md; then echo "Notizen unverändert."; exit 0; fi
+          [ -s RELEASE_NOTES.md ] || { echo "Keine Notizen."; exit 0; }
+          VERSION=$(cat version.txt)
+          if gh release view "v$VERSION" >/dev/null 2>&1; then echo "v$VERSION gibt es schon."; exit 0; fi
+          { cat RELEASE_NOTES.md; printf '\n\nversionCode: %s\n' "$CODE"; } > notes.md
+          gh release create "v$VERSION" abyssal-covenant-poc.apk --target "$GITHUB_SHA" --title "Herzstein $VERSION" --notes-file notes.md --latest
 
   # App-Tests mit Robolectric: Spielansicht, Menüs und Einzelbilder der Animationen, ohne Gerät gerendert.
   # Läuft neben dem APK-Build und hält ihn nicht auf; die Bilder liegen danach im Artefakt „herzstein-screens“.

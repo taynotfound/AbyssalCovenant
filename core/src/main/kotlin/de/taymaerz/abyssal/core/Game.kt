@@ -2856,7 +2856,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             TrapEffect.SNARE -> { h.stun = max(h.stun, 2f); h.healBlock = max(h.healBlock, 5f); damageHero(h, 4f * m, DamageType.DUNKEL, null) }
             TrapEffect.PITCH -> {
                 h.slow = max(h.slow, 5f)
-                // Ein Feuerkorb in der Nähe entzündet das Pech sofort.
+                // Ein Feuerkorb oder Feuerbecken in der Nähe entzündet das Pech sofort.
                 if (braziers(i % W + 0.5f, i / W + 0.5f, 5f)) {
                     effects += Effect(EffectKind.SPELL, i % W + 0.5f, i / W + 0.5f, 0f, 0f, 0xFFFF8030.toInt(), 0.8f, 1.5f)
                     h.burn = max(h.burn, 4f); h.burnTick = 0f
@@ -2868,10 +2868,10 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         }
     }
 
-    /** Steht ein Feuerkorb in Reichweite [r] von (x, y)? */
+    /** Steht ein Feuerkorb oder Feuerbecken in Reichweite [r] von (x, y)? */
     internal fun braziers(x: Float, y: Float, r: Float): Boolean {
         for (j in building.indices) {
-            if (building[j] < 0 || BuildingType.entries[building[j]].defense != DefenseKind.BRAZIER) continue
+            if (building[j] < 0 || !BuildingType.entries[building[j]].lightsPitch) continue
             if (dist(x, y, j % W + 0.5f, j / W + 0.5f) < r) return true
         }
         return false

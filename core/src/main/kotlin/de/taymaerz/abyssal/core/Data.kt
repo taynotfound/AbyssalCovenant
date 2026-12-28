@@ -317,7 +317,7 @@ enum class BuildingType(
     SPEERSCHLEUDER("Speerschleuder|Bolt Thrower", "🏹", 50, 40, 0f, 0.02f, Tech.GESCHUETZBAU, "Schießt weit und hart auf den stärksten Helden|Shoots far and hard at the strongest hero", engine = Engine.BALLISTA, hp = 160f),
     STEINWERFER("Steinwerfer|Rock Hurler", "🪨", 80, 60, 0f, 0.03f, Tech.WURFMASCHINEN, "Schleudert Felsen in Heldengruppen, betäubt kurz|Hurls rocks into groups of heroes, stuns briefly", engine = Engine.CATAPULT, hp = 160f),
     WASSERGRABEN("Wassergraben|Moat", "🌊", 15, 0, 0f, 0f, Tech.GRABENBAU, "Helden waten langsam hindurch und können dabei nicht schlagen|Heroes wade slowly through and cannot strike meanwhile", engine = Engine.MOAT, hp = 80f),
-    PECHKESSEL("Pechkessel|Pitch Cauldron", "🫕", 40, 30, 0f, 0.02f, Tech.PECHSIEDEREI, "Gießt siedendes Pech auf Helden davor; mit Feuerbecken brennt es|Pours boiling pitch on heroes in front; with a fire basket it burns", engine = Engine.PITCH, hp = 140f),
+    PECHKESSEL("Pechkessel|Pitch Cauldron", "🫕", 40, 30, 0f, 0.02f, Tech.PECHSIEDEREI, "Gießt siedendes Pech auf Helden davor; mit Feuerbecken oder Feuerkorb brennt es|Pours boiling pitch on heroes in front; with a fire basket or brazier it burns", engine = Engine.PITCH, hp = 140f),
     FEUERBECKEN("Feuerbecken|Fire Basket", "🔥", 20, 10, 0.01f, 0f, Tech.PECHSIEDEREI, "Entzündet Pech, Bolzen und Pfeile in der Nähe|Ignites pitch, bolts and arrows nearby", engine = Engine.BRAZIER, hp = 100f),
 
     // ---------- Burganlagen: Mauern, Tore, Türme, Belagerungsgerät, Pech und Öl (für alle) ----------
@@ -326,7 +326,7 @@ enum class BuildingType(
     TORHAUS("Torhaus|Gatehouse", "🏰", 60, 30, 0f, 0.03f, Tech.FALLENBAU, "Hält Helden am Tor alle 3 s kurz fest|Holds heroes at the gate briefly every 3 s", null, DefenseKind.GATE),
     FALLGITTER("Fallgitter|Portcullis", "🔒", 70, 40, 0f, 0.03f, Tech.NEBELKUNDE, "Rasselt herab: hält Helden länger fest|Slams down: holds heroes longer", null, DefenseKind.GATE, 1.5f),
     ZUGBRUECKE("Zugbrücke|Drawbridge", "🌉", 55, 30, 0f, 0.02f, Tech.FALLENBAU, "Am Wasser: wird hochgezogen und hält Helden fest|By the water: is raised and holds heroes", null, DefenseKind.GATE, 1.2f),
-    BURGGRABEN("Burggraben|Moat", "🌊", 30, 0, 0f, 0.01f, null, "Helden waten langsam durch den Graben|Heroes wade slowly through the moat", null, DefenseKind.TAR, 1.3f),
+    BURGGRABEN("Burggraben|Castle Moat", "🌊", 30, 0, 0f, 0.01f, null, "Helden waten langsam durch den Graben|Heroes wade slowly through the moat", null, DefenseKind.TAR, 1.3f),
     AUSGUCK("Ausguck|Lookout Tower", "🔭", 30, 10, 0f, 0.02f, null, "Ein Schütze auf hohem Posten: schwache Pfeile|An archer on a high post: weak arrows", null, DefenseKind.VOLLEY, 0.8f),
     MAUERTURM("Mauerturm|Perimeter Tower", "🗼", 50, 25, 0f, 0.03f, Tech.STOLLENBAU, "Pfeile auf den nächsten Helden, etwas weiter|Arrows at the nearest hero, a little further", null, DefenseKind.VOLLEY, 1.2f),
     WEHRTURM("Wehrturm|Defence Turret", "🏯", 65, 35, 0f, 0.03f, Tech.FALLENBAU, "Mehr Schützen, mehr Pfeile|More archers, more arrows", null, DefenseKind.VOLLEY, 1.5f),
@@ -337,7 +337,7 @@ enum class BuildingType(
     BALLISTE("Balliste|Ballista", "🏹", 60, 40, 0f, 0.03f, Tech.FALLENBAU, "Schwerer Bolzen alle 2 s auf den nächsten Helden|Heavy bolt every 2 s at the nearest hero", null, DefenseKind.BOLT),
     FEUERBALLISTE("Feuerballiste|Fire Ballista", "☄", 80, 55, 0f, 0.04f, Tech.NEBELKUNDE, "Brennende Bolzen setzen Helden in Brand|Burning bolts set heroes alight", null, DefenseKind.FIREBOLT),
     OELKESSEL("Ölkessel|Boiling Oil", "🫕", 55, 40, 0f, 0.03f, Tech.FALLENBAU, "Siedendes Öl verbrüht alle Helden dicht am Bau|Boiling oil scalds every hero close by", null, DefenseKind.OIL),
-    FEUERKORB("Feuerkorb|Brazier", "🔥", 15, 5, 0f, 0.01f, null, "Entzündet verlangsamte Helden: zusammen mit Pechgraben und Burggraben|Ignites slowed heroes: pair it with pitch ditches and moats", null, DefenseKind.BRAZIER),
+    FEUERKORB("Feuerkorb|Brazier", "🔥", 15, 5, 0f, 0.01f, null, "Entzündet verlangsamte Helden: zusammen mit Pechgraben, Pechkessel und Burggraben|Ignites slowed heroes: pair it with pitch ditches, pitch cauldrons and moats", null, DefenseKind.BRAZIER),
     HUNDEZWINGER("Hundezwinger|War Dog Kennel", "🐕", 45, 30, 0f, 0.03f, null, "Kampfhunde beißen Helden in der Nähe und bremsen sie|War dogs bite nearby heroes and slow them", null, DefenseKind.HOUNDS),
     MOERDERLOECHER("Mörderlöcher|Murder Holes", "🕳", 60, 30, 0f, 0.03f, Tech.NEBELKUNDE, "Speere und Steine von oben auf Helden direkt am Bau|Spears and stones from above on heroes right at it", null, DefenseKind.THORNS, 1.8f),
 
@@ -358,6 +358,8 @@ enum class BuildingType(
     val trampled: Boolean get() = engine == Engine.MOAT
     /** Wird nicht als Bauwerk auf ein Feld gesetzt, sondern verändert das Feld (Brücke) oder legt sich darüber (Straße). */
     val overlay: Boolean get() = this == BRUECKE || this == STRASSE
+    /** Offenes Feuer, das Pech entzündet: Feuerbecken (Wehr) und Feuerkorb (Burganlagen). */
+    val lightsPitch: Boolean get() = engine == Engine.BRAZIER || defense == DefenseKind.BRAZIER
     /** Muss an tiefem Wasser stehen. */
     val needsWater: Boolean get() = this == WERFT || this == WASSERBRUT || this == ZUGBRUECKE
     /** Burganlage oder sagenhafte Verteidigung: ein Verteidigungsbau, den jede Fraktion errichten darf. */
@@ -371,7 +373,7 @@ val Body.goldValue: Int get() = when (tier) { 1 -> 40; 2 -> 100; 3 -> 220; else 
 
 /**
  * Die Wirkung einer Falle. Alle Fraktions-Fallen nutzen eine der ersten sechs Wirkungen;
- * PITCH (Pechgraben: brennt neben einem Feuerkorb) und FROST gehören zu den Burg- und Sagenfallen.
+ * PITCH (Pechgraben: brennt neben Feuerkorb oder Feuerbecken) und FROST gehören zu den Burg- und Sagenfallen.
  */
 enum class TrapEffect { SPIKES, SPARK, MIST, CHAIN, BURN, SNARE, PITCH, FROST }
 
@@ -416,7 +418,7 @@ enum class TrapType(
 
     // ---------- Burgfallen (für alle) ----------
     FALLGRUBE("Fallgrube|Killing Pit", "▼", 18, 2, Tech.FALLENBAU, "Verdeckte Grube: 36 Schaden|Hidden pit: 36 damage", TrapEffect.SPIKES, null, 1.2f),
-    PECHGRABEN("Pechgraben|Pitch Ditch", "🛢", 22, 4, Tech.FALLENBAU, "Pech bremst 5 s; mit Feuerkorb in der Nähe brennt es lichterloh|Pitch slows 5 s; with a brazier nearby it bursts into flame", TrapEffect.PITCH),
+    PECHGRABEN("Pechgraben|Pitch Ditch", "🛢", 22, 4, Tech.FALLENBAU, "Pech bremst 5 s; mit Feuerkorb oder Feuerbecken in der Nähe brennt es lichterloh|Pitch slows 5 s; with a brazier or fire basket nearby it bursts into flame", TrapEffect.PITCH),
     ROLLSTAEMME("Rollende Stämme|Rolling Logs", "🪵", 28, 2, Tech.FALLENBAU, "Brennende Stämme rollen heran: 42 Schaden|Logs roll down: 42 damage", TrapEffect.SPIKES, null, 1.4f),
     BAERENFALLE("Bärenfalle|Bear Trap", "⛓", 20, 3, Tech.FALLENBAU, "Eisenzähne halten Helden 2,5 s fest|Iron jaws hold heroes 2.5 s", TrapEffect.CHAIN, null, 1.3f),
     BRANDFASS("Brandfass|Fire Barrel", "🛢", 30, 2, Tech.NEBELKUNDE, "Explodiert: Helden brennen 3 s, 8 Feuerschaden sofort|Explodes: heroes burn 3 s, 8 fire damage at once", TrapEffect.BURN, null, 1.4f),

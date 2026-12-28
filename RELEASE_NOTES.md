@@ -5,7 +5,8 @@
 - Forschungsbaum mit sieben Ästen und sechs Ären
 - Wehr: Mauern, Tore, Geschütze, Graben, Pech und Feuerbecken
 - 29 Burganlagen und sagenhafte Bauten: Türme, Tribok, Drachenhorst, Frostturm und mehr
-- 9 neue Fallen; Pechgraben und Pechkessel brennen neben Feuerkorb oder Feuerbecken
+- 9 neue Fallen, darunter Bärenfalle, Brandfass und Frostrune
+- Pechgraben und Pechkessel brennen neben Feuerkorb oder Feuerbecken
 - Beliebtheit und abwechslungsreichere Karten
 
 **Besser**

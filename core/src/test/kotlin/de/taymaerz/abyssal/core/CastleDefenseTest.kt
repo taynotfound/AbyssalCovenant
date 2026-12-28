@@ -121,6 +121,38 @@ class CastleDefenseTest {
         assertTrue(lit.burn > 0f, "neben dem Feuerkorb brennt das Pech")
     }
 
+    @Test
+    fun bothFiresLightBothKindsOfPitch() {
+        for (fire in listOf(BuildingType.FEUERKORB, BuildingType.FEUERBECKEN)) {
+            // Pechgraben (Falle)
+            val g = game(90)
+            assertNull(g.placeBuilding(16, 3, fire))
+            val ditch = hero(g, 13.5f)
+            g.trap[g.idx(13, 3)] = TrapType.PECHGRABEN.ordinal; g.trapUses[g.idx(13, 3)] = 4
+            triggerAt(g, ditch, 13, 3)
+            assertTrue(ditch.burn > 0f, "${fire.name} entzündet den Pechgraben")
+            // Pechkessel (Wehr), nur der Kessel selbst: 14 Schaden, brennend doppelt
+            val k = game(91)
+            assertNull(k.placeBuilding(12, 3, BuildingType.PECHKESSEL))
+            assertNull(k.placeBuilding(15, 3, fire))
+            val poured = hero(k, 13.5f)
+            k.updateEngines(0.3f)
+            assertTrue(poured.burn > 0f, "${fire.name} entzündet den Pechkessel")
+        }
+    }
+
+    @Test
+    fun noTwoBuildingsShareAName() {
+        val was = Lang.english
+        try {
+            for (en in listOf(false, true)) {
+                Lang.english = en
+                val twice = BuildingType.entries.groupBy { it.label }.filter { it.value.size > 1 }
+                assertTrue(twice.isEmpty(), "doppelte Namen: $twice")
+            }
+        } finally { Lang.english = was }
+    }
+
     /** Löst die Falle auf (x, y) über den Spielablauf aus. */
     private fun triggerAt(g: Game, h: Hero, x: Int, y: Int) {
         val uses = g.trapUses[g.idx(x, y)]

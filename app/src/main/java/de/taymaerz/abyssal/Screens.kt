@@ -402,7 +402,7 @@ class Screens(private val a: MainActivity) {
                 else pick(Mode.Build(b), if (line) tr("Tippe auf den Anfang der Linie, dann auf das Ende.", "Tap the start of the line, then the end.") else tr("Tippe auf ein freies Gangfeld.", "Tap a free corridor tile."))
             })
         }
-        s.para(tr("Feuerbecken entzünden Pechkessel, Speerschleudern und Torpfeile in ${de.taymaerz.abyssal.core.Defenses.BRAZIER_REACH.toInt()} Feldern Umkreis.", "Fire baskets ignite pitch cauldrons, bolt throwers and gate arrows within ${de.taymaerz.abyssal.core.Defenses.BRAZIER_REACH.toInt()} tiles."), Pal.MUTED, 12f)
+        s.para(tr("Feuerbecken entzünden Pechkessel, Speerschleudern und Torpfeile in ${de.taymaerz.abyssal.core.Defenses.BRAZIER_REACH.toInt()} Feldern Umkreis. Pech brennt auch neben einem Feuerkorb.", "Fire baskets ignite pitch cauldrons, bolt throwers and gate arrows within ${de.taymaerz.abyssal.core.Defenses.BRAZIER_REACH.toInt()} tiles. Pitch also burns next to a brazier."), Pal.MUTED, 12f)
     }
 
     /** Ein Wehrbau: Stufe, Leben, Ausbau. */

@@ -42,6 +42,8 @@ Jeder Push auf `main` baut per GitHub Actions eine APK:
 - **Releases → „latest“** – `abyssal-covenant-poc.apk` direkt auf dem Handy laden und installieren
   (Installation aus unbekannten Quellen erlauben). Android 8 oder neuer.
 - oder unter **Actions → Android APK → Artifacts**.
+- **Neue Version veröffentlichen**: `RELEASE_NOTES.md` ändern und nach `main` pushen – der Workflow legt das Release mit
+  Versionsnummer, APK und diesen Notizen selbst an.
 
 Lokal (mit Android SDK): `./gradlew :app:assembleDebug` → `app/build/outputs/apk/debug/`.
 
@@ -264,8 +266,8 @@ Inspiriert von klassischen Burgen-Aufbauspielen, mit eigenen Namen und Bildern. 
 - **Speerschleuder**: schießt weit (6,5 Felder) und hart auf den stärksten Helden, der Bolzen fährt durch.
 - **Steinwerfer**: sehr weit (bis 8,5 Felder, nicht zu nah), trifft Gruppen und betäubt kurz.
 - **Wassergraben**: Helden waten langsam hindurch und können dabei nicht schlagen; einreißen können sie ihn nicht.
-- **Pechkessel**: gießt siedendes Pech auf Helden davor. Steht ein **Feuerbecken** in 4 Feldern, brennt es (doppelter
-  Schaden, Brand); das Becken entzündet auch Bolzen und Torpfeile.
+- **Pechkessel**: gießt siedendes Pech auf Helden davor. Steht ein **Feuerbecken** oder **Feuerkorb** in 4 Feldern, brennt es
+  (doppelter Schaden, Brand); das Feuerbecken entzündet auch Bolzen und Torpfeile.
 - **Wehrgang**: Kreaturen direkt an Mauer oder Tor kämpfen von oben: +1,5 Reichweite, nur 60 % Schaden.
 - **Ausbau**: Antippen eines Wehrbaus baut ihn bis Stufe 4 aus (+35 % Schaden, +25 % Leben je Stufe).
 - Falle **Pfahlgrube** für alle Fraktionen.
@@ -1131,7 +1133,7 @@ mit zweitem Bild (Flammen, Wasser, Eis und Zauber flackern).
 | Steinschleuder · Tribok | alle 3 s ein Stein mit Flächenschaden auf Heldengruppen, trifft nicht im Nahbereich |
 | Balliste · Feuerballiste | schwerer Bolzen alle 2 s in großer Reichweite; die Feuerballiste setzt in Brand |
 | Ölkessel | siedendes Öl verbrüht alle Helden dicht am Bau und setzt sie in Brand |
-| Feuerkorb | entzündet verlangsamte Helden – zusammen mit Pechgraben, Burggraben oder Pechgrube |
+| Feuerkorb | entzündet verlangsamte Helden – zusammen mit Pechgraben, Pechkessel, Burggraben oder Pechgrube |
 | Hundezwinger | Kampfhunde beißen bis zu zwei Helden und bremsen sie |
 | Mörderlöcher | Speere und Steine von oben auf Helden direkt am Bau |
 
@@ -1140,7 +1142,7 @@ Heilung), Drachenhorst (Feueratem auf eine ganze Gruppe), Frostturm (Kälte brem
 Schaden), Wolfsbau (Werwolfrudel), Hexenkessel (Fluch: keine Heilung, Siechtum), Blutturm (saugt Helden aus und heilt
 damit Kreaturen), Pfahlwald (schwere Dornen, viel Furcht), Spukturm (Gespenster verwirren im weiten Umkreis).
 
-**Neue Fallen (9):** Fallgrube (36 Schaden), **Pechgraben** (bremst 5 s – liegt ein Feuerkorb in 5 Feldern, geht das
+**Neue Fallen (9):** Fallgrube (36 Schaden), **Pechgraben** (bremst 5 s – steht ein Feuerkorb oder Feuerbecken in 5 Feldern, geht das
 Pech in Flammen auf und steckt Nachbarn an), Rollende Stämme (42 Schaden), Bärenfalle, Brandfass, Frostrune (friert
 ein), Fluchrune, Feuerrune und Irrlicht.
 
