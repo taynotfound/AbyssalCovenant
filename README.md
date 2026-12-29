@@ -121,7 +121,7 @@ freien Plätze auf. KI-Dörfer verhalten sich wie Spieler: Sie graben doppelt so
 Wachen in ihre Halle und schicken Trupps durch die Stollen. Wer lieber mit Freunden spielt, öffnet einen **eigenen
 Raum** und stellt dort 0–3 KI-Gegner ein.
 
-**Die Front:** Von der Halle des Kults im Neutrum führen zwei Felder breite **Stollen** zu jedem Dorf. Im Zellen-Menü
+**Die Front:** Von der Halle jedes Kults im Neutrum führen zwei Felder breite **Stollen** zu jedem Dorf. Im Zellen-Menü
 unter **Front – Dorf einnehmen** schickst du bis zu 9 Kreaturen als Feldzug los: gegen ein KI-Dorf (sie kämpfen sich
 durch seine Wachen und schlagen auf den Herzstein) oder gegen einen Mitspieler (dein Heer erscheint auf seinem Gerät an
 der Kultstiege und stürmt sein Dorf – er sieht deine eigenen Kreaturen, keine Helden). Gefallene kommen verwundet heim.
@@ -144,12 +144,15 @@ freien Plätze übernimmt die KI. Der Raum ist dann schon gestartet. Wer 60 s ni
 Ergebnis (`POST /pvp/:code/result {token, order}`, Sitze vom Sieger abwärts, KI eingeschlossen) geht in die Rangliste.
 
 **Karte:** Alle Spieler sehen dieselbe quadratische Karte. Jedes Gebiet hat so viele Felder wie die normale Karte
-(26 × 38 = 988), jedes **Neutrum** 28 × 28 = 784. Die Umrisse sind **frei geformt**: Buchten nach außen und innen, die
+(26 × 38 = 988), jedes **Neutrum** 20 × 20 = 400. Die Umrisse sind **frei geformt**: Buchten nach außen und innen, die
 Felderzahl bleibt gleich. Pro Spieler kommen ein Gebiet und ein Neutrum dazu; ab zwei Spielern wird die Zahl der
-Neutren mal 1,5 genommen und abgerundet: 2 Spieler → 3 Neutren, 3 → 4, 4 → 6. Gebiete und Neutren wechseln sich im
-Raster ab. Tor und Gang haben in allen Gebieten einer Partie denselben Grundriss.
+Neutren mal 1,5 genommen und abgerundet: 2 Spieler → 3 Neutren, 3 → 4, 4 → 6. Die
+Neutren sind **direkt an die Gebiete angebaut**, auf Höhe des Herzsteins. Tor und Gang haben in allen Gebieten einer Partie denselben Grundriss.
 
-**Niemandsland:** Zwischen je zwei Zonen liegt mindestens 5 Felder breites Niemandsland. Ein Ring daraus umschließt die
+**Seen:** Seen sind häufiger und größer: Die Karte strebt etwa 12 % Wasser an, angelehnt an die Seenkarten aus Age of
+Empires 2. Wege zu Tor, Herzstein und Treppen bleiben frei.
+
+**Niemandsland:** Zwischen je zwei Zonen, die nicht aneinander gebaut sind, liegt mindestens 5 Felder breites Niemandsland. Ein Ring daraus umschließt die
 ganze Karte, und alles Freie darin wird ebenfalls Niemandsland.
 
 - Graben ist erlaubt, dauert aber **10-mal** so lang. Bauen geht nicht.
@@ -176,23 +179,30 @@ ganze Karte, und alles Freie darin wird ebenfalls Niemandsland.
 **Treppe:** Neben jedem Herzstein liegt im PvP eine Treppe. Aus ihr steigen die Wellen der Lichtwacht, nicht mehr
 durchs Tor.
 
-**Feindlicher Kult (NPC):** In einem zufälligen Neutrum (für alle dasselbe) haust ein computergesteuerter Kult
-einer zufälligen Fraktion, allen menschlichen Spielern feindlich. Er baut **nur sein eigenes Gebiet** ab und aus –
-**1,3-mal so schnell** wie ein Wichtel: erst eine Halle mit Räumen um seinen Herzstein (mit Treppe daneben), dann
-Ring um Ring sein ganzes Neutrum, ab und zu mit Bauten. Ist die Halle fertig, steigen alle 150 s Trupps aus der
-**Treppe an deinem Herzstein**; sie werden mit jedem Tag stärker.
+**Neutren und NPCs:** In **jedem** Neutrum herrscht ein NPC mit eigenem Herzstein, zufälliger Fraktion und kleinem
+Feld, allen Spielern feindlich. Er baut nur sein eigenes Gebiet ab und aus, **1,3-mal so schnell** wie ein Wichtel: erst
+eine Halle um seinen Herzstein (mit Treppe daneben), dann Ring um Ring sein ganzes Neutrum. Ist die Halle fertig, kommen
+regelmäßig Trupps zu dir; sie werden mit jedem Tag stärker.
 
-**Treppe unzerstörbar:** Die eigene Treppe lässt sich erst abreißen, wenn alle Forschungen aller Fraktionen, die du
-besitzt, erforscht sind. Danach kommen die Wellen wieder durchs Tor.
+**Einzelspiel:** Beim neuen Spiel wählst du **0 bis 4 NPCs**. Jeder bekommt sein eigenes Neutrum direkt an deinem Gebiet,
+von Anfang an sichtbar. Mit 0 NPCs ist es die klassische Karte. Vor der ersten Welle greifen sie nicht an.
+
+**Eine Farbe je Feld:** Jedes Feld trägt die Farbe seines Besitzers: Spieler 1 blau, 2 rot, 3 grün, 4 gelb, Neutrum
+violett. Fremde Felder kann niemand verändern. Pfeile am Bildschirmrand zeigen Richtung und Entfernung zu jedem
+Neutrum; antippen springt hin.
+
+**Treppen:** Jede Treppe schickt bei jeder Welle Helden. Aus der Treppe eines angebauten Neutrums kommt ein Trupp mit
+einem Viertel der Welle dazu. Treppen sind **immer unzerstörbar**.
 
 **Den Kult besiegen** (Zellen-Menü → Kult im Neutrum): Einmal am Tag steigt eine Zelle über die Treppe in seine
-Halle und schlägt auf seinen Herzstein (300 Leben, heilt täglich etwas nach). Fällt er, wählst du:
+Halle und schlägt auf seinen Herzstein (300 Leben, heilt täglich etwas nach). Führt ein Stollen hin, ziehst du
+stattdessen als Feldzug hindurch. Fällt er, öffnet sich die Wahl:
 
 | Wahl | Folge |
 |---|---|
-| **Übernehmen** | Sein Gebiet wird deins, seine Einheiten werden deine Kreaturen, seine Forschungen gehören dir, und seine Fraktion kommt dazu: ihre Räume, Bauten und Fallen erscheinen im Baumenü als eigener Abschnitt. Sein Volk gräbt dort, was du markierst (1,3×). |
-| **Marionettenstaat** | Braucht einen Helden als Herrscher (den Vorboten). Der Kult wird dir freundlich und deinen Feinden feindlich: Er schickt zu jeder Welle Verbündete. Die Fähigkeiten des Helden bestimmen den Spielstil – Heerschar, Bollwerk, Furcht, Heiler oder Händler. |
-| **Vernichtung** | Alle Bauten fallen. Jede seiner Einheiten wechselt mit 20 % die Seite, der Rest ist vernichtet. Du bekommst das 0,4-fache von allem Zerstörten. Danach: **Neuen Herzstein zulassen?** Nein → das Gebiet wird deins. Ja → ein leerer Herzstein wartet auf einen Helden. |
+| **Übernahme** | Sein Gebiet wird deins, von den Völkern darf dort aber nur seines bauen; seine Einheiten werden deine Kreaturen, seine Forschungen gehören dir, und seine Fraktion kommt dazu: ihre Räume, Bauten und Fallen erscheinen im Baumenü als eigener Abschnitt. Sein Volk gräbt dort, was du markierst (1,3×). |
+| **Marionettenstaat** | Kostet einen Söldnerhelden oder Veteranen: Er verlässt dich und wird Marionettenkönig (dein Vorbote bleibt immer bei dir). Er ist mit dir verbündet, zahlt täglich Steuern nach eigenem Ermessen, schickt zu jeder Welle Verbündete und baut bis zu zehn Speerschleudern um die Treppe und zu deinen Feinden hin. Steuern kannst du ihn nicht. Seine Rolle bestimmt den Spielstil – Heerschar, Bollwerk, Furcht, Heiler oder Händler. |
+| **Vernichtung** | Alles wird platt gemacht, das Land ist sofort deins und normal bebaubar. Jede seiner Einheiten wechselt mit 20 % die Seite, der Rest ist vernichtet. Du bekommst das 0,4-fache von allem Zerstörten. Solange du dort nichts gebaut hast, kannst du das Land zurückgeben und einen neuen Herzstein zulassen. |
 
 **Leerer Herzstein besetzen:** Ein freier Herzstein lockt Helden an. Wer ihn besetzt, gründet eine neue Fraktion
 mit den Boni des Helden. Die Startloyalität dir gegenüber ist ein Abzug je nach Herkunft plus deine aktuelle
@@ -200,7 +210,7 @@ Beliebtheit (Hingabe):
 
 | Held | Ergebnis | Startloyalität |
 |---|---|---|
-| Dein Vorbote (Zellen-Menü, jederzeit) | Marionettenstaat für dich | −30 % + Beliebtheit |
+| Dein Söldnerheld oder Veteran (Zellen-Menü, jederzeit) | Marionettenstaat für dich | −30 % + Beliebtheit |
 | Ein überlebender Krieger des Kults | neutrale Freistatt | −20 % + Beliebtheit |
 | Ein Held der Lichtwacht | neutrale Freistatt | −50 % + Beliebtheit |
 

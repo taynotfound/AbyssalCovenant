@@ -95,7 +95,7 @@ object Raids {
 internal fun Game.raidTarget(seat: Int = -2): Triple<String, Float, Int> {
     val peer = if (seat >= 0) peers[seat] else if (seat == -2) livePeers.randomOrNull(rng) else null
     if (peer != null && !peer.left) return Triple(peer.name, 20f + peer.renown * 4f + peer.guildTier * 10f, peer.seat)
-    npc?.takeIf { !it.yours && it.state != Npc.State.VACANT }?.let { return Triple(it.name.ifBlank { tr("der Kult im Neutrum", "the cult in the Neutrum") }, it.strength * 8f + it.garrison * 5f, -1) }
+    npcs.firstOrNull { it.hostile }?.let { return Triple(it.name.ifBlank { tr("der Kult im Neutrum", "the cult in the Neutrum") }, it.strength * 8f + it.garrison * 5f, -1) }
     if (rival.active) return Triple(rival.name, rival.strength, -1)
     return Triple(tr("ein Vorposten der Lichtwacht", "an outpost of the Lightwatch"), 20f + waveIndex * 6f, -1)
 }
@@ -363,7 +363,7 @@ private fun Game.fightAbroad(r: Raid) {
         }
         when {
             r.seat >= 0 -> sendAct(r.seat, PvpAct.RAID, building = r.buildings > 0, kills = r.kills)
-            npc?.let { !it.yours } == true -> npc!!.let { n -> if (r.buildings > 0) n.strength = max(0f, n.strength - 0.3f) else n.garrison = max(0, n.garrison - 1) }
+            npcs.any { it.hostile } -> npcs.first { it.hostile }.let { n -> if (r.buildings > 0) n.strength = max(0f, n.strength - 0.3f) else n.garrison = max(0, n.garrison - 1) }
             rival.active -> rival.strength = max(Rival.CRUSHED_AT - 1f, rival.strength - (if (r.buildings > 0) 3f else r.kills * 0.8f))
         }
     } else {

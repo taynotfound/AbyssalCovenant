@@ -76,6 +76,7 @@ class NpcSyncTest {
         repeat(30) { b.day++; nb.newDay(b) }
         assertEquals(Npc.State.VACANT, nb.state)
         assertNotNull(b.champion, "Mia hat einen Vorboten")
+        b.spawnCreature(Body.SCHLACKENHAND).xp = 100f
         assertEquals(null, b.occupyNpcHeart())
         assertEquals(Npc.State.PUPPET, nb.state)
         exchange(a, b)

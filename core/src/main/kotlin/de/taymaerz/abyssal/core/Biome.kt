@@ -137,6 +137,15 @@ enum class Biome(
             return a + (b - a) * uy
         }
 
+        /**
+         * Anteil tiefen Wassers an jeder Zone. Vorbild sind die Karten von Age of Empires II mit einzelnen Seen im Land:
+         * deutlich mehr Wasser als auf reinen Landkarten, aber genug Boden für jede Siedlung.
+         */
+        const val LAKE_SHARE = 0.12f
+        /** Kleinster und größter See (Felder). */
+        const val LAKE_MIN = 10
+        const val LAKE_MAX = 34
+
         /** Ob ein Feld tief im See liegt (alle Nachbarn im Umkreis 1 sind ebenfalls See). */
         fun deepLake(biome: ByteArray, w: Int, h: Int, x: Int, y: Int): Boolean {
             for (dy in -1..1) for (dx in -1..1) {

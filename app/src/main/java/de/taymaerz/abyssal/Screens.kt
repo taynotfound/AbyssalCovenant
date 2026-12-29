@@ -59,6 +59,8 @@ import de.taymaerz.abyssal.core.sendSurfaceWave
 import de.taymaerz.abyssal.core.npcAssaultChance
 import de.taymaerz.abyssal.core.assaultNpc
 import de.taymaerz.abyssal.core.marchOnNpc
+import de.taymaerz.abyssal.core.puppetHeroes
+import de.taymaerz.abyssal.core.npcChoice
 import de.taymaerz.abyssal.core.Popularity
 import de.taymaerz.abyssal.core.popularityFactors
 import de.taymaerz.abyssal.core.rationLock
@@ -1019,7 +1021,7 @@ class Screens(private val a: MainActivity) {
     private var exStance = Stance.AUSGEWOGEN
     private val exTeam = mutableSetOf<Int>()
     /** Für einen Feldzug gegen den Kult dürfen mehr mit als auf eine Expedition. */
-    private val teamCap: Int get() = if (g.pvp != null || (g.npc?.hostile == true && g.npcLinked())) de.taymaerz.abyssal.core.Warfront.SORTIE_MAX else 3
+    private val teamCap: Int get() = if (g.pvp != null || g.npcs.any { it.hostile && g.npcLinked(it) }) de.taymaerz.abyssal.core.Warfront.SORTIE_MAX else 3
 
     fun cells() {
         exTeam.retainAll(g.creatures.filter { it.available && !it.isHerald }.map { it.id }.toSet())
@@ -1076,7 +1078,7 @@ class Screens(private val a: MainActivity) {
             }, 4f)
             rivalSection(s, team)
             frontSection(s, team)
-            npcSection(s, team)
+            for (n in g.npcs) npcSection(s, team, n)
             noMansSection(s, team)
         }
     }
@@ -1122,12 +1124,12 @@ class Screens(private val a: MainActivity) {
 
     /** PvP: Feldzüge gegen KI-Dörfer und Mitspieler – wer zuerst ein Dorf einnimmt, gewinnt. */
     private fun frontSection(s: Sheet, team: List<de.taymaerz.abyssal.core.Creature>) {
-        if (g.pvp == null) return
+        if (!g.versus) return
         val others = g.villages.filter { it.hostile } to g.peers.values.filter { !it.left }
         if (others.first.isEmpty() && others.second.isEmpty()) return
         s.section(tr("Front – Dorf einnehmen", "Front – take a village"))
         val sortie = g.sortie
-        if (sortie != null && sortie.foe != g.npc) {
+        if (sortie != null && sortie.foe !in g.npcs) {
             s.add(liveText({ val r = g.sortie; if (r == null) tr("Der Feldzug ist zurück.", "The campaign is back.") else {
                 val where = when (r.phase) {
                     de.taymaerz.abyssal.core.RaidPhase.OUT -> tr("marschiert", "marching")
@@ -1167,10 +1169,10 @@ class Screens(private val a: MainActivity) {
         }
     }
 
-    /** PvP: der feindliche Kult im Neutrum – Angriff über die Treppe und die Wahl nach dem Sieg. */
-    private fun npcSection(s: Sheet, team: List<de.taymaerz.abyssal.core.Creature>) {
-        val n = g.npc ?: return
-        s.section(tr("Kult im Neutrum", "Cult in the Neutrum"))
+    /** Ein Kult im Neutrum: Lage, Angriff über die Treppe und die Wahl nach dem Sieg. */
+    private fun npcSection(s: Sheet, team: List<de.taymaerz.abyssal.core.Creature>, n: de.taymaerz.abyssal.core.Npc) {
+        s.section(if (g.npcs.size > 1) tr("Neutrum ${n.index + 1} von ${g.npcs.size}", "Neutrum ${n.index + 1} of ${g.npcs.size}") else tr("Kult im Neutrum", "Cult in the Neutrum"))
+        s.add(Ui.button(a, tr("Auf der Karte zeigen", "Show on the map"), primary = false) { a.sheet?.close(); a.gameView.focus(n.heartX + 0.5f, n.heartY + 0.5f) }, 4f)
         when (n.state) {
             de.taymaerz.abyssal.core.Npc.State.HOSTILE -> {
                 s.add(Ui.card(a, iconPreview(Icon.SKULL, null, Pal.DANGER), n.name,
@@ -1178,7 +1180,8 @@ class Screens(private val a: MainActivity) {
                         "Hostile · Heartstone ${n.heartHp.toInt()}/${de.taymaerz.abyssal.core.Npc.HEART_HP.toInt()} · strength ${n.strength.toInt()} · guards ${n.garrison} · research ${n.techs().size}"),
                     state = stateChip(tr("Feind", "enemy"), Pal.DANGER)) {})
                 val sortie = g.sortie
-                if (g.npcLinked()) {
+                if (sortie != null && sortie.foe != n) s.para(tr("Dein Feldzug ist gerade gegen ${sortie.target} unterwegs.", "Your campaign is currently out against ${sortie.target}."), Pal.MUTED, 12f)
+                else if (g.npcLinked(n)) {
                     if (sortie != null) {
                         val where = when (sortie.phase) {
                             de.taymaerz.abyssal.core.RaidPhase.OUT -> tr("marschiert durch den Stollen", "marching through the tunnel")
@@ -1196,7 +1199,7 @@ class Screens(private val a: MainActivity) {
                                 "A tunnel links your land to its hall. Choose up to ${de.taymaerz.abyssal.core.Warfront.SORTIE_MAX} creatures above: they march through, fight its guards and strike its Heartstone. Whoever falls comes home wounded.")
                             else tr("${team.size} Kreaturen bereit. ${n.guards.size} Wachen stehen in der Halle.", "${team.size} creatures ready. ${n.guards.size} guards stand in the hall."), Pal.MUTED, 12f)
                         s.add(Ui.button(a, tr("Feldzug durch den Stollen", "March through the tunnel"), enabled = team.isNotEmpty()) {
-                            act(g.marchOnNpc(team), tr("Der Feldzug bricht auf.", "The campaign sets out."), close = true)
+                            act(g.marchOnNpc(team, n), tr("Der Feldzug bricht auf.", "The campaign sets out."), close = true)
                             exTeam.clear()
                         }, 4f)
                     }
@@ -1205,44 +1208,26 @@ class Screens(private val a: MainActivity) {
                     s.para(when {
                         done -> tr("Heute wurde schon angegriffen.", "An assault was already made today.")
                         team.isEmpty() -> tr("Kein Stollen führt hin. Wähle oben 1–3 Kreaturen: Sie steigen über die Treppe in seine Halle.", "No tunnel leads there. Choose 1–3 creatures above: they climb the stairs into its hall.")
-                        else -> tr("Angriff mit dieser Zelle: ${(g.npcAssaultChance(team) * 100).toInt()} % Erfolg. Scheitert er, kommt sie verwundet zurück.", "Assault with this cell: ${(g.npcAssaultChance(team) * 100).toInt()} % success. If it fails, the cell returns wounded.")
+                        else -> tr("Angriff mit dieser Zelle: ${(g.npcAssaultChance(team, n) * 100).toInt()} % Erfolg. Scheitert er, kommt sie verwundet zurück.", "Assault with this cell: ${(g.npcAssaultChance(team, n) * 100).toInt()} % success. If it fails, the cell returns wounded.")
                     }, Pal.MUTED, 12f)
                     s.add(Ui.button(a, tr("Über die Treppe angreifen", "Assault via the stairs"), enabled = team.isNotEmpty() && !done) {
-                        act(g.assaultNpc(team, System.currentTimeMillis()), tr("Die Zelle steigt hinab.", "The cell descends."), close = true)
+                        act(g.assaultNpc(team, System.currentTimeMillis(), n), tr("Die Zelle steigt hinab.", "The cell descends."), close = true)
                         exTeam.clear()
                     }, 4f)
                 }
             }
             de.taymaerz.abyssal.core.Npc.State.DEFEATED -> {
                 s.para(tr("Sein Herzstein ist zerstört. Was geschieht mit ${n.name}?", "Its Heartstone is destroyed. What becomes of ${n.name}?"), Pal.GOLD, 14f)
-                s.add(Ui.card(a, iconPreview(Icon.FOLLOWERS, null, Pal.GOOD), tr("Übernehmen", "Annex"),
-                    tr("Sein Gebiet wird deins. Du bekommst seine ${n.garrison} Einheiten, seine ${n.techs().size} Forschungen und die Bauten, Räume und Fallen des ${n.faction.label} – sie erscheinen im Baumenü als eigene Seite.",
-                        "Its land becomes yours. You gain its ${n.garrison} units, its ${n.techs().size} researches and the buildings, rooms and traps of the ${n.faction.label} – they appear in the build menu as their own page.")) {
-                    act(g.annexNpc(System.currentTimeMillis()), tr("Übernommen.", "Annexed."), close = true)
-                })
-                val hero = g.champion
-                s.add(Ui.card(a, iconPreview(Icon.STAR, null, Pal.GOLD), tr("Marionettenstaat", "Puppet state"),
-                    (if (hero != null) tr("${hero.name} herrscht dort. Spielstil nach seinen Fähigkeiten: ${de.taymaerz.abyssal.core.Npc.styleOf(g.herald).label} – ${de.taymaerz.abyssal.core.Npc.styleOf(g.herald).info}",
-                        "${hero.name} rules there. Style from its abilities: ${de.taymaerz.abyssal.core.Npc.styleOf(g.herald).label} – ${de.taymaerz.abyssal.core.Npc.styleOf(g.herald).info}")
-                    else tr("Bedingung: ein Held als Herrscher – dein Vorbote fehlt.", "Requires a hero as ruler – your herald is missing.")) +
-                        tr("\nDir freundlich, deinen Feinden feindlich: schickt zu jeder Welle Verbündete.", "\nFriendly to you, hostile to your enemies: sends allies to every wave."),
-                    enabled = hero != null) {
-                    act(g.puppetNpc(), tr("Ein Marionettenstaat entsteht.", "A puppet state is born."), close = true)
-                })
-                s.add(Ui.card(a, iconPreview(Icon.TRASH, null, Pal.DANGER), tr("Vernichtung", "Annihilation"),
-                    tr("Alle Bauten werden zerstört. Jede seiner ${n.garrison} Einheiten wechselt mit 20 % die Seite, der Rest ist vernichtet. Du erhältst das 0,4-fache von allem, was zerstört wurde.",
-                        "All buildings are destroyed. Each of its ${n.garrison} units switches sides with 20 %, the rest are wiped out. You receive 0.4× of everything destroyed.")) {
-                    act(g.destroyNpc(), tr("Vernichtet.", "Annihilated."))
-                })
+                for (o in g.npcChoice(n).options) s.add(Ui.card(a, null, o.label, o.detail, sound = false) { act(o.apply(g), tr("Es ist entschieden.", "It is decided."), close = true) }, 6f)
             }
             de.taymaerz.abyssal.core.Npc.State.RUINS -> {
-                s.para(tr("Neuen Herzstein zulassen?", "Allow a new Heartstone?"), Pal.GOLD, 15f)
-                s.para(tr("Ja: Ein leerer Herzstein entsteht, den ein Held besetzen kann. Nein: Das Gebiet wird deins und du kannst es bebauen.",
-                    "Yes: an empty Heartstone arises that a hero may claim. No: the land becomes yours to build on."), Pal.DIM, 12f)
-                s.add(Ui.button(a, tr("Ja", "Yes"), primary = false) { act(g.allowNpcHeart(true), tr("Der Herzstein wartet.", "The Heartstone waits.")) }, 4f)
-                s.add(Ui.button(a, tr("Nein", "No")) { act(g.allowNpcHeart(false), tr("Das Land gehört dir.", "The land is yours.")) }, 4f)
+                s.para(tr("Das Land ist deins. Neuen Herzstein zulassen?", "The land is yours. Allow a new Heartstone?"), Pal.GOLD, 15f)
+                s.para(tr("Alles ist platt gemacht und frei bebaubar. Ja: Du gibst das Land zurück und ein leerer Herzstein entsteht, den ein Held besetzen kann (nur solange du dort nichts gebaut hast). Nein: Das Land bleibt endgültig deins.",
+                    "Everything is levelled and free to build on. Yes: you give the land back and an empty Heartstone arises that a hero may claim (only while you have built nothing there). No: the land stays yours for good."), Pal.DIM, 12f)
+                s.add(Ui.button(a, tr("Ja", "Yes"), primary = false) { act(g.allowNpcHeart(true, n), tr("Der Herzstein wartet.", "The Heartstone waits.")) }, 4f)
+                s.add(Ui.button(a, tr("Nein", "No")) { act(g.allowNpcHeart(false, n), tr("Das Land gehört dir.", "The land is yours.")) }, 4f)
             }
-            de.taymaerz.abyssal.core.Npc.State.ANNEXED -> s.para(tr("Übernommen: Sein Gebiet gehört dir, sein Volk gräbt dort, was du markierst (1,3× schnell).", "Annexed: its land is yours, its people dig what you mark there (1.3× fast)."), Pal.GOOD, 12f)
+            de.taymaerz.abyssal.core.Npc.State.ANNEXED -> s.para(tr("Übernommen: Sein Gebiet gehört dir, sein Volk gräbt dort, was du markierst (1,3× schnell). Von den Völkern darf dort nur der ${n.faction.label} bauen.", "Annexed: its land is yours, its people dig what you mark there (1.3× fast). Of all peoples, only the ${n.faction.label} may build there."), Pal.GOOD, 12f)
             de.taymaerz.abyssal.core.Npc.State.PUPPET, de.taymaerz.abyssal.core.Npc.State.NEUTRAL -> {
                 val puppet = n.state == de.taymaerz.abyssal.core.Npc.State.PUPPET
                 val col = when { n.loyalty >= 50 -> Pal.GOOD; n.loyalty >= 0 -> Pal.GOLD; else -> Pal.DANGER }
@@ -1250,13 +1235,13 @@ class Screens(private val a: MainActivity) {
                     (if (puppet) tr("Marionettenstaat unter ${n.ruler}", "Puppet state under ${n.ruler}") else tr("Neutral · gegründet von ${n.founder?.label} (${n.ruler})", "Neutral · founded by ${n.founder?.label} (${n.ruler})")) +
                         tr("\n${n.style?.label}: ${n.style?.info}\nLoyalität ${n.loyalty} %", "\n${n.style?.label}: ${n.style?.info}\nLoyalty ${n.loyalty} %"),
                     state = stateChip("${n.loyalty} %", col)) {})
-                s.para(if (puppet) tr("Seine Treue folgt deiner Hingabe (über 50 steigt sie, darunter sinkt sie). Tribut und Verbündete hängen an ihr. Fällt sie unter 0, sagt er sich los.",
-                        "Its loyalty follows your devotion (above 50 it rises, below it falls). Tribute and allies depend on it. Below 0 it breaks away.")
+                s.para(if (puppet) tr("Er zahlt täglich Steuern, wie viel, entscheidet er selbst. ${n.towers.size} Speerschleudern sichern Treppe und Grenze. Seine Treue folgt deiner Hingabe (über 50 steigt sie, darunter sinkt sie). Steuern und Verbündete hängen an ihr. Fällt sie unter 0, sagt er sich los.",
+                        "He pays taxes daily, how much is up to him. ${n.towers.size} bolt throwers guard stairs and border. His loyalty follows your devotion (above 50 it rises, below it falls). Taxes and allies depend on it. Below 0 it breaks away.")
                     else tr("Allen gegenüber neutral. Ab ${de.taymaerz.abyssal.core.Npc.JOIN_LOYALTY} % Loyalität schließt sie sich dir als Marionettenstaat an. Ihre Treue folgt deiner Hingabe.",
                         "Neutral to everyone. At ${de.taymaerz.abyssal.core.Npc.JOIN_LOYALTY} % loyalty it joins you as a puppet state. Its loyalty follows your devotion."), Pal.MUTED, 12f)
                 s.add(Ui.button(a, tr("Geschenk: ${de.taymaerz.abyssal.core.Npc.GIFT_GOLD.toInt()} Gold → +${de.taymaerz.abyssal.core.Npc.GIFT_LOYALTY} % Loyalität", "Gift: ${de.taymaerz.abyssal.core.Npc.GIFT_GOLD.toInt()} gold → +${de.taymaerz.abyssal.core.Npc.GIFT_LOYALTY} % loyalty"),
                     primary = false, enabled = n.giftDay != g.day && g.gold >= de.taymaerz.abyssal.core.Npc.GIFT_GOLD) {
-                    act(g.giftNpc(), tr("Das Geschenk kommt an.", "The gift arrives."))
+                    act(g.giftNpc(n), tr("Das Geschenk kommt an.", "The gift arrives."))
                 }, 4f)
             }
             de.taymaerz.abyssal.core.Npc.State.FOREIGN -> {
@@ -1275,14 +1260,14 @@ class Screens(private val a: MainActivity) {
             de.taymaerz.abyssal.core.Npc.State.VACANT -> {
                 s.para(tr("Ein leerer Herzstein wartet auf einen Helden. Jeden Tag kann ihn ein fremder Held besetzen (${(de.taymaerz.abyssal.core.Npc.CLAIM_CHANCE * 100).toInt()} %) und eine neutrale Freistatt gründen.",
                     "An empty Heartstone waits for a hero. Each day a foreign hero may claim it (${(de.taymaerz.abyssal.core.Npc.CLAIM_CHANCE * 100).toInt()} %) and found a neutral free hold."), Pal.DIM, 12f)
-                val hero = g.champion
+                val hero = g.puppetHeroes().firstOrNull()
                 val start = de.taymaerz.abyssal.core.Npc.startLoyalty(de.taymaerz.abyssal.core.Npc.Founder.PLAYER, g.devotion)
                 s.add(Ui.card(a, iconPreview(Icon.STAR, null, Pal.GOLD), tr("Deinen Helden einsetzen", "Install your hero"),
-                    if (hero != null) tr("${hero.name} besetzt den Herzstein: ein Marionettenstaat (${de.taymaerz.abyssal.core.Npc.styleOf(g.herald).label}). Loyalität −30 % + Beliebtheit = $start %.",
-                        "${hero.name} claims the Heartstone: a puppet state (${de.taymaerz.abyssal.core.Npc.styleOf(g.herald).label}). Loyalty −30 % + popularity = $start %.")
-                    else tr("Bedingung: ein Held – dein Vorbote fehlt.", "Requires a hero – your herald is missing."),
+                    if (hero != null) tr("${hero.name} verlässt dich und besetzt den Herzstein: ein Marionettenstaat (${de.taymaerz.abyssal.core.Npc.styleFor(hero).label}). Loyalität −30 % + Beliebtheit = $start %.",
+                        "${hero.name} leaves you and claims the Heartstone: a puppet state (${de.taymaerz.abyssal.core.Npc.styleFor(hero).label}). Loyalty −30 % + popularity = $start %.")
+                    else tr("Bedingung: ein Söldnerheld oder ein Veteran.", "Requires a mercenary hero or a veteran."),
                     enabled = hero != null) {
-                    act(g.occupyNpcHeart(), tr("Der Herzstein ist besetzt.", "The Heartstone is claimed."), close = true)
+                    act(g.occupyNpcHeart(n), tr("Der Herzstein ist besetzt.", "The Heartstone is claimed."), close = true)
                 })
             }
         }
@@ -1694,7 +1679,7 @@ class Screens(private val a: MainActivity) {
             item(Icon.CANDLE, tr("Tipps wiederholen", "Repeat tips"), tr("Grubba erklärt alles noch einmal.", "Grubba explains everything again.")) { a.resetTips(); a.sheet?.close(); a.toast(tr("Grubba erzählt wieder.", "Grubba is talking again.")) }
             item(Icon.MOON, tr("Titelbildschirm", "Title screen"), tr("Das Spiel wird gespeichert.", "The game is saved.")) { a.sheet?.close(); a.showTitle() }
             item(Icon.SKULL, tr("Neues Spiel", "New game"), tr("Beginnt einen neuen Bund. Der jetzige geht verloren.", "Starts a new Covenant. The current one is lost.")) {
-                confirm(tr("Neues Spiel beginnen?", "Start a new game?"), tr("Dein bisheriger Bund geht dabei verloren.", "Your current Covenant will be lost."), tr("Neu beginnen", "Start over")) { newGameSetup { l, d -> a.startNewGame(l, d) } }
+                confirm(tr("Neues Spiel beginnen?", "Start a new game?"), tr("Dein bisheriger Bund geht dabei verloren.", "Your current Covenant will be lost."), tr("Neu beginnen", "Start over")) { newGameSetup { l, d, n -> a.startNewGame(l, d, n) } }
             }
         }
     }
@@ -2582,12 +2567,13 @@ class Screens(private val a: MainActivity) {
         }
     }
 
-    /** Neues Spiel: Spiellänge und Schwierigkeit wählen (gemerkt für das nächste Mal). */
-    fun newGameSetup(onStart: (de.taymaerz.abyssal.core.GameLength, de.taymaerz.abyssal.core.Difficulty) -> Unit) {
+    /** Neues Spiel: Spiellänge, Schwierigkeit und Zahl der NPCs wählen (gemerkt für das nächste Mal). */
+    fun newGameSetup(onStart: (de.taymaerz.abyssal.core.GameLength, de.taymaerz.abyssal.core.Difficulty, Int) -> Unit) {
         val lengths = de.taymaerz.abyssal.core.GameLength.entries
         val diffs = de.taymaerz.abyssal.core.Difficulty.entries
         var len = lengths.firstOrNull { it.name == a.prefs.getString("newLength", null) } ?: de.taymaerz.abyssal.core.GameLength.KURZ
         var diff = diffs.firstOrNull { it.name == a.prefs.getString("newDifficulty", null) } ?: de.taymaerz.abyssal.core.Difficulty.NORMAL
+        var npcs = a.prefs.getInt("newNpcs", 2).coerceIn(0, de.taymaerz.abyssal.core.PvpLayout.MAX_SOLO)
         open(null) { s ->
             s.header(Icon.SWORD, tr("Neues Spiel", "New Game"), tr("Wie lange und wie hart?", "How long and how hard?"))
             s.section(tr("Spiellänge", "Game length"))
@@ -2597,11 +2583,15 @@ class Screens(private val a: MainActivity) {
             s.section(tr("Schwierigkeit", "Difficulty"))
             for (d in diffs) s.add(Ui.button(a, d.label + (if (d == diff) " ✓" else ""), primary = d == diff) { diff = d; refresh() }, 4f)
             s.para(tr("Bestimmt Zahl, Zähigkeit und Wachstum der Helden je Welle.", "Sets the number, toughness and growth of heroes per wave."), Pal.DIM, 12f)
+            s.section(tr("NPCs", "NPCs"))
+            for (k in 0..de.taymaerz.abyssal.core.PvpLayout.MAX_SOLO) s.add(Ui.button(a, (if (k == 0) tr("Keine", "None") else if (k == 1) tr("1 NPC", "1 NPC") else "$k NPCs") + (if (k == npcs) " ✓" else ""), primary = k == npcs) { npcs = k; refresh() }, 4f)
+            s.para(tr("Jeder NPC herrscht in einem eigenen Neutrum direkt an deinem Gebiet, mit eigenem Herzstein, zufälliger Fraktion und einer Treppe, aus der zusätzliche Helden steigen. Er greift dich an, und du kannst ihn besiegen.",
+                "Each NPC rules a Neutrum right next to your territory, with its own Heartstone, a random faction and stairs that send extra heroes. It attacks you, and you can defeat it."), Pal.DIM, 12f)
             s.add(buttons(
                 Ui.button(a, tr("Abbrechen", "Cancel"), primary = false) { a.sheet?.close() },
                 Ui.button(a, tr("Beginnen", "Begin")) {
-                    a.prefs.edit().putString("newLength", len.name).putString("newDifficulty", diff.name).apply()
-                    a.sheet?.close(); onStart(len, diff)
+                    a.prefs.edit().putString("newLength", len.name).putString("newDifficulty", diff.name).putInt("newNpcs", npcs).apply()
+                    a.sheet?.close(); onStart(len, diff, npcs)
                 },
             ), 12f)
         }

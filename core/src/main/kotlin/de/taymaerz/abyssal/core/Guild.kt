@@ -224,10 +224,10 @@ fun Game.hireHero(): String? {
 
 /** Feindliche Helden, die man abwerben könnte. */
 fun Game.poachTargets(): List<PoachTarget> = buildList {
-    npc?.let { n ->
+    for (n in npcs) {
         if (!n.yours && n.state != Npc.State.VACANT) {
             val name = n.ruler ?: tr("Kultmeister der ${n.faction.label}", "Cult master of the ${n.faction.label}")
-            add(PoachTarget("npc", name, n.name.ifBlank { tr("Kult im Neutrum", "Cult in the Neutrum") }, (n.strength * 12f).toInt() + n.garrison * 3,
+            add(PoachTarget(if (n.index == 0) "npc" else "npc:${n.index}", name, n.name.ifBlank { tr("Kult im Neutrum", "Cult in the Neutrum") }, (n.strength * 12f).toInt() + n.garrison * 3,
                 1 + (if (n.strength >= 4f) 1 else 0) + (if (n.strength >= 8f) 1 else 0)))
         }
     }
@@ -256,7 +256,7 @@ fun Game.poach(key: String): String? {
     guild.poached += key
     spawnMercHero(t.name, HeroDesign.LOOKS[rng.nextInt(HeroDesign.LOOKS.size)])
     when (key) {
-        "npc" -> npc?.let { it.strength = max(0f, it.strength - 1f); it.garrison = max(0, it.garrison - 1) }
+        "npc", "npc:1", "npc:2", "npc:3", "npc:4", "npc:5" -> npcs.getOrNull(key.substringAfter(':', "0").toInt())?.let { it.strength = max(0f, it.strength - 1f); it.garrison = max(0, it.garrison - 1) }
         "rival" -> { rival.strength *= 0.75f; rival.hostility = min(100f, rival.hostility + 20f) }
         else -> if (key.startsWith("seat:")) key.split(":").getOrNull(1)?.toIntOrNull()?.let { sendAct(it, PvpAct.POACH, t.name) }
     }
@@ -270,12 +270,13 @@ private fun Game.enemyPoach() {
     val mine = creatures.filter { it.mercName != null }
     if (mine.isEmpty()) return
     val rivalBig = rival.active && rivalGuildTier >= 3 && rival.renown >= 10 && rival.renown * 4 + rival.strength.toInt() > herald.popularity
-    val npcBig = npc?.let { !it.yours && it.strength >= 8f && (it.strength * 12f).toInt() > herald.popularity } == true
+    val bigCult = npcs.firstOrNull { !it.yours && it.state != Npc.State.PUPPET && it.strength >= 8f && (it.strength * 12f).toInt() > herald.popularity }
+    val npcBig = bigCult != null
     if (!rivalBig && !npcBig) return
     val victim = mine[rng.nextInt(mine.size)]
     creatures.remove(victim)
-    val who = if (rivalBig) rival.name else npc!!.name
-    if (rivalBig) rival.strength += 15f else npc?.let { it.garrison += 1 }
+    val who = if (rivalBig) rival.name else bigCult!!.name
+    if (rivalBig) rival.strength += 15f else bigCult?.let { it.garrison += 1 }
     cards.addLast(Card(tr("Ein Held läuft über", "A hero defects"),
         tr("${victim.mercName} hat ein besseres Angebot von $who angenommen. Mehr Beliebtheit hätte ihn gehalten.",
             "${victim.mercName} accepted a better offer from $who. More popularity would have kept him."), CardKind.BAD, "💰"))

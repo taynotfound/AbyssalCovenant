@@ -183,13 +183,13 @@ fun Game.buyRumour(r: Rumour): Pair<Boolean, String> {
     if (gold < p) return false to tr("Dafür fehlt Gold: $p.", "Not enough gold: $p.")
     val text: String = when (r) {
         Rumour.FUNDORT -> {
-            if (pvp == null) return false to tr("Fundorte gibt es nur im Niemandsland (PvP).", "Sites exist only in the no man's land (PvP).")
+            if (!versus) return false to tr("Fundorte gibt es nur im Niemandsland (PvP).", "Sites exist only in the no man's land (PvP).")
             val s = revealSite(rng) ?: return false to tr("Der Wirt zuckt mit den Schultern: Alle Fundorte sind bekannt.", "The landlord shrugs: all sites are known.")
             tr("„Man sagt, bei (${s.x}, ${s.y}) liegt ${s.kind.label}.“", "“They say ${s.kind.label} lies at (${s.x}, ${s.y}).”")
         }
         Rumour.FEINDESLAND -> {
-            val l = pvp ?: return false to tr("Ohne Mitspieler gibt es kein Feindesland.", "Without other players there is no enemy land.")
-            val rect = (l.rivals.map { l.territories[it] } + l.neutra).randomOrNull(rng)
+            val l = pvp?.takeIf { versus } ?: return false to tr("Ohne Mitspieler gibt es kein Feindesland.", "Without other players there is no enemy land.")
+            val rect = l.rivals.map { l.territories[it] }.randomOrNull(rng)
                 ?: return false to tr("Niemand weiß etwas.", "Nobody knows anything.")
             revealRect = rect
             revealLeft = Works.REVEAL_SECONDS
@@ -207,10 +207,11 @@ fun Game.buyRumour(r: Rumour): Pair<Boolean, String> {
     return true to text
 }
 
-/** Nebel des Krieges (nur PvP): Sichtbar ist das eigene Gebiet, was nahe an eigenen Gängen liegt, und was ein Gerücht lüftet. */
+/** Nebel des Krieges (nur PvP): Sichtbar sind das eigene Gebiet, alle Neutren, was nahe an eigenen Gängen liegt, und was ein Gerücht lüftet. */
 fun Game.visible(x: Int, y: Int): Boolean {
     val l = pvp ?: return true
-    if (own(x, y)) return true
+    // Neutren und ihre NPCs liegen immer offen, im Einzelspiel gibt es gar keinen Nebel.
+    if (l.solo || own(x, y) || l.zone(x, y) == PvpLayout.Zone.NEUTRUM) return true
     revealRect?.let { if (l.owns(it, x, y)) return true }
     if (sightVersion != mapVersion) recomputeSight()
     return sight[idx(x, y)]

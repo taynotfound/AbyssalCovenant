@@ -11,7 +11,7 @@ import kotlin.random.Random
  * Die komplette Simulation. Kennt keine Grafik: Die Darstellung schickt Befehle
  * (dig, paintRoom, castSpell, ...) und liest den Zustand.
  */
-class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0, pvpAi: Int = 0) {
+class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0, pvpAi: Int = 0, soloNpcs: Int = 0) {
     companion object {
         /** Breite des eigenen Gebiets (im normalen Spiel die ganze Karte). */
         const val TW = 26
@@ -25,13 +25,26 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         const val STAIR_X = HEART_X + 2
         const val STAIR_Y = HEART_Y
         const val STEP = 0.1f
+        /** Besitzer eines Felds, das keinem Spieler gehört (siehe [ownerAt]). */
+        const val OWNER_NONE = -1
+        const val OWNER_NEUTRUM = PvpLayout.NEUTRUM_ID
+        /** Anteil der Welle, der aus der Treppe jedes angebauten Neutrums zusätzlich kommt. */
+        const val STAIR_SHARE = 0.25f
     }
 
-    /** Aufteilung der Karte im Modus „Multiplayer PvP“; null im normalen Spiel. */
-    val pvp: PvpLayout? = if (pvpPlayers >= 1) PvpLayout(pvpPlayers, pvpSeat, seed) else null
+    /** Aufteilung der Karte in Zonen: im „Multiplayer PvP“ und im Einzelspiel mit NPCs; sonst null. */
+    val pvp: PvpLayout? = when {
+        pvpPlayers >= 1 -> PvpLayout(pvpPlayers, pvpSeat, seed)
+        soloNpcs >= 1 -> PvpLayout(1, 0, seed, soloNpcs.coerceAtMost(PvpLayout.MAX_SOLO))
+        else -> null
+    }
+    /** Einzelspiel mit angebauten Neutren. */
+    val solo: Boolean get() = pvp?.solo == true
+    /** Partie gegen Mitspieler oder KI-Dörfer (nicht das Einzelspiel mit NPCs). */
+    val versus: Boolean get() = pvp != null && !solo
     /** Breite und Höhe der ganzen Karte: das eigene Gebiet, im PvP das Quadrat mit allen Zonen. */
     val W: Int = pvp?.size ?: TW
-    val H: Int = pvp?.size ?: TH
+    val H: Int = pvp?.height ?: TH
     /** Linke obere Ecke des eigenen Gebiets (im normalen Spiel 0, 0). */
     val ox: Int = pvp?.own?.x0 ?: 0
     val oy: Int = pvp?.own?.y0 ?: 0
@@ -103,14 +116,15 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     val beasts = mutableListOf<Beast>()
     val sites = mutableListOf<Site>()
     val noMans = NoMansState()
-    /** Der feindliche Kult im PvP (null im normalen Spiel). */
-    var npc: Npc? = null
-        private set
+    /** Die NPC-Kulte: einer in jedem Neutrum, auf allen Geräten in derselben Reihenfolge. */
+    val npcs = mutableListOf<Npc>()
+    /** Der erste Kult (null ohne Neutren) – Vorgabe, wo kein bestimmter gemeint ist. */
+    val npc: Npc? get() = npcs.firstOrNull()
     /** KI-Dörfer auf den freien Sitzen (die letzten [pvpAi] Sitze): verhalten sich wie Mitspieler. */
     val villages = mutableListOf<Npc>()
     private val aiSeatCount = pvpAi
     /** Alle feindlichen Kulte und Dörfer, die gerade angreifbar sind. */
-    val foes: List<Npc> get() = listOfNotNull(npc).filter { it.hostile } + villages.filter { it.hostile }
+    val foes: List<Npc> get() = npcs.filter { it.hostile } + villages.filter { it.hostile }
     // ---------- Oberwelt entdecken (siehe Surface) ----------
     var surfaceStarted = false
     /** Fortschritt in Prozent (0…100). */
@@ -130,8 +144,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     /** Feldzug eigener Kreaturen gegen den Kult (siehe [Warfront]); null, wenn keiner unterwegs ist. */
     var sortie: Raid? = null
 
-    /** Neutrum, das dir nach dem Sieg über den Kult gehört (übernommen oder behalten). */
-    var annexed: PvpLayout.Rect? = null
+    /** Neutren, die dir nach dem Sieg über ihren Kult gehören (übernommen oder vernichtet). */
+    val annexed = mutableListOf<PvpLayout.Rect>()
 
     // ---------- Ressourcen ----------
     var gold = 150f
@@ -198,6 +212,16 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     var waveIndex = 0              // Anzahl abgeschlossener Wellen
     var waveActive = false
     var waveQueue = mutableListOf<HeroType>()
+    /** Trupps der Welle, die noch aus den Treppen der Neutren steigen: Nummer des Kults und Heldentyp. */
+    val stairQueue = mutableListOf<Pair<Int, HeroType>>()
+    private var stairTimer = 0f
+
+    /** Die Kulte, aus deren Treppe eine Welle gegen dich zieht: alle Neutren, die an dein Gebiet angebaut sind. */
+    fun stairNpcs(): List<Npc> {
+        val l = pvp ?: return emptyList()
+        val near = l.attached(l.seat).map { it.id }
+        return npcs.filter { it.home.id in near && npcLinked(it) }
+    }
     var spawnTimer = 0f
     var waveDoneToday = false
     var waveDelay = 0f
@@ -339,18 +363,45 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     fun own(x: Int, y: Int): Boolean {
         if (!inside(x, y)) return false
         val l = pvp ?: return true
-        return l.zone(x, y) == PvpLayout.Zone.OWN || annexed?.let { l.owns(it, x, y) } == true
+        return l.zone(x, y) == PvpLayout.Zone.OWN || annexed.any { l.owns(it, x, y) }
     }
 
     /** Niemandsland (nur PvP): darf gegraben werden – zehnmal so langsam –, aber nicht bebaut. */
-    fun noMansLand(x: Int, y: Int): Boolean = pvp?.zone(x, y) == PvpLayout.Zone.NIEMANDSLAND && annexed?.let { pvp.owns(it, x, y) } != true
+    fun noMansLand(x: Int, y: Int): Boolean = pvp?.zone(x, y) == PvpLayout.Zone.NIEMANDSLAND
     fun noMansLand(i: Int): Boolean = noMansLand(i % W, i / W)
+
+    /**
+     * Wem ein Feld gehört – jedes Feld hat genau eine Farbe: Sitz 0… für Spieler, [OWNER_NEUTRUM] für einen Kult im
+     * Neutrum, [OWNER_NONE] für Niemandsland. Ein besiegtes Neutrum trägt die Farbe seines neuen Herrn.
+     */
+    fun ownerAt(x: Int, y: Int): Int {
+        val l = pvp ?: return OWNER_NONE
+        val id = l.zoneId(x, y)
+        if (id < 0) return OWNER_NONE
+        if (id < PvpLayout.NEUTRUM_ID) return id
+        val n = npcAt(x, y) ?: return OWNER_NEUTRUM
+        return when {
+            n.yours -> l.seat
+            n.state == Npc.State.FOREIGN && (n.foreignKind == Npc.State.ANNEXED || n.foreignKind == Npc.State.RUINS || n.foreignKind == Npc.State.YOURS) -> n.foreignOwner
+            else -> OWNER_NEUTRUM
+        }
+    }
+
+    /** Der Kult, in dessen Neutrum ein Feld liegt. */
+    fun npcAt(x: Int, y: Int): Npc? = pvp?.zoneId(x, y)?.let { id -> npcs.firstOrNull { it.home.id == id } }
+
+    /** Übernommenes Land nimmt nur Räume, Bauten und Fallen des Volks an, das dort lebte (und die allen gemeinsamen). */
+    private fun foreignSoil(x: Int, y: Int, f: Faction?, label: String): String? {
+        if (f == null) return null
+        val n = npcAt(x, y)?.takeIf { it.state == Npc.State.ANNEXED && it.faction != f } ?: return null
+        return tr("$label geht hier nicht: Auf diesem Land baut nur der ${n.faction.label}.", "$label does not work here: only the ${n.faction.label} builds on this land.")
+    }
 
     /** Warum sich ein Feld nicht abbauen oder bebauen lässt (Neutrum, fremdes Gebiet), sonst null. */
     fun locked(x: Int, y: Int): String? {
         if (own(x, y) || !inside(x, y)) return null
         return when (pvp?.zone(x, y)) {
-            PvpLayout.Zone.NEUTRUM -> tr("Neutrum: hier lässt sich nichts abbauen oder bebauen.", "Neutrum: nothing can be dug or built here.")
+            PvpLayout.Zone.NEUTRUM -> tr("Neutrum: Hier herrscht ein NPC, abbauen und bauen kannst du nicht.", "Neutrum: an NPC rules here, you cannot dig or build.")
             PvpLayout.Zone.RIVAL -> tr("Das Gebiet eines Mitspielers.", "Another player's territory.")
             PvpLayout.Zone.NIEMANDSLAND -> tr("Niemandsland: graben ja (zehnmal so langsam), bauen nein.", "No man's land: you can dig (ten times slower) but not build.")
             else -> tr("Außerhalb deines Gebiets.", "Outside your territory.")
@@ -361,7 +412,17 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         for (y in 0 until H) for (x in 0 until W) tiles[idx(x, y)] = Tile.HARD
         val l = pvp
         if (l == null) territory(0, 0, border = true)
-        else {
+        else if (l.solo) {
+            val t = l.own
+            territory(t.x0, t.y0, border = true)
+            for (z in l.neutra) {
+                for (i in PvpLayout.cells(l, z)) tiles[i] = Tile.NEUTRUM
+                // Wo das Neutrum anliegt, ist der Rand deines Gebiets nur Fels: Beide Länder hängen direkt zusammen.
+                val x = if (z.x1 == t.x0) t.x0 else t.x1 - 1
+                for (y in max(z.y0, t.y0 + 1) until min(z.y1, t.y1 - 1)) if (tiles[idx(x, y)] == Tile.HARD) tiles[idx(x, y)] = Tile.ROCK
+            }
+            foundCults(l)
+        } else {
             // Alles im Quadrat ist erst Niemandsland-Fels, nur der äußerste Rand ist hart.
             for (y in 1 until H - 1) for (x in 1 until W - 1) tiles[idx(x, y)] = Tile.ROCK
             for (t in l.territories) {
@@ -372,23 +433,30 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                 tiles[idx(t.x0 + STAIR_X, t.y0 + STAIR_Y)] = Tile.TREPPE
             }
             for (z in l.neutra) for (i in PvpLayout.cells(l, z)) tiles[i] = Tile.NEUTRUM
-            npc = Npc(Npc.homeOf(l, startSeed), startSeed).also { it.setUp(this) }
+            foundCults(l)
             for (st in (l.players - aiSeatCount).coerceAtLeast(0) until l.players) {
                 if (st == l.seat) continue
                 villages += Npc(l.territories[st], startSeed, st).also { it.setUp(this) }
             }
         }
         layBiomes()
+        layLakes()
         if (l == null) placeVeins(Random(veinSeed), 0, 0, TW, TH) { _, _ -> true }
         else {
             val r = Random(veinSeed)
             for (t in l.territories) placeVeins(r, t.x0, t.y0, TW, TH) { x, y -> l.owns(t, x, y) }
-            NoMansLand.lay(this, l, Random(layoutSeed xor 0x4E4D4CL))
-            npc?.let { Warfront.carveTunnels(this, it) }
+            if (!l.solo) NoMansLand.lay(this, l, Random(layoutSeed xor 0x4E4D4CL))
+            for (n in npcs) Warfront.carveTunnels(this, n)
         }
         repeat(4) { imps += Imp(heartX + 0.5f + (it - 1.5f), heartY - 1.5f) }
         repeat(2) { spawnCreature(Body.ROTZAHN) }
         spawnChampion()
+    }
+
+    /** In jedes Neutrum zieht ein NPC mit zufälliger Fraktion, eigenem Herzstein und eigener Treppe. */
+    private fun foundCults(l: PvpLayout) {
+        val first = Npc.homeOf(l, startSeed)
+        for (home in listOf(first) + l.neutra.filter { it != first }) npcs += Npc(home, startSeed, index = npcs.size).also { it.setUp(this) }
     }
 
     /** Ein Gebiet wie im normalen Spiel ab der Ecke (x0, y0): Fels, Tor oben, gewundener Riss, Herzstein unten. */
@@ -465,12 +533,56 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         val homes = mutableListOf(heartX to heartY)
         pvp?.let { l ->
             for (t in l.territories) homes += t.x0 + HEART_X to t.y0 + HEART_Y
-            npc?.let { homes += it.heartX to it.heartY }
+            for (n in npcs) homes += n.heartX to n.heartY
         }
         Biome.generate(W, H, layoutSeed, homes).copyInto(biome)
         for (y in 1 until H - 1) for (x in 1 until W - 1) {
             val i = idx(x, y)
             if (tiles[i] == Tile.ROCK && Biome.deepLake(biome, W, H, x, y)) tiles[i] = Tile.WASSER
+        }
+    }
+
+    /**
+     * Höhlenseen: Jedes Gebiet und das Niemandsland bekommen so lange Seen, bis [Biome.LAKE_SHARE] der Fläche tiefes
+     * Wasser ist. Seen entstehen nur im vollen Fels – nie an Gängen, am Herzstein oder in einem Neutrum.
+     */
+    private fun layLakes() {
+        val l = pvp
+        val r = Random(layoutSeed xor 0x1A6E5L)
+        fun lakes(cells: List<Int>, hx: Int, hy: Int) {
+            val zone = cells.toHashSet()
+            var water = cells.count { tiles[it] == Tile.WASSER }
+            val target = (cells.size * Biome.LAKE_SHARE).roundToInt()
+            fun ok(i: Int): Boolean {
+                val x = i % W; val y = i / W
+                if (i !in zone || tiles[i] != Tile.ROCK || hypot((x - hx).toFloat(), (y - hy).toFloat()) < 6f) return false
+                return (-1..1).all { dy -> (-1..1).all { dx -> !inside(x + dx, y + dy) || tiles[idx(x + dx, y + dy)].let { t -> t == Tile.ROCK || t == Tile.HARD || t == Tile.WASSER || t == Tile.NEUTRUM } } }
+            }
+            var tries = 0
+            while (water < target && tries++ < 400) {
+                val start = cells[r.nextInt(cells.size)]
+                if (!ok(start)) continue
+                val want = min(target - water + 2, Biome.LAKE_MIN + r.nextInt(Biome.LAKE_MAX - Biome.LAKE_MIN + 1))
+                val lake = linkedSetOf(start)
+                while (lake.size < want) {
+                    // Bevorzugt Felder mit vielen Seenachbarn: So wird es ein runder See statt eines Rinnsals.
+                    val edge = lake.flatMap { listOf(it + 1, it - 1, it + W, it - W) }.filter { it in tiles.indices && it !in lake && ok(it) }
+                    if (edge.isEmpty()) break
+                    lake += (0 until 3).map { edge[r.nextInt(edge.size)] }.maxByOrNull { e -> edge.count { it == e } }!!
+                }
+                if (lake.size < Biome.LAKE_MIN / 2) continue
+                for (i in lake) {
+                    tiles[i] = Tile.WASSER
+                    // Ufer: Auch der Fels ringsum gehört zum Biom Höhlensee.
+                    for (dy in -1..1) for (dx in -1..1) (i + dy * W + dx).let { if (it in zone) biome[it] = Biome.SEE.ordinal.toByte() }
+                }
+                water += lake.size
+            }
+        }
+        if (l == null) lakes(tiles.indices.toList(), heartX, heartY)
+        else {
+            for (t in l.territories) lakes(PvpLayout.cells(l, t), t.x0 + HEART_X, t.y0 + HEART_Y)
+            if (!l.solo) lakes(tiles.indices.filter { noMansLand(it) }, -99, -99)
         }
     }
 
@@ -963,6 +1075,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             return null
         }
         if (room[i] == type.ordinal) return null
+        foreignSoil(x, y, type.faction, type.label)?.let { return it }
         if (type.needsHall && settlementLevel < 2) return tr("${type.label} braucht Siedlungsstufe Halle (Stollenbau).", "${type.label} needs settlement tier Hall (Tunnelling).")
         if (type.faction != null && type.faction !in ownedFactions()) return tr("${type.label} gehört zum ${type.faction.label}.", "${type.label} belongs to the ${type.faction.label}.")
         if (building[i] >= 0 || trap[i] >= 0) return tr("Hier steht schon etwas.", "Something is already here.")
@@ -983,6 +1096,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (!inside(x, y)) return null
         locked(x, y)?.let { return it }
         type.faction?.let { if (it !in ownedFactions()) return tr("${type.label} gehört zum ${it.label}.", "${type.label} belongs to the ${it.label}.") }
+        foreignSoil(x, y, type.faction, type.label)?.let { return it }
         val i = idx(x, y)
         if (type.overlay) return placeOverlay(x, y, type)
         if (type.needsWater && neighbors(x, y).none { (nx, ny) -> tiles[idx(nx, ny)] == Tile.WASSER })
@@ -1045,6 +1159,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         locked(x, y)?.let { return it }
         val i = idx(x, y)
         type.faction?.let { if (it !in ownedFactions()) return tr("${type.label} gehört zum ${it.label}.", "${type.label} belongs to the ${it.label}.") }
+        foreignSoil(x, y, type.faction, type.label)?.let { return it }
         if (!has(type.requires)) return tr("Braucht Forschung: ${type.requires.label}.", "Needs research: ${type.requires.label}.")
         if (!roomWorks(RoomType.WERKSTATT)) return tr("Braucht eine Werkstatt (mind. $MIN_ROOM_TILES Felder).", "Needs a workshop (at least $MIN_ROOM_TILES tiles).")
         if (tiles[i] != Tile.FLOOR || room[i] >= 0 || building[i] >= 0 || trap[i] >= 0) return tr("Braucht ein freies Gangfeld.", "Needs a free corridor tile.")
@@ -1059,20 +1174,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
 
     /** Fraktionen, die dir gehören. Später kommen eroberte dazu; jetzt ist es die eigene. */
     fun ownedFactions(): List<Faction> =
-        listOfNotNull(faction, npc?.takeIf { it.state == Npc.State.ANNEXED }?.faction).distinct()
-
-    /** Die Treppe ist unzerstörbar – außer du hast alle Forschungen aller Fraktionen erforscht, die du besitzt. */
-    fun canDestroyStairs(): Boolean = Tech.entries.all { t -> has(t) || !techAvailable(t) }
-
-    /** Zerstört die eigene Treppe (nur mit [canDestroyStairs]). Danach kommen die Wellen wieder durchs Tor. */
-    fun destroyStairs(x: Int, y: Int): String? {
-        if (!own(x, y) || tiles[idx(x, y)] != Tile.TREPPE) return null
-        if (!canDestroyStairs()) return tr("Die Treppe ist unzerstörbar – erst wenn alle Forschungen deiner Fraktionen erforscht sind.", "The stairs are indestructible – until every research of your factions is complete.")
-        tiles[idx(x, y)] = Tile.FLOOR
-        mapVersion++
-        log(tr("Die Treppe ist eingestürzt. Die Lichtwacht muss wieder durchs Tor.", "The stairs have collapsed. The Lightwatch must use the gate again."))
-        return null
-    }
+        (listOf(faction) + npcs.filter { it.state == Npc.State.ANNEXED }.map { it.faction }).distinct()
 
     fun demolish(x: Int, y: Int) {
         if (!own(x, y)) return
@@ -1661,7 +1763,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (streakTimer > 0f) { streakTimer -= dt; if (streakTimer <= 0f) streak = 0 }
         applyBoonStats()
         updateDay(dt)
-        npc?.update(this, dt)
+        for (n in npcs) n.update(this, dt)
         for (v in villages) v.update(this, dt)
         NoMansLand.update(this, dt)
         updateSurface(dt)
@@ -1782,6 +1884,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         baseIntegrity = Balance.BASE_INTEGRITY
         heroes.clear()
         waveQueue.clear()
+        stairQueue.clear()
         waveActive = false
         waveDoneToday = true
         fields.clear()
@@ -2045,6 +2148,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
 
     /** Die offene Wahl: zuerst ein Traum des Schläfers, sonst ein Ereignis. */
     fun currentChoice(): Choice? {
+        npcs.firstOrNull { it.state == Npc.State.DEFEATED }?.let { return npcChoice(it) }
         if (dreamChoices.isNotEmpty()) return Choice(
             "traum", tr("Der Schläfer träumt", "The Sleeper Dreams"), tr("Ysh’gorath, im Schlaf", "Ysh’gorath, asleep"), "dream",
             tr("Tief unter dem Herzstein murmelt der Schläfer. Zwei Träume ringen um Wirklichkeit – einer wird wahr, für immer.", "Deep beneath the Heartstone the Sleeper murmurs. Two dreams wrestle to become real – one will come true, forever."),
@@ -2057,8 +2161,9 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         val ch = currentChoice() ?: return tr("Hier gibt es nichts mehr zu wählen.", "There's nothing left to choose here.")
         val opt = ch.options.getOrNull(index) ?: return tr("Diese Wahl gibt es nicht.", "That choice doesn't exist.")
         opt.apply(this)?.let { return it }
-        if (ch.key != "traum") pendingEvent = null
-        cards.addLast(Card(ch.title, opt.outcome, CardKind.INFO, if (ch.key == "traum") "💤" else "📜"))
+        if (ch.key != "traum" && ch.key != Npc.CHOICE) pendingEvent = null
+        // Das Schicksal eines Kults schreibt seine eigene Karte.
+        if (ch.key != Npc.CHOICE) cards.addLast(Card(ch.title, opt.outcome, CardKind.INFO, if (ch.key == "traum") "💤" else "📜"))
         clampResources()
         return null
     }
@@ -2099,7 +2204,26 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                 lichtwacht.recordSpawn(h.type)
                 heroes += h
             }
-            if (waveQueue.isEmpty() && heroes.none { !it.npc }) finishWave()
+            if (stairQueue.isNotEmpty()) {
+                stairTimer -= dt
+                if (stairTimer <= 0f) {
+                    stairTimer = 1.6f
+                    // Je Treppe steigt einer herauf.
+                    for (k in stairQueue.map { it.first }.distinct()) {
+                        val q = stairQueue.first { it.first == k }
+                        stairQueue.remove(q)
+                        val n = npcs[k]
+                        if (!npcLinked(n)) continue
+                        val h = Hero(q.second, n.stairX + 0.5f, n.stairY + 0.5f)
+                        h.stair = k
+                        h.maxHp = h.type.stats.hp * waveHpMult() * (if (bloodMoon) 1.25f else 1f)
+                        h.hp = h.maxHp
+                        lichtwacht.recordSpawn(h.type)
+                        heroes += h
+                    }
+                }
+            }
+            if (waveQueue.isEmpty() && stairQueue.isEmpty() && heroes.none { !it.npc }) finishWave()
             return
         }
         dayTime += dt
@@ -2124,7 +2248,10 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         waveQueue = (waves[waveIndex] + extra).sortedBy { if (it == HeroType.ALDRIC) 9 else it.stats.role.ordinal }.toMutableList()
         if (extra.isNotEmpty()) log(tr("Verstärkung: ${extra.joinToString { it.label }}", "Reinforcements: ${extra.joinToString { it.label }}"))
         spawnTimer = 0f
-        npc?.sendAllies(this)
+        for (n in npcs) n.sendAllies(this)
+        // Aus jeder Treppe steigt eine Welle: Auch aus den Neutren an deinem Gebiet kommt je ein Trupp der Lichtwacht.
+        stairQueue.clear()
+        for (n in stairNpcs()) for (t in waves[waveIndex].filter { it != HeroType.ALDRIC }.let { w -> w.take(max(1, (w.size * STAIR_SHARE).roundToInt())) }) stairQueue += n.index to t
         // Pakt mit den Riesen: zwei kämpfen zu jeder Welle mit (sie ziehen danach wieder ab).
         if (noMans.giantPact) repeat(if (herald.has(HeraldAbility.RIESENFREUND)) 3 else 2) { spawnCreature(Body.MAER_RIESE).allied = true }
         log(tr("Welle ${waveIndex + 1}: Die Lichtwacht steht am Tor!", "Wave ${waveIndex + 1}: the Lightwatch is at the gate!"))
@@ -2170,7 +2297,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     fun win(kind: WinKind) {
         if (victory || gameOver) return
         // Im Mehrspieler entscheidet nur die Eroberung eines Dorfs.
-        if (pvp != null && kind != WinKind.CONQUEST) return
+        if (versus && kind != WinKind.CONQUEST) return
         victory = true
         winKind = kind
         val (title, text, icon) = when (kind) {
@@ -2205,7 +2332,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     }
 
     internal fun newDay() {
-        npc?.newDay(this)
+        for (n in npcs) n.newDay(this)
         for (v in villages) v.newDay(this)
         NoMansLand.newDay(this)
         heroNewDay()
@@ -2718,8 +2845,9 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (fieldTimer <= 0f || fields.isEmpty()) { fieldTimer = 0.5f; computeHeroFields() }
         // Zusammenhalt: Wer weit vor der Gruppe ist, wartet.
         // Kult-Trupps und Lichtwacht halten je für sich zusammen.
-        val waveProgress = heroes.filter { !it.npc }.map { progressOf(it) }.average().toFloat()
-        val npcProgress = heroes.filter { it.npc }.map { progressOf(it) }.average().toFloat()
+        // Wer aus einer anderen Treppe kommt, gehört zu einem anderen Trupp.
+        fun squadOf(h: Hero) = if (h.npc) -2 else h.stair
+        val squads = heroes.groupBy(::squadOf).mapValues { (_, hs) -> hs.map { progressOf(it) }.average().toFloat() }
         val healer = heroes.firstOrNull { it.type.healPerSec > 0f && it.type == HeroType.PRIESTERIN }
         // „Katze“: Kreaturen unter Dach (auf Raumfeldern) sind für Helden nicht erreichbar.
         val fighters = creatures.filter { it.fighting && !sheltered(it) }
@@ -2805,7 +2933,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                     if (heartHp <= 0f) {
                         gameOver = true
                         // Mehrspieler: Wer den letzten Schlag führt, hat das Dorf eingenommen.
-                        if (pvp != null && h.npc && h.band >= 0) { fallenTo = h.band % Warfront.INVADER_BAND; matchWinner = fallenTo }
+                        if (versus && h.npc && h.band >= 0) { fallenTo = h.band % Warfront.INVADER_BAND; matchWinner = fallenTo }
                         if (fallenTo >= 0) cards.addLast(Card(tr("Dein Dorf ist eingenommen", "Your Village Is Taken"),
                             tr("${peerName(fallenTo)} hat deinen Herzstein zerschlagen. Die Partie ist verloren.", "${peerName(fallenTo)} shattered your Heartstone. The match is lost."), CardKind.MAJOR))
                         else cards.addLast(Card(tr("Der Herzstein ist gefallen", "The Heartstone Has Fallen"), tr("Die Lichtwacht hat den Herzstein zerschlagen. Der Schläfer dreht sich weg – diesmal.", "The Lightwatch has shattered the Heartstone. The Sleeper turns away – this time."), CardKind.MAJOR))
@@ -2815,7 +2943,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             }
             // Heiler bleibt hinter der Front, Verwundete ziehen sich zum Heiler zurück.
             val prog = progressOf(h)
-            val groupProgress = if (h.npc) npcProgress else waveProgress
+            val groupProgress = squads[squadOf(h)] ?: prog
             if (h.type == HeroType.PRIESTERIN && heroes.size > 1 && prog > groupProgress - 0.03f) continue
             if (healer != null && healer !== h && h.hp < stats.hp * 0.3f && dist(healer.x, healer.y, h.x, h.y) > 1.5f) {
                 val r = retreatTile(tile, 2 * h.x - healer.x, 2 * h.y - healer.y)

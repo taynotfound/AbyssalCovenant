@@ -853,20 +853,23 @@ function pvpState(m, body) {
     // Der gemeinsame Kult im Neutrum: Fassung, Zustand, Herrscher, Spielstil, Gründer, angerichteter Schaden
     const npcStates = new Set(['DEFEATED', 'ANNEXED', 'PUPPET', 'RUINS', 'YOURS', 'VACANT', 'NEUTRAL']);
     const word = (v) => str(v, 20).replace(/[^A-Z_]/g, '');
-    let npc = null;
-    if (i.npc && typeof i.npc === 'object') {
-      npc = { d: n(i.npc.d) };
-      if (n(i.npc.v) > 0 && npcStates.has(i.npc.st)) {
-        npc.v = n(i.npc.v); npc.st = i.npc.st;
-        if (i.npc.o !== undefined) npc.o = Math.min(PVP_MAX_PLAYERS - 1, n(i.npc.o));
-        if (i.npc.r) npc.r = str(i.npc.r, 40);
-        if (i.npc.y) npc.y = word(i.npc.y);
-        if (i.npc.f) npc.f = word(i.npc.f);
+    const cult = (c) => {
+      const o = { d: n(c.d) };
+      if (n(c.v) > 0 && npcStates.has(c.st)) {
+        o.v = n(c.v); o.st = c.st;
+        if (c.o !== undefined) o.o = Math.min(PVP_MAX_PLAYERS - 1, n(c.o));
+        if (c.r) o.r = str(c.r, 40);
+        if (c.y) o.y = word(c.y);
+        if (c.f) o.f = word(c.f);
       }
-    }
+      return o;
+    };
+    const npc = i.npc && typeof i.npc === 'object' ? cult(i.npc) : null;
+    // Weitere Kulte (je Neutrum einer) mit ihrer Nummer; der erste steht unter „npc“
+    const npcs = Array.isArray(i.npcs) ? i.npcs.slice(0, 5).filter((c) => c && typeof c === 'object' && n(c.k) >= 1 && n(c.k) <= 5).map((c) => ({ k: n(c.k), ...cult(c) })) : [];
     p.info = {
       day: n(i.day), wave: n(i.wave), heart: n(i.heart), renown: n(i.renown), over: !!i.over,
-      pop: n(i.pop), guild: Math.min(3, n(i.guild)), rep: Math.min(100, n(i.rep)), mercs, acts: acceptActs(p, acts), npc,
+      pop: n(i.pop), guild: Math.min(3, n(i.guild)), rep: Math.min(100, n(i.rep)), mercs, acts: acceptActs(p, acts), npc, npcs,
     };
   }
   return [200, pvpView(m, Number(body.since) || 0)];

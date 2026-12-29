@@ -40,12 +40,12 @@ object Warfront {
 
     /**
      * Gräbt die Stollen von der Treppe des Kults zu jedem Gebiet. Der Weg sucht den günstigsten Pfad mit verrauschten
-     * Kosten (so windet er sich jedes Mal anders), meidet Grenzgestein, fremde Neutren und fremde Gebiete und
+     * Kosten (so windet er sich jedes Mal anders), meidet möglichst Grenzgestein, dazu fremde Neutren und fremde Gebiete und
      * überbrückt Wasser. Jeder Stollen ist zwei Felder breit.
      */
     fun carveTunnels(g: Game, n: Npc) {
         val l = g.pvp ?: return
-        val r = Random(g.layoutSeed xor 0x7E77E1L)
+        val r = Random(g.layoutSeed xor 0x7E77E1L xor n.index * 0x3C6EF372L)
         val noise = FloatArray(g.W * g.H) { r.nextFloat() * 2.5f }
         val start = g.idx(n.stairX, n.stairY)
         for (t in l.territories) {
@@ -64,7 +64,7 @@ object Warfront {
     private fun open(g: Game, i: Int) {
         when (g.tiles[i]) {
             Tile.WASSER -> g.tiles[i] = Tile.BRUECKE
-            Tile.ROCK, Tile.GOLD, Tile.CRYSTAL, Tile.NEUTRUM -> g.tiles[i] = Tile.FLOOR
+            Tile.ROCK, Tile.GOLD, Tile.CRYSTAL, Tile.NEUTRUM, Tile.GRENZE -> g.tiles[i] = Tile.FLOOR
             else -> {}
         }
         g.npcDug[i] = true
@@ -76,7 +76,7 @@ object Warfront {
         val z = l.zoneId(x, y)
         if (z >= PvpLayout.NEUTRUM_ID && z != n.home.id) return false
         if (z in 0 until l.players && z != t.id) return false
-        return when (g.tiles[i]) { Tile.HARD, Tile.GRENZE, Tile.HEART -> false; else -> true }
+        return when (g.tiles[i]) { Tile.HARD, Tile.HEART -> false; else -> true }
     }
 
     private fun route(g: Game, l: PvpLayout, n: Npc, t: PvpLayout.Rect, start: Int, noise: FloatArray): List<Int>? {
@@ -115,6 +115,10 @@ object Warfront {
                 if (!passable(g, l, n, t, j)) continue
                 val step = when {
                     g.tiles[j] == Tile.WASSER -> 6f
+                    // Durch Grenzgestein bricht der Stollen nur, wenn es keinen Weg darum herum gibt.
+                    g.tiles[j] == Tile.GRENZE -> 60f
+                    // Vorhandene Stollen werden mitbenutzt.
+                    g.npcDug[j] -> 0f
                     l.zoneId(nx, ny) == t.id -> 2f
                     else -> 1f
                 } + noise[j]
@@ -172,7 +176,7 @@ fun Game.npcLinked(n: Npc? = npc): Boolean {
 
 /** Jede Spielsekunde: Wachen aller Kulte und Dörfer ergänzen, bewegen und zuschlagen lassen. */
 internal fun Game.updateGuards(dt: Float) {
-    npc?.let { updateGuards(it, dt) }
+    for (n in npcs) updateGuards(n, dt)
     for (v in villages) updateGuards(v, dt)
     // Ist ein Heer eines Mitspielers ganz geschlagen, erfährt er es.
     if (invadersFrom.isNotEmpty()) for (from in invadersFrom.toList()) {
@@ -351,7 +355,7 @@ internal fun Game.defeatNpc(n: Npc? = npc) {
     n.heartHp = 0f
     n.state = Npc.State.DEFEATED
     n.guards.clear()
-    heroes.removeAll { it.npc && it.band == n.seat }
+    heroes.removeAll { it.npc && it.band == n.band }
     gainRenown(5)
     if (n.village) {
         for (y in n.heartY - 1..n.heartY + 1) for (x in n.heartX - 1..n.heartX + 1) tiles[idx(x, y)] = Tile.FLOOR
@@ -362,8 +366,8 @@ internal fun Game.defeatNpc(n: Npc? = npc) {
         return
     }
     cards.addLast(Card(tr("Der Herzstein des Kults ist zerstört!", "The cult's Heartstone is destroyed!"),
-        tr("${n.name} liegt am Boden. Entscheide im Zellen-Menü über sein Schicksal: übernehmen, Marionettenstaat oder Vernichtung.",
-            "${n.name} lies broken. Decide its fate in the cells menu: annex, puppet state or annihilation."), CardKind.MAJOR, "👑"))
+        tr("${n.name} liegt am Boden. Entscheide über sein Schicksal: Marionettenstaat, Vernichtung oder Übernahme.",
+            "${n.name} lies broken. Decide its fate: puppet state, annihilation or annexation."), CardKind.GOOD, "👑"))
 }
 
 // ---------------------------------------------------------------------

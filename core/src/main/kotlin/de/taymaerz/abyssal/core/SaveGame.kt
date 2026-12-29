@@ -22,7 +22,14 @@ object SaveGame {
         o.put("w", g.W); o.put("h", g.H); o.put("layoutSeed", g.layoutSeed)
         o.put("surfaceStarted", g.surfaceStarted); o.put("surfaceProgress", g.surfaceProgress.toDouble()); o.put("surfaceWaves", g.surfaceWaves)
         o.put("surfaceParties", JSONArray(g.surfaceParties.map { p -> JSONObject().put("ids", JSONArray(p.ids)).put("remaining", p.remaining.toDouble()).put("power", p.power) }))
-        g.pvp?.let { o.put("pvpPlayers", it.players); o.put("pvpSeat", it.seat) }
+        g.pvp?.let { l ->
+            if (l.solo) {
+                o.put("soloNpcs", l.soloNpcs); o.put("npcs", JSONArray(g.npcs.map { it.toJson() }))
+                o.put("npcDug", g.npcDug.joinToString("") { if (it) "1" else "0" })
+                o.put("rivalRoom", JSONArray(g.rivalRoom.toList())); o.put("rivalBuilding", JSONArray(g.rivalBuilding.toList()))
+            } else { o.put("pvpPlayers", l.players); o.put("pvpSeat", l.seat) }
+        }
+
         o.put("tiles", g.tiles.joinToString("") { it.ordinal.toString(36) })
         o.put("biome", g.biome.joinToString("") { it.toInt().toString(36) })
         o.put("room", JSONArray(g.room.toList()))
@@ -136,7 +143,10 @@ object SaveGame {
     /** Lädt einen Spielstand. Eine laufende Welle wird beim Laden auf den Wellenbeginn zurückgesetzt. */
     fun load(json: String): Pair<Game, Long> {
         val o = JSONObject(json)
-        val g = o.optInt("pvpPlayers", 0).coerceIn(0, PvpLayout.MAX_PLAYERS).let { n -> Game(pvpPlayers = n, pvpSeat = o.optInt("pvpSeat", 0).coerceIn(0, maxOf(0, n - 1))) }
+        val soloNpcs = o.optInt("soloNpcs", 0).coerceIn(0, PvpLayout.MAX_SOLO)
+        // Lage und Volk der Neutren hängen am Startwert: Die Karte entsteht noch einmal genauso, dann kommt der Stand darüber.
+        val g = if (soloNpcs > 0) Game(o.optLong("layoutSeed", 0L), soloNpcs = soloNpcs).also { it.rng = kotlin.random.Random(System.nanoTime()) }
+        else o.optInt("pvpPlayers", 0).coerceIn(0, PvpLayout.MAX_PLAYERS).let { n -> Game(pvpPlayers = n, pvpSeat = o.optInt("pvpSeat", 0).coerceIn(0, maxOf(0, n - 1))) }
         // Ältere Spielstände haben die Karte 24 × 24 (ohne „w“/„h“): sie kommen als unterer Teil auf die
         // größere Karte, Herzstein auf Herzstein, ein gerader Gang führt vom neuen Tor hinunter.
         val ow = o.optInt("w", 24); val oh = o.optInt("h", 24)
@@ -176,8 +186,14 @@ object SaveGame {
         val lv = o.optString("engineLevel", "")
         if (lv.length == ow * oh) for (oi in lv.indices) { val i = target(oi); if (i >= 0) g.engineLevel[i] = lv[oi].digitToInt() }
         // Das Tor liegt, wo es im Stand liegt (ältere Stände: Mitte oben).
-        (0 until Game.TW).firstOrNull { g.tiles[g.idx(it, 0)] == Tile.GATE }?.let { g.gateX = it }
+        (g.ox until g.ox + Game.TW).firstOrNull { g.tiles[g.idx(it, g.gateY)] == Tile.GATE }?.let { g.gateX = it }
         g.layoutSeed = o.optLong("layoutSeed", g.layoutSeed)
+        if (g.solo) {
+            o.optString("npcDug", "").let { s -> if (s.length == g.npcDug.size) for (i in s.indices) g.npcDug[i] = s[i] == '1' }
+            fun kinds(key: String, into: IntArray, count: Int) { o.optJSONArray(key)?.let { a -> if (a.length() == into.size) for (i in into.indices) into[i] = a.optInt(i, -1).coerceIn(-1, count - 1) } }
+            kinds("rivalRoom", g.rivalRoom, RoomType.entries.size); kinds("rivalBuilding", g.rivalBuilding, BuildingType.entries.size)
+            o.optJSONArray("npcs")?.let { a -> for (k in 0 until minOf(a.length(), g.npcs.size)) a.optJSONObject(k)?.let { g.npcs[k].readJson(g, it) } }
+        }
         val dm = o.getString("digMark"); for (oi in dm.indices) { val i = target(oi); if (i >= 0) g.digMark[i] = dm[oi] == '1' }
         // Bauten und Räume starten nach dem Laden unbeschädigt.
         for (i in g.structureHp.indices) g.structureHp[i] = when {
@@ -209,7 +225,7 @@ object SaveGame {
         g.popularity = o.optDouble("popularity", Popularity.START.toDouble()).toFloat()
         g.relicBinding = o.optInt("relicBinding", 0)
         g.imps.clear()
-        repeat(o.getInt("imps").coerceIn(0, MAX_IMPS)) { g.imps += Imp(Game.HEART_X + 0.5f + (it % 4 - 1.5f), Game.HEART_Y - 1.5f) }
+        repeat(o.getInt("imps").coerceIn(0, MAX_IMPS)) { g.imps += Imp(g.heartX + 0.5f + (it % 4 - 1.5f), g.heartY - 1.5f) }
         g.broodBody = Body.valueOf(o.getString("broodBody"))
         g.faction = runCatching { Faction.valueOf(o.optString("faction", Faction.BUND.name)) }.getOrDefault(Faction.BUND)
         g.factionChosen = o.optBoolean("factionChosen", false)

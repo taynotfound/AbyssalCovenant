@@ -127,7 +127,7 @@ object NoMansLand {
     // ------------------------------------------------------------------ Lauf
 
     fun update(g: Game, dt: Float) {
-        if (g.pvp == null) return
+        if (!g.versus) return
         // Wesen verteidigen ihren Hort: Was zu nah kommt, nimmt Schaden.
         for (b in g.beasts) {
             if (!b.alive) continue

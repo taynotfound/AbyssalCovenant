@@ -18,8 +18,8 @@ import kotlin.math.max
 //   freigegeben hat, damit nicht auf jedem Gerät ein anderer Held einzieht.
 
 /** Was dieser Spieler über den Kult mitschickt (null ohne Kult). */
-fun Game.npcShare(): JSONObject? {
-    val n = npc ?: return null
+fun Game.npcShare(n: Npc? = npc): JSONObject? {
+    if (n == null || !versus) return null
     val me = pvp?.seat ?: return null
     // Eigene Änderung? Dann eine neue Fassung ausgeben.
     if (n.state != Npc.State.FOREIGN && n.state != n.sharedState) {
@@ -37,8 +37,8 @@ fun Game.npcShare(): JSONObject? {
 }
 
 /** Den Kult-Datensatz eines Mitspielers lesen: Schaden übernehmen, neuere Ausgänge anwenden. */
-fun Game.readNpcShare(seat: Int, who: String, o: JSONObject?) {
-    val n = npc ?: return
+fun Game.readNpcShare(seat: Int, who: String, o: JSONObject?, n: Npc? = npc) {
+    if (n == null) return
     val me = pvp?.seat ?: return
     if (o == null || seat == me) return
     // 1. Schaden am Herzstein
@@ -99,7 +99,7 @@ fun Game.readNpcShare(seat: Int, who: String, o: JSONObject?) {
                     "$name annexed $cult: its land, troops and research are theirs now.")
                 Npc.State.PUPPET -> tr("${n.name} ist jetzt ein Marionettenstaat von $name – und dir feindlich. Seine Trupps kommen seltener, aber sie kommen.",
                     "${n.name} is now a puppet state of $name – and hostile to you. Its squads come less often, but they come.")
-                Npc.State.RUINS -> { heart(false); tr("$name hat $cult vernichtet.", "$name annihilated $cult.") }
+                Npc.State.RUINS -> { n.flatten(this); heart(false); tr("$name hat $cult vernichtet.", "$name annihilated $cult.") }
                 Npc.State.YOURS -> { heart(false); tr("$name hat das Neutrum in Besitz genommen.", "$name took the Neutrum for themselves.") }
                 else -> return
             }

@@ -46,7 +46,9 @@ fun Game.pvpInfo(): JSONObject = JSONObject().apply {
     put("mercs", JSONArray(creatures.filter { it.mercName != null }.take(12).map { it.mercName }))
     put("acts", JSONArray(pvpOutbox.takeLast(PvpSync.OUTBOX).map { it.toJson() }))
     put("fallenTo", fallenTo); put("conquered", conquered)
+    // Der erste Kult steht wie bisher unter „npc“, alle weiteren mit ihrer Nummer unter „npcs“.
     npcShare()?.let { put("npc", it) }
+    if (npcs.size > 1) put("npcs", JSONArray(npcs.drop(1).mapNotNull { n -> npcShare(n)?.put("k", n.index) }))
 }
 
 /** Ein Mitspieler hat sich gemeldet: merken, was er über sich sagt, und seine Taten gegen uns ausführen. */
@@ -57,6 +59,9 @@ fun Game.readPeer(seat: Int, name: String, left: Boolean, info: JSONObject?) {
     peers[seat] = PeerInfo(seat, name, left, info?.optInt("renown") ?: 0, info?.optInt("pop") ?: 0, info?.optInt("guild") ?: 0,
         info?.optInt("rep") ?: 0, info?.optInt("heart") ?: 0, mercs)
     readNpcShare(seat, name, info?.optJSONObject("npc"))
+    info?.optJSONArray("npcs")?.let { a ->
+        for (k in 0 until min(a.length(), npcs.size)) a.optJSONObject(k)?.let { o -> npcs.getOrNull(o.optInt("k", -1))?.takeIf { it.index > 0 }?.let { readNpcShare(seat, name, o, it) } }
+    }
     info?.let { readConquest(seat, name, it.optInt("fallenTo", -1), it.optInt("conquered", -1)) }
     val acts = info?.optJSONArray("acts") ?: return
     for (k in 0 until acts.length()) {

@@ -4,10 +4,12 @@ import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.random.Random
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
- * Der feindliche NPC im Modus „Multiplayer PvP“: ein computergesteuerter Kult, der in einem zufällig
- * gewählten Neutrum haust und allen menschlichen Spielern feindlich gesinnt ist.
+ * Ein NPC im Neutrum: ein computergesteuerter Kult mit zufälliger Fraktion, allen Spielern feindlich gesinnt.
+ * In jedem Neutrum haust einer – im Mehrspieler wie im Einzelspiel.
  *
  * - Er hat einen eigenen Herzstein mit einer **Treppe** daneben.
  * - Er baut **nur sein eigenes Gebiet** ab und aus: erst eine Halle um den Herzstein mit Räumen, dann wächst er
@@ -16,10 +18,12 @@ import kotlin.random.Random
  * - Deine Kreaturen greifen ihn ebenfalls über die Treppe an ([assaultNpc]). Fällt sein Herzstein,
  *   wählst du: übernehmen, Marionettenstaat oder Vernichtung.
  *
- * Welches Neutrum er nimmt und welche Fraktion er hat, hängt nur vom gemeinsamen Startwert ab: Alle Spieler
- * haben denselben NPC. Jedes Gerät rechnet ihn für sich.
+ * Welche Fraktion er hat, hängt nur vom gemeinsamen Startwert ab: Alle Spieler haben dieselben NPCs in derselben
+ * Reihenfolge ([index]). Jedes Gerät rechnet sie für sich.
  */
-class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1) {
+class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1, val index: Int = 0) {
+    /** Kennung seiner Krieger ([Hero.band]): der Sitz eines Dorfs, sonst −1 − Nummer des Kults. */
+    val band: Int get() = if (seat >= 0) seat else -1 - index
     /** Ein KI-Dorf auf einem freien Sitz (statt des Kults im Neutrum): baut sein Gebiet aus, greift an, kann erobert werden. */
     val village: Boolean get() = seat >= 0
     enum class State {
@@ -31,9 +35,9 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1) {
         ANNEXED,
         /** Marionettenstaat: dir freundlich, deinen Feinden feindlich. */
         PUPPET,
-        /** Vernichtet, Entscheidung über einen neuen Herzstein steht aus. */
+        /** Vernichtet und platt gemacht: Das Land ist deins. Du kannst noch einen neuen Herzstein zulassen. */
         RUINS,
-        /** Vernichtet, Gebiet ist deins. */
+        /** Vernichtet, Gebiet ist endgültig deins. */
         YOURS,
         /** Vernichtet, leerer Herzstein wartet auf einen Helden. */
         VACANT,
@@ -78,15 +82,15 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1) {
         val info: String get() = bi(infoRaw)
     }
 
-    val faction: Faction = Faction.entries[Random(seed xor 0x46414354L xor (seat + 1L) * 0x9E37L).nextInt(Faction.entries.size)]
+    val faction: Faction = Faction.entries[Random(seed xor 0x46414354L xor (seat + 1L) * 0x9E37L xor index * 0x5851F42DL).nextInt(Faction.entries.size)]
     /** Name des KI-Anführers eines Dorfs. */
-    val chief: String = AI_NAMES[Random(seed xor (seat + 7L) * 0x51EDL).nextInt(AI_NAMES.size)]
+    val chief: String = if (seat >= 0) AI_NAMES[Random(seed xor (seat + 7L) * 0x51EDL).nextInt(AI_NAMES.size)] else AI_NAMES.shuffled(Random(seed xor 0x4B554C54L))[index % AI_NAMES.size]
     /** Wer den leeren Herzstein besetzt hat – null, solange es der alte Kult ist. */
     var founder: Founder? = null
     val name: String get() = when {
         founder != null -> tr("Freistatt von $ruler", "Free hold of $ruler")
         village -> tr("Dorf von $chief (${faction.label})", "Village of $chief (${faction.label})")
-        else -> tr("Kult der Tiefe (${faction.label})", "Cult of the Deep (${faction.label})")
+        else -> tr("Kult von $chief (${faction.label})", "Cult of $chief (${faction.label})")
     }
 
     val heartX = if (seat >= 0) home.x0 + Game.HEART_X else home.x0 + PvpLayout.NEUTRUM / 2
@@ -102,7 +106,10 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1) {
     var garrison = 3
     var dug = 0
     var digTimer = 0f
-    var attackTimer = ATTACK_EVERY
+    var attackTimer = ATTACK_EVERY * (1 + index)
+    /** Verteidigungsanlagen eines Marionettenkönigs (Felder) und ihre Ladezeit. */
+    val towers = mutableListOf<Int>()
+    private val towerCd = HashMap<Int, Float>()
     var raids = 0
     var assaultDay = -1
     var style: Style? = null
@@ -122,8 +129,8 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1) {
         private set
 
     val hostile: Boolean get() = state == State.HOSTILE
-    /** Gebiet, das dir gehört (übernommen oder nach der Vernichtung behalten). */
-    val yours: Boolean get() = state == State.ANNEXED || state == State.YOURS
+    /** Gebiet, das dir gehört (übernommen oder nach der Vernichtung). */
+    val yours: Boolean get() = state == State.ANNEXED || state == State.YOURS || state == State.RUINS
 
     /** Seine Forschung: die günstigsten Technologien, deren Voraussetzungen erfüllt sind – mehr mit wachsender Stärke. */
     fun techs(): List<Tech> {
@@ -171,17 +178,28 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1) {
                 dig(g, dt) { digNext(g) }
                 if (!hallDone) return
                 attackTimer -= dt
-                if (attackTimer <= 0f && !g.gameOver && !g.victory) { attackTimer = ATTACK_EVERY; raid(g) }
+                // Im Einzelspiel lässt er dich die erste Welle in Ruhe überstehen.
+                if (g.solo && g.waveIndex == 0) attackTimer = maxOf(attackTimer, 20f)
+                if (attackTimer <= 0f && !g.gameOver && !g.victory) { attackTimer = raidPause(g); raid(g) }
             }
+            // Der Marionettenkönig baut sein Land weiter aus und hält die Treppe.
+            State.PUPPET -> { dig(g, dt) { digNext(g) }; shoot(g, dt) }
             // Was dir gehört, gräbt das alte Kultvolk für dich – ebenso schnell, nur wo du markierst.
-            State.ANNEXED, State.YOURS -> dig(g, dt) { digMarked(g) }
+            State.ANNEXED, State.YOURS, State.RUINS -> dig(g, dt) { digMarked(g) }
             // Marionette eines Mitspielers: dir feindlich, schickt seltener Trupps
             State.FOREIGN -> if (foreignKind == State.PUPPET && hallDone) {
                 attackTimer -= dt
-                if (attackTimer <= 0f && !g.gameOver && !g.victory) { attackTimer = ATTACK_EVERY * FOREIGN_RAID_SLOWER; raid(g) }
+                if (attackTimer <= 0f && !g.gameOver && !g.victory) { attackTimer = raidPause(g) * FOREIGN_RAID_SLOWER; raid(g) }
             }
             else -> {}
         }
+    }
+
+    /** Mehrere Kulte wechseln sich ab: Im Mehrspieler bleibt der Druck gleich, im Einzelspiel wächst er mit ihrer Zahl. */
+    private fun raidPause(g: Game): Float {
+        if (village) return ATTACK_EVERY
+        val n = g.npcs.count { it.hostile || (it.state == State.FOREIGN && it.foreignKind == State.PUPPET) }.coerceAtLeast(1)
+        return ATTACK_EVERY * (if (g.solo) (1f + n) / 2f else n.toFloat())
     }
 
     private inline fun dig(g: Game, dt: Float, step: () -> Boolean) {
@@ -199,11 +217,18 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1) {
             State.PUPPET -> {
                 // Was er abgibt, hängt an seiner Treue.
                 val share = loyalty.coerceIn(0, 100) / 100f
+                strength += 0.5f
+                // Steuern: Wie viel er schickt, entscheidet allein der Marionettenkönig.
+                val rate = 0.6f + Random(g.day * 7331L + index).nextFloat() * 0.8f
+                val tax = (TAX_GOLD + strength * 2f) * rate * share; val stone = TAX_BASALT * rate * share
+                g.gold += tax; g.basalt += stone
+                if (tax >= 1f) g.log(tr("$ruler schickt Steuern: +${tax.toInt()} Gold, +${stone.toInt()} Basalt.", "$ruler sends taxes: +${tax.toInt()} gold, +${stone.toInt()} basalt."))
+                fortify(g)
                 when (style) {
-                    Style.HANDEL -> g.gold += (25f + strength * 3f) * share
+                    Style.HANDEL -> g.gold += (15f + strength * 2f) * share
                     Style.FURCHT -> g.fear = min(100f, g.fear + 5f * share)
                     Style.HEILER -> g.heartHp = min(Balance.HEART_HP, g.heartHp + 40f * share)
-                    else -> g.gold += 10f * share
+                    else -> {}
                 }
                 driftLoyalty(g)
                 if (loyalty < 0) {
@@ -267,8 +292,13 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1) {
     internal fun digHallNow(g: Game) { while (!hallDone && digNext(g)) {} }
 
     private fun digNext(g: Game): Boolean {
-        val i = plan.removeFirstOrNull() ?: return false
-        if (if (village) !g.tiles[i].diggable else g.tiles[i] != Tile.NEUTRUM) return true
+        // Was schon offen liegt (Stollen), kostet keine Zeit, zählt aber zur Halle.
+        var i: Int
+        while (true) {
+            i = plan.removeFirstOrNull() ?: return false
+            if (if (village) g.tiles[i].diggable else g.tiles[i] == Tile.NEUTRUM) break
+            if (!hallDone) { hallSize--; if (dug >= hallSize) { hallDone = true; furnish(g) } }
+        }
         g.tiles[i] = Tile.FLOOR
         g.npcDug[i] = true
         dug++
@@ -324,14 +354,14 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1) {
     private fun raid(g: Game) {
         raids++
         val r = Random(raids * 7919L + dug)
-        val n = (1 + strength / 2f).toInt().coerceIn(1, 8)
+        val n = (1 + strength / 2f).toInt().coerceIn(1, if (g.solo) SOLO_SQUAD else 8)
         val pool = buildList {
             add(HeroType.KNAPPE)
             if (strength >= 4f) add(HeroType.BOGEN)
             if (strength >= 6f) add(HeroType.SCHILDRITTER)
             if (strength >= 8f) add(HeroType.PRIESTERIN)
         }
-        val tunnel = g.npcLinked()
+        val tunnel = g.npcLinked(this)
         val stairs = g.tiles[g.idx(g.stairX, g.stairY)] == Tile.TREPPE
         repeat(n) { k ->
             val h = when {
@@ -340,7 +370,7 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1) {
                 else -> Hero(pool[r.nextInt(pool.size)], g.gateX + 0.5f, g.gateY + 0.5f)
             }
             h.npc = true
-            h.band = seat
+            h.band = band
             g.heroes += h
         }
         if (tunnel) g.cards.addLast(Card(tr("Ein Trupp im Stollen", "A squad in the tunnel"),
@@ -368,13 +398,52 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1) {
             "$name is yours now: its land, $troops units (${body.label}), ${learned.size} researches and the buildings, rooms and traps of the ${faction.label}.")
     }
 
+    /** Der Held verlässt dich und wird Marionettenkönig: ein Held weniger, ein verbündeter NPC mehr. */
     internal fun makePuppet(g: Game, champion: Creature): String {
-        state = State.PUPPET
+        style = styleFor(champion)
         ruler = champion.name
-        style = styleOf(g.herald)
+        g.giveAway(champion)
+        state = State.PUPPET
+        heartHp = HEART_HP
         loyalty = 100
-        return tr("${champion.name} herrscht nun über $name. Spielstil: ${style!!.label} – ${style!!.info} Bei jeder Welle schicken sie dir Verbündete.",
-            "${champion.name} now rules $name. Style: ${style!!.label} – ${style!!.info} They send you allies with every wave.")
+        repeat(2) { fortify(g) }
+        return tr("${champion.name} herrscht nun über $name. Spielstil: ${style!!.label} – ${style!!.info} Er zahlt Steuern nach eigenem Ermessen, befestigt die Treppe und schickt dir zu jeder Welle Verbündete.",
+            "${champion.name} now rules $name. Style: ${style!!.label} – ${style!!.info} He pays taxes as he sees fit, fortifies the stairs and sends you allies with every wave.")
+    }
+
+    /** Eine Speerschleuder mehr: abwechselnd um die Treppe und zu den nächsten Feinden hin. */
+    private fun fortify(g: Game) {
+        if (towers.size >= MAX_TOWERS) return
+        val l = g.pvp ?: return
+        fun center(r: PvpLayout.Rect) = (r.x0 + r.x1) / 2f to (r.y0 + r.y1) / 2f
+        val here = center(home)
+        val enemies = g.npcs.filter { it !== this && it.hostile }.map { center(it.home) } + l.rivals.map { center(l.territories[it]) }
+        val foe = enemies.minByOrNull { g.dist(it.first, it.second, here.first, here.second) }
+        val aim = if (towers.size % 2 == 1 && foe != null) foe else stairX + 0.5f to stairY + 0.5f
+        val spot = cells(g).filter { i ->
+            val x = i % g.W; val y = i / g.W
+            (g.tiles[i] == Tile.FLOOR || (g.tiles[i] == Tile.NEUTRUM && l.owns(home, x + 1, y) && l.owns(home, x - 1, y) && l.owns(home, x, y + 1) && l.owns(home, x, y - 1))) &&
+                g.rivalRoom[i] < 0 && g.rivalBuilding[i] < 0 && towers.none { t -> abs(t % g.W - x) + abs(t / g.W - y) < 2 } &&
+                (abs(x - stairX) > 1 || abs(y - stairY) > 1)
+        }.minByOrNull { g.dist(it % g.W + 0.5f, it / g.W + 0.5f, aim.first, aim.second) } ?: return
+        if (g.tiles[spot] == Tile.NEUTRUM) { g.tiles[spot] = Tile.FLOOR; g.npcDug[spot] = true }
+        g.rivalBuilding[spot] = BuildingType.SPEERSCHLEUDER.ordinal
+        towers += spot
+        g.mapVersion++
+    }
+
+    /** Die Speerschleudern des Marionettenkönigs schießen auf alles, was dir feindlich ist. */
+    private fun shoot(g: Game, dt: Float) {
+        for (t in towers) {
+            val left = (towerCd[t] ?: 0f) - dt
+            towerCd[t] = left
+            if (left > 0f) continue
+            val x = t % g.W + 0.5f; val y = t / g.W + 0.5f
+            val h = g.heroes.filter { g.dist(it.x, it.y, x, y) <= TOWER_RANGE }.minByOrNull { g.dist(it.x, it.y, x, y) } ?: continue
+            towerCd[t] = TOWER_PAUSE
+            g.effects += Effect(EffectKind.HIT, x, y, h.x, h.y, 0xFFB39A7C.toInt(), 0.3f)
+            g.hurtHero(h, TOWER_DAMAGE, DamageType.HIEB)
+        }
     }
 
     /** Verbündete eines Marionettenstaats zur Welle; sie ziehen nach der Welle wieder ab. */
@@ -406,30 +475,65 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1) {
         garrison = 0
         val gg = gold * SALVAGE; val bb = basalt * SALVAGE
         g.gold += gg; g.basalt += bb
-        for (y in heartY - 1..heartY + 1) for (x in heartX - 1..heartX + 1) g.tiles[g.idx(x, y)] = Tile.FLOOR
+        towers.clear()
+        flatten(g)
         state = State.RUINS
+        if (home !in g.annexed) g.annexed += home
         g.mapVersion++
-        return tr("$rooms Raumfelder und $buildings Bauten zerstört. $turned Einheiten laufen zu dir über, $slain sind vernichtet. Ausbeute ×0,4: +${gg.toInt()} Gold, +${bb.toInt()} Basalt.",
-            "$rooms room tiles and $buildings buildings destroyed. $turned units defect to you, $slain are wiped out. Salvage ×0.4: +${gg.toInt()} gold, +${bb.toInt()} basalt.")
+        return tr("Alles ist platt gemacht: Das Land ist deins und frei bebaubar. $rooms Raumfelder und $buildings Bauten zerstört. $turned Einheiten laufen zu dir über, $slain sind vernichtet. Ausbeute ×0,4: +${gg.toInt()} Gold, +${bb.toInt()} Basalt.",
+            "Everything is levelled: the land is yours and free to build on. $rooms room tiles and $buildings buildings destroyed. $turned units defect to you, $slain are wiped out. Salvage ×0.4: +${gg.toInt()} gold, +${bb.toInt()} basalt.")
     }
 
     internal fun decideHeart(g: Game, allow: Boolean): String {
         return if (allow) {
             state = State.VACANT
+            g.annexed.remove(home)
+            for (i in cells(g)) g.digMark[i] = false
             for (y in heartY - 1..heartY + 1) for (x in heartX - 1..heartX + 1) g.tiles[g.idx(x, y)] = Tile.HEART
             g.mapVersion++
             tr("Ein leerer Herzstein glimmt im Neutrum. Ein Held – aus den Wellen, von einem NPC oder einem Spieler – kann ihn besetzen.",
                 "An empty Heartstone glows in the Neutrum. A hero – from the waves, an NPC or a player – may claim it.")
         } else {
             state = State.YOURS
-            claimLand(g)
-            tr("Das Gebiet gehört jetzt dir. Markiere Fels zum Graben, dann kannst du es bebauen.", "The land is yours now. Mark rock to dig, then you can build on it.")
+            tr("Das Land bleibt deins.", "The land remains yours.")
         }
+    }
+
+    /** Macht alles platt: nur noch freier Boden. Einzig die Treppe übersteht das. */
+    internal fun flatten(g: Game) {
+        for (i in cells(g)) if (g.tiles[i] != Tile.TREPPE) g.tiles[i] = Tile.FLOOR
+    }
+
+    /** Neuer Stand aus dem Spielstand (Einzelspiel). */
+    internal fun toJson(): JSONObject = JSONObject().apply {
+        put("state", state.name); put("heart", heartHp.toDouble()); put("strength", strength.toDouble()); put("garrison", garrison)
+        put("dug", dug); put("attack", attackTimer.toDouble()); put("raids", raids); put("assaultDay", assaultDay); put("giftDay", giftDay)
+        put("loyalty", loyalty); put("hall", hallDone); put("towers", JSONArray(towers))
+        style?.let { put("style", it.name) }; ruler?.let { put("ruler", it) }; founder?.let { put("founder", it.name) }
+    }
+
+    /** Liest [toJson]; die Karte muss schon geladen sein. */
+    internal fun readJson(g: Game, o: JSONObject) {
+        state = runCatching { State.valueOf(o.getString("state")) }.getOrDefault(State.HOSTILE)
+        heartHp = o.optDouble("heart", HEART_HP.toDouble()).toFloat().coerceIn(0f, HEART_HP)
+        strength = o.optDouble("strength", 1.0).toFloat(); garrison = o.optInt("garrison", 3).coerceIn(0, MAX_GARRISON + 10)
+        dug = o.optInt("dug"); attackTimer = o.optDouble("attack", ATTACK_EVERY.toDouble()).toFloat(); raids = o.optInt("raids")
+        assaultDay = o.optInt("assaultDay", -1); giftDay = o.optInt("giftDay", -1); loyalty = o.optInt("loyalty", 100).coerceIn(-100, 100)
+        hallDone = o.optBoolean("hall")
+        style = Style.entries.firstOrNull { it.name == o.optString("style") }
+        founder = Founder.entries.firstOrNull { it.name == o.optString("founder") }
+        ruler = o.optString("ruler").ifEmpty { null }
+        val mine = cells(g).toHashSet()
+        towers.clear()
+        o.optJSONArray("towers")?.let { a -> for (k in 0 until min(a.length(), MAX_TOWERS)) a.optInt(k, -1).let { if (it in mine) towers += it } }
+        hallSize = dug + plan.take(hallSize).count { g.tiles[it] == Tile.NEUTRUM }
+        plan.removeAll { g.tiles[it] != Tile.NEUTRUM }
+        if (yours && home !in g.annexed) g.annexed += home
     }
 
     /** Das Neutrum wird zu deinem Land: Neutrum wird Fels, der alte Herzstein Boden. */
     private fun claimLand(g: Game) {
-        g.annexed = home
+        if (home !in g.annexed) g.annexed += home
         for (i in cells(g)) {
             when (g.tiles[i]) {
                 Tile.NEUTRUM -> g.tiles[i] = Tile.ROCK
@@ -444,6 +548,18 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1) {
         /** Grabgeschwindigkeit des NPC im Vergleich zu einem Wichtel. */
         const val DIG_SPEED = 1.3f
         const val ATTACK_EVERY = 150f
+        /** Größter Trupp eines Kults im Einzelspiel. */
+        const val SOLO_SQUAD = 4
+        /** Schlüssel der Wahl nach dem Sieg über einen Kult (siehe [npcChoice]). */
+        const val CHOICE = "kult"
+        /** Tägliche Steuern eines Marionettenkönigs (vor Laune, Stärke und Treue). */
+        const val TAX_GOLD = 25f
+        const val TAX_BASALT = 15f
+        /** Seine Speerschleudern. */
+        const val MAX_TOWERS = 10
+        const val TOWER_RANGE = 6.5f
+        const val TOWER_PAUSE = 2.2f
+        const val TOWER_DAMAGE = 24f
         const val HALL_SIDE = 5
         const val HALL_UP = 6
         const val HEART_HP = 300f
@@ -481,7 +597,15 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1) {
             HeroType.PRIESTERIN -> Style.HEILER
         }
 
-        /** Welches Neutrum der NPC bezieht: gleich für alle Spieler, unabhängig von der Sicht. */
+        /** Spielstil eines Marionettenkönigs: nach seiner Rolle im Kampf. */
+        fun styleFor(hero: Creature): Style = when (hero.body.stats.role) {
+            Role.FRONT -> Style.BOLLWERK
+            Role.FERN -> Style.FURCHT
+            Role.STUETZE -> Style.HEILER
+            Role.BELAGERER -> Style.HEERSCHAR
+        }
+
+        /** Welches Neutrum der erste NPC bezieht: gleich für alle Spieler, unabhängig von der Sicht. */
         fun homeOf(layout: PvpLayout, seed: Long): PvpLayout.Rect {
             val all = layout.neutraBySeat()
             return all[Random(seed xor 0x4E5043L).nextInt(all.size)]
@@ -499,15 +623,15 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1) {
 }
 
 /** Chance, mit [team] über die Treppe in die Halle des NPC einzubrechen. */
-fun Game.npcAssaultChance(team: List<Creature>): Float {
-    val n = npc ?: return 0f
+fun Game.npcAssaultChance(team: List<Creature>, n: Npc? = npc): Float {
+    if (n == null) return 0f
     val score = team.sumOf { it.power } * 6f + 4f
     return (score / (score + n.defense())).coerceIn(0.05f, 0.95f)
 }
 
 /** Angriff über die Treppe auf den Herzstein des NPC. Einmal pro Tag, 1–5 freie Kreaturen. */
-fun Game.assaultNpc(team: List<Creature>, nowMs: Long): String? {
-    val n = npc ?: return tr("Hier gibt es keinen feindlichen Kult.", "There is no hostile cult here.")
+fun Game.assaultNpc(team: List<Creature>, nowMs: Long, n: Npc? = npc): String? {
+    if (n == null) return tr("Hier gibt es keinen feindlichen Kult.", "There is no hostile cult here.")
     if (!n.hostile) return tr("${n.name} ist kein Feind mehr.", "${n.name} is no longer an enemy.")
     if (team.isEmpty() || team.size > 5) return tr("Ein Angriff braucht 1 bis 5 Kreaturen.", "An assault needs 1 to 5 creatures.")
     if (team.any { !it.available }) return tr("Nicht alle Kreaturen sind verfügbar.", "Not all creatures are available.")
@@ -515,13 +639,13 @@ fun Game.assaultNpc(team: List<Creature>, nowMs: Long): String? {
     n.assaultDay = day
     val r = Random(day * 104729L + n.dug + team.sumOf { it.id })
     val power = team.sumOf { it.power }
-    if (r.nextFloat() < npcAssaultChance(team)) {
+    if (r.nextFloat() < npcAssaultChance(team, n)) {
         val dmg = 60f + 30f * power
         n.heartHp -= dmg
         n.dealt += dmg
         n.garrison = (n.garrison - (1 + team.size / 2)).coerceAtLeast(0)
         team.forEach { it.xp += 10f }
-        if (n.heartHp <= 0f) defeatNpc()
+        if (n.heartHp <= 0f) defeatNpc(n)
         else {
             cards.addLast(Card(tr("Angriff über die Treppe", "Assault via the stairs"),
                 tr("Deine Kreaturen brechen in die Halle ein und schlagen auf den Herzstein: −${dmg.toInt()} (noch ${n.heartHp.toInt()}).",
@@ -538,50 +662,90 @@ fun Game.assaultNpc(team: List<Creature>, nowMs: Long): String? {
 }
 
 /** Nach dem Sieg: übernehmen. */
-fun Game.annexNpc(nowMs: Long): String? {
-    val n = npc ?: return null
+fun Game.annexNpc(nowMs: Long, n: Npc? = npc): String? {
+    if (n == null) return null
     if (n.state != Npc.State.DEFEATED) return tr("Erst muss sein Herzstein fallen.", "Its Heartstone must fall first.")
     cards.addLast(Card(tr("Übernommen", "Annexed"), n.annex(this, nowMs), CardKind.GOOD, "👑"))
     return null
 }
 
-/** Nach dem Sieg: Marionettenstaat – braucht einen Helden (den Vorboten) als Herrscher. */
-fun Game.puppetNpc(): String? {
-    val n = npc ?: return null
+/**
+ * Wer Marionettenkönig werden kann: Söldnerhelden zuerst, dann deine erfahrensten Kämpfer ab Rang Veteran.
+ * Der Vorbote nie – der Hauptheld bleibt bei dir bis zum Tod.
+ */
+fun Game.puppetHeroes(): List<Creature> = creatures
+    .filter { !it.isHerald && !it.allied && it.state != CreatureState.EXPEDITION && it.state != CreatureState.FUSION && (it.mercName != null || it.level >= 1) }
+    .sortedWith(compareByDescending<Creature> { it.mercName != null }.thenByDescending { it.xp })
+
+/** Ein Held verlässt den Bund für immer. */
+internal fun Game.giveAway(c: Creature) {
+    creatures.remove(c)
+    regroupBattalions()
+}
+
+/** Die Wahl nach dem Sieg über einen Kult: Marionettenstaat, Vernichtung oder Übernahme. */
+fun Game.npcChoice(n: Npc): Choice {
+    val heroes = puppetHeroes()
+    val puppet = if (heroes.isEmpty()) listOf(ChoiceOption(tr("Marionettenstaat", "Puppet state"),
+        tr("Braucht einen Helden als Marionettenkönig: einen Söldnerhelden oder einen Kämpfer ab Rang Veteran. Dein Vorbote bleibt bei dir.", "Needs a hero as puppet king: a mercenary hero or a fighter of Veteran rank or higher. Your herald stays with you."), "") { g -> g.puppetNpc(n, null) })
+    else heroes.take(3).map { h ->
+        val st = Npc.styleFor(h)
+        ChoiceOption(tr("Marionettenstaat unter ${h.name}", "Puppet state under ${h.name}"),
+            tr("Du verlierst ${h.name}: Er wird Marionettenkönig und dein Verbündeter. Er zahlt Steuern nach eigenem Ermessen und baut Verteidigung um die Treppe und gegen deine Feinde. Du steuerst ihn nicht. ${st.label}: ${st.info}",
+                "You lose ${h.name}, who becomes puppet king and your ally, pays taxes as they see fit and builds defences around the stairs and against your enemies. You do not control them. ${st.label}: ${st.info}"), "") { g -> g.puppetNpc(n, h) }
+    }
+    return Choice(Npc.CHOICE, tr("Der Herzstein ist zerstört", "The Heartstone is shattered"), n.name, "vorbote",
+        tr("${n.name} liegt am Boden. Was wird aus dem Neutrum? Die Treppe bleibt in jedem Fall stehen.", "${n.name} lies broken. What becomes of the Neutrum? The stairs remain in any case."),
+        puppet + listOf(
+            ChoiceOption(tr("Vernichtung", "Annihilation"),
+                tr("Alles wird platt gemacht. Das Land wird deins und ist normal bebaubar. Du birgst das 0,4-fache von allem Zerstörten.",
+                    "Everything is levelled. The land becomes yours and can be built on normally. You salvage 0.4× of everything destroyed."), "") { g -> g.destroyNpc(n) },
+            ChoiceOption(tr("Übernahme", "Annexation"),
+                tr("Das Land wird deins, mit allen Bauten, ${n.garrison} Einheiten und ${n.techs().size} Forschungen. Von den Völkern darf dort aber nur der ${n.faction.label} bauen.",
+                    "The land becomes yours with all buildings, ${n.garrison} units and ${n.techs().size} researches. Of all peoples, only the ${n.faction.label} may build there."), "") { g -> g.annexNpc(0L, n) },
+        ))
+}
+
+/** Nach dem Sieg: Marionettenstaat – kostet einen Helden, der dort Marionettenkönig wird. */
+fun Game.puppetNpc(n: Npc? = npc, hero: Creature? = puppetHeroes().firstOrNull()): String? {
+    if (n == null) return null
     if (n.state != Npc.State.DEFEATED) return tr("Erst muss sein Herzstein fallen.", "Its Heartstone must fall first.")
-    val c = champion ?: return tr("Du brauchst einen Helden als Herrscher – dein Vorbote fehlt.", "You need a hero as ruler – your herald is missing.")
+    val c = hero?.takeIf { it in puppetHeroes() } ?: return tr("Du brauchst einen Söldnerhelden oder einen Veteranen als Marionettenkönig.", "You need a mercenary hero or a veteran as puppet king.")
     cards.addLast(Card(tr("Marionettenstaat", "Puppet state"), n.makePuppet(this, c), CardKind.GOOD, "🎭"))
     return null
 }
 
-/** Nach dem Sieg: Vernichtung. Danach steht die Frage nach einem neuen Herzstein an ([allowNpcHeart]). */
-fun Game.destroyNpc(): String? {
-    val n = npc ?: return null
+/** Nach dem Sieg: Vernichtung – das Land ist sofort deins. Wer will, lässt später einen neuen Herzstein zu ([allowNpcHeart]). */
+fun Game.destroyNpc(n: Npc? = npc): String? {
+    if (n == null) return null
     if (n.state != Npc.State.DEFEATED) return tr("Erst muss sein Herzstein fallen.", "Its Heartstone must fall first.")
     cards.addLast(Card(tr("Vernichtung", "Annihilation"), n.destroy(this), CardKind.GOOD, "🔥"))
     return null
 }
 
-/** Nach der Vernichtung: neuen Herzstein zulassen (ja) oder das Gebiet selbst nehmen (nein). */
-fun Game.allowNpcHeart(allow: Boolean): String? {
-    val n = npc ?: return null
+/** Nach der Vernichtung: neuen Herzstein zulassen (ja, gibt das Land zurück) oder das Land endgültig behalten (nein). */
+fun Game.allowNpcHeart(allow: Boolean, n: Npc? = npc): String? {
+    if (n == null) return null
     if (n.state != Npc.State.RUINS) return tr("Darüber ist schon entschieden.", "That has already been decided.")
+    if (allow && n.cells(this).any { room[it] >= 0 || building[it] >= 0 || trap[it] >= 0 }) return tr("Dort steht schon etwas von dir.", "Something of yours already stands there.")
     cards.addLast(Card(if (allow) tr("Neuer Herzstein", "New Heartstone") else tr("Dein Land", "Your land"), n.decideHeart(this, allow), CardKind.INFO, "💎"))
     return null
 }
 
 /** Nach „Ja“ zum neuen Herzstein: deinen Helden (den Vorboten) als Herrscher einsetzen – ein Marionettenstaat entsteht. */
-fun Game.occupyNpcHeart(): String? {
-    val n = npc ?: return null
+fun Game.occupyNpcHeart(n: Npc? = npc): String? {
+    if (n == null) return null
     if (n.state != Npc.State.VACANT) return tr("Hier wartet kein leerer Herzstein.", "No empty Heartstone waits here.")
-    val c = champion ?: return tr("Du brauchst einen Helden – dein Vorbote fehlt.", "You need a hero – your herald is missing.")
-    cards.addLast(Card(tr("Herzstein besetzt", "Heartstone claimed"), n.occupy(this, Npc.Founder.PLAYER, c.name, Npc.styleOf(herald)), CardKind.GOOD, "💎"))
+    val c = puppetHeroes().firstOrNull() ?: return tr("Du brauchst einen Söldnerhelden oder einen Veteranen.", "You need a mercenary hero or a veteran.")
+    val st = Npc.styleFor(c)
+    giveAway(c)
+    cards.addLast(Card(tr("Herzstein besetzt", "Heartstone claimed"), n.occupy(this, Npc.Founder.PLAYER, c.name, st), CardKind.GOOD, "💎"))
     return null
 }
 
 /** Ein Geschenk an einen Marionettenstaat oder eine Freistatt: Gold gegen Loyalität, einmal pro Tag. */
-fun Game.giftNpc(): String? {
-    val n = npc ?: return null
+fun Game.giftNpc(n: Npc? = npc): String? {
+    if (n == null) return null
     if (n.state != Npc.State.PUPPET && n.state != Npc.State.NEUTRAL) return tr("Dort ist niemand, der Geschenke annimmt.", "No one there accepts gifts.")
     if (n.giftDay == day) return tr("Heute wurde schon ein Geschenk gebracht.", "A gift was already brought today.")
     if (gold < Npc.GIFT_GOLD) return tr("Dafür fehlt Gold (${Npc.GIFT_GOLD.toInt()}).", "Not enough gold (${Npc.GIFT_GOLD.toInt()}).")

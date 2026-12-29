@@ -87,7 +87,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         Music.init()
         setupWindow()
         game = loadGame() ?: Game()
-        startTemplate = Game(game.layoutSeed)
+        startTemplate = templateOf(game)
         screens = Screens(this)
 
         root = FrameLayout(this).apply { setBackgroundColor(Pal.BG0) }
@@ -398,15 +398,19 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         game.designs += screens.labDesigns()
     }
 
-    fun startNewGame(length: GameLength = GameLength.KURZ, difficulty: Difficulty = Difficulty.NORMAL) {
+    /** Die unberührte Karte eines Spiels, zum Vergleich für Grubbas Hinweise. */
+    private fun templateOf(g: Game) = Game(g.layoutSeed, soloNpcs = g.pvp?.takeIf { g.solo }?.soloNpcs ?: 0)
+
+    fun startNewGame(length: GameLength = GameLength.KURZ, difficulty: Difficulty = Difficulty.NORMAL, npcs: Int = 0) {
         if (Coop.active) leaveCoop()
         if (Pvp.active) leavePvp()
         foreignGame = false
-        game = Game().also { it.length = length; it.difficulty = difficulty }
+        game = Game(soloNpcs = npcs).also { it.length = length; it.difficulty = difficulty }
         screens.chosenHero()?.let { game.adoptHero(it) }
         syncDesigns()
         game.bringLabCreatures()
-        startTemplate = Game(game.layoutSeed)
+        startTemplate = templateOf(game)
+        gameView.focus(game.heartX - 0.5f, game.heartY - 3.5f)
         advisorQueue.clear()
         lastObjective = -1
         endShown = false
@@ -756,10 +760,10 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         game = own ?: Game()
         // Lässt sich ein vorhandener Stand nicht lesen, bleibt er liegen: Ein leeres Spiel darf ihn nicht ersetzen.
         foreignGame = own == null && prefs.contains("save")
-        startTemplate = Game(game.layoutSeed)
+        startTemplate = templateOf(game)
         endShown = false
         gameView.mode = Mode.Hand
-        if (pvp) gameView.focus(game.heartX + 0.5f, game.heartY - 3f)
+        if (pvp || game.pvp != null) gameView.focus(game.heartX + 0.5f, game.heartY - 3f)
         // Kein eigener Bund da: zum Titel, ohne das leere Spiel zu speichern
         if (!game.factionChosen) { inGame = false; showTitle() }
     }
@@ -797,7 +801,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         gameView.focus(game.heartX + 0.5f, game.heartY - 3f)
         sheet?.close()
         refreshPause()
-        toast(tr("PvP beginnt! Dein Gebiet liegt links, rechts davon das Neutrum.", "PvP begins! Your territory is on the left, the Neutrum lies to its right."))
+        toast(tr("PvP beginnt! Violett sind die Neutren der NPCs, die Pfeile am Rand führen hin.", "PvP begins! Purple marks the NPCs' Neutrums, the arrows at the edge lead there."))
         if (faction == null) screens.factionChoice()
     }
 

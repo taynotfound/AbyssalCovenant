@@ -51,13 +51,16 @@ class PvpTest {
     fun noMansLandSeparatesZonesAndRingsTheMap() {
         for (n in 2..4) {
             val l = PvpLayout(n, 0, 7L * n)
+            // Ein angebautes Neutrum grenzt mit Absicht direkt an seinen Spieler.
+            val joined = l.territories.flatMap { t -> l.attached(t.id).flatMap { listOf(t.id to it.id, it.id to t.id) } }.toSet()
+            assertTrue(joined.isNotEmpty())
             for (y in 0 until l.size) for (x in 0 until l.size) {
                 val id = l.zoneId(x, y)
                 if (id < 0) continue
                 // Mindestens fünf Felder Niemandsland zu jeder anderen Zone …
                 for (d in 1..PvpLayout.BAND) for ((a, b) in listOf(x + d to y, x to y + d)) {
                     val o = l.zoneId(a, b)
-                    assertTrue(o < 0 || o == id, "Zonen $id und $o zu nah bei $x,$y")
+                    assertTrue(o < 0 || o == id || (id to o) in joined, "Zonen $id und $o zu nah bei $x,$y")
                 }
                 // … und zum Rand der Karte.
                 assertTrue(x > PvpLayout.BAND && y > PvpLayout.BAND && x < l.size - 1 - PvpLayout.BAND && y < l.size - 1 - PvpLayout.BAND, "$x,$y am Rand")
@@ -172,8 +175,8 @@ class NpcTest {
         assertTrue(n.hallDone)
         // Nur in seinem Neutrum hat sich etwas geändert.
         // (Die Stollen zu den Gebieten liegen schon seit Spielbeginn offen.)
-        for (i in g.tiles.indices) if (g.npcDug[i] && g.tiles[i] != before[i]) assertTrue(n.home.contains(i % g.W, i / g.W))
-        for (i in g.tiles.indices) if (!n.home.contains(i % g.W, i / g.W) && g.tiles[i] != before[i]) {
+        for (i in g.tiles.indices) if (g.npcDug[i] && g.tiles[i] != before[i]) assertNotNull(g.npcAt(i % g.W, i / g.W))
+        for (i in g.tiles.indices) if (g.npcAt(i % g.W, i / g.W) == null && g.tiles[i] != before[i]) {
             assertTrue(g.own(i % g.W, i / g.W), "außerhalb seines Gebiets verändert: ${i % g.W},${i / g.W}")
         }
         // Seine Trupps brechen in seiner Halle auf und laufen durch den Stollen.
@@ -220,6 +223,9 @@ class NpcTest {
     @Test
     fun puppetNeedsAHeroAndHelpsInWaves() {
         val g = beaten(22)
+        g.creatures.removeAll { !it.isHerald }
+        assertNotNull(g.puppetNpc(), "der Vorbote steht nicht zur Wahl")
+        g.spawnCreature(Body.SCHLACKENHAND).xp = 100f
         assertNull(g.puppetNpc())
         assertEquals(Npc.State.PUPPET, g.npc!!.state)
         assertNotNull(g.npc!!.style)
@@ -257,6 +263,7 @@ class NpcTest {
     fun yourHeroMakesAPuppetWithLoyaltyMinusThirtyPlusPopularity() {
         val g = vacant(31)
         g.devotion = 60f
+        g.spawnCreature(Body.SCHLACKENHAND).xp = 100f
         assertNull(g.occupyNpcHeart())
         val n = g.npc!!
         assertEquals(Npc.State.PUPPET, n.state)
@@ -289,6 +296,7 @@ class NpcTest {
     fun loyaltyFollowsDevotionAndDecidesAllegiance() {
         val g = vacant(33)
         g.devotion = 40f
+        g.spawnCreature(Body.SCHLACKENHAND).xp = 100f
         assertNull(g.occupyNpcHeart())
         val n = g.npc!!
         assertEquals(10, n.loyalty)
@@ -315,16 +323,11 @@ class NpcTest {
     }
 
     @Test
-    fun stairsStandUntilEverythingIsResearched() {
-        val g = Game(15, pvpPlayers = 2)
-        assertNotNull(g.destroyStairs(g.stairX, g.stairY))
-        assertEquals(Tile.TREPPE, g.tiles[g.idx(g.stairX, g.stairY)])
-        g.techs += Tech.entries
-        assertNull(g.destroyStairs(g.stairX, g.stairY))
-        assertEquals(Tile.FLOOR, g.tiles[g.idx(g.stairX, g.stairY)])
-        // Alles erforscht wäre ein Technologiesieg – für den Wellentest zurücksetzen.
-        g.techs.clear()
-        g.startWave(); g.update(0.1f, 0L)
-        assertTrue(g.heroes.first { !it.npc }.y < g.gateY + 2f, "ohne Treppe wieder durchs Tor")
+    fun stairsAreIndestructible() {
+        val g = Game(5L, pvpPlayers = 2, pvpSeat = 0)
+        val stairs = g.tiles.indices.filter { g.tiles[it] == Tile.TREPPE }
+        assertTrue(stairs.isNotEmpty())
+        for (n in g.npcs) { n.heartHp = 0f; g.defeatNpc(n); g.destroyNpc(n) }
+        for (i in stairs) assertEquals(Tile.TREPPE, g.tiles[i])
     }
 }

@@ -141,6 +141,8 @@ class GameView(context: Context, private val host: Host) : View(context) {
         canvas.drawBitmap(low!!, null, lowDst, blitPaint)
         renderer.drawTexts(canvas, g, tile, camX, camY, shx, shy)
 
+        drawNpcMarkers(canvas, g)
+
         // Hinweisfelder des Beraters
         val tiles = host.highlightTiles()
         if (tiles.isNotEmpty()) {
@@ -312,8 +314,75 @@ class GameView(context: Context, private val host: Host) : View(context) {
         if (now - lastError > 1500) { lastError = now; host.toast(msg); Sfx.play(Sfx.S.DENY) }
     }
 
+    // ---------------------------------------------------------------- Wegweiser zu den Neutren
+
+    private val markerRects = ArrayList<Pair<RectF, de.taymaerz.abyssal.core.Npc>>()
+    private val mk = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val mkPath = android.graphics.Path()
+
+    private fun npcLine(n: de.taymaerz.abyssal.core.Npc): String {
+        val hp = tr("Herzstein ${n.heartHp.toInt()}", "Heartstone ${n.heartHp.toInt()}")
+        return when (n.state) {
+            de.taymaerz.abyssal.core.Npc.State.HOSTILE -> tr("${n.name}: feindlich, $hp. Angreifen im Zellen-Menü.", "${n.name}: hostile, $hp. Attack in the cells menu.")
+            de.taymaerz.abyssal.core.Npc.State.PUPPET -> tr("${n.name}: dein Marionettenstaat unter ${n.ruler}, Treue ${n.loyalty} %.", "${n.name}: your puppet state under ${n.ruler}, loyalty ${n.loyalty} %.")
+            else -> tr("${n.name}. Mehr im Zellen-Menü.", "${n.name}. More in the cells menu.")
+        }
+    }
+
+    /** Neutren außerhalb des Bilds bekommen am Rand einen Pfeil mit Entfernung, sichtbare ihren Namen über dem Herzstein. */
+    private fun drawNpcMarkers(c: Canvas, g: Game) {
+        markerRects.clear()
+        if (g.npcs.isEmpty()) return
+        val d = resources.displayMetrics.density
+        val top = host.viewportTop() + 26 * d; val bottom = host.viewportBottom() - 26 * d
+        val left = 26 * d; val right = width - 26 * d
+        val cx = width / 2f; val cy = (top + bottom) / 2f
+        for (n in g.npcs) {
+            if (n.yours) continue
+            val sx = (n.heartX + 0.5f) * tile - camX; val sy = (n.heartY + 0.5f) * tile - camY
+            val color = Renderer.ownerColor(if (n.state == de.taymaerz.abyssal.core.Npc.State.PUPPET) g.pvp!!.seat else Game.OWNER_NEUTRUM)
+            if (sx in 0f..width.toFloat() && sy in top - 26 * d..bottom + 26 * d) {
+                mk.textAlign = Paint.Align.CENTER; mk.textSize = 12f * d; mk.typeface = Pal.SANS_BOLD
+                val label = n.name
+                val half = mk.measureText(label) / 2 + 6 * d
+                val lx = sx.coerceIn(half + 2 * d, (width - half - 2 * d).coerceAtLeast(half + 2 * d)); val ly = sy - tile * 1.6f
+                mk.style = Paint.Style.FILL; mk.color = Color.argb(190, 16, 10, 20)
+                c.drawRoundRect(lx - half, ly - 13 * d, lx + half, ly + 5 * d, 6 * d, 6 * d, mk)
+                mk.color = color; c.drawText(label, lx, ly, mk)
+                continue
+            }
+            val dx = sx - cx; val dy = sy - cy
+            val k = kotlin.math.min(if (dx == 0f) Float.MAX_VALUE else (right - cx) / abs(dx), if (dy == 0f) Float.MAX_VALUE else (bottom - cy) / abs(dy))
+            var mx = (cx + dx * k).coerceIn(left, right); var my = (cy + dy * k).coerceIn(top, bottom)
+            // Liegen zwei Pfeile aufeinander, rückt der spätere zur Bildmitte hin weiter.
+            for (pass in 0 until 6) {
+                if (markerRects.none { abs(it.first.centerX() - mx) < 46 * d && abs(it.first.centerY() - my) < 46 * d }) break
+                if (mx <= left + 1 || mx >= right - 1) my += if (my > cy) -48 * d else 48 * d else mx += if (mx > cx) -48 * d else 48 * d
+            }
+            val r = 19 * d
+            val len = kotlin.math.hypot(dx, dy).coerceAtLeast(1f); val ux = dx / len; val uy = dy / len
+            mk.style = Paint.Style.FILL; mk.color = color
+            mkPath.reset()
+            mkPath.moveTo(mx + ux * r * 1.35f, my + uy * r * 1.35f)
+            mkPath.lineTo(mx - uy * r * 0.6f + ux * r * 0.75f, my + ux * r * 0.6f + uy * r * 0.75f)
+            mkPath.lineTo(mx + uy * r * 0.6f + ux * r * 0.75f, my - ux * r * 0.6f + uy * r * 0.75f)
+            mkPath.close(); c.drawPath(mkPath, mk)
+            mk.color = Color.argb(225, 16, 10, 20); c.drawCircle(mx, my, r, mk)
+            mk.style = Paint.Style.STROKE; mk.strokeWidth = 2 * d; mk.color = color; c.drawCircle(mx, my, r, mk)
+            Icons.draw(c, if (n.hostile) Icon.SKULL else Icon.HEART, mx, my - 4 * d, 15 * d)
+            mk.style = Paint.Style.FILL; mk.textAlign = Paint.Align.CENTER; mk.textSize = 10f * d; mk.typeface = Pal.SANS_BOLD; mk.color = Color.WHITE
+            c.drawText((len / tile).toInt().toString(), mx, my + 13 * d, mk)
+            markerRects += RectF(mx - 24 * d, my - 24 * d, mx + 24 * d, my + 24 * d) to n
+        }
+    }
+
     private fun tap(sx: Float, sy: Float) {
         val g = host.game
+        markerRects.firstOrNull { it.first.contains(sx, sy) }?.second?.let { n ->
+            focus(n.heartX + 0.5f, n.heartY + 0.5f)
+            host.toast(npcLine(n)); buzz(HapticFeedbackConstants.VIRTUAL_KEY); Sfx.play(Sfx.S.SELECT)
+            return
+        }
         val wx = worldX(sx); val wy = worldY(sy)
         val tx = wx.toInt(); val ty = wy.toInt()
         val err: String? = when (val m = mode) {
@@ -334,7 +403,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
             } else g.placeBuilding(tx, ty, m.type)
             is Mode.Trap -> g.placeTrap(tx, ty, m.type)
             is Mode.Cast -> g.castSpell(wx, wy, m.spell)
-            Mode.Demolish -> g.locked(tx, ty) ?: (if (g.inside(tx, ty) && g.tiles[g.idx(tx, ty)] == de.taymaerz.abyssal.core.Tile.TREPPE) g.destroyStairs(tx, ty) else run { g.demolish(tx, ty); null })
+            Mode.Demolish -> g.locked(tx, ty) ?: (if (g.inside(tx, ty) && g.tiles[g.idx(tx, ty)] == de.taymaerz.abyssal.core.Tile.TREPPE) tr("Die Treppe ist unzerstörbar.", "The stairs are indestructible.") else run { g.demolish(tx, ty); null })
             Mode.Hand -> { handTap(wx, wy, tx, ty); return }
             else -> null
         }
@@ -372,6 +441,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
         if (!g.inside(tx, ty)) return
         val i = g.idx(tx, ty)
         if (!g.own(tx, ty)) {
+            g.npcAt(tx, ty)?.let { n -> host.toast(npcLine(n)); return }
             val l = g.pvp
             val k = l?.rivalAt(tx, ty) ?: -1
             if (g.noMansLand(tx, ty)) {
@@ -395,7 +465,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
             g.building[i] >= 0 -> BuildingType.entries[g.building[i]].let { if (it.engine != null && host.openEngine(i)) return; if (!host.openBuilding(it)) host.toast("${it.label}: ${it.info}") }
             g.trap[i] >= 0 -> host.toast(TrapType.entries[g.trap[i]].let { tr("${it.label}: ${it.info} · Ladungen ${g.trapUses[i]}", "${it.label}: ${it.info} · Charges ${g.trapUses[i]}") })
             g.tiles[i] == de.taymaerz.abyssal.core.Tile.HEART -> host.toast(tr("Der Herzstein: ${g.heartHp.toInt()} Leben. Fällt er, ist alles verloren. Basis: ${g.baseLives} Aufbauten übrig, Integrität ${g.baseIntegrity.toInt()} %.", "The Heartstone: ${g.heartHp.toInt()} health. If it falls, all is lost. Base: ${g.baseLives} rebuilds left, integrity ${g.baseIntegrity.toInt()} %."))
-            g.tiles[i] == de.taymaerz.abyssal.core.Tile.TREPPE -> host.toast(if (g.canDestroyStairs()) tr("Die Treppe. Hier steigen die Wellen herauf. Du hast alles erforscht: Mit Abreißen lässt sie sich zum Einsturz bringen.", "The stairs. The waves climb up here. You have researched everything: demolish to collapse them.") else tr("Die Treppe. Hier steigen die Wellen herauf. Unzerstörbar, bis alle Forschungen deiner Fraktionen erforscht sind.", "The stairs. The waves climb up here. Indestructible until every research of your factions is complete."))
+            g.tiles[i] == de.taymaerz.abyssal.core.Tile.TREPPE -> host.toast(tr("Die Treppe. Hier steigen die Wellen herauf. Sie ist unzerstörbar.", "The stairs. The waves climb up here. They are indestructible."))
             g.tiles[i] == de.taymaerz.abyssal.core.Tile.GATE -> host.toast(tr("Das Oberwelttor. Hier kommt die Lichtwacht herein.", "The surface gate. This is where the Lightwatch comes in."))
             g.tiles[i] == de.taymaerz.abyssal.core.Tile.BRUECKE -> host.toast(tr("Eine Brücke über den See." + (if (g.road[i]) " Mit Straße: +20 % Tempo, +5 % Verteidigung." else ""), "A bridge across the lake." + (if (g.road[i]) " With a road: +20 % speed, +5 % defence." else "")))
             g.road[i] -> host.toast(tr("Straße: eigene Einheiten +20 % Tempo, +5 % Verteidigung.", "Road: own units +20 % speed, +5 % defence."))

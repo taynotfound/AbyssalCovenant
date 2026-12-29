@@ -215,7 +215,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         val waveText = when {
             g.victory -> tr("Sieg!", "Victory!")
             g.gameOver -> tr("Gefallen", "Fallen")
-            g.waveActive -> tr("${g.heroes.size + g.waveQueue.size} Helden", "${g.heroes.size + g.waveQueue.size} heroes")
+            g.waveActive -> tr("${g.heroes.size + g.waveQueue.size + g.stairQueue.size} Helden", "${g.heroes.size + g.waveQueue.size + g.stairQueue.size} heroes")
             g.secondsToWave >= 0 -> fmt(g.secondsToWave)
             else -> tr("Ruhe", "Calm")
         }

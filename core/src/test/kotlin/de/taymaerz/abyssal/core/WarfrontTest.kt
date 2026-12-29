@@ -55,7 +55,7 @@ class WarfrontTest {
         // Sie stehen in seiner Halle, nicht an deiner Treppe.
         assertTrue(squad.all { g.dist(it.x, it.y, n.stairX + 0.5f, n.stairY + 0.5f) < 2f })
         val before = squad.map { g.dist(it.x, it.y, g.heartX + 0.5f, g.heartY + 0.5f) }.average()
-        run(g, 15f)
+        run(g, 4f)
         val after = g.heroes.filter { it.npc }.map { g.dist(it.x, it.y, g.heartX + 0.5f, g.heartY + 0.5f) }.average()
         assertTrue(after < before, "squad should approach: $before -> $after")
     }
@@ -150,7 +150,7 @@ class WarfrontTest {
             assertEquals(Tile.HEART, g.tiles[g.idx(v.heartX, v.heartY)])
             assertTrue(g.npcLinked(v), "village ${v.seat} reachable")
         }
-        assertEquals(3, g.foes.size)
+        assertEquals(2 + PvpLayout.neutrumCount(3), g.foes.size, "zwei Dörfer und je Neutrum ein Kult")
         // Sie graben und wachsen wie Mitspieler.
         val dug = g.villages[0].dug
         run(g, 20f)

@@ -5,30 +5,32 @@ import kotlin.math.sqrt
 import kotlin.random.Random
 
 /**
- * Karte im Modus „Multiplayer PvP“ – für alle Spieler dieselbe, aus dem gemeinsamen Startwert:
+ * Karte mit Zonen – im Modus „Multiplayer PvP“ für alle Spieler dieselbe, aus dem gemeinsamen Startwert:
  *
  * - Jeder Spieler hat ein **Gebiet** mit so vielen Feldern wie die normale Karte ([Game.TW] × [Game.TH]),
- *   jedes **Neutrum** [NEUTRUM] × [NEUTRUM] Felder. Die Umrisse sind **frei geformt**: Ausbuchtungen hier,
- *   Einbuchtungen dort, die Felderzahl bleibt gleich.
- * - Zwischen je zwei Zonen liegt **Niemandsland**, mindestens [BAND] Felder breit. Ist alles gelegt, umschließt ein
- *   Quadrat aus Niemandsland die ganze Karte, und alles Freie darin wird ebenfalls Niemandsland.
- * - Pro Spieler kommt ein Gebiet und ein Neutrum dazu; ab zwei Spielern wird die Zahl der Neutren mal 1,5 genommen
- *   und abgerundet ([neutrumCount]: 2 Spieler → 3, 3 → 4, 4 → 6).
+ *   jedes **Neutrum** ist ein kleines Feld von [NEUTRUM] × [NEUTRUM]. Die Umrisse sind **frei geformt**.
+ * - Neutren sind **direkt an die Gebiete angebaut**: Je zwei Spieler bilden eine Reihe Neutrum–Gebiet–Neutrum–Gebiet–
+ *   Neutrum, ein einzelner Spieler am Ende Gebiet–Neutrum. Das ergibt genau die Regel „mal 1,5, abgerundet“
+ *   ([neutrumCount]: 2 Spieler → 3, 3 → 4, 4 → 6).
+ * - Zwischen den Reihen und um die ganze Karte liegt **Niemandsland**, mindestens [BAND] Felder breit.
  *
- * Die Zonen liegen in einem Raster, abwechselnd Gebiet und Neutrum (nach Sitz), so grenzt jedes Gebiet an Neutren.
+ * Im Einzelspiel ([soloNpcs] > 0) liegen 1–[MAX_SOLO] Neutren links und rechts am normalen Gebiet, ohne Niemandsland.
  */
-class PvpLayout(val players: Int, val seat: Int = 0, seed: Long = 0L) {
-    init { require(players in 1..MAX_PLAYERS && seat in 0 until players) }
+class PvpLayout(val players: Int, val seat: Int = 0, seed: Long = 0L, val soloNpcs: Int = 0) {
+    init { require(players in 1..MAX_PLAYERS && seat in 0 until players && soloNpcs in 0..MAX_SOLO && (soloNpcs == 0 || players == 1)) }
+
+    /** Einzelspiel mit angebauten Neutren (kein Mehrspieler). */
+    val solo: Boolean get() = soloNpcs > 0
 
     /** Kernrechteck einer Zone; [id] ist ihre Kennung in der Zonenkarte. */
     data class Rect(val x0: Int, val y0: Int, val x1: Int, val y1: Int, val id: Int = -1) {
         fun contains(x: Int, y: Int) = x in x0 until x1 && y in y0 until y1
     }
 
-    /** Seitenlänge der quadratischen Karte. */
+    /** Breite der Karte (im Mehrspieler zugleich ihre Höhe). */
     val size: Int
     val width: Int get() = size
-    val height: Int get() = size
+    val height: Int
     /** Gebiete nach Sitz. */
     val territories: List<Rect>
     /** Alle Neutren (gleiche Reihenfolge für alle Spieler). */
@@ -37,42 +39,68 @@ class PvpLayout(val players: Int, val seat: Int = 0, seed: Long = 0L) {
     private val mask: IntArray
 
     init {
-        val n = neutrumCount(players)
-        // Reihenfolge im Raster: Gebiet, Neutrum, Gebiet, Neutrum, … übrige Neutren hinten an.
-        val order = mutableListOf<Int>()
-        // Wer welchen Platz im Raster bekommt und wie die Neutren verteilt sind, wird je Partie ausgelost.
-        val shuffle = Random(seed xor 0x5EA75L)
-        val seats = (0 until players).shuffled(shuffle)
-        val ns = (0 until n).shuffled(shuffle)
-        for ((k, s) in seats.withIndex()) { order += s; if (k < n) order += NEUTRUM_ID + ns[k] }
-        for (k in players until n) order += NEUTRUM_ID + ns[k]
-        val cols = ceil(sqrt(order.size.toDouble())).toInt().coerceAtLeast(1)
-        val rows = (order.size + cols - 1) / cols
-        val cw = NEUTRUM + SPACING; val ch = Game.TH + SPACING
-        size = maxOf(cols * cw, rows * ch) + 2 * MARGIN
-        val gx = (size - cols * cw) / 2; val gy = (size - rows * ch) / 2
         val rects = HashMap<Int, Rect>()
-        for ((k, id) in order.withIndex()) {
-            val cx = gx + (k % cols) * cw + cw / 2; val cy = gy + (k / cols) * ch + ch / 2
+        val r = Random(seed xor 0x5A0E5L)
+        fun put(id: Int, x: Int, y: Int) {
             val (w, h) = if (id >= NEUTRUM_ID) NEUTRUM to NEUTRUM else Game.TW to Game.TH
-            rects[id] = Rect(cx - w / 2, cy - h / 2, cx - w / 2 + w, cy - h / 2 + h, id)
+            rects[id] = Rect(x, y, x + w, y + h, id)
+        }
+        val n = if (solo) soloNpcs else neutrumCount(players)
+        if (solo) {
+            // Erst die beiden unteren Plätze neben dem Herzstein, dann die oberen. Welche Seite zuerst, wird ausgelost.
+            val leftFirst = r.nextBoolean()
+            val hasLeft = leftFirst || n >= 2
+            val hasRight = !leftFirst || n >= 2
+            val tx = if (hasLeft) NEUTRUM else 0
+            size = tx + Game.TW + (if (hasRight) NEUTRUM else 0)
+            height = 2 * NEUTRUM
+            put(0, tx, 1)
+            for (k in 0 until n) {
+                val left = (k % 2 == 0) == leftFirst
+                put(NEUTRUM_ID + k, if (left) 0 else tx + Game.TW, if (k < 2) NEUTRUM else 0)
+            }
+        } else {
+            // Wer welchen Platz bekommt und wie die Neutren verteilt sind, wird je Partie ausgelost.
+            val shuffle = Random(seed xor 0x5EA75L)
+            val seats = (0 until players).shuffled(shuffle)
+            val ns = ArrayDeque((0 until n).shuffled(shuffle))
+            val rows = seats.chunked(2)
+            val rowW = { k: Int -> if (k == 2) 3 * NEUTRUM + 2 * Game.TW else NEUTRUM + Game.TW }
+            size = maxOf(rows.maxOf { rowW(it.size) }, rows.size * (Game.TH + SPACING) - SPACING) + 2 * MARGIN
+            height = size
+            var y = (size - rows.size * (Game.TH + SPACING) + SPACING) / 2
+            for (row in rows) {
+                var x = (size - rowW(row.size)) / 2
+                fun neutrum() { put(NEUTRUM_ID + ns.removeFirst(), x, y + ATTACH_Y); x += NEUTRUM }
+                if (row.size == 2) neutrum()
+                for (s in row) { put(s, x, y); x += Game.TW; neutrum() }
+                y += Game.TH + SPACING
+            }
         }
         territories = (0 until players).map { rects.getValue(it) }
         neutra = (0 until n).map { rects.getValue(NEUTRUM_ID + it) }
-        mask = IntArray(size * size) { NIEMAND }
-        val r = Random(seed xor 0x5A0E5L)
-        for (rect in territories + neutra) shape(rect, r)
+        mask = IntArray(size * height) { if (solo) OUTSIDE else NIEMAND }
+        // Erst alle Kernrechtecke, dann die Umrisse: So wächst keine Zone in ihre angebauten Nachbarn hinein.
+        for (q in territories + neutra) for (yy in q.y0 until q.y1) for (xx in q.x0 until q.x1) mask[yy * size + xx] = q.id
+        if (!solo) for (rect in territories + neutra) shape(rect, r)
     }
+
+    /** Die Neutren, die direkt an das Gebiet von Sitz [s] angebaut sind. */
+    fun attached(s: Int): List<Rect> = territories[s].let { t -> neutra.filter { touches(it, t) } }
+
+    private fun touches(a: Rect, b: Rect) = (a.x1 == b.x0 || b.x1 == a.x0) && a.y0 < b.y1 && b.y0 < a.y1
 
     /** Formt eine Zone frei: Buchten nach außen und innen, am Ende genau so viele Felder wie das Rechteck. */
     private fun shape(rect: Rect, r: Random) {
         val id = rect.id
         val target = (rect.x1 - rect.x0) * (rect.y1 - rect.y0)
-        for (y in rect.y0 until rect.y1) for (x in rect.x0 until rect.x1) mask[y * size + x] = id
+        val joined = (territories + neutra).filter { it.id != id && touches(it, rect) }
         val territory = id < NEUTRUM_ID
         // Was wegfallen darf: nur der äußere Saum – beim Gebiet nie die obere Reihe (Tor, Gang) und nie der Herzbereich.
         fun removable(x: Int, y: Int): Boolean {
             if (!rect.contains(x, y)) return true
+            // An der Naht zu einem angebauten Nachbarn bleibt der Rand stehen: Dort soll keine Lücke klaffen.
+            if (joined.any { x >= it.x0 - 2 && x < it.x1 + 2 && y >= it.y0 - 1 && y <= it.y1 }) return false
             val lx = x - rect.x0; val ly = y - rect.y0
             val w = rect.x1 - rect.x0; val h = rect.y1 - rect.y0
             val edge = lx < 2 || ly < 2 || lx >= w - 2 || ly >= h - 2
@@ -135,13 +163,15 @@ class PvpLayout(val players: Int, val seat: Int = 0, seed: Long = 0L) {
         fun pri(x: Int, y: Int) = Biome.noise(x * 0.22f, y * 0.22f, ns)
         fun balance() {
         var guard = 0
+        // Auf einer schnurgeraden Kante hat kein Feld zwei Nachbarn: Dann genügt einer.
+        var need = 2
         while (count != target && guard++ < 2_000) {
             var best = -1; var bestV = 0f
             for (y in rect.y0 - BULGE until rect.y1 + BULGE) for (x in rect.x0 - BULGE until rect.x1 + BULGE) {
                 if (!inReach(x, y)) continue
                 val i = y * size + x
                 val nb = zn(x, y)
-                if (count < target && mask[i] == NIEMAND && nb >= 2) {
+                if (count < target && mask[i] == NIEMAND && nb >= need) {
                     val v = pri(x, y) + nb * 0.3f
                     if (best < 0 || v > bestV) { best = i; bestV = v }
                 } else if (count > target && mask[i] == id && removable(x, y) && nb in 2..3) {
@@ -149,7 +179,8 @@ class PvpLayout(val players: Int, val seat: Int = 0, seed: Long = 0L) {
                     if (best < 0 || v > bestV) { best = i; bestV = v }
                 }
             }
-            if (best < 0) break
+            if (best < 0) { if (need == 2 && count < target) { need = 1; continue } else break }
+            need = 2
             if (count < target) { mask[best] = id; count++ } else { mask[best] = NIEMAND; count-- }
         }
         }
@@ -159,7 +190,7 @@ class PvpLayout(val players: Int, val seat: Int = 0, seed: Long = 0L) {
     }
 
     /** Kennung der Zone eines Felds ([NIEMAND] für Niemandsland, [OUTSIDE] außerhalb). */
-    fun zoneId(x: Int, y: Int): Int = if (x !in 0 until size || y !in 0 until size) OUTSIDE else mask[y * size + x]
+    fun zoneId(x: Int, y: Int): Int = if (x !in 0 until size || y !in 0 until height) OUTSIDE else mask[y * size + x]
 
     fun owns(rect: Rect, x: Int, y: Int) = zoneId(x, y) == rect.id
 
@@ -191,16 +222,20 @@ class PvpLayout(val players: Int, val seat: Int = 0, seed: Long = 0L) {
 
     companion object {
         /** Seitenlänge eines Neutrums. */
-        const val NEUTRUM = 28
+        const val NEUTRUM = 20
+        /** Ein Neutrum sitzt auf Höhe des Herzsteins am Gebiet: so viele Felder unter dessen Oberkante. */
+        const val ATTACH_Y = 16
+        /** Höchstzahl der NPCs im Einzelspiel. */
+        const val MAX_SOLO = 4
         const val MAX_PLAYERS = 4
         /** Mindestbreite des Niemandslands zwischen zwei Zonen. */
         const val BAND = 5
         /** Wie weit eine Zone über ihr Rechteck hinaus- oder hineinwächst. */
         const val BULGE = 3
-        /** Abstand der Kernrechtecke: Band plus beide Buchten. */
+        /** Abstand der Reihen: Band plus beide Buchten. */
         const val SPACING = BAND + 2 * BULGE
-        /** Rand um die Raster-Zellen: so bleibt der äußere Ring aus Niemandsland mindestens [BAND] breit. */
-        const val MARGIN = BAND + BULGE + 1 - SPACING / 2 + 1
+        /** Rand um die Reihen: so bleibt der äußere Ring aus Niemandsland mindestens [BAND] breit. */
+        const val MARGIN = BAND + BULGE + 1
         const val NIEMAND = -1
         const val OUTSIDE = -2
         const val NEUTRUM_ID = 100

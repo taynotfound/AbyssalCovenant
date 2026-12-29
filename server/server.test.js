@@ -257,6 +257,10 @@ test('PvP: Lobby, Start, Gebiete austauschen', () => withServer(async (call) => 
   assert.deepEqual(npc, { d: 250, v: 3, st: 'PUPPET', o: 1, r: 'R'.repeat(40), y: 'HANDEL', f: 'PLAYER' });
   [, v] = await call('POST', `/pvp/${host.code}/state`, { token: host.token, info: { npc: { d: 5, v: 4, st: 'BOOM' } } });
   assert.deepEqual(v.players[0].info.npc, { d: 5 }, 'unbekannter Zustand fällt weg');
+  [, v] = await call('POST', `/pvp/${host.code}/state`, { token: host.token, info: {
+    npcs: [{ k: 1, d: 9, v: 2, st: 'RUINS', o: 0 }, { k: 2, d: 3 }, { k: 0, d: 1 }, { k: 99, d: 1 }, null],
+  } });
+  assert.deepEqual(v.players[0].info.npcs, [{ k: 1, d: 9, v: 2, st: 'RUINS', o: 0 }, { k: 2, d: 3 }], 'je Neutrum ein Kult');
 
   await call('POST', `/pvp/${host.code}/close`, { token: mia.token });
   [, v] = await call('GET', `/pvp/${host.code}`);

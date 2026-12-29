@@ -58,6 +58,9 @@ class Particle(
 class Renderer {
     companion object {
         const val TP = 16
+        private val PLAYER_COLORS = intArrayOf(0xFF4F9BFF.toInt(), 0xFFFF5A4A.toInt(), 0xFF5FD068.toInt(), 0xFFFFD040.toInt())
+        /** Farbe eines Besitzers (siehe Game.ownerAt): Spieler 1–4 blau, rot, grün, gelb; Neutrum violett. */
+        fun ownerColor(o: Int): Int = if (o in PLAYER_COLORS.indices) PLAYER_COLORS[o] else 0xFFB070FF.toInt()
         fun hash(i: Int, k: Int = 0): Int {
             var x = i * 374761393 + k * 668265263 + 1442695041
             x = (x xor (x ushr 13)) * 1274126177
@@ -183,8 +186,27 @@ class Renderer {
     /** Was ein Feld im statischen Bild ausmacht – ändert es sich, wird das Feld (samt Nachbarn) neu gezeichnet. */
     private var sig = IntArray(0)
     private fun sigOf(g: Game, i: Int): Int =
-        g.tiles[i].ordinal + 32 * (g.room[i] + 1) + 32 * 128 * (g.rivalRoom[i] + 1) + (if (g.own(i % g.W, i / g.W)) 1 shl 30 else 0) +
+        g.tiles[i].ordinal + 32 * (g.room[i] + 1) + 32 * 128 * (g.rivalRoom[i] + 1) + (ownerCode(g, i) shl 20) + (if (g.own(i % g.W, i / g.W)) 1 shl 30 else 0) +
             (if (g.road[i]) 1 shl 29 else 0) + (if (g.pvp != null && !g.visible(i % g.W, i / g.W)) 1 shl 28 else 0)
+
+    private fun ownerCode(g: Game, i: Int): Int = if (g.pvp == null) 0 else when (val o = g.ownerAt(i % g.W, i / g.W)) { Game.OWNER_NONE -> 0; Game.OWNER_NEUTRUM -> 7; else -> 1 + o }
+
+    /** Jedes Feld trägt die Farbe seines Besitzers: ein leichter Hauch auf der Fläche, eine klare Linie an der Grenze. */
+    private fun ownerTint(g: Game, x: Int, y: Int) {
+        val o = g.ownerAt(x, y)
+        if (o == Game.OWNER_NONE) return
+        val col = ownerColor(o)
+        val r = Color.red(col); val gr = Color.green(col); val b = Color.blue(col)
+        fun edge(nx: Int, ny: Int) = !g.inside(nx, ny) || g.ownerAt(nx, ny) != o
+        val l = edge(x - 1, y); val t = edge(x, y - 1); val ri = edge(x + 1, y); val bo = edge(x, y + 1)
+        for (py in 0 until TP) for (px in 0 until TP) {
+            val k = (y * TP + py) * mw + x * TP + px
+            val line = (l && px == 0) || (t && py == 0) || (ri && px == TP - 1) || (bo && py == TP - 1)
+            val f = if (line) 0.8f else 0.13f
+            val p = pix[k]
+            pix[k] = Color.rgb((Color.red(p) * (1 - f) + r * f).toInt(), (Color.green(p) * (1 - f) + gr * f).toInt(), (Color.blue(p) * (1 - f) + b * f).toInt())
+        }
+    }
 
     private fun rebuild(g: Game) {
         // Die Karte ist im PvP größer als im normalen Spiel: Puffer und Bild wachsen mit.
@@ -258,6 +280,7 @@ class Renderer {
                 }
             }
         }
+        if (g.pvp != null) each { x, y, _ -> ownerTint(g, x, y) }
         // Nebel des Krieges (PvP): Was du nicht siehst, liegt im Dunkeln.
         if (g.pvp != null) each { x, y, _ ->
             if (!g.visible(x, y)) for (py in 0 until TP) for (px in 0 until TP) {
@@ -1232,7 +1255,7 @@ class Renderer {
             }
         }
         // Wachen des Kults in seiner Halle
-        g.npc?.guards?.forEach { gd -> drawables += gd.y to { drawHero(c, gd.look, time) } }
+        for (n in g.npcs) n.guards.forEach { gd -> drawables += gd.y to { drawHero(c, gd.look, time) } }
         for (v in g.villages) v.guards.forEach { gd -> drawables += gd.y to { drawHero(c, gd.look, time) } }
         g.guild.raid?.takeIf { it.phase != de.taymaerz.abyssal.core.RaidPhase.AWAY || it.goal >= 0 }?.members?.forEach { m ->
             if (m.hp > 0f) drawables += m.y to {
@@ -2396,8 +2419,8 @@ class Renderer {
             drawHeartAt(c, time, l.territories[s].x0 + Game.HEART_X, l.territories[s].y0 + Game.HEART_Y, v?.let { (it.heartHp / de.taymaerz.abyssal.core.Npc.HEART_HP).coerceIn(0f, 1f) } ?: 1f, "")
         } }
         drawNoMansLand(c, g, time)
-        g.npc?.takeIf { g.tiles[g.idx(it.heartX, it.heartY)] == de.taymaerz.abyssal.core.Tile.HEART }?.let {
-            drawHeartAt(c, time, it.heartX, it.heartY, 1f, if (it.state == de.taymaerz.abyssal.core.Npc.State.PUPPET) "" else "#cool")
+        for (it in g.npcs) if (g.tiles[g.idx(it.heartX, it.heartY)] == de.taymaerz.abyssal.core.Tile.HEART) {
+            drawHeartAt(c, time, it.heartX, it.heartY, (it.heartHp / de.taymaerz.abyssal.core.Npc.HEART_HP).coerceIn(0f, 1f), if (it.state == de.taymaerz.abyssal.core.Npc.State.PUPPET) "" else "#cool")
         }
     }
 
@@ -2735,8 +2758,8 @@ class Renderer {
         }
         val pulse = 0.92f + 0.08f * sin(time * 2f)
         lightAt(g.heartX + 0.5f, g.heartY + 0.3f, 5.5f * pulse, Pal.EMBER, 1f)
-        lightAt(g.gateX + 0.5f, 0.6f, 3.2f, col(0xFFFFF4C8), 0.9f)
-        g.npc?.takeIf { g.tiles[g.idx(it.heartX, it.heartY)] == de.taymaerz.abyssal.core.Tile.HEART }?.let { lightAt(it.heartX + 0.5f, it.heartY + 0.3f, 4.5f * pulse, Pal.VIOLET, 0.9f) }
+        lightAt(g.gateX + 0.5f, g.gateY + 0.6f, 3.2f, col(0xFFFFF4C8), 0.9f)
+        for (it in g.npcs) if (g.tiles[g.idx(it.heartX, it.heartY)] == de.taymaerz.abyssal.core.Tile.HEART) { lightAt(it.heartX + 0.5f, it.heartY + 0.3f, 4.5f * pulse, Pal.VIOLET, 0.9f) }
         for (i in g.tiles.indices) {
             val x = i % g.W; val y = i / g.W
             when {
