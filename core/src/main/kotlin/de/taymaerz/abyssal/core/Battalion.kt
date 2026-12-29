@@ -42,6 +42,23 @@ enum class BattalionAbility(
     val instant: Boolean get() = duration <= 0f
 }
 
+/** Auftrag eines Bataillons, vom Spieler umgeschaltet. */
+enum class Duty(private val labelRaw: String, private val infoRaw: String) {
+    ANGRIFF("Angriffs-Bataillon|Attack Battalion",
+        "Geht dem Feind entgegen, +10 % Schaden. Steigt nur auf Mauern, wenn ein Geschütz sonst leer bliebe. Bekommt nach den Helden zuerst Reittiere.|Goes to meet the enemy, +10 % damage. Climbs walls only when an engine would otherwise stand empty. First in line for mounts after the heroes."),
+    VERTEIDIGUNG("Verteidigungs-Bataillon|Defence Battalion",
+        "Bleibt beim Herzstein, besetzt zuerst die Mauern und nimmt dort 10 % weniger Schaden.|Stays near the Heartstone, is first to man the walls and takes 10 % less damage there.");
+    val label: String get() = bi(labelRaw)
+    val info: String get() = bi(infoRaw)
+
+    companion object {
+        /** So weit vom Herzstein kämpft ein Verteidigungs-Bataillon. */
+        const val HOLD = 12f
+        /** So nahe darf ihm ein Feind auch draußen nicht kommen. */
+        const val ALERT = 6f
+    }
+}
+
 /**
  * Ein Bataillon: ab [MIN] Einheiten des gleichen Typs schließen sie sich zusammen, mit [MAX] ist es voll.
  * Es kämpft in Formation (weniger Schaden, mehr Wucht, je stärker es ist), sammelt sich um seinen
@@ -58,6 +75,8 @@ class Battalion(val number: Int, val body: Body) {
     val members = mutableListOf<Int>()
     /** Fähigkeiten setzt das Bataillon von selbst ein, sobald Helden nahe sind. */
     var auto = true
+    /** Angriff oder Verteidigung; ohne Zutun greifen Frontkämpfer an, alle anderen verteidigen. */
+    var duty = if (body.stats.role == Role.FRONT) Duty.ANGRIFF else Duty.VERTEIDIGUNG
     val active = mutableMapOf<BattalionAbility, Float>()
     val cooldowns = mutableMapOf<BattalionAbility, Float>()
     /** Das gemeinsame Ziel, vom Bannerträger gewählt. */
@@ -93,7 +112,7 @@ class Battalion(val number: Int, val body: Body) {
     fun isActive(a: BattalionAbility) = (active[a] ?: 0f) > 0f
 
     fun toJson(): JSONObject = JSONObject().apply {
-        put("n", number); put("body", body.name); put("auto", auto); put("kills", kills)
+        put("n", number); put("body", body.name); put("auto", auto); put("duty", duty.name); put("kills", kills)
         put("m", JSONArray(members))
         put("cd", JSONObject().apply { cooldowns.filterValues { it > 0f }.forEach { (k, v) -> put(k.name, v.toDouble()) } })
     }
@@ -211,6 +230,26 @@ internal fun Game.battalionKill(c: Creature?) {
     }
 }
 
+/** Auftrag Angriff: mehr Wucht. */
+internal fun Game.dutyMight(c: Creature): Float = if (battalionOf(c)?.duty == Duty.ANGRIFF) 1.1f else 1f
+
+/** Auftrag Verteidigung: weniger Schaden nahe am Herzstein. */
+internal fun Game.dutyGuard(c: Creature): Float =
+    if (battalionOf(c)?.duty == Duty.VERTEIDIGUNG && dist(c.x, c.y, heartX + 0.5f, heartY + 0.5f) <= Duty.HOLD) 0.9f else 1f
+
+/** Ein Verteidigungs-Bataillon wartet am Herzstein, bis der Feind nahe genug ist. true: Zug erledigt. */
+internal fun Game.holdPost(c: Creature, dt: Float): Boolean {
+    if (heroes.isEmpty() || battalionOf(c)?.duty != Duty.VERTEIDIGUNG) return false
+    val hx = heartX + 0.5f; val hy = heartY + 0.5f
+    if (heroes.any { dist(it.x, it.y, hx, hy) <= Duty.HOLD || dist(it.x, it.y, c.x, c.y) <= maxOf(Duty.ALERT, c.range) }) return false
+    if (dist(c.x, c.y, hx, hy) > 4f) {
+        c.repath -= dt
+        if (c.repath <= 0f || c.path.isEmpty()) { c.repath = 1f; c.path = bfsPath(tileOf(c.x, c.y), idx(heartX, heartY - 2)) }
+        if (c.path.isNotEmpty() && moveAlong(c.path.first(), c.speed, dt, c.x, c.y) { x, y -> if (x != c.x) c.facing = if (x > c.x) 1f else -1f; c.x = x; c.y = y }) c.path = c.path.drop(1)
+    } else c.path = emptyList()
+    return true
+}
+
 /** Das gemeinsame Ziel: Mitglieder in Reichweite nehmen es statt eines eigenen. */
 internal fun Game.battalionTarget(c: Creature, mine: Hero): Hero {
     val b = battalionOf(c) ?: return mine
@@ -294,6 +333,7 @@ internal fun Game.readBattalions(a: JSONArray?) {
         val body = runCatching { Body.valueOf(o.getString("body")) }.getOrNull() ?: continue
         val b = Battalion(o.optInt("n", i + 1), body)
         b.auto = o.optBoolean("auto", true)
+        runCatching { Duty.valueOf(o.optString("duty")) }.getOrNull()?.let { b.duty = it }
         b.kills = o.optInt("kills", 0)
         o.optJSONArray("m")?.let { m -> for (k in 0 until m.length()) b.members += m.getInt(k) }
         o.optJSONObject("cd")?.let { cd -> for (k in cd.keys()) runCatching { b.cooldowns[BattalionAbility.valueOf(k)] = cd.getDouble(k).toFloat() } }

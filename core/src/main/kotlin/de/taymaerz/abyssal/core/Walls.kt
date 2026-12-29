@@ -191,15 +191,17 @@ internal fun Game.updateGarrison(dt: Float) {
         .sortedBy { it.second - (if (wallPart(it.first)?.crew == true) 4f else 0f) }.map { it.first }
     if (near.isEmpty()) { creatures.forEach(::release); return }
     val open = near.toHashSet()
-    for (c in creatures) if (c.post >= 0) { if (!c.fighting || c.post !in open || !open.remove(c.post)) release(c) }
+    for (c in creatures) if (c.post >= 0) { if (!c.fighting || c.post !in open || (battalionOf(c)?.duty == Duty.ANGRIFF && wallPart(c.post)?.crew != true) || !open.remove(c.post)) release(c) }
     val free = creatures.filter { it.fighting && it.post < 0 && !it.isHerald && it.stats.role != Role.STUETZE }.toMutableList()
     val melee = creatures.filter { it.fighting && !it.isHerald && it.stats.range < 2.2f }
     var meleeLeft = melee.size / Walls.MELEE_SHARE - melee.count { it.post >= 0 }
     for (i in near) {
         if (i !in open || free.isEmpty()) continue
         val x = i % W + 0.5f; val y = i / W + 0.5f
-        val c = free.filter { it.stats.range >= 2.2f || meleeLeft > 0 }
-            .minByOrNull { dist(it.x, it.y, x, y) + (if (it.stats.range < 2.2f) 20f else 0f) } ?: break
+        // Angriffs-Bataillone steigen nur an Geschütze und Pechnasen, und auch das nur, wenn sonst niemand da ist.
+        val crew = wallPart(i)?.crew == true
+        val c = free.filter { (it.stats.range >= 2.2f || meleeLeft > 0) && (crew || battalionOf(it)?.duty != Duty.ANGRIFF) }
+            .minByOrNull { dist(it.x, it.y, x, y) + (if (it.stats.range < 2.2f) 20f else 0f) - (when (battalionOf(it)?.duty) { Duty.VERTEIDIGUNG -> 10f; Duty.ANGRIFF -> -30f; null -> 0f }) } ?: continue
         val from = tileOf(c.x, c.y)
         if (from != i && bfsPath(from, i).isEmpty()) continue
         free -= c

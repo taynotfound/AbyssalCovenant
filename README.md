@@ -549,6 +549,26 @@ einem dauerhaften Vorteil. Du kannst es auch **jagen** (sofortige Beute) oder **
 | Kristallskorpion | Erdmittelpunktgestein | 20 Nahrung, 25 Essenz | Fusion 10 % billiger | 40 Essenz |
 | Eule der Tiefe | überall | 15 Nahrung, 10 Essenz | Forschung +6 % | 10 Essenz |
 
+## Reittiere und Aufträge
+
+- **Reittierhort** (ab 9 Feldern, 5 Basalt und 4 Gold je Feld): brütet alle 25 s zufällig eines von fünf Tieren des eigenen
+  Volks (20 Nahrung, 8 Gold). Je drei Felder ein Platz; warten schon zwei Tiere ohne Reiter, ruht die Brut.
+- **140 Arten**, fünf je Fraktion, in 16 Tierformen: vom Stollenwarg des Bundes bis zum Wirtshausdackel der Bayern.
+
+  | Wesen | Wirkung |
+  |---|---|
+  | flink | +45 % Tempo, +5 % Leben |
+  | stürmisch | +30 % Tempo, +12 % Schaden, +5 % Leben |
+  | zäh | +15 % Tempo, +30 % Leben |
+  | wild | +20 % Tempo, +18 % Schaden |
+
+- **Aufsitzen geschieht von selbst**, in dieser Reihenfolge: Hauptheld, Söldnerhelden, Angriffs-Bataillone,
+  Verteidigungs-Bataillone, alle übrigen. Braucht ein Höherer ein Tier, gibt der Niedrigste seines ab (nicht im Kampf).
+  Fällt der Reiter, geht das Tier an den Nächsten. Belagerungsgerät, Sagenwesen und Einheiten auf vier Beinen reiten nicht.
+- **Auftrag je Bataillon** (Umschalter im Kreaturen-Menü): **Angriffs-Bataillon** (+10 % Schaden, geht dem Feind entgegen)
+  oder **Verteidigungs-Bataillon** (bleibt im Umkreis von 12 Feldern um den Herzstein, besetzt zuerst Mauern, dort −10 %
+  Schaden). Bei den Zellen wählt ein Knopf die Angriffs-Bataillone für einen Feldzug aus.
+
 ## Bataillone
 
 Ab **3 Einheiten des gleichen Typs** schließen sie sich zu einem **Bataillon** zusammen, mit **9** ist es voll (ein 3×3-Block,

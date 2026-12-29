@@ -771,6 +771,10 @@ kTUTTTTTTTTTTUTk
     fun top(name: String): Int = tops.getOrPut(name) { grid(name).let { g -> g.indices.first { y -> g[y].any { it != '.' } } } }
     private val tops = HashMap<String, Int>()
 
+    /** Zeile, in der die Satteldecke (R) eines Reittiers beginnt. */
+    fun saddle(name: String): Int = saddles.getOrPut(name) { Bestiary.saddleRow(name) }
+    private val saddles = HashMap<String, Int>()
+
     /** Augen einer Figur: gelbe Pixel in der oberen Hälfte (für Wesenszüge, die die Augen färben). */
     fun eyes(name: String): List<Pair<Int, Int>> = eyeCache.getOrPut(name) {
         val g = grid(name)

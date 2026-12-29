@@ -1334,6 +1334,7 @@ class Renderer {
             // Wer die Mauer bemannt, steht oben auf dem Wehrgang.
             if (cr.posted) drawables += (cr.y + 0.6f) to { drawCreature(c, cr, cr.x, cr.y - (if (g.wallPart(cr.post)?.tower == true) 0.95f else 0.5f), 1f, time) }
             else drawables += cr.y to { drawCreature(c, cr, cr.x, cr.y, 1f, time) }
+        drawStable(c, g, time, drawables)
         // Söldner auf Raubzug: echte Truppen der Gilde, mit einer goldenen Münze über dem Kopf
         // Eigener Feldzug gegen den Kult: mit einem roten Banner über dem Kopf
         g.sortie?.members?.forEach { m ->
@@ -1422,12 +1423,17 @@ class Renderer {
             val banner = g.bannerOf(b) ?: continue
             if (banner.state != CreatureState.AKTIV) continue
             val fc = b.body.faction.color
-            val bx = snap(banner.x + 0.28f); val by = snap(banner.y - 0.95f)
+            val bx = snap(banner.x + 0.28f); val by = snap(banner.y - (if (banner.mount != null && !banner.posted) 1.45f else 0.95f))
             // Stange
             for (k in 0 until 11) pixel(c, bx, by + k * P, 0xFF5A4030.toInt())
             // Fahne, leicht wehend
             val wave = if (sin(time * 4f + b.number) > 0f) P else 0f
             for (yy in 0 until 5) for (xx in 1 until 7) pixel(c, bx + xx * P, by + yy * P + (if (xx > 3) wave else 0f), if (yy == 0 || yy == 4) Renderer.withAlpha(fc, 255) else fc)
+            // Auftrag: rotes Schwert (Angriff) oder blauer Schild (Verteidigung) an der Mastspitze
+            val att = b.duty == de.taymaerz.abyssal.core.Duty.ANGRIFF
+            val dc = if (att) Pal.DANGER else Pal.BLUE
+            if (att) { for (k in 1..4) pixel(c, bx, by - k * P, dc); pixel(c, bx - P, by - P, dc); pixel(c, bx + P, by - P, dc) }
+            else { for (k in -1..1) { pixel(c, bx + k * P, by - 4 * P, dc); pixel(c, bx + k * P, by - 3 * P, dc) }; pixel(c, bx, by - 2 * P, dc) }
             // Pips: ein Punkt je Einheit, gold bei vollem Bataillon
             for (k in 0 until b.size) pixel(c, bx + (1 + k % 4) * P + P * 0.5f, by + (1 + k / 4) * P * 1.5f, if (b.full) Pal.GOLD else 0xFFFFFFFF.toInt())
             val act = b.active.keys.firstOrNull() ?: continue
@@ -2004,12 +2010,55 @@ class Renderer {
         }
     }
 
+    private var mountedPass = false
+
+    /** Reiter und Reittier: das Tier läuft, der Reiter wippt mit und schlägt vom Sattel aus zu. */
+    private fun drawRider(c: Canvas, cr: Creature, m: de.taymaerz.abyssal.core.MountKind, x: Float, y: Float, s: Float, time: Float) {
+        val moving = cr.path.isNotEmpty()
+        val phase = ((time * 8f + cr.id * 0.7f).toInt()) and 3
+        val bob = if (moving) (if (phase and 1 == 1) P else 0f) else if (sin(time * 2f + cr.id) > 0.6f) P else 0f
+        val ms = s * MOUNT_SCALE
+        shadow(c, x, y + 0.4f * s, 0.46f * s)
+        val back = Sprites.saddle(mountSpriteName(m))
+        // Sattelhöhe: Beine des Reiters verschwinden hinter dem Rücken des Tiers.
+        val lift = (15 - back) * P * ms - 1.5f * P * s
+        val dir = if (cr.facing < 0) -1f else 1f
+        drawCreature(c, cr, x - dir * P * s, y - lift - bob, s, time)
+        val lunge = if (cr.attackAnim > 0.06f) dir * P else 0f
+        val name = mountSpriteName(m) + if (moving) (when (phase) { 0 -> "#step1"; 2 -> "#step2"; else -> "" }) else ""
+        unit(c, name, x + lunge, y + 0.42f * s - (if (moving) bob * 0.5f else 0f), cr.facing < 0, ms)
+    }
+
+    /** Reittiere ohne Reiter stehen im Hort, jedes auf seinem Platz. */
+    private fun drawStable(c: Canvas, g: Game, time: Float, drawables: MutableList<Pair<Float, () -> Unit>>) {
+        val free = g.mounts.filter { it.rider < 0 }
+        if (free.isEmpty()) return
+        val tiles = g.room.indices.filter { g.room[it] == RoomType.REITTIERHORT.ordinal && g.building[it] < 0 }
+        if (tiles.isEmpty()) return
+        for ((n, m) in free.withIndex()) {
+            val i = tiles[(n * 4 + 1) % tiles.size]
+            val x = i % g.W + 0.5f; val y = i / g.W + 0.5f
+            drawables += y to {
+                shadow(c, x, y + 0.4f, 0.42f)
+                val hop = if ((time + n * 1.3f) % 3.7f < 0.2f) P else 0f
+                unit(c, mountSpriteName(m.kind), x, y + 0.42f - hop, sin(time * 0.4f + n * 2f) > 0f, MOUNT_SCALE)
+            }
+        }
+    }
+
     fun drawCreature(c: Canvas, cr: Creature, x: Float, y: Float, s0: Float, time: Float, held: Boolean = false) {
         // Stufe 3 steht ein Stück größer da (18 statt 16 Kunstpixel), Belagerungsgerät ausgenommen
         val scale = if (cr.body.tier == 3 && cr.body.stats.role != de.taymaerz.abyssal.core.Role.BELAGERER) s0 * 1.125f else s0
+        // Im Sattel: erst der Reiter, davor das Tier, das seine Beine verdeckt.
+        val steed = cr.mount?.takeIf { !cr.posted && !held && cr.state == CreatureState.AKTIV }
+        if (steed != null && !mountedPass) {
+            mountedPass = true
+            try { drawRider(c, cr, steed, x, y, s0, time) } finally { mountedPass = false }
+            return
+        }
         val base = creatureSprite(cr)
         // Blödsinn im Leerlauf: alle paar Sekunden schaut die Kreatur zur anderen Seite.
-        val idle = cr.path.isEmpty() && cr.attackAnim <= 0.06f && !held
+        val idle = cr.path.isEmpty() && cr.attackAnim <= 0.06f && !held && !mountedPass
         val bony = base.startsWith("skelett") || cr.body.faction == de.taymaerz.abyssal.core.Faction.UNTOTE || cr.body.faction == de.taymaerz.abyssal.core.Faction.GRAB
         val gag = if (idle && cr.craft == null && cr.state != CreatureState.VERWUNDET) creatureGag(cr, time, bony) else null
         val lookAround = gag == null && idle && ((time * 0.31f + cr.id * 0.37f) % 3.4f) < 0.5f
@@ -2025,7 +2074,7 @@ class Renderer {
             return
         }
         val gm = geo[cr.body] ?: defaultGeo
-        val moving = cr.path.isNotEmpty() || held
+        val moving = (cr.path.isNotEmpty() && !mountedPass) || held
         val attacking = cr.attackAnim > 0.06f
         var (frame, lift) = when {
             attacking -> (if (cr.body == Body.SCHLACKENHAND || (cr.body == Body.VORBOTE && heraldLook == Body.VORBOTE)) "schlacke#hot" else suffix(base, "_a").let { if (Sprites.has(it)) it else "$base#lunge" }) to 0f
@@ -2147,7 +2196,7 @@ class Renderer {
         }
         val lunge = if (attacking) (cr.facing * 2 * P) else 0f
         val legendary = cr.body.tier == 4
-        if (!held) shadow(c, x, y + 0.36f * scale, if (legendary) 0.4f * scale else 0.3f * scale)
+        if (!held && !mountedPass) shadow(c, x, y + 0.36f * scale, if (legendary) 0.4f * scale else 0.3f * scale)
         if (legendary) {
             // Sagenhafter Schein: ein weiter, pulsierender Ring in der Farbe des Wesens und Funken darum.
             val r = if (sin(time * 2.2f + cr.id) > 0f) 11 else 12
@@ -2966,6 +3015,12 @@ private val OWN_LOOKS = mapOf(
     Body.LEG_EINHORN to "leg_einhorn", Body.LEG_DSCHINN to "leg_dschinn", Body.LEG_PHOENIX to "leg_phoenix",
     Body.LEG_LEVIATHAN to "leg_leviathan", Body.VORBOTE to "vorbote", Body.UEBERLAEUFER to "ueberlaeufer",
 )
+
+/** Reittiere sind etwas größer als ihre Reiter. */
+private const val MOUNT_SCALE = 1.25f
+
+/** Bild eines Reittiers samt Fellfarbe. */
+internal fun mountSpriteName(m: de.taymaerz.abyssal.core.MountKind): String = "mt_${m.look}#sk${m.skin}"
 
 /** Schmuck der sechs Grundräume im Stil des Volks (der Bund und Völker ohne eigenes Bild: Ei, Pilz, Gold …). */
 internal fun baseProp(f: de.taymaerz.abyssal.core.Faction, room: RoomType): String {

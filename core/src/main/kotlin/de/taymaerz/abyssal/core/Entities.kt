@@ -78,6 +78,9 @@ class Creature(val id: Int, val body: Body) {
     @Transient var post = -1
     @Transient var posted = false
 
+    /** Das Reittier unter dem Sattel (vom Spiel gesetzt, siehe [Mounts]). */
+    @Transient var mount: MountKind? = null
+
     val level: Int get() = Veterancy.level(xp)
     val rankName: String get() = Veterancy.names[level]
     private val levelMult: Float get() = 1f + 0.12f * level
@@ -89,9 +92,9 @@ class Creature(val id: Int, val body: Body) {
         if (aspects.isNotEmpty()) append(tr(" mit ", " with ")).append(aspects.joinToString(", ") { it.label })
     }
 
-    val maxHp: Float get() = (stats.hp + (craft?.itemHp ?: 0f) + (if (Aspect.HORNSCHAEDEL in aspects) 25f else 0f)) * (1f + gift(GiftKind.LEBEN)) * levelMult * hpMult * upHp * hybridHp
+    val maxHp: Float get() = (stats.hp + (craft?.itemHp ?: 0f) + (if (Aspect.HORNSCHAEDEL in aspects) 25f else 0f)) * (1f + gift(GiftKind.LEBEN)) * levelMult * hpMult * upHp * hybridHp * (mount?.trait?.hp ?: 1f)
     val armor: ArmorClass get() = if (Aspect.HORNSCHAEDEL in aspects) ArmorClass.SCHWER else stats.armor
-    val speed: Float get() = (stats.speed + (if (Aspect.ASCHENSCHWINGEN in aspects) 0.6f else 0f)) * speedMult * upSpeed *
+    val speed: Float get() = (stats.speed + (if (Aspect.ASCHENSCHWINGEN in aspects) 0.6f else 0f)) * speedMult * upSpeed * (mount?.trait?.speed ?: 1f) *
         (1f + gift(GiftKind.FLINK) + (craft?.itemSpd ?: 0f)).coerceAtLeast(0.3f)
     val damageType: DamageType get() = when {
         Aspect.FLAMMENMAUL in aspects -> DamageType.FEUER
@@ -107,6 +110,7 @@ class Creature(val id: Int, val body: Body) {
     ) + upRange + (if (onWall) Defenses.WALL_RANGE else 0f)
     val attack: Float get() {
         var a = stats.attack + (craft?.itemAtk ?: 0f)
+        if (!posted) a *= mount?.trait?.damage ?: 1f // oben auf der Mauer bleibt das Tier unten
         a *= 1f + gift(GiftKind.WUCHT) + gift(GiftKind.FEUER) + gift(GiftKind.DUNKEL)
         if (Aspect.KLAUEN in aspects) a += 6f
         if (Aspect.FLAMMENMAUL in aspects) a += 4f

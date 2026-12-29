@@ -56,6 +56,7 @@ object SaveGame {
         o.put("heraldLevel", g.herald.level); o.put("heraldXp", g.herald.xp.toDouble())
         o.put("heraldSpawn", g.herald.spawnTimer.toDouble())
         o.put("heroSheet", g.herald.toJson())
+        o.put("mounts", g.mountsJson()); o.put("mountTimer", g.mountTimer.toDouble())
         o.put("battalions", JSONArray(g.battalions.map { it.toJson() }))
         o.put("wilds", g.wildsJson())
         o.put("pets", JSONArray(g.pets.map { it.name }))
@@ -358,6 +359,8 @@ object SaveGame {
         }
         g.applyUnitUpgrades()
         g.readBattalions(o.optJSONArray("battalions")?.takeIf { it.length() <= MAX_LIST })
+        g.mountTimer = o.optDouble("mountTimer", 0.0).toFloat()
+        g.readMounts(o.optJSONArray("mounts")?.takeIf { it.length() <= MAX_LIST })
         g.readWilds(o.optJSONArray("wilds")?.takeIf { it.length() <= MAX_LIST })
         g.readWorks(o.optJSONObject("works"))
         g.designs.clear()

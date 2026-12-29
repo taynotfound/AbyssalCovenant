@@ -203,7 +203,9 @@ enum class RoomType(
     KRUEMELPLATZ("Krümelplatz|Crumb Square", 0xFF9AA0B0.toInt(), "🍞", 3, 0, false, "Erzeugt Brotkrumen (Nahrung)|Produces breadcrumbs (food)", Faction.TAUBEN),
     NEKTARGARTEN("Nektargarten|Nectar Garden", 0xFFD06090.toInt(), "🌸", 3, 0, false, "Erzeugt Nektar (Nahrung)|Produces nectar (food)", Faction.LIEBESWESEN),
     MAISFELD("Maisfeld|Maize Field", 0xFF2FA082.toInt(), "🌽", 3, 0, false, "Erzeugt Mais (Nahrung)|Produces maize (food)", Faction.LATEINAMERIKA),
-    BREZNSTUBE("Breznstube|Pretzel Parlour", 0xFFC8A050.toInt(), "🥨", 3, 0, false, "Erzeugt Brezn (Nahrung)|Produces pretzels (food)", Faction.BAYERN);
+    BREZNSTUBE("Breznstube|Pretzel Parlour", 0xFFC8A050.toInt(), "🥨", 3, 0, false, "Erzeugt Brezn (Nahrung)|Produces pretzels (food)", Faction.BAYERN),
+    /** Brütet Reittiere des eigenen Volks (siehe [Mounts]). Am Ende, weil Spielstände die Reihenfolge speichern. */
+    REITTIERHORT("Reittierhort|Mount Brood", 0xFFB8864A.toInt(), "🐎", 5, 4, false, "Brütet Reittiere, auf die Einheiten von selbst steigen|Breeds mounts that units ride by themselves");
     val label: String get() = bi(labelRaw)
     val info: String get() = bi(infoRaw)
 }

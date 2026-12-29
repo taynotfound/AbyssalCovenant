@@ -682,7 +682,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
 
     fun roomIcon(t: de.taymaerz.abyssal.core.RoomType?): Icon = when (t) {
         null -> Icon.TRASH
-        de.taymaerz.abyssal.core.RoomType.BRUT -> Icon.EGG
+        de.taymaerz.abyssal.core.RoomType.BRUT, de.taymaerz.abyssal.core.RoomType.REITTIERHORT -> Icon.EGG
         de.taymaerz.abyssal.core.RoomType.FARM -> Icon.MUSHROOM
         de.taymaerz.abyssal.core.RoomType.SCHATZ -> Icon.GOLD
         de.taymaerz.abyssal.core.RoomType.WERKSTATT -> Icon.ANVIL

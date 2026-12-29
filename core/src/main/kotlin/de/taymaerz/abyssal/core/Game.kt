@@ -281,6 +281,9 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     var heraldEvents = 0
     /** Bataillone: ab 4 gleichen Einheiten, voll mit 8 (siehe [Battalion]). */
     val battalions = mutableListOf<Battalion>()
+    /** Alle Reittiere, im Hort und unter Reitern. */
+    val mounts = mutableListOf<Mount>()
+    internal var mountTimer = 0f
     internal val battalionIndex = HashMap<Int, Battalion>()
     var battalionEvents = 0
     internal var battalionRegroup = 0f
@@ -2131,6 +2134,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             }
         }
 
+        mountSecond()
+
         // Verletzungen aus Expeditionen und Expeditionsende
         creatures.filter { it.state == CreatureState.VERWUNDET && it.injuredUntilMs > 0 && nowMs >= it.injuredUntilMs }.forEach {
             it.injuredUntilMs = 0; it.state = CreatureState.AKTIV; it.hp = it.maxHp
@@ -2642,6 +2647,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (c.attackAnim > 0) c.attackAnim -= dt
         if (c.isHerald && followOrders(c, dt)) return
         if (c.post >= 0 && manWall(c, dt)) return
+        if (holdPost(c, dt)) return
         if (heroes.isEmpty()) {
             c.hp = min(c.maxHp, c.hp + 5f * dt)
             // Bataillone sammeln sich um ihren Bannerträger, sonst gemütlich umherstreifen
@@ -2729,7 +2735,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     internal fun hitMight(c: Creature): Float {
         val ember = if (faction.systemKind == FactionSystem.EMBER) 1f + factionMeter * 0.0025f else 1f
         return (if (fanatic) 1.2f else 1f) * (1f + mods.creatureDamage + (if (hasBoon(Boon.BLUTDURST)) 0.15f else 0f)) *
-            (if (c.frenzy > 0) 1.3f else 1f) * ember * packBonus(c) * cryBonus(c, 1.3f) * battalionMight(c) * aquaticMight(c)
+            (if (c.frenzy > 0) 1.3f else 1f) * ember * packBonus(c) * cryBonus(c, 1.3f) * battalionMight(c) * dutyMight(c) * aquaticMight(c)
     }
 
     /** Kriegsruf des Helden: Faktor [f] für alle Kreaturen in seiner Nähe. */
@@ -2819,7 +2825,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
 
     internal fun damageCreature(c: Creature, amount: Float, type: DamageType, source: Hero?) {
         if (rng.nextFloat() < c.dodge) return
-        val dmg = amount * (1f - (c.craft?.guard ?: 0f)) * DamageTable.factor(type, c.armor) * defenseShield(c.x, c.y) * biomeAt(c.x, c.y).damage(type) * strategistShield(c) * battalionGuard(c) * (if (c.isHerald && herald.stone > 0f) 0.4f else 1f) * (if (onRoad(c.x, c.y)) 0.95f else 1f) / (1f + mods.creatureArmor) * (if (c.onWall) Defenses.WALL_COVER else 1f) * (if (c.posted && wallPart(c.post) == WallPart.HURDE) Walls.HURDE_COVER else 1f)
+        val dmg = amount * (1f - (c.craft?.guard ?: 0f)) * DamageTable.factor(type, c.armor) * defenseShield(c.x, c.y) * biomeAt(c.x, c.y).damage(type) * strategistShield(c) * battalionGuard(c) * dutyGuard(c) * (if (c.isHerald && herald.stone > 0f) 0.4f else 1f) * (if (onRoad(c.x, c.y)) 0.95f else 1f) / (1f + mods.creatureArmor) * (if (c.onWall) Defenses.WALL_COVER else 1f) * (if (c.posted && wallPart(c.post) == WallPart.HURDE) Walls.HURDE_COVER else 1f)
         c.hp -= dmg
         if (c.hp <= 0f && battalionUnbreakable(c)) c.hp = 1f
         if (c.hp <= 0f && c.isHerald) {

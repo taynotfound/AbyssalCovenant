@@ -110,6 +110,12 @@ import de.taymaerz.abyssal.core.HeroTrait
 import de.taymaerz.abyssal.core.HeroDesign
 import de.taymaerz.abyssal.core.Battalion
 import de.taymaerz.abyssal.core.BattalionAbility
+import de.taymaerz.abyssal.core.Duty
+import de.taymaerz.abyssal.core.Mounts
+import de.taymaerz.abyssal.core.assignMounts
+import de.taymaerz.abyssal.core.battalionOf
+import de.taymaerz.abyssal.core.mountBroodBlock
+import de.taymaerz.abyssal.core.mountCap
 import de.taymaerz.abyssal.core.bannerOf
 import de.taymaerz.abyssal.core.useBattalionAbility
 import de.taymaerz.abyssal.core.tameWild
@@ -282,7 +288,7 @@ class Screens(private val a: MainActivity) {
 
     private fun buildingPreview(b: BuildingType) = worldPreview(19f) { c, t -> pr.drawBuilding(c, 0.5f, 0.5f, b, t) }
 
-    private fun creaturePreview(cr: Creature) = worldPreview(17f) { c, t -> pr.drawCreature(c, cr, 0.5f, 0.5f, 1f, t) }
+    private fun creaturePreview(cr: Creature) = worldPreview(if (cr.mount != null) 24f else 17f) { c, t -> pr.drawCreature(c, cr, 0.5f, if (cr.mount != null) 0.72f else 0.5f, 1f, t) }
 
     private fun bodyPreview(b: Body) = creaturePreview(Creature(0, b))
 
@@ -523,14 +529,18 @@ class Screens(private val a: MainActivity) {
 
     private var creatureTab = 0
 
+    /** Tipp auf den Reittierhort: eigener Reiter im Kreaturen-Menü. */
+    fun openMounts() { creatureTab = 3; creatures() }
+
     fun creatures() {
         open(Dock.CREATURES) { s ->
             s.header(Icon.CREATURE, tr("Kreaturen", "Creatures"), tr("${g.creatures.size} Kreaturen · ${g.food.toInt()} ${g.faction.food}", "${g.creatures.size} creatures · ${g.food.toInt()} ${g.faction.food}"))
-            s.setTabs(listOf(tr("Schar", "Horde"), tr("Fusion", "Fusion"), tr("Brut", "Brood"), tr("Aufwertung", "Upgrades")), creatureTab) { creatureTab = it; refresh(); s.scrollToTop() }
+            s.setTabs(listOf(tr("Schar", "Horde"), tr("Fusion", "Fusion"), tr("Brut", "Brood"), tr("Reittiere", "Mounts"), tr("Aufwertung", "Upgrades")), creatureTab) { creatureTab = it; refresh(); s.scrollToTop() }
             when (creatureTab) {
                 0 -> creatureList(s)
                 1 -> fusionHub(s)
                 2 -> brood(s)
+                3 -> mountSection(s)
                 else -> upgrades(s)
             }
         }
@@ -615,6 +625,8 @@ class Screens(private val a: MainActivity) {
                 state = stateChip(if (b.auto) tr("Auto", "auto") else tr("Hand", "manual"), if (b.auto) Pal.GOOD else Pal.MUTED, fill = b.auto), sound = false) {
                 b.auto = !b.auto; refresh()
             })
+            s.add(Ui.segmented(a, Duty.entries.map { it.label }, b.duty.ordinal) { b.duty = Duty.entries[it]; g.assignMounts(); refresh() })
+            s.para(b.duty.info + g.mounts.count { m -> m.rider in b.members }.let { n -> if (n > 0) tr(" Beritten: $n von ${b.size}.", " Mounted: $n of ${b.size}.") else "" }, Pal.DIM, 12f)
             val row = Ui.column(a)
             for (ab in BattalionAbility.entries.filter { it.role == null || it.role == b.role }) {
                 val has = ab in b.abilities
@@ -673,6 +685,7 @@ class Screens(private val a: MainActivity) {
             val (st, col) = stateLabel(c)
             val desc = buildString {
                 append(tr("${c.body.stats.role.label} · ${c.damageType.label} · Rüstung ${c.armor.label}", "${c.body.stats.role.label} · ${c.damageType.label} · armour ${c.armor.label}"))
+                c.mount?.let { append(tr("\nReitet: ${it.label} (${it.trait.info})", "\nRides: ${it.label} (${it.trait.info})")) }
                 c.trait?.let { append(tr("\nMerkmal: ${it.label}", "\nTrait: ${it.label}")) }
                 append(tr("\nLeben ${c.hp.toInt()}/${c.maxHp.toInt()} · Angriff ${c.attack.toInt()} · Instabilität ${c.instability}/${g.binding}", "\nHealth ${c.hp.toInt()}/${c.maxHp.toInt()} · attack ${c.attack.toInt()} · instability ${c.instability}/${g.binding}"))
                 if (c.isHerald) append(tr("\nVorbote Stufe ${g.herald.level} · ${g.herald.abilities.joinToString(", ") { it.label }}", "\nHerald level ${g.herald.level} · ${g.herald.abilities.joinToString(", ") { it.label }}"))
@@ -758,6 +771,25 @@ class Screens(private val a: MainActivity) {
                 ) { act(g.bindLegend(l, c), tr("${l.label} erwacht.", "${l.label} awakens."), close = true) })
             }
             s.add(buttons(Ui.button(a, tr("Zurück", "Back"), primary = false) { legends() }), 10f)
+        }
+    }
+
+    /** Reittierhort: die fünf Tiere des Volks, wie viele es gibt und wer sie reitet. */
+    private fun mountSection(s: Sheet) {
+        s.section(tr("Reittierhort", "Mount Brood"))
+        val cap = g.mountCap()
+        s.para(tr("Der Hort brütet zufällig eines von fünf Tieren deines Volks (${Mounts.FOOD.toInt()} Nahrung, ${Mounts.GOLD.toInt()} Gold, ${Mounts.HATCH_SECONDS.toInt()} s). Je drei Felder ein Platz. Es sitzen von selbst auf: Helden, dann Angriffs-, dann Verteidigungs-Bataillone, dann alle übrigen.",
+            "The brood randomly breeds one of five beasts of your people (${Mounts.FOOD.toInt()} food, ${Mounts.GOLD.toInt()} gold, ${Mounts.HATCH_SECONDS.toInt()} s). One place per three tiles. Riders mount up by themselves: heroes, then attack, then defence battalions, then everyone else."), Pal.DIM, 12f)
+        val block = g.mountBroodBlock()
+        s.para(tr("Reittiere ${g.mounts.size}/$cap · ", "Mounts ${g.mounts.size}/$cap · ") + (block ?: tr("es brütet.", "breeding.")), if (block == null) Pal.GOOD else Pal.EMBER, 12.5f)
+        val names = g.creatures.associateBy { it.id }
+        for (k in Mounts.of(g.faction)) {
+            val own = g.mounts.filter { it.kind === k }
+            val riders = own.mapNotNull { names[it.rider]?.name }
+            s.add(Ui.card(a, PreviewView(a) { c, w, h, _ -> val b = Sprites.get(mountSpriteName(k)); val z = w * 0.86f
+                c.drawBitmap(b, null, android.graphics.RectF((w - z) / 2, (h - z) / 2, (w + z) / 2, (h + z) / 2), android.graphics.Paint().apply { isFilterBitmap = false }) },
+                k.label, "${k.trait.label}: ${k.trait.info}" + (if (riders.isEmpty()) "" else tr("\nReiter: ", "\nRiders: ") + riders.joinToString(", ")),
+                state = if (own.isEmpty()) null else stateChip("${own.size}×", Pal.GOLD, fill = true), onClick = null))
         }
     }
 
@@ -1119,6 +1151,11 @@ class Screens(private val a: MainActivity) {
                     refresh()
                 })
             }
+            // Angriffs-Bataillone mit einem Tipp in die Truppe
+            val strike = avail.filter { g.battalionOf(it)?.duty == Duty.ANGRIFF }.sortedByDescending { it.mount != null }.take(teamCap)
+            if (strike.isNotEmpty()) s.add(Ui.button(a, tr("Angriffs-Bataillone wählen (${strike.size})", "Pick attack battalions (${strike.size})"), primary = false) {
+                exTeam.clear(); exTeam += strike.map { it.id }; refresh()
+            }, 4f)
             val team = g.creatures.filter { it.id in exTeam }
             val chance = g.expeditionChance(exTarget, exStance, team.sumOf { it.power })
             s.add(Ui.text(a, tr("Erfolgschance ${(chance * 100).toInt()} %", "Success chance ${(chance * 100).toInt()} %"), 15f, if (chance > 0.6f) Pal.GOOD else Pal.EMBER, bold = true).apply { setPadding(dp(4f), dp(10f), 0, dp(4f)) })

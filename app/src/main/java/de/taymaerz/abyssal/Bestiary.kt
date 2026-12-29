@@ -625,6 +625,9 @@ kWwwkMWMMMk.kTk.
 """,
     )
 
+    /** Oberste Zeile der Satteldecke im ungefärbten Bild (Farbe R kommt dort nur in der Decke vor). */
+    fun saddleRow(name: String): Int = FactionArt.SRC.getValue(name.substringBefore('#')).trim('\n').lines().indexOfFirst { 'R' in it }.coerceAtLeast(0)
+
     /** Grundfarbe je Fraktion; G = natürliches Grün. */
     fun factionSkin(f: Faction): Char = skin(f)
     private fun skin(f: Faction): Char = when (f) {

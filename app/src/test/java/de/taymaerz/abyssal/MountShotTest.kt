@@ -1,0 +1,104 @@
+package de.taymaerz.abyssal
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import de.taymaerz.abyssal.core.Body
+import de.taymaerz.abyssal.core.Faction
+import de.taymaerz.abyssal.core.Game
+import de.taymaerz.abyssal.core.Mount
+import de.taymaerz.abyssal.core.Mounts
+import de.taymaerz.abyssal.core.RoomType
+import de.taymaerz.abyssal.core.Tile
+import de.taymaerz.abyssal.core.assignMounts
+import de.taymaerz.abyssal.core.regroupBattalions
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** Alle Reittiere und berittene Einheiten im Hort. Ausgabe: `app/build/mount-shots`. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class MountShotTest {
+    private class ShotHost(override val game: Game) : GameView.Host {
+        override fun onFrame(dt: Float) {}
+        override fun toast(msg: String) {}
+        override fun viewportTop(): Float = 0f
+        override fun viewportBottom(): Float = 1100f
+        override fun highlightTiles(): List<Int> = emptyList()
+    }
+    private val dir = File("build/mount-shots").apply { mkdirs() }
+    private fun save(b: Bitmap, n: String) = File(dir, n).outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+
+    @Test
+    fun everyMountHasAPicture() {
+        val b = Bitmap.createBitmap(28 * 70, 5 * 70, Bitmap.Config.ARGB_8888); val c = Canvas(b); c.drawColor(0xFF4A3A32.toInt())
+        val p = android.graphics.Paint().apply { isFilterBitmap = false }
+        for ((x, f) in Faction.entries.withIndex()) for ((y, k) in Mounts.of(f).withIndex()) {
+            assertTrue(k.label, Sprites.has(mountSpriteName(k)) && Sprites.saddle(mountSpriteName(k)) > 0)
+            c.drawBitmap(Sprites.get(mountSpriteName(k)), null, android.graphics.RectF(x * 70f + 3, y * 70f + 3, x * 70f + 67, y * 70f + 67), p)
+        }
+        save(b, "alle.png")
+    }
+
+    @Test
+    fun ridersInTheBrood() {
+        val ctx = RuntimeEnvironment.getApplication(); Pal.init(ctx); Px.init(ctx)
+        for (f in listOf(Faction.BUND, Faction.MENSCHEN, Faction.BAYERN, Faction.HUEHNER, Faction.UNTOTE, Faction.GNOME)) {
+            val g = Game(5L); g.chooseFaction(f)
+            for (y in 6..16) for (x in 4..16) { val i = g.idx(x, y); g.tiles[i] = Tile.FLOOR; g.room[i] = -1; g.building[i] = -1; g.trap[i] = -1 }
+            for (y in 12..15) for (x in 6..14) g.room[g.idx(x, y)] = RoomType.REITTIERHORT.ordinal
+            g.creatures.removeAll { !it.isHerald }
+            val bodies = g.roster().filter { Mounts.rideable(it) }
+            repeat(3) { g.spawnCreature(bodies[0]) }; repeat(3) { g.spawnCreature(bodies[1 % bodies.size]) }
+            g.regroupBattalions()
+            g.creatures.forEachIndexed { k, c -> c.x = 6f + (k % 4) * 2.4f; c.y = 8f + (k / 4) * 2f; c.path = emptyList(); c.facing = if (k % 3 == 2) -1f else 1f }
+            repeat(9) { g.mounts += Mount(Mounts.of(f)[it % 5]) }
+            g.assignMounts(); g.effects.clear()
+            assertTrue(g.creatures.all { it.mount != null })
+            val v = GameView(ctx, ShotHost(g)).apply { fixedTime = 1f; paused = true }
+            v.measure(View.MeasureSpec.makeMeasureSpec(1233, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1100, View.MeasureSpec.EXACTLY))
+            v.layout(0, 0, 1233, 1100)
+            val b = Bitmap.createBitmap(1233, 1100, Bitmap.Config.ARGB_8888)
+            v.draw(Canvas(b)); v.focus(10.5f, 11f); v.draw(Canvas(b))
+            save(b, f.name.lowercase() + ".png")
+        }
+    }
+
+    private fun find(v: View, text: String): View? {
+        if (v is android.widget.TextView && v.text.toString().trim() == text) return v
+        if (v is android.view.ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i), text)?.let { return it }
+        return null
+    }
+
+    @Test
+    fun theDutySwitchWorksInTheMenu() {
+        val a = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        de.taymaerz.abyssal.core.Lang.english = false
+        val g = Game(5).apply { chooseFaction(Faction.BUND); if (champion == null) spawnChampion(); cards.clear() }
+        var left = 12
+        for (i in g.room.indices) if (left > 0 && g.tiles[i] == Tile.FLOOR && g.room[i] < 0 && g.building[i] < 0) { g.room[i] = RoomType.REITTIERHORT.ordinal; left-- }
+        repeat(3) { g.spawnCreature(Body.ROTZAHN) }
+        repeat(4) { g.mounts += Mount(Mounts.of(Faction.BUND)[it]) }
+        g.regroupBattalions(); g.assignMounts()
+        a.game = g; a.enterGame()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        a.gameView.paused = true
+        val root = a.window.decorView
+        fun shot(n: String) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); val b = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888); root.draw(Canvas(b)); save(b, n) }
+        a.screens.creatures(); shot("schar.png")
+        val b = g.battalions.first()
+        org.junit.Assert.assertEquals(de.taymaerz.abyssal.core.Duty.ANGRIFF, b.duty)
+        var v: View? = find(root, "Verteidigungs-Bataillon")
+        while (v != null && !v.performClick()) v = v.parent as? View
+        org.junit.Assert.assertEquals(de.taymaerz.abyssal.core.Duty.VERTEIDIGUNG, b.duty)
+        shot("schar2.png")
+        a.screens.openMounts(); shot("hort.png")
+    }
+}
