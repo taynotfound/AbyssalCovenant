@@ -150,6 +150,9 @@ class Hero(val type: HeroType, var x: Float, var y: Float) {
     /** Brandfeld: brennt noch so lange, Schaden im halben Sekundentakt. */
     var burn = 0f
     var burnTick = 0f
+    /** Gift: wirkt so lange nach, Schaden im Sekundentakt. */
+    var poison = 0f
+    var poisonTick = 0f
     /** Seelennetz: Heilung ist so lange gesperrt. */
     var healBlock = 0f
     var lastTile = -1

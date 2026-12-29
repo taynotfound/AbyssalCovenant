@@ -2785,14 +2785,11 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         val dmg = amount * DamageTable.factor(type, h.type.stats.armor) * biomeAt(h.x, h.y).damage(type)
         h.hp -= dmg
         lichtwacht.recordHit(tileOf(h.x, h.y), dmg)
-        val color = when (type) {
-            DamageType.FEUER -> 0xFFFF8030.toInt()
-            DamageType.DUNKEL -> 0xFFB060FF.toInt()
-            DamageType.HIEB -> 0xFFFFFFFF.toInt()
-        }
+        val color = type.color
         if (source != null) effects += Effect(EffectKind.HIT, source.x, source.y, h.x, h.y, color, 0.2f)
         effects += Effect(EffectKind.TEXT, h.x + rng.nextFloat() * 0.4f - 0.2f, h.y - 0.4f, 0f, 0f, color, 0.7f, 0f, dmg.toInt().coerceAtLeast(1).toString())
         if (source != null && heroes.contains(h)) gainXp(source, dmg)
+        if (source != null && h.hp > 0f) sideEffect(h, dmg, type)
         if (h.hp <= 0f && heroes.contains(h)) {
             lichtwacht.recordDeath(tileOf(h.x, h.y))
             lichtwacht.recordProgress(h.type, progressOf(h))
@@ -2823,9 +2820,28 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         }
     }
 
+    /** Nebenwirkung der Schadensart, wenn eine Kreatur zuschlägt. */
+    private fun sideEffect(h: Hero, dmg: Float, type: DamageType) {
+        when (type) {
+            DamageType.FROST -> h.slow = max(h.slow, 1.2f)
+            DamageType.GIFT -> h.poison = 4f
+            DamageType.WUCHT -> if (!h.boss && rng.nextInt(8) == 0) h.stun = max(h.stun, 0.6f)
+            DamageType.SCHALL -> if (!h.boss && rng.nextInt(12) == 0) h.confused = max(h.confused, 1f)
+            DamageType.BLITZ -> heroes.filter { it !== h && dist(it.x, it.y, h.x, h.y) < 1.8f }.minByOrNull { dist(it.x, it.y, h.x, h.y) }?.let {
+                effects += Effect(EffectKind.HIT, h.x, h.y, it.x, it.y, type.color, 0.25f)
+                damageHero(it, dmg * 0.35f, type, null)
+            }
+            else -> {}
+        }
+    }
+
+    /** Heiliges brennt Untote, Dämonen und Geister härter, alle anderen weniger. */
+    private fun holyFactor(c: Creature, type: DamageType): Float =
+        if (type != DamageType.HEILIG) 1f else if (c.body.faction == Faction.UNTOTE || c.body.faction == Faction.DAEMONEN || c.body.faction == Faction.GRAB) 1.25f else 1f
+
     internal fun damageCreature(c: Creature, amount: Float, type: DamageType, source: Hero?) {
         if (rng.nextFloat() < c.dodge) return
-        val dmg = amount * (1f - (c.craft?.guard ?: 0f)) * DamageTable.factor(type, c.armor) * defenseShield(c.x, c.y) * biomeAt(c.x, c.y).damage(type) * strategistShield(c) * battalionGuard(c) * dutyGuard(c) * (if (c.isHerald && herald.stone > 0f) 0.4f else 1f) * (if (onRoad(c.x, c.y)) 0.95f else 1f) / (1f + mods.creatureArmor) * (if (c.onWall) Defenses.WALL_COVER else 1f) * (if (c.posted && wallPart(c.post) == WallPart.HURDE) Walls.HURDE_COVER else 1f)
+        val dmg = amount * (1f - (c.craft?.guard ?: 0f)) * DamageTable.factor(type, c.armor) * holyFactor(c, type) * defenseShield(c.x, c.y) * biomeAt(c.x, c.y).damage(type) * strategistShield(c) * battalionGuard(c) * dutyGuard(c) * (if (c.isHerald && herald.stone > 0f) 0.4f else 1f) * (if (onRoad(c.x, c.y)) 0.95f else 1f) / (1f + mods.creatureArmor) * (if (c.onWall) Defenses.WALL_COVER else 1f) * (if (c.posted && wallPart(c.post) == WallPart.HURDE) Walls.HURDE_COVER else 1f)
         c.hp -= dmg
         if (c.hp <= 0f && battalionUnbreakable(c)) c.hp = 1f
         if (c.hp <= 0f && c.isHerald) {
@@ -2940,6 +2956,12 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                 if (h.burnTick <= 0f) { h.burnTick = 0.5f; damageHero(h, 5f, DamageType.FEUER, null) }
                 if (h !in heroes) continue
             }
+            if (h.poison > 0f) {
+                h.poison -= dt
+                h.poisonTick -= dt
+                if (h.poisonTick <= 0f) { h.poisonTick = 1f; damageHero(h, 3f, DamageType.GIFT, null) }
+                if (h !in heroes) continue
+            }
             if (h.confused > 0) h.confused -= dt
             if (h.attackAnim > 0) h.attackAnim -= dt
             if (h.stun > 0) { h.stun -= dt; continue }
@@ -3050,7 +3072,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         effects += Effect(EffectKind.SPELL, i % W + 0.5f, i / W + 0.5f, 0f, 0f, 0xFFFFA040.toInt(), 0.4f, 0.7f)
         val m = trapMult * t.power
         when (t.effect) {
-            TrapEffect.SPIKES -> damageHero(h, 30f * m, DamageType.HIEB, null)
+            TrapEffect.SPIKES -> damageHero(h, 30f * m, DamageType.STICH, null)
             TrapEffect.SPARK -> { h.slow = 3f; damageHero(h, 8f * m, DamageType.FEUER, null) }
             TrapEffect.MIST -> { h.confused = 4f; h.wanderTarget = -1 }
             TrapEffect.CHAIN -> { h.stun = max(h.stun, 2.5f); damageHero(h, 6f * m, DamageType.HIEB, null) }
@@ -3066,7 +3088,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                     damageHero(h, 12f * m, DamageType.FEUER, null)
                 } else damageHero(h, 2f * m, DamageType.HIEB, null)
             }
-            TrapEffect.FROST -> { h.stun = max(h.stun, 1f); h.slow = max(h.slow, 4f); damageHero(h, 8f * m, DamageType.DUNKEL, null) }
+            TrapEffect.FROST -> { h.stun = max(h.stun, 1f); h.slow = max(h.slow, 4f); damageHero(h, 8f * m, DamageType.FROST, null) }
         }
     }
 

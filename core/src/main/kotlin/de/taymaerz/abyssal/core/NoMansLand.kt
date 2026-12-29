@@ -255,13 +255,13 @@ enum class Mythic(
     val look: Body,
 ) {
     LINDWURM("Lindwurm|Wyrm", "Ein flügelloser Drache, der Gold hortet.|A wingless dragon that hoards gold.", 900f, 30f, DamageType.FEUER, 40f, 900f, 50f, 1, 0xFFC04020.toInt(), Body.DRACH_LINDWURM),
-    BASILISK("Basilisk|Basilisk", "Sein Blick versteinert.|Its gaze turns to stone.", 500f, 40f, DamageType.DUNKEL, 30f, 400f, 200f, 1, 0xFF60A040.toInt(), Body.TIER_SCHLANGENMENSCH),
-    STEINRIESE("Steinriese|Stone Giant", "Ein Berg, der aufgestanden ist.|A mountain that stood up.", 1400f, 25f, DamageType.HIEB, 45f, 600f, 0f, 2, 0xFF908070.toInt(), Body.MAER_RIESE),
-    MANTIKOR("Mantikor|Manticore", "Löwenleib, Skorpionstachel, Menschenantlitz.|Lion's body, scorpion's sting, human face.", 650f, 35f, DamageType.DUNKEL, 32f, 500f, 120f, 1, 0xFFC08040.toInt(), Body.TIER_LOEWENMENSCH),
+    BASILISK("Basilisk|Basilisk", "Sein Blick versteinert.|Its gaze turns to stone.", 500f, 40f, DamageType.GIFT, 30f, 400f, 200f, 1, 0xFF60A040.toInt(), Body.TIER_SCHLANGENMENSCH),
+    STEINRIESE("Steinriese|Stone Giant", "Ein Berg, der aufgestanden ist.|A mountain that stood up.", 1400f, 25f, DamageType.WUCHT, 45f, 600f, 0f, 2, 0xFF908070.toInt(), Body.MAER_RIESE),
+    MANTIKOR("Mantikor|Manticore", "Löwenleib, Skorpionstachel, Menschenantlitz.|Lion's body, scorpion's sting, human face.", 650f, 35f, DamageType.GIFT, 32f, 500f, 120f, 1, 0xFFC08040.toInt(), Body.TIER_LOEWENMENSCH),
     HYDRA("Hydra|Hydra", "Schlägst du einen Kopf ab, wachsen zwei nach.|Cut off one head and two grow back.", 1100f, 28f, DamageType.HIEB, 42f, 700f, 150f, 1, 0xFF3A8A70.toInt(), Body.SLAW_ZMEY),
-    BEHEMOTH("Behemoth|Behemoth", "Das größte aller Landtiere.|The greatest of all land beasts.", 1800f, 22f, DamageType.HIEB, 50f, 1000f, 0f, 2, 0xFF6A5040.toInt(), Body.INDIEN_ELEFANT),
+    BEHEMOTH("Behemoth|Behemoth", "Das größte aller Landtiere.|The greatest of all land beasts.", 1800f, 22f, DamageType.WUCHT, 50f, 1000f, 0f, 2, 0xFF6A5040.toInt(), Body.INDIEN_ELEFANT),
     SALAMANDER("Salamanderkönig|Salamander King", "Lebt im Feuer und trinkt Lava.|Lives in fire and drinks lava.", 600f, 38f, DamageType.FEUER, 30f, 450f, 180f, 1, 0xFFFF7020.toInt(), Body.DAEMON_HETZER),
-    FROSTWYRM("Frostwyrm|Frost Wyrm", "Sein Atem lässt Stein gefrieren.|Its breath freezes stone.", 1000f, 32f, DamageType.HIEB, 44f, 800f, 100f, 2, 0xFF80C0F0.toInt(), Body.DRACH_URDRACHE),
+    FROSTWYRM("Frostwyrm|Frost Wyrm", "Sein Atem lässt Stein gefrieren.|Its breath freezes stone.", 1000f, 32f, DamageType.FROST, 44f, 800f, 100f, 2, 0xFF80C0F0.toInt(), Body.DRACH_URDRACHE),
     GREIF("Greif|Griffin", "Halb Adler, halb Löwe, ganz Raubtier.|Half eagle, half lion, all predator.", 550f, 36f, DamageType.HIEB, 28f, 500f, 60f, 1, 0xFFE0C060.toInt(), Body.INDIEN_GARUDA),
     CHIMAERE("Chimäre|Chimera", "Drei Köpfe, drei Launen, ein Hunger.|Three heads, three moods, one hunger.", 800f, 34f, DamageType.FEUER, 38f, 650f, 140f, 1, 0xFFB050A0.toInt(), Body.IRL_FOMORI);
 

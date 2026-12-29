@@ -271,7 +271,7 @@ internal fun Game.wallPartActs(i: Int, span: Float, mult: Float, fire: Boolean) 
         WallPart.STACHELN -> if (wallCd[i] <= 0f) {
             val foes = heroes.filter { it.docked < 0 && dist(it.x, it.y, x, y) <= 1.3f }.ifEmpty { return }
             wallCd[i] = 1f
-            foes.forEach { hurtHero(it, 4f * mult, DamageType.HIEB) }
+            foes.forEach { hurtHero(it, 4f * mult, DamageType.STICH) }
         }
         WallPart.BANNER -> for (c in creatures) if (c.posted && c.fighting && dist(c.x, c.y, x, y) <= 3f) c.hp = min(c.maxHp, c.hp + 1.5f * span)
         WallPart.PECHNASE -> if (wallCd[i] <= 0f && manned(i)) {
@@ -284,14 +284,14 @@ internal fun Game.wallPartActs(i: Int, span: Float, mult: Float, fire: Boolean) 
             val h = heroes.filter { dist(it.x, it.y, x, y) <= 7.5f }.maxByOrNull { it.hp } ?: return
             wallCd[i] = if (style == WallStyle.MECHANIK) 1.7f else 2.2f
             effects += Effect(EffectKind.HIT, x, y - 0.8f, h.x, h.y, if (fire) 0xFFFF8030.toInt() else style.accent, 0.3f)
-            hit(h, 24f * mult * (if (fire) 1.25f else 1f), if (fire) DamageType.FEUER else DamageType.HIEB)
+            hit(h, 24f * mult * (if (fire) 1.25f else 1f), if (fire) DamageType.FEUER else DamageType.STICH)
         }
         WallPart.KATAPULTTURM -> if (wallCd[i] <= 0f && manned(i)) {
             val h = heroes.filter { dist(it.x, it.y, x, y) in 2.5f..9.5f }.maxByOrNull { o -> heroes.count { dist(it.x, it.y, o.x, o.y) < 1.4f } } ?: return
             wallCd[i] = if (style == WallStyle.MECHANIK) 3f else 4f
             effects += Effect(EffectKind.HIT, x, y - 0.8f, h.x, h.y, style.accent, 0.45f)
             effects += Effect(EffectKind.IMPACT, h.x, h.y, 0f, 0f, 0xFF8E7660.toInt(), 0.5f, 1.4f)
-            for (o in heroes.toList()) if (dist(o.x, o.y, h.x, h.y) < 1.4f) { o.stun = max(o.stun, 0.4f); hit(o, 18f * mult, DamageType.HIEB) }
+            for (o in heroes.toList()) if (dist(o.x, o.y, h.x, h.y) < 1.4f) { o.stun = max(o.stun, 0.4f); hit(o, 18f * mult, DamageType.WUCHT) }
         }
     }
 }

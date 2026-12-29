@@ -66,7 +66,13 @@ enum class Biome(
     fun damage(type: DamageType): Float = guard * when (type) {
         DamageType.FEUER -> fire
         DamageType.DUNKEL -> dark
-        DamageType.HIEB -> blow
+        DamageType.HIEB, DamageType.STICH, DamageType.WUCHT -> blow
+        // Wo Feuer schlecht brennt, beißt der Frost, und Wasser leitet den Blitz.
+        DamageType.FROST -> if (this == EIS) 1.2f else (2f - fire).coerceIn(0.75f, 1.25f)
+        DamageType.BLITZ -> if (this == SEE || this == TUEMPEL) 1.25f else 1f
+        DamageType.HEILIG -> (2f - dark).coerceIn(0.75f, 1.25f)
+        DamageType.SCHALL -> if (this == TROPFSTEIN) 1.2f else 1f
+        DamageType.GIFT -> 1f
     }
 
     /** Ertrag eines Raumfelds hier im Vergleich zu Fels. */
