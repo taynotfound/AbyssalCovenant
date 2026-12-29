@@ -1,5 +1,8 @@
 package de.taymaerz.abyssal
 
+import de.taymaerz.abyssal.core.HeroSkill
+import de.taymaerz.abyssal.core.maxPower
+import de.taymaerz.abyssal.core.skillReady
 import de.taymaerz.abyssal.core.tr
 import android.annotation.SuppressLint
 import android.content.Context
@@ -64,6 +67,12 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         fun onMood()
         fun modeInfo(): String
         fun dockBadge(d: Dock): Boolean
+        /** Heldenleiste: Porträt (zum Helden springen), Umschalter selbstständig/gesteuert, Fähigkeit auf Platz [slot]. */
+        fun onHeroFocus()
+        fun onHeroToggle()
+        fun onHeroSkill(slot: Int)
+        /** Langer Druck auf einen Platz: Belegung ändern. */
+        fun onHeroSlots()
     }
 
     var insetTop = 0
@@ -86,6 +95,8 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
     private val modeRect = RectF(); private val modeDoneRect = RectF()
     private val spellRects = Spell.entries.map { RectF() }
     private val spellBarRect = RectF()
+    private val heroBarRect = RectF(); private val heroFaceRect = RectF(); private val heroModeRect = RectF()
+    private val heroSkillRects = List(4) { RectF() }
     private val advisorRect = RectF(); private val advisorActionRect = RectF(); private val advisorOkRect = RectF()
 
     class Banner(val card: Card, val born: Long) { val rect = RectF() }
@@ -112,6 +123,8 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         drawDock(c, g, w)
         var y = dockTop - dp(8f)
         modeRect.setEmpty(); spellBarRect.setEmpty(); advisorRect.setEmpty()
+        heroBarRect.setEmpty()
+        if (!Coop.guest && g.factionChosen && g.champion != null) y = drawHeroBar(c, g, w, y) - dp(8f)
         if (host.mode != Mode.Hand) y = drawModeChip(c, w, y) - dp(8f)
         if (spellBarOpen || g.waveActive || host.mode is Mode.Cast) y = drawSpellBar(c, g, w, y) - dp(8f)
         objRect.setEmpty()
@@ -344,6 +357,82 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         return modeRect.top
     }
 
+    private var skillFlash = FloatArray(4)
+    private var skillWasReady = BooleanArray(4)
+
+    /** Die Heldenleiste: links Porträt mit Leben und Kraft, daneben der Umschalter, rechts vier große Fähigkeiten. */
+    private fun drawHeroBar(c: Canvas, g: Game, w: Float, bottom: Float): Float {
+        val h = g.herald; val champ = g.champion ?: return bottom
+        val side = dp(10f); val gap = dp(6f); val size = dp(50f)
+        heroBarRect.set(side, bottom - size - dp(10f), w - side, bottom)
+        pill(c, heroBarRect, Color.parseColor("#2E2620"), Color.parseColor("#1E1A15"), if (h.auto) Pal.BORDER_HI else Pal.GOLD, dp(14f))
+        val top = heroBarRect.top + dp(5f)
+        heroFaceRect.set(heroBarRect.left + dp(5f), top, heroBarRect.left + dp(5f) + size, top + size)
+        val life = (champ.hp / champ.maxHp).coerceIn(0f, 1f)
+        val danger = life < 0.35f && sin(time * 9f) > 0f
+        Px.frame(c, heroFaceRect, Color.parseColor("#3A3028"), if (danger) Pal.DANGER else Pal.GOLD)
+        val spr = Sprites.get(bodySpriteName(h.look))
+        val k = kotlin.math.max(1f, kotlin.math.floor((size - dp(14f)) / kotlin.math.max(spr.width, spr.height)))
+        r.set(heroFaceRect.centerX() - spr.width * k / 2, heroFaceRect.top + dp(3f), heroFaceRect.centerX() + spr.width * k / 2, heroFaceRect.top + dp(3f) + spr.height * k)
+        c.drawBitmap(spr, null, r, spritePaint)
+        fun gauge(yy: Float, f: Float, col: Int) {
+            fill.color = Color.argb(230, 16, 10, 12); c.drawRect(heroFaceRect.left + dp(4f), yy, heroFaceRect.right - dp(4f), yy + dp(4f), fill)
+            fill.color = col; c.drawRect(heroFaceRect.left + dp(4f), yy, heroFaceRect.left + dp(4f) + (heroFaceRect.width() - dp(8f)) * f.coerceIn(0f, 1f), yy + dp(4f), fill)
+        }
+        gauge(heroFaceRect.bottom - dp(12f), life, if (life < 0.35f) Pal.DANGER else Pal.GOOD)
+        gauge(heroFaceRect.bottom - dp(7f), h.power / h.maxPower, Color.parseColor("#60A0FF"))
+        text(c, "${h.level}", heroFaceRect.right - dp(5f), heroFaceRect.top + dp(13f), 11f, Pal.GOLD, bold = true, align = Paint.Align.RIGHT)
+
+        heroModeRect.set(heroFaceRect.right + gap, top, heroFaceRect.right + gap + dp(56f), top + size)
+        Px.frame(c, heroModeRect, if (h.auto) Color.parseColor("#332A23") else brass, if (h.auto) Pal.BORDER else brassEdge)
+        Icons.draw(c, if (h.auto) Icon.BRAIN else Icon.HAND, heroModeRect.centerX(), heroModeRect.top + dp(18f), dp(20f), if (h.auto) Pal.DIM else ink)
+        text(c, if (h.auto) tr("Selbst", "Auto") else tr("Du", "You"), heroModeRect.centerX(), heroModeRect.bottom - dp(8f), 11f, if (h.auto) Pal.TEXT else ink, bold = true, align = Paint.Align.CENTER)
+
+        val from = heroModeRect.right + gap; val cell = (heroBarRect.right - dp(5f) - from - 3 * gap) / 4
+        for ((i, s) in h.slots.withIndex()) {
+            val rr = heroSkillRects[i]
+            rr.set(from + i * (cell + gap), top, from + i * (cell + gap) + cell, top + size)
+            val locked = h.level < s.level
+            val cd = h.skillCd[s.ordinal]
+            val ready = h.skillReady(s) && champ.fighting
+            if (ready && !skillWasReady[i]) skillFlash[i] = time
+            skillWasReady[i] = ready
+            val fresh = ready && time - skillFlash[i] < 0.5f && time > 1f
+            Px.frame(c, rr, Renderer.lerpColor(Color.parseColor("#17130F"), s.color, if (locked) 0.06f else if (ready) 0.42f else 0.16f), if (fresh) Color.WHITE else Renderer.withAlpha(s.color, if (locked) 70 else if (ready) 255 else 130))
+            if (locked) {
+                Icons.draw(c, Icon.LOCK, rr.centerX(), rr.centerY() - dp(6f), dp(16f), Pal.MUTED)
+                text(c, tr("St. ${s.level}", "Lv ${s.level}"), rr.centerX(), rr.bottom - dp(7f), 10f, Pal.MUTED, bold = true, align = Paint.Align.CENTER)
+                continue
+            }
+            Icons.draw(c, skillIcon(s), rr.centerX(), rr.centerY() - dp(5f), dp(24f), alpha = if (ready) 255 else 90)
+            if (cd > 0f) {
+                // Ladezeit: Der dunkle Vorhang sinkt nach unten weg, dazu die Sekunden
+                fill.color = Color.argb(150, 8, 6, 10)
+                val f = (cd / s.cooldown).coerceIn(0f, 1f)
+                c.drawRect(rr.left + dp(2f), rr.bottom - dp(2f) - (rr.height() - dp(4f)) * f, rr.right - dp(2f), rr.bottom - dp(2f), fill)
+                text(c, "${kotlin.math.ceil(cd).toInt()}", rr.centerX(), rr.centerY() + dp(6f), 17f, Color.WHITE, bold = true, align = Paint.Align.CENTER)
+            } else text(c, "${s.cost}", rr.centerX(), rr.bottom - dp(6f), 10f, if (h.power >= s.cost) Color.parseColor("#A0C8FF") else Pal.DANGER, bold = true, align = Paint.Align.CENTER)
+        }
+        return heroBarRect.top
+    }
+
+    /** Für Tests: Mitte des Umschalters und eines Fähigkeitsfelds. */
+    internal val heroModeCenter get() = heroModeRect.centerX() to heroModeRect.centerY()
+    internal fun heroSkillCenter(i: Int) = heroSkillRects[i].centerX() to heroSkillRects[i].centerY()
+
+    fun skillIcon(s: HeroSkill): Icon = when (s) {
+        HeroSkill.SPALTHIEB -> Icon.SWORD
+        HeroSkill.KRIEGSRUF -> Icon.FOLLOWERS
+        HeroSkill.STURMSPRUNG -> Icon.HAMMER
+        HeroSkill.LEBENSQUELL -> Icon.HEART
+        HeroSkill.KETTENBLITZ -> Icon.SPELL
+        HeroSkill.STEINHAUT -> Icon.SHIELD
+        HeroSkill.FROSTRING -> Icon.ESSENCE
+        HeroSkill.SEELENRUF -> Icon.SKULL
+        HeroSkill.HIMMELSSTEIN -> Icon.FIRE
+        HeroSkill.HEERBANN -> Icon.STAR
+    }
+
     private fun drawSpellBar(c: Canvas, g: Game, w: Float, bottom: Float): Float {
         val size = dp(54f); val gap = dp(14f)
         val total = Spell.entries.size * size + (Spell.entries.size - 1) * gap + dp(24f)
@@ -531,6 +620,8 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
 
     private var downTarget: (() -> Unit)? = null
     private var downInside = false
+    private var downAt = 0L
+    private var downSkill = false
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -538,14 +629,16 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downTarget = hit(x, y)
+                downAt = System.currentTimeMillis()
+                downSkill = !heroBarRect.isEmpty && heroSkillRects.any { it.contains(x, y) }
                 if (downTarget != null) Sfx.ui(Sfx.S.PRESS)
-                downInside = downTarget != null || hudRect.contains(x, y) || dockRect.contains(x, y) ||
+                downInside = downTarget != null || heroBarRect.contains(x, y) || hudRect.contains(x, y) || dockRect.contains(x, y) ||
                     modeRect.contains(x, y) || spellBarRect.contains(x, y) || advisorRect.contains(x, y) || objRect.contains(x, y) || banners.any { it.rect.contains(x, y) }
                 return downInside
             }
             MotionEvent.ACTION_UP -> {
                 if (downInside) {
-                    val t = hit(x, y)
+                    val t = if (downSkill && System.currentTimeMillis() - downAt > 450) ({ host.onHeroSlots() }) else hit(x, y)
                     if (t != null && t === downTarget || (t != null && downTarget != null)) {
                         buzz(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
                         Sfx.ui(Sfx.S.CLICK)
@@ -572,6 +665,11 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         if (!objRect.isEmpty && objRect.contains(x, y)) return { host.onObjective() }
         if (moodRect.contains(x, y)) return { host.onMood() }
         if (!modeDoneRect.isEmpty && modeRect.contains(x, y) && modeDoneRect.contains(x, y)) return { host.onModeDone() }
+        if (!heroBarRect.isEmpty && heroBarRect.contains(x, y)) {
+            if (heroFaceRect.contains(x, y)) return { host.onHeroFocus() }
+            if (heroModeRect.contains(x, y)) return { host.onHeroToggle() }
+            for ((i, rr) in heroSkillRects.withIndex()) if (rr.contains(x, y)) return { host.onHeroSkill(i) }
+        }
         if (!spellBarRect.isEmpty) for ((i, rr) in spellRects.withIndex()) if (rr.contains(x, y)) return { host.onSpell(Spell.entries[i]) }
         if (!advisorRect.isEmpty) {
             if (typing && advisorRect.contains(x, y)) return { typedStart = 0L }

@@ -55,6 +55,7 @@ class MechanicsTest {
         assertTrue(c.name.startsWith("Elite"))
 
         val g = Game(4)
+        g.setHeroAuto(false) // sonst räumt der Held die erste Welle allein ab
         g.startWave()
         run(g, 120f)
         assertTrue(g.creatures.any { it.xp > 0f }, "Kämpfer sollten Erfahrung sammeln")

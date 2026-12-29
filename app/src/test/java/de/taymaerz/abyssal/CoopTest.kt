@@ -99,17 +99,19 @@ class CoopTest {
         assertTrue("gepackt und klein: ${packed.length}", packed.startsWith("gz:") && packed.length < 20_000)
         val copy = Coop.unpack(packed)
         assertEquals(g.gold, copy.gold, 0.01f)
-        assertFalse(copy.digMark[copy.idx(7, 19)])
+        // Seen und Gänge liegen je Karte anders: zwei Felder suchen, die wirklich Fels sind.
+        val (r1, r2) = g.tiles.indices.filter { i -> g.tiles[i] == Tile.ROCK && !g.digMark[i] && g.locked(i % g.W, i / g.W) == null }.take(2)
+        assertFalse(copy.digMark[r1])
 
-        for (c in listOf(Coop.dig(7, 19, true), Coop.dig(8, 19, true)))
+        for (c in listOf(Coop.dig(r1 % g.W, r1 / g.W, true), Coop.dig(r2 % g.W, r2 / g.W, true)))
             Online.request(url, "POST", "/coop/$code/cmd", JSONObject().put("token", w.getString("token")).put("cmd", c))
         Coop.tick(Coop.HOST_EVERY, { g }, {}, {})
-        assertTrue("Gastgeber hat gegraben", g.digMark[g.idx(7, 19)] && g.digMark[g.idx(8, 19)])
+        assertTrue("Gastgeber hat gegraben", g.digMark[r1] && g.digMark[r2])
         Coop.tick(Coop.HOST_EVERY, { g }, {}, {})
-        assertTrue("Befehle werden nicht doppelt ausgeführt", g.digMark[g.idx(7, 19)])
+        assertTrue("Befehle werden nicht doppelt ausgeführt", g.digMark[r1])
 
         val after = Coop.unpack(Online.request(url, "GET", "/coop/$code?since=1", null).getString("state"))
-        assertTrue("Mitwächter sieht den Grabauftrag", after.digMark[after.idx(7, 19)])
+        assertTrue("Mitwächter sieht den Grabauftrag", after.digMark[r1])
         Coop.leave()
         assertTrue(Online.request(url, "GET", "/coop/$code", null).getBoolean("closed"))
     }

@@ -132,7 +132,7 @@ class ScreenshotTest {
         g.baseIntegrity = 86f
 
         // Kammer unter dem Riss freilegen
-        for (y in 12..19) for (x in 5..19) if (g.inside(x, y) && g.tiles[g.idx(x, y)] == Tile.ROCK) g.tiles[g.idx(x, y)] = Tile.FLOOR
+        for (y in 12..19) for (x in 5..19) if (g.inside(x, y) && g.tiles[g.idx(x, y)] in listOf(Tile.ROCK, Tile.WASSER)) g.tiles[g.idx(x, y)] = Tile.FLOOR
 
         room(g, 5, 13, 3, 3, RoomType.FARM)
         room(g, 5, 16, 3, 3, RoomType.BRUT)

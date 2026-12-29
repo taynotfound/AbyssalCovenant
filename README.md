@@ -1118,7 +1118,25 @@ Die vorgefertigten Helden folgen derselben Rechnung. Du kannst bis zu 12 eigene 
 
 - **Beliebtheit** ergibt sich aus Charisma, Kunst, Stufe und Taten. Sie zählt später für das Abwerben von Helden.
 - **Gefolge:** Alle 25 s wirbt er eine Einheit der eigenen Fraktion (Stufe 1) an, kostenlos, bis das Gefolge voll ist.
-- **Fällt er,** liegt er 45 s danieder (mit Mentaler Stärke kürzer) und steht dann wieder an der Halle, ohne Stufenverlust.
+- **Fällt er, ist die Partie zu Ende.** *Eiserner Wille* rettet ihn einmal je Welle, *Fährmannsgruß* einmal je Partie.
+- **Selbst oder Du:** Der Umschalter in der Heldenleiste entscheidet, ob er selbstständig kämpft (mit eigenen
+  Fähigkeiten; schwer verwundet zieht er sich zum Herzstein zurück) oder deinen Tipps folgt: Boden antippen zum Laufen,
+  Feind antippen zum Angreifen. Unter deiner Hand läuft er 40 % schneller.
+- **Schnellleiste:** Vier große Felder über dem Dock. Ein Tipp genügt, Ziele sucht die Fähigkeit selbst; langes Drücken
+  öffnet die Belegung. Fähigkeiten kosten Kraft und laden nach:
+
+  | Fähigkeit | Stufe | Kraft | Lädt | Wirkung |
+  |---|---|---|---|---|
+  | Spalthieb | 1 | 20 | 6 s | trifft alle Feinde um ihn |
+  | Kriegsruf | 1 | 30 | 22 s | nahe Kreaturen 10 s: +30 % Schaden, +20 % Tempo |
+  | Sturmsprung | 2 | 25 | 14 s | Sprung in die größte Gruppe, betäubt |
+  | Lebensquell | 3 | 40 | 25 s | heilt ihn und nahe Kreaturen um 25 % |
+  | Kettenblitz | 3 | 30 | 10 s | springt auf bis zu 5 Feinde über |
+  | Steinhaut | 4 | 30 | 28 s | 8 s lang 60 % weniger Schaden |
+  | Frostring | 5 | 40 | 24 s | friert Feinde in 4 Feldern Umkreis ein |
+  | Seelenruf | 6 | 60 | 60 s | drei Krieger bis zum Ende der Welle |
+  | Himmelsstein | 7 | 60 | 35 s | Einschlag in die größte Gruppe |
+  | Heerbann | 9 | 90 | 90 s | heilt und berauscht alle Kreaturen im Berg |
 - Er zählt nicht als Brutplatz-Kreatur, lässt sich nicht fusionieren und nicht auf Expedition schicken.
 - Der ganze Heldenbogen steht im Spielstand. Ältere Spielstände behalten den klassischen Vorboten und bekommen
   die Punkte ihrer Stufen zum Vergeben.

@@ -44,13 +44,13 @@ enum class HeraldAbility(
         listOf(Discipline.INTELLIGENZ to 6, Discipline.BILDUNG to 4)),
     TRAUMWEBER("Traumweber|Dreamweaver", "+15 % Essenz.|+15 % essence.",
         listOf(Discipline.IMAGINATION to 6, Discipline.KUNST to 2)),
-    EISERN("Eiserner Wille|Iron Will", "Nach einem Sturz liegt er nur halb so lange.|After a fall he lies down only half as long.",
+    EISERN("Eiserner Wille|Iron Will", "Einmal je Welle übersteht er einen tödlichen Schlag mit einem Viertel seines Lebens.|Once per wave he survives a deadly blow with a quarter of his health.",
         listOf(Discipline.MENTAL to 7)),
 
     // ---- Taten: nur durch Ereignisse und den Spielverlauf ----
     BESTIENBANN("Bestienbann|Beastbane", "Mythische Wesen beißen deine Kreaturen nicht mehr, Angriffe auf ihre Horte gelingen öfter.|Mythic beasts no longer bite your creatures, assaults on their lairs succeed more often.",
         deedRaw = "Ein mythisches Wesen erschlagen|Slay a mythic beast"),
-    FAEHRMANN("Fährmannsgruß|Ferryman's Greeting", "Er kehrt nach höchstens 10 Sekunden aus dem Sturz zurück.|He returns from a fall after 10 seconds at most.",
+    FAEHRMANN("Fährmannsgruß|Ferryman's Greeting", "Einmal je Partie schickt der Fährmann ihn mit vollem Leben zurück, statt ihn zu behalten.|Once per game the ferryman sends him back at full health instead of keeping him.",
         deedRaw = "Das Tor zum Hades geöffnet|Opened the gate to Hades"),
     HELDENTOETER("Heldentöter|Heroslayer", "+20 % Schaden.|+20 % damage.",
         deedRaw = "40 Helden eigenhändig erschlagen|Slain 40 heroes by his own hand"),
@@ -83,8 +83,6 @@ class Herald {
         val thresholds = intArrayOf(0, 50, 120, 210, 320, 450, 600, 770, 960, 1170)
         /** So oft wirbt der Vorbote eine neue Einheit an. */
         const val SPAWN_SECONDS = 25f
-        /** So lange liegt er nach einem Treffer danieder. */
-        const val DOWN_SECONDS = 45f
         /** Erfahrung je Schadenspunkt und je gefallenem Helden. */
         const val XP_PER_DAMAGE = 0.35f
         const val XP_PER_KILL = 12f
@@ -115,6 +113,28 @@ class Herald {
     var freePoints = 0
     var training: Discipline? = null
     var trainLeft = 0f
+
+    // ---------- Im Kampf ----------
+
+    /** Kämpft er selbstständig oder folgt er deinen Befehlen? */
+    var auto = true
+    /** Kraft für [HeroSkill]s. */
+    var power = 100f
+    val skillCd = FloatArray(HeroSkill.entries.size)
+    /** Die vier Plätze der Schnellleiste. */
+    val slots = arrayOf(HeroSkill.SPALTHIEB, HeroSkill.KRIEGSRUF, HeroSkill.STURMSPRUNG, HeroSkill.LEBENSQUELL)
+    var skillUses = 0
+    /** Kriegsruf und Steinhaut wirken noch so lange. */
+    var cry = 0f
+    var stone = 0f
+    /** Zielfeld eines Laufbefehls (−1: keiner) und befohlenes Ziel. */
+    var order = -1
+    var orderTarget: Hero? = null
+    var fleeing = false
+    var think = 0f
+    /** Fährmannsgruß schon verbraucht; Welle, in der der Eiserne Wille zuletzt half. */
+    var ferryUsed = false
+    var ironWave = -1
 
     // Was er erlebt hat: Daraus entstehen Eigenschaften und Taten.
     var kills = 0
@@ -156,14 +176,6 @@ class Herald {
     /** Bildung: Erfahrung und Training. */
     val xpMult: Float get() = 1f + 0.06f * eff(Discipline.BILDUNG)
     val trainSeconds: Float get() = TRAIN_SECONDS / (1f + 0.05f * eff(Discipline.BILDUNG))
-    /** Mentale Stärke: kürzer am Boden. */
-    val downSeconds: Float
-        get() {
-            var s = DOWN_SECONDS * (1f - 0.04f * eff(Discipline.MENTAL)).coerceAtLeast(0.4f)
-            if (has(HeraldAbility.EISERN)) s *= 0.5f
-            if (has(HeraldAbility.FAEHRMANN)) s = minOf(s, 10f)
-            return s
-        }
     /** Was Händler weniger verlangen (0…0,5). */
     val haggle: Float
         get() = (0.03f * eff(Discipline.FEILSCHEN) + (if (has(HeraldAbility.KRAEMERSEELE)) 0.15f else 0f)).coerceAtMost(0.5f)
@@ -239,6 +251,8 @@ class Herald {
         put("free", freePoints)
         training?.let { put("training", it.name); put("trainLeft", trainLeft.toDouble()) }
         put("kills", kills); put("falls", falls); put("waves", waves); put("sites", sites); put("beasts", beasts)
+        put("auto", auto); put("power", power.toDouble()); put("ferry", ferryUsed); put("iron", ironWave)
+        put("slots", JSONArray(slots.map { it.name }))
         put("fearDays", fearDays); put("loveDays", loveDays); put("richDays", richDays)
     }
 
@@ -251,6 +265,11 @@ class Herald {
         traits.clear(); o.optJSONArray("traits")?.let { a -> for (i in 0 until a.length()) runCatching { traits += HeroTrait.valueOf(a.getString(i)) } }
         granted.clear(); o.optJSONArray("granted")?.let { a -> for (i in 0 until a.length()) runCatching { granted += HeraldAbility.valueOf(a.getString(i)) } }
         freePoints = o.optInt("free", 0)
+        auto = o.optBoolean("auto", true); power = o.optDouble("power", 100.0).toFloat(); ferryUsed = o.optBoolean("ferry"); ironWave = o.optInt("iron", -1)
+        o.optJSONArray("slots")?.let { a ->
+            val read = (0 until a.length()).mapNotNull { k -> runCatching { HeroSkill.valueOf(a.getString(k)) }.getOrNull() }.distinct()
+            if (read.size == slots.size) for (k in slots.indices) slots[k] = read[k]
+        }
         training = o.optString("training", "").takeIf { it.isNotEmpty() }?.let { runCatching { Discipline.valueOf(it) }.getOrNull() }
         trainLeft = o.optDouble("trainLeft", 0.0).toFloat()
         kills = o.optInt("kills"); falls = o.optInt("falls"); waves = o.optInt("waves"); sites = o.optInt("sites")

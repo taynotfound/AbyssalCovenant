@@ -1,5 +1,7 @@
 package de.taymaerz.abyssal
 
+import de.taymaerz.abyssal.core.setHeroAuto
+import de.taymaerz.abyssal.core.useHeroSkill
 import de.taymaerz.abyssal.core.tr
 import android.app.Activity
 import android.graphics.Color
@@ -818,6 +820,36 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     }
 
     override fun onModeDone() = setMode(Mode.Hand)
+
+    override fun onHeroFocus() {
+        val c = game.champion ?: return
+        if (kotlin.math.abs(gameView.centerX() - c.x) < 1.5f && kotlin.math.abs(gameView.centerY() - c.y) < 1.5f) screens.herald()
+        else gameView.focus(c.x, c.y)
+    }
+
+    override fun onHeroToggle() {
+        game.setHeroAuto(!game.herald.auto)
+        Sfx.play(if (game.herald.auto) Sfx.S.TOGGLE_OFF else Sfx.S.TOGGLE_ON)
+        if (!game.herald.auto) { setMode(Mode.Hand); game.champion?.let { gameView.focus(it.x, it.y) } }
+        toast(if (game.herald.auto) tr("${game.herald.name} kämpft selbstständig.", "${game.herald.name} fights on his own.")
+            else tr("Du steuerst ${game.herald.name}: Boden antippen zum Laufen, Feind antippen zum Angreifen.", "You control ${game.herald.name}: tap the ground to walk, tap an enemy to attack."))
+    }
+
+    override fun onHeroSkill(slot: Int) {
+        val s = game.herald.slots[slot]
+        val err = game.useHeroSkill(s)
+        if (err != null) { toast(err); Sfx.play(Sfx.S.DENY) } else heroSkillSound(s)
+    }
+
+    override fun onHeroSlots() = screens.herald()
+
+    private fun heroSkillSound(s: de.taymaerz.abyssal.core.HeroSkill) = Sfx.play(when (s) {
+        de.taymaerz.abyssal.core.HeroSkill.SPALTHIEB -> Sfx.S.SLAP
+        de.taymaerz.abyssal.core.HeroSkill.KRIEGSRUF, de.taymaerz.abyssal.core.HeroSkill.HEERBANN -> Sfx.S.HORN
+        de.taymaerz.abyssal.core.HeroSkill.STURMSPRUNG, de.taymaerz.abyssal.core.HeroSkill.HIMMELSSTEIN -> Sfx.S.THUD
+        de.taymaerz.abyssal.core.HeroSkill.SEELENRUF -> Sfx.S.SOUL
+        else -> Sfx.S.SPELL
+    })
 
     override fun onAdvisorAction() {
         val msg = advisorQueue.removeFirstOrNull() ?: return

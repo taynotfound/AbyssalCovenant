@@ -1,5 +1,6 @@
 package de.taymaerz.abyssal
 
+import de.taymaerz.abyssal.core.commandHero
 import de.taymaerz.abyssal.core.placeWallLine
 import de.taymaerz.abyssal.core.tr
 import android.annotation.SuppressLint
@@ -80,6 +81,9 @@ class GameView(context: Context, private val host: Host) : View(context) {
         camY = wy * tile - (top + bottom) / 2f
         clampCam()
     }
+
+    fun centerX() = worldX(width / 2f)
+    fun centerY() = worldY((host.viewportTop() + host.viewportBottom()) / 2f)
 
     private fun fit() {
         if (fitted || width == 0) return
@@ -214,7 +218,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
                 downX = e.x; downY = e.y; lastX = e.x; lastY = e.y
                 moved = false; multi = false; lastPaint = -1; holding = false
                 val wx = worldX(e.x); val wy = worldY(e.y)
-                grabCandidate = mode == Mode.Hand && nearUnit(wx, wy)
+                grabCandidate = mode == Mode.Hand && (g.herald.auto || Coop.guest) && nearUnit(wx, wy)
                 when (mode) {
                     Mode.Dig -> if (g.inside(wx.toInt(), wy.toInt())) { digValue = !g.digMark[g.idx(wx.toInt(), wy.toInt())]; applyDrag(e.x, e.y) }
                     is Mode.Room -> applyDrag(e.x, e.y)
@@ -422,6 +426,12 @@ class GameView(context: Context, private val host: Host) : View(context) {
 
     private fun handTap(wx: Float, wy: Float, tx: Int, ty: Int) {
         val g = host.game
+        // Du steuerst den Helden: Jeder Tipp auf die Karte ist ein Befehl an ihn.
+        if (!Coop.guest && !g.herald.auto && g.champion != null) {
+            val e = g.commandHero(wx, wy)
+            if (e != null) error(e) else { buzz(HapticFeedbackConstants.CLOCK_TICK); Sfx.play(Sfx.S.MARK, 35) }
+            return
+        }
         if (nearUnit(wx, wy)) {
             val err = g.prod(wx, wy)
             if (err != null) error(err) else { Coop.send(Coop.prod(wx, wy)); buzz(HapticFeedbackConstants.VIRTUAL_KEY) }

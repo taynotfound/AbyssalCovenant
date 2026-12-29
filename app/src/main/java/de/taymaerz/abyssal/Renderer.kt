@@ -2792,14 +2792,16 @@ class Renderer {
             for (x in 0 until w) {
                 val fx = x * inv; val xi = fx.toInt(); val tx = fx - xi
                 val a = row0 + xi; val b = a + 1; val cc = row1 + xi; val d = cc + 1
-                val thr = 0.5f
-                fun q(arr: FloatArray): Int {
+                fun at(arr: FloatArray): Float {
                     val top = arr[a] + (arr[b] - arr[a]) * tx
                     val bot = arr[cc] + (arr[d] - arr[cc]) * tx
-                    val v = (top + (bot - top) * ty).coerceIn(0f, 1f)
-                    return (floor(v * levels + thr) / levels * 255f).toInt().coerceIn(0, 255)
+                    return (top + (bot - top) * ty).coerceIn(0f, 1f)
                 }
-                lightPx[y * w + x] = (0xFF shl 24) or (q(cr) shl 16) or (q(cg) shl 8) or q(cb)
+                val lr = at(cr); val lg = at(cg); val lb = at(cb)
+                // Nur die Helligkeit springt in Stufen. Je Farbkanal gerundet kippte der Farbton zwischen den Bändern (Regenbogenringe).
+                val v = max(lr, max(lg, lb))
+                val k = if (v <= 0f) 0f else min(1f, floor(v * levels + 0.5f) / levels) / v * 255f
+                lightPx[y * w + x] = (0xFF shl 24) or (min(255, (lr * k).toInt()) shl 16) or (min(255, (lg * k).toInt()) shl 8) or min(255, (lb * k).toInt())
             }
         }
         lightBmp!!.setPixels(lightPx, 0, w, 0, 0, w, h)

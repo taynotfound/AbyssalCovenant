@@ -60,6 +60,8 @@ import de.taymaerz.abyssal.core.npcAssaultChance
 import de.taymaerz.abyssal.core.assaultNpc
 import de.taymaerz.abyssal.core.marchOnNpc
 import de.taymaerz.abyssal.core.puppetHeroes
+import de.taymaerz.abyssal.core.maxPower
+import de.taymaerz.abyssal.core.setSlot
 import de.taymaerz.abyssal.core.npcChoice
 import de.taymaerz.abyssal.core.Popularity
 import de.taymaerz.abyssal.core.popularityFactors
@@ -2420,6 +2422,8 @@ class Screens(private val a: MainActivity) {
         }
     }
 
+    private var heroSlot = 0
+
     /** Der Vorbote: Heldenbogen mit Disziplinen, Fähigkeiten und Eigenschaften. */
     fun herald() {
         open(null) { s ->
@@ -2440,11 +2444,29 @@ class Screens(private val a: MainActivity) {
                 (if (c == null) tr("Er ist gerade nicht im Berg.", "He is not in the mountain right now.")
                 else tr("Leben ${c.hp.toInt()}/${c.maxHp.toInt()} · Angriff ${c.attack.toInt()} · Gefolge ${g.warbandSize()}/${h.warbandCap}",
                     "Health ${c.hp.toInt()}/${c.maxHp.toInt()} · attack ${c.attack.toInt()} · retinue ${g.warbandSize()}/${h.warbandCap}")) +
-                    tr("\nBeliebtheit ${h.popularity} · Feilschen −${(h.haggle * 100).toInt()} % · Ausfall ${h.downSeconds.toInt()} s",
-                        "\nPopularity ${h.popularity} · haggling −${(h.haggle * 100).toInt()} % · downtime ${h.downSeconds.toInt()} s")
+                    tr("\nBeliebtheit ${h.popularity} · Feilschen −${(h.haggle * 100).toInt()} % · Kraft ${h.power.toInt()}/${h.maxPower.toInt()}",
+                        "\nPopularity ${h.popularity} · haggling −${(h.haggle * 100).toInt()} % · power ${h.power.toInt()}/${h.maxPower.toInt()}")
             }, 12.5f, Pal.TEXT), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8f) })
             s.add(Ui.card(a, champ?.let { creaturePreview(it) } ?: bodyPreview(h.look), h.name, h.origin.info, onClick = null), 2f)
             s.add(top, 2f)
+
+            // ---------- Kampffähigkeiten und Schnellleiste ----------
+            s.para(tr("Fällt ${h.name}, ist die Partie zu Ende.", "If ${h.name} falls, the game is over."), Pal.DANGER, 13f)
+            s.section(tr("Kampffähigkeiten", "Combat skills"))
+            s.para(tr("Wähle einen Platz, dann die Fähigkeit, die dort liegen soll. In der Leiste genügt ein Tipp: Ziele sucht sie sich selbst.", "Pick a slot, then the skill to put there. In the bar one tap is enough: skills find their own targets."), Pal.DIM, 12.5f)
+            s.add(buttons(*h.slots.indices.map { k ->
+                Ui.button(a, "${k + 1}", primary = k == heroSlot) { heroSlot = k; refresh() }
+            }.toTypedArray()), 4f)
+            for (sk in de.taymaerz.abyssal.core.HeroSkill.entries) {
+                val own = h.level >= sk.level; val at = h.slots.indexOf(sk)
+                s.add(Ui.card(a, iconPreview(a.overlay.skillIcon(sk), null, if (own) sk.color else Pal.MUTED), sk.label,
+                    sk.info + tr("\n${sk.cost} Kraft · lädt ${sk.cooldown.toInt()} s", "\n${sk.cost} power · recharges ${sk.cooldown.toInt()} s"),
+                    state = when {
+                        !own -> stateChip(tr("Stufe ${sk.level}", "level ${sk.level}"), Pal.MUTED)
+                        at >= 0 -> stateChip(tr("Platz ${at + 1}", "slot ${at + 1}"), Pal.GOLD, fill = true)
+                        else -> null
+                    }, enabled = own) { act(h.setSlot(heroSlot, sk)) })
+            }
 
             // ---------- Disziplinen ----------
             s.section(tr("Disziplinen", "Disciplines"))

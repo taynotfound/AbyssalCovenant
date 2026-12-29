@@ -1772,6 +1772,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         legendaryPassives(dt)
         updateConverters(dt)
         updateHerald(dt)
+        updateHeroSkills(dt)
         updateHeroSheet(dt)
         updateBattalions(dt)
         updateDwellers(dt)
@@ -2626,6 +2627,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (c.frenzy > 0) c.frenzy -= dt
         if (c.prodCooldown > 0) c.prodCooldown -= dt
         if (c.attackAnim > 0) c.attackAnim -= dt
+        if (c.isHerald && followOrders(c, dt)) return
         if (heroes.isEmpty()) {
             c.hp = min(c.maxHp, c.hp + 5f * dt)
             // Bataillone sammeln sich um ihren Bannerträger, sonst gemütlich umherstreifen
@@ -2655,7 +2657,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         }
         // Zielwahl: Heiler zuerst, dann Fernkämpfer, sonst der Nächste – solange sie erreichbar nah sind
         val near = heroes.filter { dist(it.x, it.y, c.x, c.y) <= c.range + 2.5f }
-        val own = near.firstOrNull { it.type == HeroType.PRIESTERIN }
+        val own = (if (c.isHerald) herald.orderTarget else null) ?: near.firstOrNull { it.type == HeroType.PRIESTERIN }
             ?: near.filter { it.type.stats.role == Role.FERN }.minByOrNull { dist(it.x, it.y, c.x, c.y) }
             ?: near.minByOrNull { it.hp }
             ?: heroes.minByOrNull { dist(it.x, it.y, c.x, c.y) } ?: return
@@ -2682,7 +2684,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                 c.attackAnim = 0.25f
                 val ember = if (faction.systemKind == FactionSystem.EMBER) 1f + factionMeter * 0.0025f else 1f
                 val mult = (if (fanatic) 1.2f else 1f) * (1f + mods.creatureDamage + (if (hasBoon(Boon.BLUTDURST)) 0.15f else 0f)) *
-                    (if (c.frenzy > 0) 1.3f else 1f) * ember * packBonus(c) * battalionMight(c) * aquaticMight(c)
+                    (if (c.frenzy > 0) 1.3f else 1f) * ember * packBonus(c) * cryBonus(c, 1.3f) * battalionMight(c) * aquaticMight(c)
                 val hits = if (c.trait == Trait.DOPPELSCHLAG) 2 else 1
                 repeat(hits) { damageHero(target, c.attack * mult, c.damageType, c) }
                 craftOnHit(c, target, c.attack * mult * hits)
@@ -2704,11 +2706,49 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                 c.repath = 0.5f
                 c.path = bfsPath(idx(c.x.toInt(), c.y.toInt()), idx(target.x.toInt().coerceIn(0, W - 1), target.y.toInt().coerceIn(0, H - 1)))
             }
-            val sp = c.speed * (if (c.frenzy > 0) 1.3f else 1f) * battalionSpeed(c) * (if (onRoad(c.x, c.y)) 1.2f else 1f)
+            val sp = c.speed * (if (c.frenzy > 0) 1.3f else 1f) * battalionSpeed(c) * cryBonus(c, 1.2f) * (if (c.isHerald && !herald.auto) HERO_HASTE else 1f) * (if (onRoad(c.x, c.y)) 1.2f else 1f)
             if (c.path.isNotEmpty() && moveAlong(c.path.first(), sp, dt, c.x, c.y) { x, y -> if (x != c.x) c.facing = if (x > c.x) 1f else -1f; c.x = x; c.y = y }) {
                 c.path = c.path.drop(1)
             }
         }
+    }
+
+    /** Kriegsruf des Helden: Faktor [f] für alle Kreaturen in seiner Nähe. */
+    private fun cryBonus(c: Creature, f: Float): Float {
+        if (herald.cry <= 0f) return 1f
+        val champ = champion?.takeIf { it.fighting } ?: return 1f
+        return if (dist(c.x, c.y, champ.x, champ.y) <= 6f) f else 1f
+    }
+
+    /**
+     * Der gesteuerte Held geht, wohin du ihn schickst, und schlägt zu, was in Reichweite steht; von selbst läuft er
+     * niemandem nach. Selbstständig weicht er schwer verwundet zum Herzstein zurück. true: Der Zug ist damit erledigt.
+     */
+    private fun followOrders(c: Creature, dt: Float): Boolean {
+        val h = herald
+        fun walk() {
+            val sp = c.speed * cryBonus(c, 1.2f) * (if (h.auto) 1f else HERO_HASTE) * (if (onRoad(c.x, c.y)) 1.2f else 1f)
+            if (c.path.isNotEmpty() && moveAlong(c.path.first(), sp, dt, c.x, c.y) { x, y -> if (x != c.x) c.facing = if (x > c.x) 1f else -1f; c.x = x; c.y = y }) c.path = c.path.drop(1)
+        }
+        if (h.auto) {
+            h.orderTarget = null
+            if (!h.fleeing || heroes.any { dist(it.x, it.y, c.x, c.y) <= c.range } && dist(c.x, c.y, heartX + 0.5f, heartY - 1f) < 2.5f) return false
+            if (dist(c.x, c.y, heartX + 0.5f, heartY - 1.5f) < 1.2f) return heroes.none { dist(it.x, it.y, c.x, c.y) <= c.range }
+            c.repath -= dt
+            if (c.repath <= 0f || c.path.isEmpty()) { c.repath = 0.5f; c.path = bfsPath(tileOf(c.x, c.y), idx(heartX, heartY - 2)) }
+            walk()
+            return true
+        }
+        if (h.orderTarget?.let { it !in heroes } == true) h.orderTarget = null
+        if (h.order >= 0) {
+            if (c.path.isEmpty()) h.order = -1 else { walk(); return true }
+        }
+        if (h.orderTarget != null) return false
+        h.orderTarget = heroes.filter { dist(it.x, it.y, c.x, c.y) <= c.range + 0.6f }.minByOrNull { it.hp }
+        if (h.orderTarget != null) return false
+        c.path = emptyList()
+        c.hp = min(c.maxHp, c.hp + (if (heroes.isEmpty()) 5f else 1f) * dt)
+        return true
     }
 
     /** Für Bataillonsfähigkeiten: ein Treffer wie ein normaler Angriff. */
@@ -2760,9 +2800,23 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
 
     internal fun damageCreature(c: Creature, amount: Float, type: DamageType, source: Hero?) {
         if (rng.nextFloat() < c.dodge) return
-        val dmg = amount * (1f - (c.craft?.guard ?: 0f)) * DamageTable.factor(type, c.armor) * defenseShield(c.x, c.y) * biomeAt(c.x, c.y).damage(type) * strategistShield(c) * battalionGuard(c) * (if (onRoad(c.x, c.y)) 0.95f else 1f) / (1f + mods.creatureArmor) * (if (c.onWall) Defenses.WALL_COVER else 1f)
+        val dmg = amount * (1f - (c.craft?.guard ?: 0f)) * DamageTable.factor(type, c.armor) * defenseShield(c.x, c.y) * biomeAt(c.x, c.y).damage(type) * strategistShield(c) * battalionGuard(c) * (if (c.isHerald && herald.stone > 0f) 0.4f else 1f) * (if (onRoad(c.x, c.y)) 0.95f else 1f) / (1f + mods.creatureArmor) * (if (c.onWall) Defenses.WALL_COVER else 1f)
         c.hp -= dmg
         if (c.hp <= 0f && battalionUnbreakable(c)) c.hp = 1f
+        if (c.hp <= 0f && c.isHerald) {
+            val back = when {
+                herald.has(HeraldAbility.EISERN) && herald.ironWave != waveIndex -> { herald.ironWave = waveIndex; 0.25f }
+                herald.has(HeraldAbility.FAEHRMANN) && !herald.ferryUsed -> { herald.ferryUsed = true; 1f }
+                else -> 0f
+            }
+            if (back > 0f) {
+                c.hp = c.maxHp * back
+                herald.falls++
+                checkHeroGrowth()
+                effects += Effect(EffectKind.SPELL, c.x, c.y, 0f, 0f, 0xFFFFE060.toInt(), 1f, 2f)
+                log(tr("${herald.name} trotzt dem Tod!", "${herald.name} defies death!"))
+            }
+        }
         if (source != null) lichtwacht.recordDealt(source.type, dmg)
         if (source != null) {
             effects += Effect(EffectKind.HIT, source.x, source.y, c.x, c.y, 0xFFE0E8FF.toInt(), 0.2f)
@@ -2788,16 +2842,15 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             c.hp = 0f
             effects += Effect(EffectKind.DEATH, c.x, c.y, 0f, 0f, 0xFF60E060.toInt(), 0.6f, 0.6f)
             c.state = CreatureState.VERWUNDET
-            c.timer = if (c.isHerald) herald.downSeconds else Balance.WOUNDED_SECONDS
+            c.timer = Balance.WOUNDED_SECONDS
             c.path = emptyList()
             if (c.isHerald) {
                 herald.falls++
-                checkHeroGrowth()
-                log(tr("Der Vorbote ist gefallen und sammelt sich ${c.timer.toInt()} s lang.", "The herald has fallen and regroups for ${c.timer.toInt()} s."))
+                gameOver = true
                 cards.addLast(Card(
-                    tr("Der Vorbote fällt", "The Herald Falls"),
-                    tr("Er liegt ${c.timer.toInt()} Sekunden danieder, verliert aber keine Stufe. Danach steht er wieder an der Halle.", "He lies down for ${c.timer.toInt()} seconds but loses no level. Afterwards he stands at the hall again."),
-                    CardKind.BAD, "🛡",
+                    tr("${herald.name} ist gefallen", "${herald.name} Has Fallen"),
+                    tr("Dein Held ist tot, und mit ihm zerbricht der Bund. Die Partie ist zu Ende.", "Your hero is dead, and the Covenant breaks with him. The game is over."),
+                    CardKind.MAJOR, "💀",
                 ))
             } else log(tr("${c.body.label} ist verwundet.", "${c.body.label} is wounded."))
         }
