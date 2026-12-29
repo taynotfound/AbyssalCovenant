@@ -855,7 +855,7 @@ enum class Difficulty(private val labelRaw: String, val heroes: Float, val hp: F
 enum class WinKind(private val labelRaw: String, private val infoRaw: String) {
     SURVIVE("Überleben|Survival", "Wehre alle Wellen der Lichtwacht ab.|Repel every wave of the Lightwatch."),
     TECHNOLOGY("Technologie|Technology", "Erforsche alle Technologien.|Research every technology."),
-    ECONOMY("Wirtschaft|Economy", "Nimm insgesamt Gold ein, bis der Berg reicher ist als die Oberwelt.|Take in gold until the mountain is richer than the surface."),
+    ECONOMY("Wirtschaft|Economy", "Horte Gold im Lager, bis der Berg reicher ist als die Oberwelt.|Hoard gold in your stores until the mountain is richer than the surface."),
     CONQUEST("Eroberung|Conquest", "Nimm im Mehrspieler ein Dorf ein: zerschlage seinen Herzstein.|Capture a village in multiplayer: shatter its Heartstone.");
     val label: String get() = bi(labelRaw)
     val info: String get() = bi(infoRaw)
@@ -1006,7 +1006,7 @@ object Balance {
     const val BASE_REPAIR_PER_DAY = 8f
     /** Basalt, den ein Wichtel für die Reparatur einer Falle oder eines Bauwerks verbraucht. */
     const val REPAIR_COST = 10f
-    /** Wirtschaftssieg: So viel Gold muss der Bund insgesamt eingenommen haben. */
+    /** Wirtschaftssieg: So viel Gold muss der Bund gleichzeitig besitzen. */
     const val ECONOMY_GOAL = 2000f
     /** Belagerung: Anteil eines Bauwerks, den ein Heldentreffer zerschlägt; steigt mit jeder Welle. */
     const val SIEGE_HIT_PERCENT = 0.18f

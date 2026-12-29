@@ -221,9 +221,6 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     var victory = false
     /** Auf welchem Weg gewonnen wurde (null, solange das Spiel läuft). */
     var winKind: WinKind? = null
-    /** Insgesamt eingenommenes Gold – Grundlage des Wirtschaftssiegs. */
-    var goldEarned = 0f
-    private var goldMark = -1f
     var testExpeditions = false
     var totalTime = 0f
     var lastNowMs = 0L
@@ -1639,7 +1636,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     fun update(dt: Float, nowMs: Long) {
         lastNowMs = nowMs
         if (gameOver || victory) return
-        trackGold()
+        checkVictory()
         if (victory) return
         accumulator += min(dt, 1f)
         while (accumulator >= STEP) {
@@ -2159,19 +2156,14 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         clampResources()
     }
 
-    /** Zählt eingenommenes Gold und prüft dabei den Wirtschaftssieg. */
-    private fun trackGold() {
-        if (goldMark < 0f) goldMark = gold
-        if (gold > goldMark) goldEarned += gold - goldMark
-        goldMark = gold
-        checkVictory()
-    }
+    /** Gold, das gleichzeitig im Lager liegt – Grundlage des Wirtschaftssiegs. Was nicht hineinpasst, zählt nicht. */
+    val hoard: Float get() = min(gold, storage)
 
     /** Prüft die beiden friedlichen Siegwege: alle Technologien oder Reichtum. */
     internal fun checkVictory() {
         if (victory || gameOver) return
         if (Tech.entries.all { it in techs || !techAvailable(it) }) win(WinKind.TECHNOLOGY)
-        else if (goldEarned >= Balance.ECONOMY_GOAL) win(WinKind.ECONOMY)
+        else if (hoard >= Balance.ECONOMY_GOAL) win(WinKind.ECONOMY)
     }
 
     /** Der Bund hat gewonnen – egal auf welchem der drei Wege. */
@@ -2202,8 +2194,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             )
             WinKind.ECONOMY -> Triple(
                 tr("Reicher als die Oberwelt", "Richer Than the Surface"),
-                tr("${Balance.ECONOMY_GOAL.toInt()} Gold sind durch den Berg gegangen – Zehnt, Handel, Beute, Adern. Die Lichtwacht kann den Bund nicht aushungern, also kauft sie ihn. Grubba lässt sich das schriftlich geben.",
-                    "${Balance.ECONOMY_GOAL.toInt()} gold have passed through the mountain – tithe, trade, loot, veins. The Lightwatch cannot starve the Covenant, so it buys it. Grubba gets that in writing."),
+                tr("${Balance.ECONOMY_GOAL.toInt()} Gold liegen auf einem Haufen – Zehnt, Handel, Beute, Adern. Die Lichtwacht kann den Bund nicht aushungern, also kauft sie ihn. Grubba lässt sich das schriftlich geben.",
+                    "${Balance.ECONOMY_GOAL.toInt()} gold lie in a single heap – tithe, trade, loot, veins. The Lightwatch cannot starve the Covenant, so it buys it. Grubba gets that in writing."),
                 "💰",
             )
         }

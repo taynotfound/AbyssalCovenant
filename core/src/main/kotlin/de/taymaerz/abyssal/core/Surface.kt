@@ -15,7 +15,8 @@ import kotlin.random.Random
  * Wie die Oberwelt aussieht, steht noch nicht fest – bei 100 % ist sie „entdeckt“.
  */
 object Surface {
-    const val COST_GOLD = 5000f
+    /** Bleibt unter [Balance.ECONOMY_GOAL]: Sonst käme beim Ansparen immer erst der Wirtschaftssieg. */
+    const val COST_GOLD = 1500f
     const val COST_BASALT = 3000f
     const val COST_ESSENCE = 1000f
     const val COST_RELICS = 10

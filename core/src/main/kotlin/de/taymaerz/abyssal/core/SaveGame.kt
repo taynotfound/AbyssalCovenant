@@ -86,7 +86,6 @@ object SaveGame {
         // Was an zerstörten Stellen stand: „Feld:Bauwerk“ bzw. „Feld:Raum“ als Namen, damit neue Einträge nichts verschieben
         o.put("lostBuildings", (0 until g.W * g.H).filter { g.lostBuilding[it] >= 0 }.joinToString(",") { "$it:${BuildingType.entries[g.lostBuilding[it]].name}" })
         o.put("lostRooms", (0 until g.W * g.H).filter { g.lostRoom[it] >= 0 }.joinToString(",") { "$it:${RoomType.entries[g.lostRoom[it]].name}" })
-        o.put("goldEarned", g.goldEarned.toDouble())
         o.put("winKind", g.winKind?.name ?: "")
         o.put("testExpeditions", g.testExpeditions)
         o.put("commandments", JSONArray(g.commandments.map { it.name }))
@@ -198,7 +197,6 @@ object SaveGame {
             val i = e.substringBefore(':').toIntOrNull()?.let { target(it) } ?: continue
             if (i >= 0) runCatching { RoomType.valueOf(e.substringAfter(':')) }.getOrNull()?.let { g.lostRoom[i] = it.ordinal }
         }
-        g.goldEarned = o.optDouble("goldEarned", 0.0).toFloat()
         g.winKind = o.optString("winKind", "").takeIf { it.isNotEmpty() }?.let { runCatching { WinKind.valueOf(it) }.getOrNull() }
         g.gold = o.getDouble("gold").toFloat(); g.basalt = o.getDouble("basalt").toFloat(); g.food = o.getDouble("food").toFloat()
         g.essence = o.getDouble("essence").toFloat(); g.relics = o.getInt("relics"); g.research = o.getDouble("research").toFloat()

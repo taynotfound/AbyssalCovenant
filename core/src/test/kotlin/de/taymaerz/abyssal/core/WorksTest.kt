@@ -137,7 +137,7 @@ class WorksTest {
         assertNull(g.hireMercenary(b))
         assertEquals(n0 + 1, g.creatures.size)
 
-        g.gold = 5000f
+        g.gold = 1900f // unter dem Goldziel, sonst endet der Lauf mit dem Wirtschaftssieg
         assertNull(g.upgradeGuild())
         assertEquals(2, g.guild.tier)
         assertEquals(13, g.guild.offers.size)
@@ -228,7 +228,7 @@ class WorksTest {
         // Schon die einfache Gilde zieht los, mit einem kleinen Trupp.
         assertTrue(assertNotNull(g.guild.raid).members.size in 2..3, "kleiner Trupp der einfachen Gilde")
         g.guild.raid = null
-        g.gold = 5000f
+        g.gold = 1900f // unter dem Goldziel, sonst endet der Lauf mit dem Wirtschaftssieg
         assertNull(g.upgradeGuild())
         g.newDay()
         val r = assertNotNull(g.guild.raid)

@@ -15,6 +15,13 @@ class VictoryTest {
         return g
     }
 
+    /** Genug Schatzkammern für das Goldziel, randvoll. */
+    private fun fillStores(g: Game) {
+        val tiles = ((Balance.ECONOMY_GOAL - Balance.BASE_STORAGE) / Balance.STORAGE_PER_TREASURY_TILE).toInt() + 1
+        repeat(tiles) { g.room[it] = RoomType.SCHATZ.ordinal }
+        g.gold = Balance.ECONOMY_GOAL
+    }
+
     @Test
     fun theCampaignHasEightWavesAndAldricIsLast() {
         assertTrue(Waves.list.size > 5)
@@ -54,28 +61,44 @@ class VictoryTest {
     }
 
     @Test
-    fun takingInEnoughGoldWinsTheEconomyPath() {
+    fun holdingEnoughGoldAtOnceWinsTheEconomyPath() {
         val g = game(303)
-        g.goldEarned = Balance.ECONOMY_GOAL
+        fillStores(g)
         g.checkVictory()
         assertTrue(g.victory)
         assertEquals(WinKind.ECONOMY, g.winKind)
     }
 
     @Test
-    fun goldIncomeIsCountedWhileTheGameRuns() {
+    fun spentGoldDoesNotCountTowardsTheEconomyPath() {
         val g = game(304)
-        g.update(0.2f, 1_800_000_000_000L)
-        val before = g.goldEarned
-        g.gold += 100f
-        g.update(0.2f, 1_800_000_001_000L)
-        assertEquals(before + 100f, g.goldEarned, 0.5f)
+        fillStores(g)
+        repeat(3) {
+            g.gold = Balance.ECONOMY_GOAL - 1f
+            g.checkVictory()
+            g.gold = 0f
+            g.checkVictory()
+        }
+        assertFalse(g.victory)
+    }
+
+    @Test
+    fun goldThatDoesNotFitTheStoresDoesNotCount() {
+        val g = game(307)
+        g.gold = Balance.ECONOMY_GOAL
+        g.checkVictory()
+        assertFalse(g.victory)
+    }
+
+    @Test
+    fun theSurfaceIsAffordableBeforeTheEconomyVictory() {
+        assertTrue(Surface.COST_GOLD < Balance.ECONOMY_GOAL)
     }
 
     @Test
     fun onlyTheFirstVictoryCounts() {
         val g = game(305)
-        g.goldEarned = Balance.ECONOMY_GOAL
+        fillStores(g)
         g.checkVictory()
         assertEquals(WinKind.ECONOMY, g.winKind)
         val majors = g.cards.count { it.kind == CardKind.MAJOR }
