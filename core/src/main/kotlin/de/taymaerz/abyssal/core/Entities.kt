@@ -74,6 +74,9 @@ class Creature(val id: Int, val body: Body) {
     var upRange = 0f
     /** Steht gerade auf dem Wehrgang einer Mauer oder eines Torhauses (mehr Reichweite, Deckung). */
     @Transient var onWall = false
+    /** Zugewiesenes Mauerfeld (-1: keins) und ob sie schon oben steht. */
+    @Transient var post = -1
+    @Transient var posted = false
 
     val level: Int get() = Veterancy.level(xp)
     val rankName: String get() = Veterancy.names[level]
@@ -150,6 +153,11 @@ class Hero(val type: HeroType, var x: Float, var y: Float) {
     var stun = 0f
     var facing = 1f
     var attackAnim = 0f
+    /** Belagerungsgerät, Baustil seiner Fraktion, Mauerfeld mit heruntergelassener Brücke, Zeit an der Leiter. */
+    var gear: SiegeGear? = null
+    var siegeStyle: Faction = Faction.MENSCHEN
+    var docked = -1
+    var climb = 0f
     /** Nur Bruder Aldric: Zeit bis zum nächsten Lichtstoß und ob er seinen Racheschwur gesprochen hat. */
     var pulseTimer = 6f
     var enraged = false

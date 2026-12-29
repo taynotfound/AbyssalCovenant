@@ -37,6 +37,7 @@ object SaveGame {
         o.put("trap", JSONArray(g.trap.toList()))
         o.put("trapUses", JSONArray(g.trapUses.toList()))
         o.put("engineLevel", g.engineLevel.joinToString("") { it.toString() })
+        o.put("wallParts", g.wallParts.joinToString("") { it.toString() }); o.put("autoMan", g.autoMan)
         o.put("digMark", g.digMark.joinToString("") { if (it) "1" else "0" })
         o.put("gold", g.gold.toDouble()); o.put("basalt", g.basalt.toDouble()); o.put("food", g.food.toDouble())
         o.put("essence", g.essence.toDouble()); o.put("relics", g.relics); o.put("research", g.research.toDouble())
@@ -185,6 +186,9 @@ object SaveGame {
         ints("room", g.room); ints("building", g.building); ints("trap", g.trap); ints("trapUses", g.trapUses)
         val lv = o.optString("engineLevel", "")
         if (lv.length == ow * oh) for (oi in lv.indices) { val i = target(oi); if (i >= 0) g.engineLevel[i] = lv[oi].digitToInt() }
+        val wp = o.optString("wallParts", "")
+        if (wp.length == ow * oh) for (oi in wp.indices) { val i = target(oi); if (i >= 0) g.wallParts[i] = wp[oi].digitToInt() }
+        g.autoMan = o.optBoolean("autoMan", true)
         // Das Tor liegt, wo es im Stand liegt (ältere Stände: Mitte oben).
         (g.ox until g.ox + Game.TW).firstOrNull { g.tiles[g.idx(it, g.gateY)] == Tile.GATE }?.let { g.gateX = it }
         g.layoutSeed = o.optLong("layoutSeed", g.layoutSeed)

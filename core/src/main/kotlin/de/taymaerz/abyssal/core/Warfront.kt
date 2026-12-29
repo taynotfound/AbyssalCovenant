@@ -220,6 +220,11 @@ internal fun Game.receiveInvasion(from: Int, who: String, act: PvpAct) {
     var count = 0
     for ((k, part) in act.name.split(';').withIndex()) {
         val f = part.split(':')
+        if (f[0] == "TURM") {
+            val style = runCatching { Faction.valueOf(f[2]) }.getOrDefault(Faction.MENSCHEN)
+            heroes += siegeEngine(SiegeGear.TURM, sx, sy, style, ((f.getOrNull(1)?.toFloatOrNull() ?: 260f) / 260f).coerceIn(0.2f, 3f)).also { it.npc = true; it.band = Warfront.INVADER_BAND + from }
+            continue
+        }
         val body = runCatching { Body.valueOf(f[0]) }.getOrNull() ?: continue
         val type = Warfront.heroFor(body)
         val h = Hero(type, sx + (k % 3 - 1) * 0.3f, sy - (k / 3) * 0.3f)
@@ -270,7 +275,8 @@ fun Game.marchOnPeer(team: List<Creature>, seat: Int): String? {
 
 /** Das Heer steht vor dem fremden Herzstein: Der Verteidiger kämpft es auf seinem Gerät aus. */
 internal fun Game.invade(r: Raid) {
-    val army = r.members.filter { it.hp > 0f }.joinToString(";") { "${it.body.name}:${it.maxHp.toInt()}:${(it.attack * (1f + mods.raid)).toInt().coerceAtLeast(1)}" }
+    val army = r.members.filter { it.hp > 0f }.joinToString(";") { "${it.body.name}:${it.maxHp.toInt()}:${(it.attack * (1f + mods.raid)).toInt().coerceAtLeast(1)}" } +
+        (if (r.tower > 0f) ";TURM:${r.tower.toInt()}:${faction.name}" else "")
     sendAct(r.seat, PvpAct.INVADE, name = army)
     r.phase = RaidPhase.AWAY
     r.awayLeft = Warfront.INVADE_WAIT
@@ -307,7 +313,11 @@ private fun Game.updateGuards(n: Npc, dt: Float) {
                 gd.facing = if (foe.x > gd.x) 1f else -1f
                 if (gd.cooldown <= 0f) {
                     gd.cooldown = st.cooldown; gd.attackAnim = 0.25f
-                    foe.hp -= st.attack * DamageTable.factor(st.damageType, foe.armor)
+                    // Ein mitgeführter Belagerungsturm fängt die Hälfte ab, solange er steht.
+                    val shield = sortie?.takeIf { it.tower > 0f && foe in it.members }
+                    val dealt = st.attack * DamageTable.factor(st.damageType, foe.armor)
+                    foe.hp -= if (shield != null) dealt * 0.5f else dealt
+                    if (shield != null) { shield.tower = max(0f, shield.tower - dealt * 0.5f); if (shield.tower <= 0f) log(tr("${faction.siegeTowerName} ist zerschlagen.", "${faction.siegeTowerName} is smashed.")) }
                     effects += Effect(EffectKind.HIT, gd.x, gd.y, foe.x, foe.y, 0xFFFFE080.toInt(), 0.2f)
                 }
                 continue
@@ -341,7 +351,7 @@ internal fun Game.strikeGuard(n: Npc, gd: Guard, amount: Float, type: DamageType
 /** Schlag auf den Herzstein eines Kults oder Dorfs. Fällt er, ist es besiegt. */
 internal fun Game.strikeNpcHeart(n: Npc, amount: Float, by: Creature?): Float {
     if (!n.hostile) return 0f
-    val dmg = min(n.heartHp, amount)
+    val dmg = min(n.heartHp, amount * (if ((sortie?.tower ?: 0f) > 0f && by != null && by in sortie!!.members) 1.3f else 1f))
     n.heartHp -= dmg
     n.dealt += dmg
     if (by != null) effects += Effect(EffectKind.HIT, by.x, by.y, n.heartX + 0.5f, n.heartY + 0.5f, 0xFFB060FF.toInt(), 0.2f)

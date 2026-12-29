@@ -241,12 +241,18 @@ test('PvP: Lobby, Start, Gebiete austauschen', () => withServer(async (call) => 
   // Taten gegen Mitspieler und Söldnerhelden reisen in der Info mit, bereinigt
   [, v] = await call('POST', `/pvp/${host.code}/state`, { token: host.token, info: {
     day: 3, pop: 40, guild: 9, rep: 300, mercs: ['Ardo', '', 'x'.repeat(99)],
-    acts: [{ id: 1, to: 1, kind: 'poach', name: 'Selka' }, { id: 2, to: 1, kind: 'nuke' }, { id: 3, to: 1, kind: 'raid', building: true, kills: 99 }],
+    acts: [{ id: 1, to: 1, kind: 'poach', name: 'Selka' }, { id: 2, to: 1, kind: 'nuke' }, { id: 3, to: 1, kind: 'raid', building: true, kills: 99 },
+      { id: 4, to: 1, kind: 'invade', name: 'ROTZAHN:120:14;'.repeat(9) }, { id: 5, to: 1, kind: 'invres', kills: 9 }],
+    fallenTo: 1, conquered: 99,
   } });
   const hi = v.players[0].info;
   assert.equal(hi.guild, 3); assert.equal(hi.rep, 100); assert.equal(hi.pop, 40);
   assert.deepEqual(hi.mercs, ['Ardo', 'x'.repeat(40)]);
-  assert.equal(hi.acts.length, 2, 'unbekannte Taten fallen weg');
+  assert.equal(hi.acts.length, 4, 'unbekannte Taten fallen weg');
+  assert.equal(hi.acts[2].name, 'ROTZAHN:120:14;'.repeat(9), 'das ganze Heer kommt an');
+  assert.equal(hi.acts[3].kills, 9);
+  assert.equal(hi.fallenTo, 1);
+  assert.equal(hi.conquered, -1);
   assert.equal(hi.acts[1].kills, 5);
   assert.equal(hi.npc, null, 'ohne Kult kein Kult-Datensatz');
   // Der gemeinsame Kult: Zustand nur aus der Liste, Namen gekürzt, Herkunft im Sitzbereich

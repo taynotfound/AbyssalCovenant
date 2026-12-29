@@ -40,7 +40,7 @@ fun Game.structureMax(i: Int): Float {
     if (b < 0) return if (room[i] >= 0) Balance.STRUCTURE_HP_ROOM else 0f
     val t = BuildingType.entries[b]
     val wall = if (t.engine == Engine.WALL || t.engine == Engine.GATEHOUSE) 1f + mods.wall else 1f
-    return t.hp * wall * (1f + engineLevel[i] * Defenses.LEVEL_HP)
+    return (t.hp + (if (wallPart(i)?.tower == true) Walls.TOWER_HP else 0f)) * wall * (if (isWall(i) && faction.wallStyle == WallStyle.STEIN) 1.25f else 1f) * (1f + engineLevel[i] * Defenses.LEVEL_HP)
 }
 
 private val Game.engineTimers: FloatArray get() = engineCd
@@ -51,8 +51,9 @@ internal fun Game.updateEngines(dt: Float) {
     if (engineTick < 0.25f) return
     val span = engineTick
     engineTick = 0f
+    updateGarrison(span)
     // Wehrgang zuerst zurücksetzen – er gilt nur, solange die Kreatur an der Mauer steht.
-    for (c in creatures) c.onWall = false
+    for (c in creatures) c.onWall = c.posted
     if (building.none { it >= 0 && BuildingType.entries[it].engine != null }) return
     val braziers = ArrayList<Int>()
     for (i in building.indices) if (building[i] == BuildingType.FEUERBECKEN.ordinal) braziers += i
@@ -71,6 +72,7 @@ internal fun Game.updateEngines(dt: Float) {
         // Wehrgang: Kreaturen direkt an Mauer oder Tor kämpfen von oben.
         if (e == Engine.WALL || e == Engine.GATEHOUSE) {
             for (c in creatures) if (c.fighting && dist(c.x, c.y, x, y) <= 1.1f) c.onWall = true
+            wallPartActs(i, span, towerMult * lvl, lit(i))
         }
         engineTimers[i] -= span
         when (e) {

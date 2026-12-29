@@ -87,6 +87,15 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     val building = IntArray(W * H) { -1 }
     /** Ausbaustufe eines Wehrbaus (0–3, siehe Defenses). */
     val engineLevel = IntArray(W * H)
+    /** Anbau je Mauerfeld (0: keiner, sonst [WallPart] + 1) und seine Ladezeit. */
+    val wallParts = IntArray(W * H)
+    internal val wallCd = FloatArray(W * H)
+    /** Stehende Sturmleitern: Mauerfeld → Sekunden, bis sie umfällt. */
+    val ladders = HashMap<Int, Float>()
+    internal var garrisonTimer = 0f
+    /** Mauern besetzen sich von selbst. */
+    var autoMan = true
+    private val siegeQueue = mutableListOf<SiegeGear>()
     @Transient internal val engineCd = FloatArray(W * H)
     @Transient internal var engineTick = 0f
     val trap = IntArray(W * H) { -1 }
@@ -1108,7 +1117,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (basalt < cost || gold < type.gold) return tr("Nicht genug Basalt oder Gold.", "Not enough basalt or gold.")
         basalt -= cost; gold -= type.gold
         building[i] = type.ordinal
-        engineLevel[i] = 0
+        engineLevel[i] = 0; wallParts[i] = 0
         structureHp[i] = structureMax(i)
         // Wiederaufbau auf zerstörtem Grund bessert die Basis aus.
         if (structureLost[i]) {
@@ -1800,6 +1809,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             if (i == tile) continue
             if (building[i] < 0 && room[i] < 0) continue
             if (building[i] >= 0 && BuildingType.entries[building[i]].trampled) continue
+            if (isWall(i) && bridged(i)) continue
             val d = dist(hx, hy, x + 0.5f, y + 0.5f)
             if (d < bestD) { bestD = d; best = i }
         }
@@ -1831,6 +1841,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             val b = BuildingType.entries[building[i]]
             lostBuilding[i] = building[i]
             building[i] = -1
+            wallFalls(i)
             baseIntegrity = (baseIntegrity - Balance.BASE_DAMAGE_BUILDING).coerceAtLeast(0f)
             log(tr("${b.label} zerstört!", "${b.label} destroyed!"))
         } else {
@@ -2204,6 +2215,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                 if (h.boss) cards.addLast(Card(tr("Bruder Aldric betritt den Berg", "Brother Aldric Enters the Mountain"), tr("Der Anführer der Lichtwacht selbst. Sein Lichtstoß heilt die Helden um ihn und versengt deine Kreaturen. Fällt er unter die Hälfte, schwört er Rache.", "The leader of the Lightwatch himself. His holy pulse heals the heroes around him and scorches your creatures. Below half health he swears vengeance."), CardKind.BAD, "👑"))
                 lichtwacht.recordSpawn(h.type)
                 heroes += h
+                equipSiege(h, siegeQueue, Faction.MENSCHEN, waveHpMult())
             }
             if (stairQueue.isNotEmpty()) {
                 stairTimer -= dt
@@ -2249,6 +2261,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         waveQueue = (waves[waveIndex] + extra).sortedBy { if (it == HeroType.ALDRIC) 9 else it.stats.role.ordinal }.toMutableList()
         if (extra.isNotEmpty()) log(tr("Verstärkung: ${extra.joinToString { it.label }}", "Reinforcements: ${extra.joinToString { it.label }}"))
         spawnTimer = 0f
+        siegeQueue.clear(); siegeQueue += siegeTrain(waveIndex, wallCount())
         for (n in npcs) n.sendAllies(this)
         // Aus jeder Treppe steigt eine Welle: Auch aus den Neutren an deinem Gebiet kommt je ein Trupp der Lichtwacht.
         stairQueue.clear()
@@ -2628,6 +2641,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (c.prodCooldown > 0) c.prodCooldown -= dt
         if (c.attackAnim > 0) c.attackAnim -= dt
         if (c.isHerald && followOrders(c, dt)) return
+        if (c.post >= 0 && manWall(c, dt)) return
         if (heroes.isEmpty()) {
             c.hp = min(c.maxHp, c.hp + 5f * dt)
             // Bataillone sammeln sich um ihren Bannerträger, sonst gemütlich umherstreifen
@@ -2682,9 +2696,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             if (c.cooldown <= 0f) {
                 c.cooldown = c.stats.cooldown * (if (c.frenzy > 0) 0.75f else 1f) * (if (c.isHerald) herald.cooldownMult else 1f) * battalionCooldown(c)
                 c.attackAnim = 0.25f
-                val ember = if (faction.systemKind == FactionSystem.EMBER) 1f + factionMeter * 0.0025f else 1f
-                val mult = (if (fanatic) 1.2f else 1f) * (1f + mods.creatureDamage + (if (hasBoon(Boon.BLUTDURST)) 0.15f else 0f)) *
-                    (if (c.frenzy > 0) 1.3f else 1f) * ember * packBonus(c) * cryBonus(c, 1.3f) * battalionMight(c) * aquaticMight(c)
+                val mult = hitMight(c)
                 val hits = if (c.trait == Trait.DOPPELSCHLAG) 2 else 1
                 repeat(hits) { damageHero(target, c.attack * mult, c.damageType, c) }
                 craftOnHit(c, target, c.attack * mult * hits)
@@ -2711,6 +2723,13 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                 c.path = c.path.drop(1)
             }
         }
+    }
+
+    /** Alles, was den Schlag einer Kreatur gerade verstärkt. */
+    internal fun hitMight(c: Creature): Float {
+        val ember = if (faction.systemKind == FactionSystem.EMBER) 1f + factionMeter * 0.0025f else 1f
+        return (if (fanatic) 1.2f else 1f) * (1f + mods.creatureDamage + (if (hasBoon(Boon.BLUTDURST)) 0.15f else 0f)) *
+            (if (c.frenzy > 0) 1.3f else 1f) * ember * packBonus(c) * cryBonus(c, 1.3f) * battalionMight(c) * aquaticMight(c)
     }
 
     /** Kriegsruf des Helden: Faktor [f] für alle Kreaturen in seiner Nähe. */
@@ -2800,7 +2819,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
 
     internal fun damageCreature(c: Creature, amount: Float, type: DamageType, source: Hero?) {
         if (rng.nextFloat() < c.dodge) return
-        val dmg = amount * (1f - (c.craft?.guard ?: 0f)) * DamageTable.factor(type, c.armor) * defenseShield(c.x, c.y) * biomeAt(c.x, c.y).damage(type) * strategistShield(c) * battalionGuard(c) * (if (c.isHerald && herald.stone > 0f) 0.4f else 1f) * (if (onRoad(c.x, c.y)) 0.95f else 1f) / (1f + mods.creatureArmor) * (if (c.onWall) Defenses.WALL_COVER else 1f)
+        val dmg = amount * (1f - (c.craft?.guard ?: 0f)) * DamageTable.factor(type, c.armor) * defenseShield(c.x, c.y) * biomeAt(c.x, c.y).damage(type) * strategistShield(c) * battalionGuard(c) * (if (c.isHerald && herald.stone > 0f) 0.4f else 1f) * (if (onRoad(c.x, c.y)) 0.95f else 1f) / (1f + mods.creatureArmor) * (if (c.onWall) Defenses.WALL_COVER else 1f) * (if (c.posted && wallPart(c.post) == WallPart.HURDE) Walls.HURDE_COVER else 1f)
         c.hp -= dmg
         if (c.hp <= 0f && battalionUnbreakable(c)) c.hp = 1f
         if (c.hp <= 0f && c.isHerald) {
@@ -2930,7 +2949,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             val tile = tileOf(h.x, h.y)
             if (tile != h.lastTile) { h.lastTile = tile; triggerTrap(h, tile) }
             if (h !in heroes) continue
-            val speed = stats.speed * (if (h.slow > 0) 0.5f else 1f) * (if (h.enraged) 1.3f else 1f)
+            val speed = stats.speed * (h.gear?.speed ?: 1f) * (if (h.slow > 0) 0.5f else 1f) * (if (h.enraged) 1.3f else 1f)
             if (h.confused > 0f) {
                 if (h.wanderTarget < 0 || !walkable(h.wanderTarget)) {
                     val opts = neighbors(tile % W, tile / W).map { idx(it.first, it.second) }.filter { walkable(it) }
@@ -2939,6 +2958,10 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                 if (stepHero(h, h.wanderTarget, speed, dt)) h.wanderTarget = -1
                 continue
             }
+            // Nahkämpfer kommen an niemanden heran, der oben auf der Mauer steht.
+            val fighters = if (stats.range < 2f) fighters.filter { !it.posted } else fighters
+            if (h.gear != null && siegeStep(h, dt)) continue
+            val engine = h.gear == SiegeGear.TURM || h.gear == SiegeGear.RAMME
             val nearest = fighters.minByOrNull { dist(it.x, it.y, h.x, h.y) }
             val nearestD = nearest?.let { dist(it.x, it.y, h.x, h.y) } ?: 99f
 
@@ -2949,7 +2972,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                 if (r >= 0) { stepHero(h, r, speed, dt); continue }
             }
             // Angreifen: Fokus auf das schwächste Ziel in Reichweite.
-            val inRange = fighters.filter { dist(it.x, it.y, h.x, h.y) <= stats.range }
+            val inRange = if (engine) emptyList() else fighters.filter { dist(it.x, it.y, h.x, h.y) <= stats.range }
             val target = inRange.minByOrNull { it.hp / it.maxHp }
             if (target != null && stats.role != Role.STUETZE) {
                 h.facing = if (target.x >= h.x) 1f else -1f

@@ -10,6 +10,8 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
+import de.taymaerz.abyssal.core.wallPart
+import de.taymaerz.abyssal.core.wallStyle
 import de.taymaerz.abyssal.core.Aspect
 import de.taymaerz.abyssal.core.Balance
 import de.taymaerz.abyssal.core.Body
@@ -914,6 +916,90 @@ class Renderer {
         }
     }
 
+    private fun Game.wallStyleAt(i: Int): Boolean = BuildingType.entries[building[i]].engine.let { it == de.taymaerz.abyssal.core.Engine.WALL || it == de.taymaerz.abyssal.core.Engine.GATEHOUSE }
+
+    /** Wehrgang und Anbau eines Mauerfelds im Baustil der Fraktion, dazu angelehnte Sturmleitern. */
+    private fun drawWallWork(c: Canvas, g: Game, x: Int, y: Int, i: Int, time: Float) {
+        val st = g.faction.wallStyle; val k = Sprites.PALETTE['k']!!
+        val ox = x.toFloat(); val oy = y.toFloat()
+        fun px(dx: Int, dy: Int, w: Int, h: Int, col: Int) = dot(c, ox, oy, dx, dy, col, w, h)
+        fun box(dx: Int, dy: Int, w: Int, h: Int, col: Int) { px(dx - 1, dy - 1, w + 2, h + 2, k); px(dx, dy, w, h, col) }
+        val part = g.wallPart(i)
+        if (part?.tower == true) {
+            // Turm: eigener Schaft je Baustil, darauf die Plattform mit dem Geschütz
+            box(2, -7, 12, 21, st.color)
+            px(2, -7, 2, 21, lerpColor(st.color, Color.WHITE, 0.25f)); px(11, -7, 3, 21, st.dark)
+            when (st) {
+                de.taymaerz.abyssal.core.WallStyle.HOLZ -> for (n in 0..2) px(2, -3 + n * 6, 12, 1, st.dark)
+                de.taymaerz.abyssal.core.WallStyle.STEIN -> for (n in 0..4) { px(2, -4 + n * 4, 12, 1, st.dark); px(if (n % 2 == 0) 6 else 9, -4 + n * 4, 1, 4, st.dark) }
+                de.taymaerz.abyssal.core.WallStyle.KNOCHEN -> for (n in 0..3) { px(4, -3 + n * 4, 8, 1, st.dark); px(7, -4 + n * 4, 2, 3, st.accent) }
+                de.taymaerz.abyssal.core.WallStyle.GLUT -> for (n in 0..3) px(4 + (n * 3) % 7, -4 + n * 4, 2, 2, if (sin(time * 4f + n) > 0f) st.accent else st.dark)
+                de.taymaerz.abyssal.core.WallStyle.LEBEND -> for (n in 0..3) { px(3 + (n * 5) % 8, -4 + n * 4, 3, 2, st.accent); px(1, -2 + n * 5, 2, 1, st.accent) }
+                de.taymaerz.abyssal.core.WallStyle.MECHANIK -> { val f = ((time * 4f).toInt() and 1); px(5, 0, 6, 6, st.dark); px(6 + f, 1, 4 - f, 4, st.accent); px(4 + f, 2, 1, 2, st.accent); px(11 - f, 2, 1, 2, st.accent) }
+            }
+            px(6, 9, 4, 5, k)
+            box(0, -11, 16, 3, st.color); for (n in 0..3) box(n * 4 + 1, -14, 2, 3, st.accent)
+            if (part == de.taymaerz.abyssal.core.WallPart.BALLISTENTURM) {
+                px(7, -19, 2, 8, 0xFF6A4A2C.toInt()); px(1, -18, 14, 2, 0xFF8A6236.toInt()); px(1, -17, 1, 4, 0xFFE8DCC2.toInt()); px(14, -17, 1, 4, 0xFFE8DCC2.toInt()); px(7, -21, 2, 3, 0xFFD0D4DC.toInt())
+            } else {
+                val up = g.creatures.any { it.post == i && it.attackAnim > 0f }
+                px(3, -16, 10, 2, 0xFF6A4A2C.toInt()); px(7, if (up) -25 else -20, 2, if (up) 10 else 6, 0xFF8A6236.toInt()); box(6, if (up) -28 else -22, 4, 3, 0xFFA09888.toInt())
+            }
+        } else {
+            // Zinnen im Baustil
+            for (n in 0..3) { px(n * 4, -1, 3, 3, k); px(n * 4, 0, 2, 2, if (n % 2 == 0) st.accent else st.color) }
+            when (part) {
+                de.taymaerz.abyssal.core.WallPart.HURDE -> { box(-1, -9, 18, 3, st.dark); px(-1, -9, 18, 1, st.accent); px(1, -6, 1, 6, st.dark); px(14, -6, 1, 6, st.dark) }
+                de.taymaerz.abyssal.core.WallPart.STACHELN -> for (n in 0..4) { px(1 + n * 3, 13, 1, 4, 0xFFD0D4DC.toInt()); px(1 + n * 3, 17, 1, 1, 0xFFFFFFFF.toInt()) }
+                de.taymaerz.abyssal.core.WallPart.BANNER -> { px(7, -13, 1, 13, 0xFF6A4A2C.toInt()); val f = if (sin(time * 5f + x) > 0f) 1 else 0; box(8, -13, 6 + f, 6, g.faction.color); px(10, -11, 2, 2, g.faction.accent) }
+                de.taymaerz.abyssal.core.WallPart.PECHNASE -> { box(4, 5, 8, 5, st.dark); px(5, 10, 2, 2, 0xFF1A1210.toInt()); px(9, 10, 2, 2 + ((time * 2f).toInt() and 1), 0xFF1A1210.toInt()); px(5, 5, 6, 1, if (sin(time * 6f) > 0f) 0xFFFF9030.toInt() else 0xFF8A4020.toInt()) }
+                else -> {}
+            }
+        }
+        if (g.ladders.containsKey(i)) {
+            for (n in 0..5) px(5, -3 + n * 4, 6, 1, 0xFFC89858.toInt())
+            px(4, -4, 1, 25, 0xFF8A6236.toInt()); px(11, -4, 1, 25, 0xFF8A6236.toInt())
+        }
+    }
+
+    /** Rammbock und Belagerungsturm, je Baustil anders; der Turm lässt beim Andocken seine Brücke fallen. */
+    private fun drawSiegeEngine(c: Canvas, h: Hero, time: Float) {
+        val st = h.siegeStyle.wallStyle; val k = Sprites.PALETTE['k']!!
+        val roll = if (h.docked < 0) ((time * 5f).toInt() and 1) else 0
+        val ox = snap(h.x - 0.5f); val oy = snap(h.y - 0.5f) + roll * P
+        fun px(dx: Int, dy: Int, w: Int, hh: Int, col: Int) = dot(c, ox, oy, dx, dy, col, w, hh)
+        fun box(dx: Int, dy: Int, w: Int, hh: Int, col: Int) { px(dx - 1, dy - 1, w + 2, hh + 2, k); px(dx, dy, w, hh, col) }
+        fun wheel(dx: Int, dy: Int) { box(dx, dy, 4, 4, 0xFF6A4A2C.toInt()); px(dx + 1 + ((time * 6f).toInt() and 1), dy + 1, 1, 2, 0xFFD8B070.toInt()) }
+        shadow(c, h.x, h.y + 0.45f, 0.5f)
+        if (h.gear == de.taymaerz.abyssal.core.SiegeGear.RAMME) {
+            val push = if (h.attackAnim > 0f) 4 else 0; val dir = if (h.facing >= 0) 1 else -1
+            val bx = if (dir > 0) push else -push
+            box(-1 + bx, 7, 18, 3, 0xFF8A6236.toInt()); box((if (dir > 0) 17 else -4) + bx, 6, 3, 5, st.accent)
+            for (n in 0..3) px(1 + n * 4, 1, 1, 7, 0xFF6A4A2C.toInt())
+            box(-1, -3, 18, 4, st.color); px(-1, -3, 18, 1, st.accent); for (n in 0..4) px(1 + n * 4, -1, 1, 2, st.dark)
+            wheel(1, 11); wheel(11, 11)
+        } else {
+            box(1, -20, 14, 32, st.color); px(1, -20, 3, 32, lerpColor(st.color, Color.WHITE, 0.2f)); px(12, -20, 3, 32, st.dark)
+            for (n in 0..3) px(1, -14 + n * 7, 14, 1, st.dark)
+            when (st) {
+                de.taymaerz.abyssal.core.WallStyle.HOLZ -> for (n in 0..3) { px(3 + n * 2, -12 + n * 2, 2, 1, st.dark); px(4, -5 + n * 4, 7, 1, st.dark) }
+                de.taymaerz.abyssal.core.WallStyle.STEIN -> { box(4, -9, 8, 9, h.siegeStyle.color); px(7, -8, 2, 7, h.siegeStyle.accent); px(5, -6, 6, 2, h.siegeStyle.accent) }
+                de.taymaerz.abyssal.core.WallStyle.KNOCHEN -> { for (n in 0..4) px(3, -12 + n * 4, 10, 2, st.accent); box(5, -19, 6, 5, 0xFFE8E0CC.toInt()); px(6, -18, 1, 2, k); px(9, -18, 1, 2, k) }
+                de.taymaerz.abyssal.core.WallStyle.GLUT -> { for (n in 0..4) px(3 + (n * 4) % 9, -12 + n * 4, 2, 2, if (sin(time * 5f + n) > 0f) st.accent else st.dark); px(2, -25, 2, 4, st.accent); px(12, -25, 2, 4, st.accent) }
+                de.taymaerz.abyssal.core.WallStyle.LEBEND -> { box(-3, -26, 22, 6, h.siegeStyle.color); px(0, -24, 3, 2, h.siegeStyle.accent); px(8, -25, 3, 2, h.siegeStyle.accent); px(14, -23, 3, 2, h.siegeStyle.accent) }
+                de.taymaerz.abyssal.core.WallStyle.MECHANIK -> { val f = ((time * 6f).toInt() and 1); box(4, -8, 8, 8, st.dark); px(5 + f, -7, 6 - f, 6, st.accent); px(12, -28, 3, 7, st.dark); px(12 + f, -31 - f, 2, 2, 0xAAE0E0E0.toInt()) }
+            }
+            if (st != de.taymaerz.abyssal.core.WallStyle.LEBEND) for (n in 0..3) box(1 + n * 4, -23, 2, 3, st.accent)
+            // Brücke: hochgeklappt oder auf der Mauer
+            if (h.docked >= 0) { val d = if (h.facing >= 0) 1 else -1; if (d > 0) box(15, -14, 14, 2, 0xFF8A6236.toInt()) else box(-13, -14, 14, 2, 0xFF8A6236.toInt()) }
+            else box(3, -18, 10, 3, 0xFF8A6236.toInt())
+            wheel(0, 11); wheel(12, 11)
+        }
+        // Lebensbalken
+        val f = (h.hp / h.maxHp).coerceIn(0f, 1f); val top = if (h.gear == de.taymaerz.abyssal.core.SiegeGear.RAMME) -7 else -34
+        px(1, top, 14, 2, k); px(1, top, (14 * f).toInt().coerceAtLeast(1), 2, Pal.DANGER)
+    }
+
     /** Risse in einem beschädigten Bauwerk: erst zwei, ab einem Drittel Leben vier. */
     private fun drawCracks(c: Canvas, x: Int, y: Int, severe: Boolean) {
         val k = Sprites.PALETTE['k']!!
@@ -1203,6 +1289,7 @@ class Renderer {
             val i = g.idx(x, y)
             if (g.building[i] >= 0) {
                 drawBuilding(c, x + 0.5f, y + 0.55f, BuildingType.entries[g.building[i]], time + i)
+                if (g.wallStyleAt(i)) drawWallWork(c, g, x, y, i, time)
                 // Ausbaustufe eines Wehrbaus: goldene Punkte über dem Bau.
                 val lv = g.engineLevel[i]
                 if (lv > 0) for (n in 0 until lv) { fill.color = Pal.GOLD; rect.set(snap(x + 0.32f + n * 0.14f), snap(y + 0.05f), snap(x + 0.32f + n * 0.14f) + 2 * P, snap(y + 0.05f) + 2 * P); c.drawRect(rect, fill) }
@@ -1244,7 +1331,9 @@ class Renderer {
         val drawables = ArrayList<Pair<Float, () -> Unit>>()
         for (imp in g.imps) if (!imp.held) drawables += imp.y to { drawImp(c, imp, time, 1f) }
         for (cr in g.creatures) if (!cr.held && cr.state != CreatureState.EXPEDITION && !(cr.state == CreatureState.VERWUNDET && cr.injuredUntilMs > 0))
-            drawables += cr.y to { drawCreature(c, cr, cr.x, cr.y, 1f, time) }
+            // Wer die Mauer bemannt, steht oben auf dem Wehrgang.
+            if (cr.posted) drawables += (cr.y + 0.6f) to { drawCreature(c, cr, cr.x, cr.y - (if (g.wallPart(cr.post)?.tower == true) 0.95f else 0.5f), 1f, time) }
+            else drawables += cr.y to { drawCreature(c, cr, cr.x, cr.y, 1f, time) }
         // Söldner auf Raubzug: echte Truppen der Gilde, mit einer goldenen Münze über dem Kopf
         // Eigener Feldzug gegen den Kult: mit einem roten Banner über dem Kopf
         g.sortie?.members?.forEach { m ->
@@ -1265,7 +1354,7 @@ class Renderer {
                 pixel(c, snap(m.x), snap(m.y - 1.05f - P) + bob, Pal.GOLD)
             }
         }
-        for (hero in g.heroes) drawables += hero.y to { if (hero.look != null) drawInvader(c, hero, time) else drawHero(c, hero, time) }
+        for (hero in g.heroes) drawables += hero.y to { if (hero.gear != null && hero.gear != de.taymaerz.abyssal.core.SiegeGear.LEITER) drawSiegeEngine(c, hero, time) else if (hero.look != null) drawInvader(c, hero, time) else drawHero(c, hero, time) }
         for (w in g.wilds) if (w.alive) drawables += w.y to { drawWild(c, w, time) }
         for (cp in corpses) drawables += cp.y to { drawCorpse(c, cp) }
         drawables.sortBy { it.first }
@@ -2237,6 +2326,11 @@ class Renderer {
     }
 
     fun drawHero(c: Canvas, h: Hero, time: Float) {
+        if (h.gear == de.taymaerz.abyssal.core.SiegeGear.LEITER) {
+            val lx = snap(h.x - 0.75f); val ly = snap(h.y - (if (h.climb > 0f) 0.9f else 0.62f))
+            if (h.climb > 0f) { for (n in 0..5) dot(c, lx, ly, 10, n * 4, 0xFFC89858.toInt(), 5, 1); dot(c, lx, ly, 9, -1, 0xFF8A6236.toInt(), 1, 24); dot(c, lx, ly, 15, -1, 0xFF8A6236.toInt(), 1, 24) }
+            else { dot(c, lx, ly, 0, 0, 0xFF8A6236.toInt(), 24, 1); dot(c, lx, ly, 0, 4, 0xFF8A6236.toInt(), 24, 1); for (n in 0..5) dot(c, lx, ly, 1 + n * 4, 1, 0xFFC89858.toInt(), 1, 3) }
+        }
         val big = h.type == HeroType.PALADIN || h.boss
         val base = heroSprite(h.type)
         val seen = seenHeroes[h]

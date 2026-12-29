@@ -1025,6 +1025,26 @@ Einheiten nach `core/build/balance-points.md`.
   eine Stufe darunter.
 - Unterstützer sind dank Heilen die teuerste Rolle der Stufe 1.
 
+## Mauern, Anbauten und Belagerungsgerät
+
+- **Mauern besetzen sich selbst:** Ist ein Feind näher als 12 Felder, steigen Fernkämpfer und ein Drittel der Nahkämpfer
+  auf die nächsten Mauern (abschaltbar im Mauer-Menü). Nahkämpfer unten erreichen sie nicht; bricht die Mauer, fallen sie.
+- **Anbauten** (Mauer antippen, einzeln oder für die ganze Mauer):
+
+  | Anbau | Wirkung | Braucht Besatzung |
+  |---|---|---|
+  | Hurde | wer oben steht, nimmt weitere 40 % weniger Schaden | nein |
+  | Mauerstacheln | verletzen Feinde am Mauerfuß, werfen Leitern um | nein |
+  | Banner | Besatzung im Umkreis +15 % Schaden, erholt sich | nein |
+  | Pechnase | alle 12 s siedendes Pech | ja |
+  | Ballistenturm | schwere Bolzen, 7,5 Felder | ja |
+  | Katapultturm | Gruppentreffer bis 9,5 Felder | ja |
+
+- **Baustile:** Holz (Anbauten 30 % billiger), Stein (+25 % Haltbarkeit), Knochen (Turmtreffer sperren Heilung), Glut
+  (setzt in Brand), Lebend (Mauern wachsen nach), Mechanik (Turmgeschütze 25 % schneller).
+- **Angreifer** bringen ab 4 Mauerfeldern Sturmleitern, Rammböcke und Belagerungstürme mit; starke Kulte im Stil ihrer
+  Fraktion. Jede Fraktion hat ihren eigenen Belagerungsturm, den du auch auf Feldzüge mitnehmen kannst (80 Basalt, 40 Gold).
+
 ## Der Vorbote und die Heldenschmiede
 
 Ein Held des Bundes kämpft von Anfang an mit: der **Vorbote**. Wer er ist, bestimmst du in der **Heldenschmiede**

@@ -61,6 +61,15 @@ import de.taymaerz.abyssal.core.assaultNpc
 import de.taymaerz.abyssal.core.marchOnNpc
 import de.taymaerz.abyssal.core.puppetHeroes
 import de.taymaerz.abyssal.core.maxPower
+import de.taymaerz.abyssal.core.wallStyle
+import de.taymaerz.abyssal.core.wallRun
+import de.taymaerz.abyssal.core.wallPart
+import de.taymaerz.abyssal.core.wallPartCost
+import de.taymaerz.abyssal.core.mountWallPart
+import de.taymaerz.abyssal.core.mountWallRun
+import de.taymaerz.abyssal.core.siegeTowerName
+import de.taymaerz.abyssal.core.siegeTowerProblem
+import de.taymaerz.abyssal.core.addSiegeTower
 import de.taymaerz.abyssal.core.setSlot
 import de.taymaerz.abyssal.core.npcChoice
 import de.taymaerz.abyssal.core.Popularity
@@ -426,8 +435,48 @@ class Screens(private val a: MainActivity) {
                 s.add(Ui.button(a, tr("Ausbauen", "Upgrade"), enabled = problem == null) { act(g.upgradeEngine(i), tr("Ausgebaut.", "Upgraded.")) }, 6f)
                 problem?.let { s.para(it, Pal.EMBER, 12f) }
             } else s.para(tr("Voll ausgebaut.", "Fully upgraded."), Pal.MUTED, 12f)
+            if (b.engine == de.taymaerz.abyssal.core.Engine.WALL || b.engine == de.taymaerz.abyssal.core.Engine.GATEHOUSE) wallParts(s, i)
         }
     }
+
+    /** Anbauten eines Mauerfelds und die Besatzung. */
+    private fun wallParts(s: Sheet, i: Int) {
+        val style = g.faction.wallStyle
+        s.section(tr("Wehrgang", "Wall-walk"))
+        s.para("${style.label}: ${style.info}.", Pal.GOLD, 12.5f)
+        s.add(Ui.card(a, iconPreview(Icon.FOLLOWERS, null, if (g.autoMan) Pal.GOOD else Pal.MUTED), tr("Mauern besetzen sich von selbst", "Walls man themselves"),
+            tr("Naht ein Feind, steigen Fernkämpfer und ein Drittel der Nahkämpfer hinauf. Nahkämpfer unten erreichen sie nicht.", "When an enemy nears, ranged units and a third of the melee units climb up. Melee enemies below cannot reach them."),
+            state = stateChip(if (g.autoMan) tr("an", "on") else tr("aus", "off"), if (g.autoMan) Pal.GOOD else Pal.MUTED, fill = g.autoMan)) { g.autoMan = !g.autoMan; refresh() })
+        s.section(tr("Anbauten", "Fittings"))
+        val run = g.wallRun(i).size
+        for (p in de.taymaerz.abyssal.core.WallPart.entries) {
+            val on = g.wallPart(i) == p
+            val locked = p.requires != null && !g.has(p.requires!!)
+            val (cb, cg) = g.wallPartCost(p)
+            s.add(Ui.card(a, iconPreview(if (p.tower) Icon.HAMMER else Icon.SHIELD, null, if (on) Pal.GOLD else Pal.TEXT), p.label,
+                p.info + (if (p.crew) tr("\nBraucht jemanden oben.", "\nNeeds someone up there.") else "") + (if (locked) tr("\nBraucht Forschung: ${p.requires!!.label}.", "\nNeeds research: ${p.requires!!.label}.") else ""),
+                costs(basalt = cb, gold = cg), state = if (on) stateChip(tr("angebracht", "fitted"), Pal.GOLD, fill = true) else null, enabled = !locked && !on) {
+                act(g.mountWallPart(i, p), tr("${p.label} angebracht.", "${p.label} fitted."))
+            })
+            if (!locked && !p.tower && run > 1) s.add(Ui.button(a, tr("${p.label}: ganze Mauer ($run Felder)", "${p.label}: whole wall ($run tiles)"), primary = false) {
+                val (n, e) = g.mountWallRun(i, p)
+                act(e, tr("$n Felder ausgestattet.", "$n tiles fitted."))
+            }, 2f)
+        }
+    }
+
+    private var takeTower = false
+    /** Schalter: den Belagerungsturm der eigenen Fraktion auf den Feldzug mitnehmen. */
+    private fun towerChoice(s: Sheet) {
+        val problem = g.siegeTowerProblem()
+        s.add(Ui.card(a, iconPreview(Icon.HAMMER, null, if (takeTower) Pal.GOLD else Pal.TEXT), g.faction.siegeTowerName,
+            tr("Belagerungsturm für den Feldzug: fängt die Hälfte der Treffer ab, +30 % Schaden am Herzstein; bei Mitspielern lässt er seine Brücke auf die Mauer fallen.", "Siege tower for the campaign: absorbs half of all hits, +30 % damage to the Heartstone; against players it drops its bridge onto the wall."),
+            costs(basalt = de.taymaerz.abyssal.core.Walls.TOWER_BASALT, gold = de.taymaerz.abyssal.core.Walls.TOWER_GOLD),
+            state = stateChip(if (takeTower) tr("kommt mit", "comes along") else tr("bleibt hier", "stays"), if (takeTower) Pal.GOLD else Pal.MUTED, fill = takeTower)) {
+            if (!takeTower && problem != null) a.toast(problem) else { takeTower = !takeTower; refresh() }
+        })
+    }
+    private fun launch(err: String?): String? { if (err == null && takeTower) { g.addSiegeTower()?.let { a.toast(it) }; takeTower = false }; return err }
 
     /** Reihenfolge im Baumenü: eigene und allgemeine Bauten, Burganlagen, sagenhafte Verteidigung, übernommene Völker. */
     private fun buildingGroup(b: BuildingType) = when {
@@ -1149,6 +1198,7 @@ class Screens(private val a: MainActivity) {
         s.para(if (team.isEmpty()) tr("Wähle oben bis zu ${de.taymaerz.abyssal.core.Warfront.SORTIE_MAX} Kreaturen. Sie ziehen durch die Stollen, schlagen die Wachen und zerschlagen den Herzstein – das Dorf ist eingenommen und die Partie gewonnen.",
                 "Choose up to ${de.taymaerz.abyssal.core.Warfront.SORTIE_MAX} creatures above. They march through the tunnels, beat the guards and shatter the Heartstone – the village is taken and the match is won.")
             else tr("${team.size} Kreaturen bereit.", "${team.size} creatures ready."), Pal.MUTED, 12f)
+        if (team.isNotEmpty()) towerChoice(s)
         for (v in others.first) {
             val linked = g.npcLinked(v)
             s.add(Ui.card(a, iconPreview(Icon.SKULL, null, Pal.DANGER), v.name,
@@ -1156,7 +1206,7 @@ class Screens(private val a: MainActivity) {
                     "AI · Heartstone ${v.heartHp.toInt()}/${de.taymaerz.abyssal.core.Npc.HEART_HP.toInt()} · ${v.guards.size} guards · strength ${v.strength.toInt()}" + if (linked) "" else " · no tunnel"),
                 state = stateChip(tr("KI", "AI"), Pal.DANGER)) {})
             s.add(Ui.button(a, tr("Feldzug gegen ${v.chief}", "Campaign against ${v.chief}"), enabled = team.isNotEmpty() && linked) {
-                act(g.marchOnNpc(team, v), tr("Der Feldzug bricht auf.", "The campaign sets out."), close = true)
+                act(launch(g.marchOnNpc(team, v)), tr("Der Feldzug bricht auf.", "The campaign sets out."), close = true)
                 exTeam.clear()
             }, 4f)
         }
@@ -1165,7 +1215,7 @@ class Screens(private val a: MainActivity) {
                 tr("Mitspieler · Herzstein ${p.heart} · Ruhm ${p.renown}", "Player · Heartstone ${p.heart} · renown ${p.renown}"),
                 state = stateChip(tr("Mensch", "human"), Pal.GOLD)) {})
             s.add(Ui.button(a, tr("Feldzug gegen ${p.name}", "Campaign against ${p.name}"), enabled = team.isNotEmpty()) {
-                act(g.marchOnPeer(team, p.seat), tr("Der Feldzug bricht auf.", "The campaign sets out."), close = true)
+                act(launch(g.marchOnPeer(team, p.seat)), tr("Der Feldzug bricht auf.", "The campaign sets out."), close = true)
                 exTeam.clear()
             }, 4f)
         }
@@ -1200,8 +1250,9 @@ class Screens(private val a: MainActivity) {
                         s.para(if (team.isEmpty()) tr("Ein Stollen verbindet dein Gebiet mit seiner Halle. Wähle oben bis zu ${de.taymaerz.abyssal.core.Warfront.SORTIE_MAX} Kreaturen: Sie marschieren hindurch, kämpfen gegen seine Wachen und schlagen auf seinen Herzstein. Wer fällt, kommt verwundet heim.",
                                 "A tunnel links your land to its hall. Choose up to ${de.taymaerz.abyssal.core.Warfront.SORTIE_MAX} creatures above: they march through, fight its guards and strike its Heartstone. Whoever falls comes home wounded.")
                             else tr("${team.size} Kreaturen bereit. ${n.guards.size} Wachen stehen in der Halle.", "${team.size} creatures ready. ${n.guards.size} guards stand in the hall."), Pal.MUTED, 12f)
+                        if (team.isNotEmpty()) towerChoice(s)
                         s.add(Ui.button(a, tr("Feldzug durch den Stollen", "March through the tunnel"), enabled = team.isNotEmpty()) {
-                            act(g.marchOnNpc(team, n), tr("Der Feldzug bricht auf.", "The campaign sets out."), close = true)
+                            act(launch(g.marchOnNpc(team, n)), tr("Der Feldzug bricht auf.", "The campaign sets out."), close = true)
                             exTeam.clear()
                         }, 4f)
                     }

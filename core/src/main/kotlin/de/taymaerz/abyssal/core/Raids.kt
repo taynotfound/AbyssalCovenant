@@ -43,6 +43,8 @@ class Raid(val target: String) {
     var heartDealt = 0f
     /** Welcher Kult oder welches Dorf belagert wird (nicht gesichert; ohne Angabe der Kult im Neutrum). */
     var foe: Npc? = null
+    /** Rest des mitgeführten Belagerungsturms (0: keiner). */
+    var tower = 0f
 
     val alive: List<Creature> get() = members.filter { it.hp > 0f }
     val done: Boolean get() = if (own) false else kills >= Raids.KILLS || buildings >= 1 || heartDealt >= Warfront.GUILD_SIEGE_DAMAGE
@@ -51,7 +53,7 @@ class Raid(val target: String) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("target", target); put("phase", phase.name); put("kills", kills); put("buildings", buildings)
         put("value", value.toDouble()); put("away", awayLeft.toDouble()); put("heroes", heroes); put("seat", seat)
-        put("goal", goal); put("siege", siege); put("heart", heartDealt.toDouble())
+        put("goal", goal); put("siege", siege); put("heart", heartDealt.toDouble()); put("tower", tower.toDouble())
         put("members", JSONArray(members.filter { it.hp > 0f }.map { c ->
             JSONObject().apply {
                 put("body", c.body.name); put("x", c.x.toDouble()); put("y", c.y.toDouble()); put("hp", c.hp.toDouble()); put("xp", c.xp.toDouble())
@@ -66,7 +68,7 @@ class Raid(val target: String) {
             r.phase = runCatching { RaidPhase.valueOf(o.getString("phase")) }.getOrDefault(RaidPhase.OUT)
             r.kills = o.optInt("kills"); r.buildings = o.optInt("buildings"); r.heroes = o.optInt("heroes"); r.seat = o.optInt("seat", -1)
             r.value = o.optDouble("value", 0.0).toFloat(); r.awayLeft = o.optDouble("away", 0.0).toFloat()
-            r.goal = o.optInt("goal", -1); r.siege = o.optBoolean("siege"); r.heartDealt = o.optDouble("heart", 0.0).toFloat()
+            r.goal = o.optInt("goal", -1); r.siege = o.optBoolean("siege"); r.heartDealt = o.optDouble("heart", 0.0).toFloat(); r.tower = o.optDouble("tower", 0.0).toFloat()
             val a = o.optJSONArray("members") ?: JSONArray()
             for (i in 0 until a.length()) {
                 val m = a.getJSONObject(i)

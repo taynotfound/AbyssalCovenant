@@ -361,6 +361,8 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1, val index: I
             if (strength >= 6f) add(HeroType.SCHILDRITTER)
             if (strength >= 8f) add(HeroType.PRIESTERIN)
         }
+        // Gegen Mauern bringt ein starker Kult das Belagerungsgerät seiner Fraktion mit.
+        val train = siegeTrain((strength / 2f).toInt() - 1, g.wallCount()).take(2).toMutableList()
         val tunnel = g.npcLinked(this)
         val stairs = g.tiles[g.idx(g.stairX, g.stairY)] == Tile.TREPPE
         repeat(n) { k ->
@@ -372,6 +374,7 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1, val index: I
             h.npc = true
             h.band = band
             g.heroes += h
+            g.equipSiege(h, train, faction, 1f)
         }
         if (tunnel) g.cards.addLast(Card(tr("Ein Trupp im Stollen", "A squad in the tunnel"),
             tr("$n Krieger von $name marschieren durch den Stollen auf deinen Herzstein zu.", "$n warriors of $name march through the tunnel towards your Heartstone."), CardKind.BAD, "⚔"))
