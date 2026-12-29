@@ -1,4 +1,4 @@
-// Herzstein – Raumserver für „Krieg der Dörfer“ übers Internet.
+// Velthar: Battle of the Dungeons – Raumserver für „Krieg der Dörfer“ übers Internet.
 //
 // Der Server rechnet nichts vom Spiel. Er hält je Raum nur Seed, Regeln, Sitze und die Liste der
 // Züge in Reihenfolge. Jedes Gerät spielt diese Liste auf demselben Seed nach (core/VillageWar.kt)
@@ -274,7 +274,7 @@ function notify(room, seat, text) {
   const s = room.seats[seat];
   if (!NTFY_URL || !s || s.ai || !s.token || !s.topic) return;
   if (!take(paceOf(s).push, PUSH_PACE)) return;
-  const headers = { Title: `Herzstein · ${room.code}`, Tags: 'crossed_swords', Click: `herzstein://room/${room.code}` };
+  const headers = { Title: `Velthar · ${room.code}`, Tags: 'crossed_swords', Click: `herzstein://room/${room.code}` };
   if (NTFY_TOKEN) headers.Authorization = `Bearer ${NTFY_TOKEN}`;
   fetch(`${NTFY_URL}/${s.topic}`, { method: 'POST', body: text, headers }).catch(() => {});
 }
@@ -1088,7 +1088,7 @@ function feedbackAdd(body, ip) {
 function feedbackMessage(f) {
   const [title, color] = FEEDBACK_KINDS[f.kind];
   return {
-    username: 'Herzstein Feedback',
+    username: 'Velthar Feedback',
     allowed_mentions: { parse: [] }, // niemand kann über das Feedback @everyone auslösen
     embeds: [{
       title, color, description: f.text, timestamp: new Date(f.at).toISOString(),
@@ -1165,7 +1165,7 @@ if (require.main === module) {
   // Belegter Port: beenden, damit der Hoster es merkt, statt ohne Ohr weiterzulaufen.
   server.on('error', (e) => { console.error('server error:', e.message); if (!server.listening) process.exit(1); });
   server.listen(PORT, '0.0.0.0', () => {
-    console.log(`Herzstein room server on port ${PORT} (${rooms.size} rooms loaded)`);
+    console.log(`Velthar room server on port ${PORT} (${rooms.size} rooms loaded)`);
     // Pelican/Pterodactyl erkennen den Start an einer dieser Zeilen.
     console.log('Server started. Listening and online.');
   });

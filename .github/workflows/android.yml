@@ -66,7 +66,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Herzstein – neuester Build
+          name: Velthar – neuester Build
           prerelease: true
           make_latest: false
           files: abyssal-covenant-poc.apk
@@ -89,7 +89,7 @@ jobs:
           VERSION=$(cat version.txt)
           if gh release view "v$VERSION" >/dev/null 2>&1; then echo "v$VERSION gibt es schon."; exit 0; fi
           { cat RELEASE_NOTES.md; printf '\n\nversionCode: %s\n' "$CODE"; } > notes.md
-          gh release create "v$VERSION" abyssal-covenant-poc.apk --target "$GITHUB_SHA" --title "Herzstein $VERSION" --notes-file notes.md --latest
+          gh release create "v$VERSION" abyssal-covenant-poc.apk --target "$GITHUB_SHA" --title "Velthar: Battle of the Dungeons $VERSION" --notes-file notes.md --latest
 
   # App-Tests mit Robolectric: Spielansicht, Menüs und Einzelbilder der Animationen, ohne Gerät gerendert.
   # Läuft neben dem APK-Build und hält ihn nicht auf; die Bilder liegen danach im Artefakt „herzstein-screens“.

@@ -1,4 +1,4 @@
-# Herzstein – Android Alpha 0.3
+# Velthar: Battle of the Dungeons – Android Alpha 0.3
 
 *(früher „Abyssal Covenant“; Paket-ID und Repository heißen weiter so, damit Updates über die alte App gehen)*
 

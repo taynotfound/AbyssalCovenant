@@ -280,8 +280,8 @@ class TitleView(context: Context, private val listener: Listener) : View(context
         val k1 = ((t - sceneStart) / 0.5f).coerceIn(0f, 1f)
         val drop = { k: Float -> kotlin.math.floor((1f - k) * (1f - k) * -dp(30f) / Px.u) * Px.u }
         // Fraktur liest sich in gemischter Schreibung, nicht in Versalien.
-        glowText(c, "Herzstein", w / 2, ty + dp(30f) + drop(k1), 56f, Color.parseColor("#FFE6B0"), Pal.EMBER, true, 0.04f, alpha = (255 * k1).toInt(), logo = true)
-        centered(c, tr("Der Bund der Tiefe", "The Covenant of the Deep"), w / 2, ty + dp(84f), 19f, Pal.DIM, serif = true, spacing = 0.04f)
+        glowText(c, "Velthar", w / 2, ty + dp(30f) + drop(k1), 64f, Color.parseColor("#FFE6B0"), Pal.EMBER, true, 0.04f, alpha = (255 * k1).toInt(), logo = true)
+        centered(c, "Battle of the Dungeons", w / 2, ty + dp(84f), 21f, Pal.TEXT, serif = true, spacing = 0.04f)
         // Knöpfe
         var y = h - insetBottom - dp(52f) * 5 - dp(12f) * 4 - dp(54f)
         val bw = min(w - dp(64f), dp(320f))

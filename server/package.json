@@ -1,7 +1,7 @@
 {
   "name": "herzstein-server",
   "version": "1.0.0",
-  "description": "Raumserver für den Online-Modus von „Krieg der Dörfer“ (Herzstein)",
+  "description": "Raumserver für den Online-Modus von „Krieg der Dörfer“ (Velthar: Battle of the Dungeons)",
   "main": "index.js",
   "private": true,
   "license": "UNLICENSED",

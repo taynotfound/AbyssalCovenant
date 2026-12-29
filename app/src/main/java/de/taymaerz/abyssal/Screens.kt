@@ -1731,7 +1731,7 @@ class Screens(private val a: MainActivity) {
 
     fun menu() {
         open(null) { s ->
-            s.header(Icon.MENU, "Herzstein", tr("Alpha ${a.packageManager.getPackageInfo(a.packageName, 0).versionName} · Tag ${g.day} · Basis ${g.baseLives}/${de.taymaerz.abyssal.core.Balance.BASE_LIVES} · Integrität ${g.baseIntegrity.toInt()} %", "Alpha ${a.packageManager.getPackageInfo(a.packageName, 0).versionName} · day ${g.day} · base ${g.baseLives}/${de.taymaerz.abyssal.core.Balance.BASE_LIVES} · integrity ${g.baseIntegrity.toInt()} %"))
+            s.header(Icon.MENU, "Velthar", tr("Alpha ${a.packageManager.getPackageInfo(a.packageName, 0).versionName} · Tag ${g.day} · Basis ${g.baseLives}/${de.taymaerz.abyssal.core.Balance.BASE_LIVES} · Integrität ${g.baseIntegrity.toInt()} %", "Alpha ${a.packageManager.getPackageInfo(a.packageName, 0).versionName} · day ${g.day} · base ${g.baseLives}/${de.taymaerz.abyssal.core.Balance.BASE_LIVES} · integrity ${g.baseIntegrity.toInt()} %"))
             fun item(icon: Icon, title: String, desc: String, state: View? = null, onClick: () -> Unit) =
                 s.add(Ui.card(a, iconPreview(icon), title, desc, state = state, onClick = onClick))
             item(Icon.PLAY, tr("Fortsetzen", "Continue"), tr("Zurück in den Berg.", "Back into the mountain.")) { a.sheet?.close() }
