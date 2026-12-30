@@ -21,6 +21,7 @@ object Sprites {
         'f' to 0xFF5A1A16, 'K' to 0xFF3A2418, 'I' to 0xFFFFF6D8, 'C' to 0xFF7A5A9A, 'D' to 0xFF4A3424,
         'e' to 0xFFA5602E, 'E' to 0xFFD99A5A, 'z' to 0xFF3E7A2A, 'Z' to 0xFF8CC152, 'q' to 0xFFC8F07A,
         'a' to 0xFF6E6E78, 'A' to 0xFFB8B8C4,
+        'Q' to 0xFFC03A70, 'J' to 0xFFFF7AA8, 'V' to 0xFFFFC8DC, '4' to 0xFF186064, '5' to 0xFF2AA8A0, '6' to 0xFF8CE8D8,
     ).mapValues { it.value.toInt() }
 
     val SRC: Map<String, String> = mapOf(

@@ -228,7 +228,8 @@ enum class RoomType(
     MAISFELD("Maisfeld|Maize Field", 0xFF2FA082.toInt(), "🌽", 3, 0, false, "Erzeugt Mais (Nahrung)|Produces maize (food)", Faction.LATEINAMERIKA),
     BREZNSTUBE("Breznstube|Pretzel Parlour", 0xFFC8A050.toInt(), "🥨", 3, 0, false, "Erzeugt Brezn (Nahrung)|Produces pretzels (food)", Faction.BAYERN),
     /** Brütet Reittiere des eigenen Volks (siehe [Mounts]). Am Ende, weil Spielstände die Reihenfolge speichern. */
-    REITTIERHORT("Reittierhort|Mount Brood", 0xFFB8864A.toInt(), "🐎", 5, 4, false, "Brütet Reittiere, auf die Einheiten von selbst steigen|Breeds mounts that units ride by themselves");
+    REITTIERHORT("Reittierhort|Mount Brood", 0xFFB8864A.toInt(), "🐎", 5, 4, false, "Brütet Reittiere, auf die Einheiten von selbst steigen|Breeds mounts that units ride by themselves"),
+    LECKERLIKUECHE("Leckerliküche|Treat Kitchen", 0xFFE0A070.toInt(), "🦴", 3, 0, false, "Erzeugt Leckerli (Nahrung)|Produces treats (food)", Faction.PFOTENREICH);
     val label: String get() = bi(labelRaw)
     val info: String get() = bi(infoRaw)
 }
@@ -376,7 +377,10 @@ enum class BuildingType(
     HEXENKESSEL("Hexenkessel|Witch's Cauldron", "🧪", 60, 50, 0f, 0.04f, Tech.NEBELKUNDE, "Fluch: Helden im Umkreis heilen nicht und siechen dahin|Curse: heroes nearby cannot heal and waste away", null, DefenseKind.CURSE),
     BLUTTURM("Blutturm|Blood Tower", "🩸", 80, 60, 0f, 0.04f, Tech.KERZENWACHS, "Saugt dem nächsten Helden Blut aus und heilt damit Kreaturen|Drains the nearest hero's blood and heals creatures with it", null, DefenseKind.DRAIN),
     PFAHLWALD("Pfahlwald|Forest of Stakes", "🪓", 70, 20, 0f, 0.07f, Tech.MAHNMALE, "Ein Wald aus Pfählen: Helden verletzen sich schwer, Feinde fürchten ihn|A forest of stakes: heroes are badly hurt, enemies dread it", null, DefenseKind.THORNS, 2.2f),
-    SPUKTURM("Spukturm|Haunted Tower", "👻", 65, 40, 0f, 0.05f, Tech.NEBELKUNDE, "Gespenster treiben Helden in weitem Umkreis in die Irre|Ghosts lead heroes astray over a wide area", null, DefenseKind.DREAD, 1.4f);
+    SPUKTURM("Spukturm|Haunted Tower", "👻", 65, 40, 0f, 0.05f, Tech.NEBELKUNDE, "Gespenster treiben Helden in weitem Umkreis in die Irre|Ghosts lead heroes astray over a wide area", null, DefenseKind.DREAD, 1.4f),
+
+    // Später dazugekommene Völker stehen hinten, weil Spielstände die Reihenfolge speichern
+    KRATZBAUM("Kratzbaum|Scratching Post", "🐾", 55, 35, 0f, 0.02f, null, "Von oben starrt eine Katze. Helden vergessen, was sie wollten|A cat stares from above. Heroes forget what they came for", Faction.PFOTENREICH, DefenseKind.DREAD);
     val label: String get() = bi(labelRaw)
     val info: String get() = bi(infoRaw)
     /** Helden schlagen nicht darauf ein (sie waten hindurch). */
@@ -452,10 +456,11 @@ enum class TrapType(
     FROSTRUNE("Frostrune|Frost Rune", "❄", 26, 4, Tech.NEBELKUNDE, "Friert Helden 1 s ein und bremst sie 4 s|Freezes heroes 1 s and slows them 4 s", TrapEffect.FROST),
     FLUCHRUNE("Fluchrune|Curse Rune", "☠", 28, 4, Tech.NEBELKUNDE, "Lähmt 2 s, sperrt Heilung|Stuns 2 s, blocks healing", TrapEffect.SNARE, null, 1.3f),
     FEUERRUNE("Feuerrune|Fire Rune", "🔥", 34, 3, Tech.WURZELBUND, "Runenfeuer: Helden brennen 3 s, starker Schaden|Rune fire: heroes burn 3 s, heavy damage", TrapEffect.BURN, null, 1.8f),
-    IRRLICHT("Irrlicht|Will-o'-the-Wisp", "✧", 26, 4, Tech.NEBELKUNDE, "Ein Licht lockt Helden 4 s in die Irre|A light lures heroes astray for 4 s", TrapEffect.MIST);
+    IRRLICHT("Irrlicht|Will-o'-the-Wisp", "✧", 26, 4, Tech.NEBELKUNDE, "Ein Licht lockt Helden 4 s in die Irre|A light lures heroes astray for 4 s", TrapEffect.MIST),
+    LEINENGEWIRR("Leinengewirr|Leash Tangle", "🐕", 28, 4, Tech.NEBELKUNDE, "Fünf Dackel, eine Leine: 2 s Stun, keine Heilung|Five dachshunds, one leash: 2 s stun, no healing", TrapEffect.SNARE, Faction.PFOTENREICH);
     /** Burgfalle oder Sagenfalle (für alle Fraktionen). */
-    val castle: Boolean get() = ordinal >= FALLGRUBE.ordinal
-    val legend: Boolean get() = ordinal >= FROSTRUNE.ordinal
+    val castle: Boolean get() = faction == null && ordinal >= FALLGRUBE.ordinal
+    val legend: Boolean get() = castle && ordinal >= FROSTRUNE.ordinal
     val label: String get() = bi(labelRaw)
     val info: String get() = bi(infoRaw)
 }
@@ -738,6 +743,15 @@ enum class Body(
     BAY_HABERGEISS("Habergeiß|Habergeiss", factionStats(Role.FERN, 2, DamageType.SCHALL), Faction.BAYERN.color, unitInfo(Role.FERN), Faction.BAYERN, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
     BAY_PERCHT("Percht|Percht", factionStats(Role.FRONT, 3, DamageType.FROST, 1.15f), Faction.BAYERN.color, unitInfo(Role.FRONT), Faction.BAYERN, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
     BAY_WASSERMANN("Wassermann|Water Man", factionStats(Role.BELAGERER, 3, DamageType.FROST), Faction.BAYERN.color, unitInfo(Role.BELAGERER), Faction.BAYERN, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+
+    // ---------- Pfotenreich: Tiere, die sich Menschen halten ----------
+    PFOT_DACKEL("Dackelkavallerist|Dachshund Trooper", factionStats(Role.FRONT, 1, DamageType.HIEB), Faction.PFOTENREICH.color, unitInfo(Role.FRONT), Faction.PFOTENREICH, 1),
+    PFOT_KATZE("Vasenkatze|Vase Cat", factionStats(Role.FERN, 1, DamageType.WUCHT), Faction.PFOTENREICH.color, unitInfo(Role.FERN), Faction.PFOTENREICH, 1),
+    PFOT_MOPS("Doktor Mops|Doctor Pug", factionStats(Role.STUETZE, 1, DamageType.GIFT), Faction.PFOTENREICH.color, unitInfo(Role.STUETZE), Faction.PFOTENREICH, 1),
+    PFOT_MENSCH("Mensch an der Leine|Human on a Leash", factionStats(Role.FRONT, 2, DamageType.WUCHT, 1.05f), Faction.PFOTENREICH.color, unitInfo(Role.FRONT), Faction.PFOTENREICH, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    PFOT_HAMSTER("Hamstergrenadier|Hamster Grenadier", factionStats(Role.FERN, 2, DamageType.FEUER), Faction.PFOTENREICH.color, unitInfo(Role.FERN), Faction.PFOTENREICH, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    PFOT_DOGGE("Gräfin Dogge|Countess Great Dane", factionStats(Role.FRONT, 3, DamageType.SCHALL, 1.15f), Faction.PFOTENREICH.color, unitInfo(Role.FRONT), Faction.PFOTENREICH, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+    PFOT_STOECKCHEN("Stöckchenkatapult|Stick Catapult", factionStats(Role.BELAGERER, 3, DamageType.WUCHT), Faction.PFOTENREICH.color, unitInfo(Role.BELAGERER), Faction.PFOTENREICH, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
 
     /** Kein Brutkörper: ein Knappe, der die Seiten gewechselt hat (siehe Ereignis „Der Überläufer“). */
     /** Der Vorbote: kein Brutkörper, sondern der Held des Bundes (siehe [Herald]). */

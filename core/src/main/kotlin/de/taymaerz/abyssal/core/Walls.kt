@@ -27,7 +27,7 @@ enum class WallStyle(private val labelRaw: String, private val infoRaw: String, 
 
 val Faction.wallStyle: WallStyle
     get() = when (this) {
-        Faction.ORKS, Faction.TIERMENSCHEN, Faction.HUEHNER, Faction.TAUBEN, Faction.VIETNAM, Faction.BAYERN, Faction.SLAWEN -> WallStyle.HOLZ
+        Faction.ORKS, Faction.TIERMENSCHEN, Faction.HUEHNER, Faction.TAUBEN, Faction.VIETNAM, Faction.BAYERN, Faction.SLAWEN, Faction.PFOTENREICH -> WallStyle.HOLZ
         Faction.MENSCHEN, Faction.ZWERGE, Faction.GARGOYLE, Faction.GOLEMS, Faction.NORDEN, Faction.INDIEN -> WallStyle.STEIN
         Faction.GRAB, Faction.UNTOTE, Faction.LOVECRAFT -> WallStyle.KNOCHEN
         Faction.ASCHE, Faction.DAEMONEN, Faction.DRACHEN, Faction.LATEINAMERIKA -> WallStyle.GLUT
@@ -66,6 +66,7 @@ val Faction.siegeTowerName: String
         Faction.LIEBESWESEN -> tr("Balkon der Sehnsucht", "Balcony of Longing")
         Faction.LATEINAMERIKA -> tr("Stufenpyramide auf Rollen", "Step Pyramid on Rollers")
         Faction.BAYERN -> tr("Bierwagen mit Aufbau", "Beer Cart with Extras")
+        Faction.PFOTENREICH -> tr("Kratzbaum auf Rollen", "Scratching Post on Wheels")
     }
 
 /** Was sich an einem Mauerfeld anbringen lässt. [crew]: wirkt nur mit Besatzung. */

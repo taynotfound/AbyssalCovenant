@@ -17,8 +17,8 @@ class LooksTest {
     }
 
     @Test fun higherTiersWearMore() {
-        // Stufe 3 trägt immer Ausrüstung (Krone, Helmbusch, Hörner …), Belagerungsgerät ausgenommen
-        val plain = Body.entries.filter { it.tier == 3 && it.stats.role != de.taymaerz.abyssal.core.Role.BELAGERER && "#g" !in bodySpriteName(it) }
+        // Einheiten mit eigenem Bild („u_…“) brauchen keine Zusatzstempel. Stufe 3 trägt sonst immer Ausrüstung (Krone, Helmbusch, Hörner …), Belagerungsgerät ausgenommen
+        val plain = Body.entries.filter { it.tier == 3 && it.stats.role != de.taymaerz.abyssal.core.Role.BELAGERER && !bodySpriteName(it).startsWith("u_") && "#g" !in bodySpriteName(it) }
         assertTrue(plain.joinToString { it.name + "=" + bodySpriteName(it) }, plain.isEmpty())
     }
 

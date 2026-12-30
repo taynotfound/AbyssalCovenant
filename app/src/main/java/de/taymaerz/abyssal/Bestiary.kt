@@ -640,7 +640,7 @@ kWwwkMWMMMk.kTk.
         Faction.SLAWEN, Faction.ZWERGE, Faction.TIERMENSCHEN, Faction.GOLEMS, Faction.BAYERN -> 'T'
         Faction.MAERCHEN, Faction.LOVECRAFT, Faction.LIEBESWESEN -> 'P'
         Faction.HUEHNER, Faction.TAUBEN -> 'W'
-        Faction.LATEINAMERIKA -> 'O'
+        Faction.LATEINAMERIKA, Faction.PFOTENREICH -> 'O'
         else -> 'G'
     }
 

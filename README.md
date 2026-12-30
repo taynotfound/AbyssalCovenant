@@ -434,7 +434,7 @@ Sie tragen einen pulsierenden Schein, kreisende Funken und einen Edelstein über
 
 ## Neu: Fraktionen
 
-Vor dem ersten Ziel wählst du eine von 28 Fraktionen. Die Wahl gilt für den ganzen Spielstand (ältere Spielstände laufen als Bund weiter).
+Vor dem ersten Ziel wählst du eine von 29 Fraktionen. Die Wahl gilt für den ganzen Spielstand (ältere Spielstände laufen als Bund weiter).
 
 | Fraktion | Nahrung | Falle | Hand | System |
 |---|---|---|---|---|
@@ -442,7 +442,7 @@ Vor dem ersten Ziel wählst du eine von 28 Fraktionen. Die Wahl gilt für den ga
 | **Aschenzirkel** | Glutkristalle (Glutgarten) | Brandfeld | Brandhand entzündet Helden in der Nähe | **Glut**: jeder gefallene Held steigert den Schaden aller Kreaturen, verklingt aber |
 | **Die Stille** | Gruftmoos (Gruftmoos) | Seelennetz | Grabriff lässt Helden erstarren | **Stille**: wächst in Wellen und dämpft jede Heldenheilung |
 
-Die weiteren 25 Fraktionen spielen dieselben drei Systeme unter eigenem Namen – Stimmung, Glut oder Stille –, haben aber eigene Einheiten, eigene Nahrung und eine eigene Falle:
+Die weiteren 26 Fraktionen spielen dieselben drei Systeme unter eigenem Namen – Stimmung, Glut oder Stille –, haben aber eigene Einheiten, eigene Nahrung und eine eigene Falle:
 
 | Fraktion | Nahrung (Raum) | Falle | System |
 |---|---|---|---|
@@ -487,6 +487,28 @@ Die weiteren 25 Fraktionen spielen dieselben drei Systeme unter eigenem Namen �
 - **Spielerfarben:** Jede Fraktion färbt ihre Einheiten über ihre eigene Palette (natürlich, hell, dunkel, violett) und markiert sie mit einem farbigen Ring.
 - **Sechs Fallenwirkungen, 32 Fallen:** Spieße, Funken, Nebel, Ketten, Brand und Netz – jede Fraktion gibt ihrer Falle nur einen eigenen Namen.
 - **Neue Zufallsereignisse:** ein Beben (Naturkatastrophe mit Wahl) und Söldner am Tor, die für Gold in den Farben einer fremden Fraktion mitkämpfen.
+
+### Startgeschichten und Auswahlbilder
+
+Jedes Volk hat eine eigene Startgeschichte (`FactionStories.kt`). Sie erscheint nach dem Antippen in der Auswahl, erst
+der Knopf darunter legt die Wahl fest; später steht sie im Menü bei der eigenen Fraktion. Das Auswahlbild zeigt drei
+typische Figuren des Volks (`factionFaces`).
+
+### Das Pfotenreich
+
+Verkehrte Welt: Die Tiere halten sich Menschen. Dackel, Katze, Mops, Hamster und Dogge ziehen mit dem „Menschen an der
+Leine“ und dem Stöckchenkatapult in den Kampf. Etwa jeder zehnte besiegte menschliche Held wird adoptiert, bekommt einen
+neuen Namen und kämpft mit (höchstens zwölf Menschen zugleich).
+
+### Eigene Einheitenbilder
+
+183 Einheiten haben ein eigenes Bild (`FactionArtUnits1.kt`, `FactionArtUnits2.kt`, Name `u_…`); die übrigen nutzen
+weiter die Körperformen ihres Volks.
+
+### Kunststücke
+
+Wer nichts zu tun hat, jongliert mit Bällen oder Fackeln, spuckt Feuer, spielt Karten, trinkt Whisky, springt Seil,
+spielt Jo-Jo oder Flöte, macht Seifenblasen oder zaubert ein Kaninchen aus dem Hut (`Tricks.kt`).
 
 ## Bewohner und Tiere
 
@@ -822,7 +844,7 @@ Ein Test (`LooksTest`) prüft, dass innerhalb eines Volkes keine zwei Einheiten 
 
 ### Bauten, Fallen und Räume der Völker
 
-Alle 28 Völker haben eigene Bilder für ihre Bauten, Fallen und Nahrungsräume. Früher waren das umgefärbte
+Alle 29 Völker haben eigene Bilder für ihre Bauten, Fallen und Nahrungsräume. Früher waren das umgefärbte
 Standardbilder.
 
 - **Verteidigungsbauten:** Jedes Volk hat sein eigenes Bauwerk, zum Beispiel:

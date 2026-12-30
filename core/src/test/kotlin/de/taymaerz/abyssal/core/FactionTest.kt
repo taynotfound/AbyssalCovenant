@@ -46,8 +46,29 @@ class FactionTest {
     }
 
     @Test
+    fun everyFactionTellsItsOwnStory() {
+        val all = Faction.entries.map { it.story }
+        assertEquals(all.size, all.toSet().size)
+        assertTrue(all.all { it.length in 200..700 && "|" !in it })
+    }
+
+    @Test
+    fun thePawRealmAdoptsSomeOfItsEnemies() {
+        val g = Game(79)
+        assertNull(g.chooseFaction(Faction.PFOTENREICH))
+        assertEquals(RoomType.LECKERLIKUECHE, foodRoomOf(Faction.PFOTENREICH))
+        assertEquals(TrapType.LEINENGEWIRR, factionTrapOf(Faction.PFOTENREICH))
+        assertEquals(7, rosterOf(Faction.PFOTENREICH).size)
+        repeat(400) {
+            val h = Hero(HeroType.entries[0], g.heartX.toFloat(), g.heartY - 3f)
+            g.heroes += h; g.hurtHero(h, 1e6f, DamageType.HIEB)
+        }
+        assertEquals(MAX_PETS, g.creatures.count { it.body == Body.PFOT_MENSCH })
+    }
+
+    @Test
     fun theLatinAmericanFactionIsPlayable() {
-        assertEquals(28, Faction.entries.size)
+        assertEquals(29, Faction.entries.size)
         assertEquals(RoomType.MAISFELD, foodRoomOf(Faction.LATEINAMERIKA))
         assertEquals(TrapType.JAGUARFALLE, factionTrapOf(Faction.LATEINAMERIKA))
         assertEquals(7, rosterOf(Faction.LATEINAMERIKA).size)

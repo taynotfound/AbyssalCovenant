@@ -158,6 +158,11 @@ enum class Faction(
         "Bayerische Fabelwesen|Bavarian Fables", "Brezn, Grant, Wolpertinger|Pretzels, grumpiness, wolpertingers",
         0xFF5A8AD0.toInt(), 0xFFE6F0FF.toInt(), "Brezn|Pretzels", FactionSystem.MOOD, "Grant|Grumpiness", "Bierbraukunst|Brewing Lore",
         HandStyle.CARRY, "#cool",
+    ),
+    /** Verkehrte Welt: Hier halten die Tiere sich Menschen. */
+    PFOTENREICH(
+        "Das Pfotenreich|The Paw Realm", "Frauchen und Herrchen an der Leine|Owners on the leash",
+        0xFFE0708A.toInt(), 0xFFFFD9A0.toInt(), "Leckerli|Treats", FactionSystem.MOOD, "Kuschelfaktor|Cuddle Factor", "Menschenschule|Human Obedience School",
     );
 
     val label: String get() = bi(labelRaw)
@@ -288,6 +293,13 @@ object UnitUpgrades {
         Body.BAY_HABERGEISS to Triple("Ziegenblick|Goat Gaze", "Hexenschuss|Hex Shot", "Bocksprung|Buck Leap"),
         Body.BAY_PERCHT to Triple("Rauhnacht|Rough Night", "Krampuskette|Krampus Chain", "Wintersturm|Winter Storm"),
         Body.BAY_WASSERMANN to Triple("Tiefenwasser|Deep Water", "Schluckstrudel|Swallow Whirl", "Flutsturz|Flood Fall"),
+        Body.PFOT_DACKEL to Triple("Kurze Beine|Short Legs", "Langer Atem|Long Wind", "Postbotenjagd|Postman Hunt"),
+        Body.PFOT_KATZE to Triple("Fensterbrett|Windowsill", "Vasensammlung|Vase Collection", "Um vier Uhr früh|Four in the Morning"),
+        Body.PFOT_MOPS to Triple("Halskrause|Cone of Shame", "Bitteres Pulver|Bitter Powder", "Ganz tapfer gewesen|Such a Brave Boy"),
+        Body.PFOT_MENSCH to Triple("Sitz|Sit", "Platz|Down", "Fass|Fetch"),
+        Body.PFOT_HAMSTER to Triple("Volle Backen|Full Cheeks", "Laufrad|Running Wheel", "Nachtaktiv|Nocturnal"),
+        Body.PFOT_DOGGE to Triple("Schleifchen|Little Bow", "Sofarecht|Sofa Rights", "Lobkrause der Macht|Collar of Power"),
+        Body.PFOT_STOECKCHEN to Triple("Größerer Stock|Bigger Stick", "Noch größerer Stock|Even Bigger Stick", "Das ist ein Baum|That Is a Tree"),
     )
 
     private val generic = Triple("Zucht: {}|Breeding: {}", "Waffen: {}|Weapons: {}", "Elite: {}|Elite: {}")

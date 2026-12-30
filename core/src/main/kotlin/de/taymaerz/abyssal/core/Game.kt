@@ -788,6 +788,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             Card(
                 tr("Fraktion gewählt: ${f.label}", "Faction chosen: ${f.label}"),
                 f.motto + "\n\n" + f.systemInfo + "\n\n" +
+                    (if (f == Faction.PFOTENREICH) tr("Etwa jeder zehnte besiegte Mensch wird adoptiert und kämpft an der Leine für dich.\n\n", "About every tenth defeated human is adopted and fights for you on a leash.\n\n") else "") +
                     tr("Nahrung: ${f.food} · Falle: ${factionTrapOf(f).label} · ${f.hand}", "Food: ${f.food} · trap: ${factionTrapOf(f).label} · ${f.hand}"),
                 CardKind.GOOD, "⚑",
             ),
@@ -2821,6 +2822,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             fallenHero(h, type, source)
             trinketFall(h, source)
             heroesSlain++
+            adopt(h)
             battalionKill(source)
             craftLoot(source)
             if (source?.isHerald == true) { herald.kills++; if (herald.kills == 40 || herald.kills == 50) checkHeroGrowth() }
@@ -2844,6 +2846,16 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             addDream((if (h.boss) 40f else 6f) * moon)
             if (faction.systemKind == FactionSystem.EMBER) factionMeter = (factionMeter + if (h.boss) 25f else 4f).coerceAtMost(100f)
         }
+    }
+
+    /** Pfotenreich: Manch besiegter Mensch bekommt ein Halsband, ein Körbchen und einen neuen Namen. */
+    private fun adopt(h: Hero) {
+        if (faction != Faction.PFOTENREICH || h.boss || h.look != null || h.gear != null) return
+        if (creatures.count { it.body == Body.PFOT_MENSCH } >= MAX_PETS || rng.nextInt(ADOPT_ONE_IN) != 0) return
+        val name = PET_NAMES[rng.nextInt(PET_NAMES.size)]
+        val pet = spawnCreature(Body.PFOT_MENSCH).also { it.x = h.x; it.y = h.y }
+        effects += Effect(EffectKind.TEXT, pet.x, pet.y - 1.2f, 0f, 0f, 0xFFFFD9A0.toInt(), 2f, 0f, tr("Adoptiert: ${bi(name)}!", "Adopted: ${bi(name)}!"))
+        log(tr("${h.type.label} trägt jetzt Halsband und heißt ${bi(name)}. Braver Mensch!", "The ${h.type.label} now wears a collar and answers to ${bi(name)}. Good human!"))
     }
 
     /** Nebenwirkung der Schadensart, wenn eine Kreatur zuschlägt. */

@@ -143,6 +143,7 @@ import de.taymaerz.abyssal.core.UnitUpgrades
 import de.taymaerz.abyssal.core.factionTrapOf
 import de.taymaerz.abyssal.core.hatchable
 import de.taymaerz.abyssal.core.rosterOf
+import de.taymaerz.abyssal.core.story
 import de.taymaerz.abyssal.core.tr
 
 /** Alle Menüblätter. Jedes Blatt baut seinen Inhalt neu auf, wenn sich etwas ändert. */
@@ -2519,17 +2520,51 @@ class Screens(private val a: MainActivity) {
             for (f in Faction.entries) {
                 val units = rosterOf(f)
                 s.add(Ui.card(
-                    a, iconPreview(Icon.CREATURE, null, f.color), f.label,
+                    a, factionPreview(f), f.label,
                     f.motto + "\n" + f.systemInfo + "\n\n" +
                         tr("Nahrung: ${f.food} · Falle: ${factionTrapOf(f).label}\n${f.hand}", "Food: ${f.food} · trap: ${factionTrapOf(f).label}\n${f.hand}") + "\n" +
                         tr("Einheiten: " + units.joinToString { it.label }, "Units: " + units.joinToString { it.label }),
                     state = stateChip(f.system, f.accent),
                 ) {
-                    val err = g.chooseFaction(f)
-                    if (err != null) a.toast(err) else { Sfx.play(Sfx.S.FANFARE); a.sheet?.close(); a.enterGame() }
+                    factionStory(f)
                 }, 8f)
             }
             s.para(tr("Später lässt sich die Fraktion nicht mehr wechseln – nur ein neues Spiel beginnt eine andere.", "You cannot change the faction later – only a new game starts a different one."), Pal.MUTED, 12f)
+        }
+    }
+
+    /** Bild eines Volks: seine Anführerin oder sein Anführer vorn, zwei typische Einheiten dahinter. */
+    private fun factionPreview(f: Faction, wide: Boolean = false): PreviewView {
+        val units = rosterOf(f).filter { it.stats.role != de.taymaerz.abyssal.core.Role.BELAGERER }
+        val line = if (wide) units else factionFaces(f)
+        return PreviewView(a) { c, w, h, t ->
+            Px.halo(c, w / 2, h / 2, minOf(w, h) * 0.6f, Renderer.withAlpha(f.color, 90))
+            if (wide) {
+                val step = w / line.size
+                for ((i, b) in line.withIndex()) {
+                    val hop = if (((t * 1.5f + i * 0.4f) % line.size).toInt() == i) Px.u * 2 else 0f
+                    Px.sprite(c, Sprites.get(bodySpriteName(b)), step * (i + 0.5f), h * 0.55f - hop, minOf(step, h * 0.9f))
+                }
+            } else {
+                Px.sprite(c, Sprites.get(bodySpriteName(line[1])), w * 0.27f, h * 0.34f, w * 0.52f)
+                Px.sprite(c, Sprites.get(bodySpriteName(line[2])), w * 0.73f, h * 0.34f, w * 0.52f)
+                Px.sprite(c, Sprites.get(bodySpriteName(line[0])), w * 0.5f, h * 0.62f, w * 0.72f)
+            }
+        }.also { if (wide) liveViews += it }
+    }
+
+    /** Startgeschichte eines Volks; erst der Knopf legt die Wahl fest. */
+    fun factionStory(f: Faction) {
+        open(null) { s ->
+            s.header(Icon.SWORD, f.label, f.motto)
+            s.add(Ui.column(a).apply { addView(factionPreview(f, wide = true), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(76f))) }, 4f)
+            s.para(f.story, Pal.TEXT, 15f)
+            s.para(f.systemInfo, Pal.DIM, 13f)
+            s.add(Ui.button(a, tr("Mit diesem Volk beginnen", "Begin with this people")) {
+                val err = g.chooseFaction(f)
+                if (err != null) a.toast(err) else { Sfx.play(Sfx.S.FANFARE); a.sheet?.close(); a.enterGame() }
+            }, 10f)
+            s.add(Ui.button(a, tr("Zurück zur Auswahl", "Back to the selection"), primary = false) { factionChoice() }, 6f)
         }
     }
 
@@ -2540,6 +2575,8 @@ class Screens(private val a: MainActivity) {
             s.header(Icon.SWORD, f.label, f.system)
             s.para(f.motto, Pal.TEXT, 14f)
             s.para(f.systemInfo, Pal.DIM, 13f)
+            s.section(tr("Wie alles begann", "How it all began"))
+            s.para(f.story, Pal.TEXT, 14f)
             s.section(tr("Eigene Zahlen", "Your numbers"))
             s.para(tr("Nahrung ${f.food} · Falle ${factionTrapOf(f).label} · ${f.hand}", "Food ${f.food} · trap ${factionTrapOf(f).label} · ${f.hand}"), Pal.DIM, 13f)
             s.para(tr("Technologiestrang: ${f.techStrand}", "Technology strand: ${f.techStrand}"), Pal.MUTED, 12f)

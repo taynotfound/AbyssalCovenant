@@ -237,6 +237,13 @@ object Mounts {
             M("Isarfrosch|Isar Frog", "kroete", 'G', MountTrait.WILD),
             M("Wirtshausdackel|Tavern Dachshund", "wolf", 'O', MountTrait.FLINK),
         ),
+        Faction.PFOTENREICH to listOf(
+            M("Saugroboter|Robot Vacuum", "kaefer", 'S', MountTrait.ZAEH),
+            M("Schaukelpferd|Rocking Horse", "ross", 'R', MountTrait.FLINK),
+            M("Wohnzimmerschildkröte|Living-Room Tortoise", "schnecke", 'G', MountTrait.ZAEH),
+            M("Großer Bruder Bernhard|Big Brother Bernard", "baer", 'W', MountTrait.STURM),
+            M("Nachbars Kater|The Neighbour's Tomcat", "katze", 'D', MountTrait.WILD),
+        ),
     )
 
     private val kinds: Map<Faction, List<MountKind>> =

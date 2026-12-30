@@ -631,7 +631,7 @@ class Renderer {
         RoomType.REISFELD -> Floor.TATAMI
         RoomType.PFEFFERKUCHENHAUS -> Floor.GINGER
         RoomType.TIEFENBEET -> Floor.GLOW
-        RoomType.PILZKELLER, RoomType.BREZNSTUBE -> Floor.PLANKS
+        RoomType.PILZKELLER, RoomType.BREZNSTUBE, RoomType.LECKERLIKUECHE -> Floor.PLANKS
         RoomType.BEERENGEHEGE, RoomType.KORNSTREU -> Floor.STRAW
         RoomType.SCHROTTBEET -> Floor.PLATES
         RoomType.STEINMOOSBANK, RoomType.KRUEMELPLATZ -> Floor.COBBLE
@@ -1687,12 +1687,14 @@ class Renderer {
                     t < 2.4f -> { body = "imp#${if (flip) "rotL" else "rotR"}" + name.substringAfter(name0, ""); sink = 3f; asleep = true; pickAt = Triple(if (flip) -6f else 6f, 2f, "pick_mid#rotR") }
                     else -> hop = 3f
                 }
-                else -> {}
+                else -> gag.kind.trick?.pose(t)?.let { p -> dance = p.dx; hop = p.hop; dazed = p.dizzy }
             }
         }
         val (ox, oy) = unit(c, body, imp.x + dance * P * scale, imp.y + 0.4f * scale - lift * scale - hop * P * scale + sink * P * scale, flip, scale)
         if (dazed) stars(c, imp.x, oy + 3 * P * scale, time, 0.18f * scale)
         if (asleep) snore(c, imp.x, oy + 8 * P * scale, time + phase, scale)
+        val trick = gag?.kind?.trick
+        if (trick != null && gag != null) drawTrick(c, trick, gag.t, ox, oy, Sprites.top(body), flip, scale)
         pickAt?.let { (dx, dy, img) ->
             blit(c, if (flip) Sprites.getFlipped(img) else Sprites.get(img), ox + dx * P * scale, oy + dy * P * scale, scale)
         }
@@ -1708,7 +1710,7 @@ class Renderer {
                 "pick_down"
             }
         } else "pick_mid"
-        if (pickAt == null) blit(c, if (flip) Sprites.getFlipped(pick) else Sprites.get(pick), ox, oy, scale)
+        if (pickAt == null && trick == null) blit(c, if (flip) Sprites.getFlipped(pick) else Sprites.get(pick), ox, oy, scale)
         if (imp.boost > 0f) {
             val k = ((time * 6f).toInt()) % 4
             val gold = Pal.GOLD
@@ -1860,7 +1862,10 @@ class Renderer {
     /** Neue Körper (Asche, Stille) nutzen dieselben Ankerpunkte wie die Goblins. */
     private val defaultGeo = Geo(listOf(6 to 6, 9 to 6), 8, 2, 13, 11, 10)
 
-    private enum class Gag(val len: Float) {
+    private enum class Gag(val len: Float, val trick: Trick? = null) {
+        // Kunststücke mit Requisiten (für alle, siehe [Trick])
+        BAELLE(Trick.BAELLE.len, Trick.BAELLE), FACKELN(Trick.FACKELN.len, Trick.FACKELN), FEUERSPUCKEN(Trick.FEUERSPUCKEN.len, Trick.FEUERSPUCKEN), KARTEN(Trick.KARTEN.len, Trick.KARTEN), WHISKY(Trick.WHISKY.len, Trick.WHISKY),
+        SEILSPRINGEN(Trick.SEILSPRINGEN.len, Trick.SEILSPRINGEN), JOJO(Trick.JOJO.len, Trick.JOJO), SEIFENBLASEN(Trick.SEIFENBLASEN.len, Trick.SEIFENBLASEN), FLOETE(Trick.FLOETE.len, Trick.FLOETE), ZAUBERHUT(Trick.ZAUBERHUT.len, Trick.ZAUBERHUT),
         // Kreaturen
         KOPFWURF(1.6f), KOPFLOS(2.6f), DRIBBELN(3.0f), PIROUETTE(0.9f), HINFALLEN(1.8f), TANZ(1.2f), EINSCHLAFEN(3.2f), NIESEN(1.3f), FURZ(1.6f),
         // Wichtel
@@ -1872,10 +1877,11 @@ class Renderer {
         KAEMMEN(1.6f), POSE(1.0f), STOLPERN(1.2f), SCHLOTTERN(99f), NASE(99f),
     }
     private class GagNow(val kind: Gag, val t: Float)
-    private val bonyGags = arrayOf(Gag.KOPFWURF, Gag.KOPFLOS, Gag.KOPFLOS, Gag.DRIBBELN, Gag.PIROUETTE, Gag.TANZ, Gag.EINSCHLAFEN, Gag.FURZ)
-    private val plainGags = arrayOf(Gag.PIROUETTE, Gag.HINFALLEN, Gag.TANZ, Gag.EINSCHLAFEN, Gag.NIESEN, Gag.FURZ)
-    private val impGags = arrayOf(Gag.JONGLIEREN, Gag.SELBSTTREFFER, Gag.NICKERCHEN)
-    private val heroGags = arrayOf(Gag.KAEMMEN, Gag.POSE, Gag.STOLPERN)
+    private val tricks = Gag.entries.filter { it.trick != null }.toTypedArray()
+    private val bonyGags = tricks + arrayOf(Gag.KOPFWURF, Gag.KOPFLOS, Gag.KOPFLOS, Gag.DRIBBELN, Gag.PIROUETTE, Gag.TANZ, Gag.EINSCHLAFEN, Gag.FURZ)
+    private val plainGags = tricks + arrayOf(Gag.PIROUETTE, Gag.HINFALLEN, Gag.TANZ, Gag.EINSCHLAFEN, Gag.NIESEN, Gag.FURZ)
+    private val impGags = arrayOf(Gag.WHISKY, Gag.KARTEN, Gag.SEILSPRINGEN, Gag.FLOETE, Gag.JONGLIEREN, Gag.SELBSTTREFFER, Gag.NICKERCHEN)
+    private val heroGags = arrayOf(Gag.BAELLE, Gag.KARTEN, Gag.WHISKY, Gag.JOJO, Gag.ZAUBERHUT, Gag.KAEMMEN, Gag.POSE, Gag.STOLPERN)
     private fun bonyPool(bony: Boolean) = if (bony) bonyGags else plainGags
 
     /** Eine Lage-Animation, die durchläuft, solange die Lage anhält. */
@@ -1933,6 +1939,10 @@ class Renderer {
         val t = local - n * period
         return if (t < kind.len) GagNow(kind, t) else null
     }
+
+    /** Requisiten eines Kunststücks rund um eine Figur, deren Bild bei ([ox], [oy]) beginnt. */
+    private fun drawTrick(c: Canvas, tr: Trick, t: Float, ox: Float, oy: Float, top: Int, flip: Boolean, scale: Float = 1f) =
+        tr.draw(t, top) { dx, dy, col, w, h -> dot(c, ox, oy, dx, dy, Sprites.PALETTE.getValue(col), w, h, flip, scale) }
 
     /** Sternchen kreisen über einem Kopf. */
     private fun stars(c: Canvas, x: Float, y: Float, time: Float, r: Float = 0.22f) {
@@ -2195,7 +2205,7 @@ class Renderer {
                     if (t in 0.3f..1.5f) howl = t - 0.3f
                 }
                 Gag.SCHWITZEN -> { sweat = t; if (t in 0.5f..1.3f) flip = ((t * 9f).toInt() and 1) == 1; steam = t }
-                else -> {}
+                else -> gag.kind.trick?.pose(t)?.let { p -> gagDx = p.dx * dir; gagDy = p.dy; gagHop = p.hop; if (p.turn) flip = !flip; dizzy = p.dizzy }
             }
         }
         val lunge = if (attacking) (cr.facing * 2 * P) else 0f
@@ -2265,7 +2275,8 @@ class Renderer {
             val hf = flip != headFlip
             blit(c, if (hf) Sprites.getFlipped(hn) else Sprites.get(hn), ox + headDx * P * scale, oy + headDy * P * scale, scale)
         }
-        if (dizzy) stars(c, x, oy + 8 * P * scale, time, 0.22f * scale)
+        gag?.kind?.trick?.let { tr -> drawTrick(c, tr, gag.t, ox, oy, Sprites.top(base), flip, scale) }
+        if (dizzy) stars(c, x, oy + (if (gag?.kind?.trick != null) Sprites.top(base) - 1 else 8) * P * scale, time, 0.22f * scale)
         if (zz) snore(c, x, oy + 10 * P * scale, time + cr.id, scale)
         if (alarm) {
             // Ausrufezeichen über dem Kopf
@@ -2427,7 +2438,7 @@ class Renderer {
                     t < 0.8f -> gHop = 2f
                     else -> flip = ((t * 8f).toInt() and 1) == 1 // hat das wer gesehen?
                 }
-                else -> {}
+                else -> gag.kind.trick?.pose(t)?.let { p -> gDx = p.dx * dir; gDy = p.dy; gHop = p.hop; if (p.turn) flip = !flip }
             }
         }
         shadow(c, h.x, h.y + 0.36f, if (big) 0.36f else 0.3f)
@@ -2445,6 +2456,7 @@ class Renderer {
         } else 0f
         val (ox, oy) = unit(c, frame, h.x + lunge + sway + gDx * P, h.y + 0.4f - lift - (if (gag != null) gHop else tap) * P + gDy * P, flip)
         if ((seen?.flash ?: 0f) > 0f) flash(c, frame, flip, ox, oy)
+        gag?.kind?.trick?.let { tr -> drawTrick(c, tr, gag.t, ox, oy, Sprites.top(base), flip) }
         if (nose) {
             // Grüner Mief um den Kopf
             val top = Sprites.top(base)
@@ -3026,7 +3038,7 @@ class Renderer {
  */
 internal fun bodySpriteName(b: Body): String {
     val plain = plainSpriteName(b)
-    if (b.tier !in 1..3 || b in FIXED_LOOKS) return Bestiary.mergeGear(plain)
+    if (b.tier !in 1..3 || b in FIXED_LOOKS || plain.startsWith("u_")) return Bestiary.mergeGear(plain)
     val gear = Bestiary.gearOf(b) { if (it in FIXED_LOOKS) "fixed:${it.name}" else plainSpriteName(it) }
     return Bestiary.mergeGear(if (gear.isEmpty()) plain else "$plain#$gear")
 }
@@ -3106,6 +3118,7 @@ private val FIXED_LOOKS = setOf(Body.ROTZAHN, Body.MOOSSPAEHER, Body.SCHLACKENHA
 
 /** Einheiten-Bild ohne Ausrüstung. */
 internal fun plainSpriteName(b: Body): String {
+    ("u_" + b.name.lowercase()).takeIf { it in UNITS1 || it in UNITS2 }?.let { return it }
     // Eigene Bilder für Sagenhafte Wesen, Vorbote und Überläufer
     OWN_LOOKS[b]?.takeIf { Sprites.has(it) }?.let { return it }
         val base = when (b) {
@@ -3145,3 +3158,25 @@ internal fun trinketSpriteName(t: de.taymaerz.abyssal.core.Trinket) = "tk_" + t.
 /** Eigenes Bild eines Markt-Artefakts („art_kronjuwel“), sonst null. */
 internal fun artifactSpriteName(art: de.taymaerz.abyssal.core.Artifact): String? =
     ("art_" + art.name.lowercase()).takeIf { Sprites.has(it) }
+
+/** Die drei Gesichter eines Volks für die Auswahl: vorn die stärkste Frontfigur, dahinter Stütze und Fernkampf. */
+internal fun factionFaces(f: de.taymaerz.abyssal.core.Faction): List<Body> {
+    FACES[f]?.let { return it }
+    val r = de.taymaerz.abyssal.core.rosterOf(f)
+    fun pick(role: de.taymaerz.abyssal.core.Role) = r.filter { it.stats.role == role }
+    val front = pick(de.taymaerz.abyssal.core.Role.FRONT).maxByOrNull { it.tier } ?: r.first()
+    val back = listOfNotNull(pick(de.taymaerz.abyssal.core.Role.STUETZE).firstOrNull(), pick(de.taymaerz.abyssal.core.Role.FERN).maxByOrNull { it.tier }) + r.filter { it != front }
+    return listOf(front) + back.distinct().take(2)
+}
+
+/** Völker, deren bekannteste Figur nicht die stärkste ist. */
+private val FACES = mapOf(
+    de.taymaerz.abyssal.core.Faction.BUND to listOf(Body.ROTZAHN, Body.MOOSSPAEHER, Body.SCHLACKENHAND),
+    de.taymaerz.abyssal.core.Faction.HUEHNER to listOf(Body.HUHN_KAMPF, Body.HUHN_HAHN, Body.HUHN_GLUCKE),
+    de.taymaerz.abyssal.core.Faction.LIEBESWESEN to listOf(Body.LIEBE_SUCCUBUS, Body.LIEBE_SIRENE, Body.LIEBE_NYMPHE),
+    de.taymaerz.abyssal.core.Faction.PFOTENREICH to listOf(Body.PFOT_MENSCH, Body.PFOT_KATZE, Body.PFOT_MOPS),
+    de.taymaerz.abyssal.core.Faction.BAYERN to listOf(Body.BAY_WOLPERTINGER, Body.BAY_PERCHT, Body.BAY_MOOSMANDL),
+    de.taymaerz.abyssal.core.Faction.JAPAN to listOf(Body.JAPAN_SAMURAI_ONI, Body.JAPAN_KITSUNE, Body.JAPAN_TENGU),
+    de.taymaerz.abyssal.core.Faction.MAERCHEN to listOf(Body.MAER_KATER, Body.MAER_DRACHE, Body.MAER_PFEFFERKUCHEN),
+    de.taymaerz.abyssal.core.Faction.GRAB to listOf(Body.GRUFTWaechter, Body.SEELENHUETER, Body.SCHATTENRUFER),
+)
