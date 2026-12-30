@@ -39,7 +39,7 @@ fun Game.popularityFactors(): List<PopFactor> {
     }
     out += PopFactor(tr("Zehnt: ${tithe.label}", "Tithe: ${tithe.label}"), tithe.popularity)
     val share = if (followers <= 0) 0f else drinkCovered().toFloat() / followers
-    out += PopFactor(tr("Schank (${(min(1f, share) * 100).toInt()} % versorgt)", "Drink (${(min(1f, share) * 100).toInt()} % served)"), (min(1f, share) * 4f).toInt().toFloat())
+    out += PopFactor(tr("Schank (${(min(1f, share) * 100).toInt()} % versorgt)", "Drink (${(min(1f, share) * 100).toInt()} % served)"), (min(1f, share) * 4f * pour.popularity).toInt().toFloat())
     out += PopFactor(tr("Glaube", "Faith"), (devotion / 25f).toInt().coerceIn(0, 4).toFloat())
     val dread = (fear / 25f).toInt().coerceIn(0, 4)
     if (dread > 0) out += PopFactor(tr("Furcht (treibt die Arbeit an)", "Fear (drives the work)"), -dread.toFloat())

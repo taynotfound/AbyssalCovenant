@@ -93,6 +93,24 @@ class MountShotTest {
         assertTrue(g.creatures.count { g.formationOf(it) != Formation.LOSE } > 30)
     }
 
+    @Test
+    fun moodsAndBubbles() {
+        val ctx = RuntimeEnvironment.getApplication(); Pal.init(ctx); Px.init(ctx); de.taymaerz.abyssal.core.Lang.english = false
+        val g = Game(5L); g.chooseFaction(Faction.MENSCHEN)
+        for (y in 4..17) for (x in 3..17) { val i = g.idx(x, y); g.tiles[i] = Tile.FLOOR; g.room[i] = -1; g.building[i] = -1; g.trap[i] = -1 }
+        g.creatures.removeAll { !it.isHerald }
+        val bodies = listOf(Body.MENSCH_RITTER, Body.HUHN_KAMPF, Body.ORK_KRIEGER, Body.PFOT_KATZE, Body.ELF_SILBERWAECHTER, Body.ZWERG_EISEN, Body.NORD_WALKYRIE, Body.UNTOT_SKELETT)
+        val lines = listOf("Hast du auch das Gefühl, wir werden beobachtet?", null, "Isch liebe eusch alle, hicks!", null, "MEIN HERZ! ICH REISS EUCH ALLE AUF!", "Juhuu!", null, null)
+        bodies.forEachIndexed { k, b -> val c = g.spawnCreature(b); c.x = 7f + (k % 4) * 2.3f; c.y = 9f + (k / 4) * 3.4f; c.path = emptyList(); val m = c.mind
+            m.say = lines[k]; m.emote = listOf(null, de.taymaerz.abyssal.core.Emote.LIEBE, de.taymaerz.abyssal.core.Emote.RAUSCH, de.taymaerz.abyssal.core.Emote.TRAUER, de.taymaerz.abyssal.core.Emote.WUT, de.taymaerz.abyssal.core.Emote.FREUDE, de.taymaerz.abyssal.core.Emote.ANGST, null)[k]
+            if (k == 2 || k == 7) m.drunk = 20f; if (k == 4) m.rage = 20f }
+        val h = de.taymaerz.abyssal.core.Hero(de.taymaerz.abyssal.core.HeroType.PALADIN, 11f, 14.6f); h.mind.drunk = 9f; h.mind.say = "Stirb, Höhlenschimmel!"; g.heroes += h
+        val v = GameView(ctx, ShotHost(g)).apply { fixedTime = 1.4f; paused = true }
+        v.measure(View.MeasureSpec.makeMeasureSpec(1233, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1100, View.MeasureSpec.EXACTLY)); v.layout(0, 0, 1233, 1100)
+        val b = Bitmap.createBitmap(1233, 1100, Bitmap.Config.ARGB_8888)
+        v.draw(Canvas(b)); v.focus(10.5f, 11f); v.draw(Canvas(b)); save(b, "laune.png")
+    }
+
     private fun find(v: View, text: String): View? {
         if (v is android.widget.TextView && v.text.toString().trim() == text) return v
         if (v is android.view.ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i), text)?.let { return it }

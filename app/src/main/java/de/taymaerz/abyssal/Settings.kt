@@ -17,6 +17,8 @@ object Settings {
     var tips = true; private set
     /** Flecken und Leichen auf dem Feld; ohne sie regnet es in den Abschluss-Sequenzen Konfetti. */
     var blood = true; private set
+    /** Sprechblasen der Einheiten. */
+    var chatter = true; private set
     /** Abschluss-Sequenzen: 0 aus, 1 besondere Tode, 2 jeder Tod. */
     var finishers = 1; private set
     /** Ständige Höhlengeräusche (Tropfen, Wind, Knarren, Fledermäuse). */
@@ -45,6 +47,7 @@ object Settings {
         particles = p.getBoolean("particles", true)
         tips = p.getBoolean("tipsOn", true)
         blood = p.getBoolean("blood", true)
+        chatter = p.getBoolean("chatter", true)
         finishers = p.getInt("finishers", 1)
         ambience = p.getBoolean("ambience", true)
         voices = p.getBoolean("voices", true)
@@ -67,7 +70,7 @@ object Settings {
         prefs?.edit()
             ?.putInt("musicLevel", musicLevel)?.putInt("sfxLevel", sfxLevel)
             ?.putBoolean("uiSounds", uiSounds)?.putBoolean("haptics", haptics)?.putBoolean("shake", shake)
-            ?.putBoolean("particles", particles)?.putBoolean("tipsOn", tips)?.putBoolean("blood", blood)?.putInt("finishers", finishers)?.putBoolean("ambience", ambience)?.putBoolean("voices", voices)?.putInt("textSpeed", textSpeed)?.putBoolean("english", english)?.putBoolean("readableFont", readableFont)
+            ?.putBoolean("particles", particles)?.putBoolean("tipsOn", tips)?.putBoolean("blood", blood)?.putBoolean("chatter", chatter)?.putInt("finishers", finishers)?.putBoolean("ambience", ambience)?.putBoolean("voices", voices)?.putInt("textSpeed", textSpeed)?.putBoolean("english", english)?.putBoolean("readableFont", readableFont)
             ?.apply()
         apply()
     }
@@ -80,6 +83,7 @@ object Settings {
     fun setParticles(v: Boolean) { particles = v; save() }
     fun setTips(v: Boolean) { tips = v; save() }
     fun setBlood(v: Boolean) { blood = v; save() }
+    fun setChatter(v: Boolean) { chatter = v; save() }
     fun setFinishers(v: Int) { finishers = v.coerceIn(0, 2); save() }
     fun setAmbience(v: Boolean) { ambience = v; save() }
     fun setVoices(v: Boolean) { voices = v; save() }

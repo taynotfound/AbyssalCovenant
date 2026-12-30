@@ -197,6 +197,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
         lowDst.set(ox, oy, ox + lw * px, oy + lh * px)
         canvas.drawBitmap(low!!, null, lowDst, blitPaint)
         renderer.drawTexts(canvas, g, tile, camX, camY, shx, shy)
+        renderer.drawSpeech(canvas, g, tile, camX, camY, shx, shy)
 
         drawNpcMarkers(canvas, g)
 

@@ -79,6 +79,8 @@ import de.taymaerz.abyssal.core.npcChoice
 import de.taymaerz.abyssal.core.Popularity
 import de.taymaerz.abyssal.core.popularityFactors
 import de.taymaerz.abyssal.core.rationLock
+import de.taymaerz.abyssal.core.pourShare
+import de.taymaerz.abyssal.core.sendKeg
 import de.taymaerz.abyssal.core.titheLock
 import de.taymaerz.abyssal.core.structureMax
 import de.taymaerz.abyssal.core.engineUpgradeProblem
@@ -705,6 +707,7 @@ class Screens(private val a: MainActivity) {
                 append(tr("${c.body.stats.role.label} · ${c.damageType.label} · Rüstung ${c.armor.label}", "${c.body.stats.role.label} · ${c.damageType.label} · armour ${c.armor.label}"))
                 c.mount?.let { append(tr("\nReitet: ${it.label} (${it.trait.info})", "\nRides: ${it.label} (${it.trait.info})")) }
                 c.trinket?.let { append(tr("\nArtefakt: ${it.label}", "\nArtefact: ${it.label}")) }
+                if (!c.isHerald) append(tr("\nZufriedenheit: ${c.mind.cheer.toInt()} von 100", "\nContentment: ${c.mind.cheer.toInt()} of 100") + (if (c.mind.cheer < 30f) tr(" – murrt", " – grumbling") else "") + (if (c.mind.drunk > 0f) tr(" · betrunken", " · drunk") else "") + (if (c.mind.rage > 0f) tr(" · Blutrage", " · blood rage") else ""))
                 c.trait?.let { append(tr("\nMerkmal: ${it.label}", "\nTrait: ${it.label}")) }
                 append(tr("\nLeben ${c.hp.toInt()}/${c.maxHp.toInt()} · Angriff ${c.attack.toInt()} · Instabilität ${c.instability}/${g.binding}", "\nHealth ${c.hp.toInt()}/${c.maxHp.toInt()} · attack ${c.attack.toInt()} · instability ${c.instability}/${g.binding}"))
                 if (c.isHerald) append(tr("\nVorbote Stufe ${g.herald.level} · ${g.herald.abilities.joinToString(", ") { it.label }}", "\nHerald level ${g.herald.level} · ${g.herald.abilities.joinToString(", ") { it.label }}"))
@@ -1126,6 +1129,7 @@ class Screens(private val a: MainActivity) {
         s.section(tr("Zehnt", "Tithe"))
         s.add(Ui.segmented(a, Tithe.entries.map { it.label.replaceFirstChar(Char::uppercase) }, g.tithe.ordinal) { val t = Tithe.entries[it]; val l = g.titheLock(t); if (l != null) a.toast(l) else g.tithe = t; refresh() })
         s.para(tr("Ein hoher Zehnt bringt Gold, kostet aber Hingabe. Gerade ${String.format("%.1f", g.goldRate() * 60)} Gold/min.", "A high tithe brings gold but costs devotion. Currently ${String.format("%.1f", g.goldRate() * 60)} gold/min."), Pal.DIM, 12f)
+        drinks(s)
 
         s.section(tr("Aktionen", "Actions"))
         s.add(Ui.card(a, iconPreview(Icon.FIRE), tr("Wichtel anfeuern", "Rally the imps"), tr("30 s schneller graben. Kostet 5 Hingabe, dann 90 s Pause.", "Dig faster for 30 s. Costs 5 devotion, then 90 s cooldown."),
@@ -1531,6 +1535,17 @@ class Screens(private val a: MainActivity) {
                 Ui.button(a, "−$big", primary = false) { act(g.trade(w, big, buy = false)) },
             ))
         }
+    }
+
+    /** Ausschank und das Fass für den Feind. */
+    private fun drinks(s: Sheet) {
+        s.section(tr("Ausschank", "Pouring"))
+        s.add(Ui.segmented(a, de.taymaerz.abyssal.core.Pour.entries.map { it.label }, g.pour.ordinal) { g.pour = de.taymaerz.abyssal.core.Pour.entries[it]; refresh() })
+        val folk = g.creatures.filter { !it.isHerald }
+        s.para(tr("Je mehr ausgeschenkt wird, desto zufriedener sind alle – und desto mehr sind voll. Betrunkene laufen und schlagen nur mit 30 % Tempo. Schenken versorgen ${(g.pourShare() * 100).toInt()} %. Zufriedenheit im Schnitt ${if (folk.isEmpty()) 0 else folk.map { it.mind.cheer }.average().toInt()} von 100, betrunken: ${folk.count { it.mind.drunk > 0f }}.",
+            "The more you pour, the happier everyone is – and the more are plastered. Drunks walk and strike at 30 % speed. Taverns serve ${(g.pourShare() * 100).toInt()} %. Average contentment ${if (folk.isEmpty()) 0 else folk.map { it.mind.cheer }.average().toInt()} of 100, drunk: ${folk.count { it.mind.drunk > 0f }}."), Pal.DIM, 12f)
+        s.add(Ui.card(a, iconPreview(Icon.FIRE), tr("Dem Feind ein Fass schicken", "Send the enemy a keg"), tr("Bis zu ${de.taymaerz.abyssal.core.Moods.PER_KEG} Angreifer greifen zu, zwei von dreien sind danach 35 s lang betrunken.", "Up to ${de.taymaerz.abyssal.core.Moods.PER_KEG} attackers help themselves; two in three are drunk for 35 s."),
+            costs(gold = de.taymaerz.abyssal.core.Moods.KEG_GOLD.toInt(), food = de.taymaerz.abyssal.core.Moods.KEG_FOOD.toInt()), state = if (g.kegSips > 0) stateChip(tr("${g.kegSips} Schluck", "${g.kegSips} sips"), Pal.GOLD) else null) { act(g.sendKeg(), tr("Prost!", "Cheers!")) })
     }
 
     private fun tavern(s: Sheet) {
@@ -2500,6 +2515,7 @@ class Screens(private val a: MainActivity) {
             toggle(Icon.MUSHROOM, tr("Höhlenpartikel", "Cave particles"), tr("Staub, Sporen, Funken und Nebel.", "Dust, spores, sparks and mist."), Settings.particles) { Settings.setParticles(it) }
 
             s.section(tr("Blut und Abgänge", "Blood and Exits"))
+            toggle(Icon.CREATURE, tr("Sprechblasen", "Speech bubbles"), tr("Einheiten plaudern, fluchen und lallen.", "Units chat, curse and slur."), Settings.chatter) { Settings.setChatter(it) }
             toggle(Icon.SKULL, tr("Blut und Leichen", "Blood and corpses"), tr("Flecken und Gefallene auf dem Boden. Aus: In den Sequenzen fliegt Konfetti.", "Stains and the fallen on the ground. Off: confetti flies in the finishers."), Settings.blood) { Settings.setBlood(it) }
             s.para(tr("Finisher: Eigene Sequenz je Todesart, das Spiel hält solange an. Tippen überspringt.", "Finishers: a sequence of its own for each kind of death; the game pauses meanwhile. Tap to skip."), Pal.DIM, 12.5f)
             s.add(Ui.segmented(a, listOf(tr("Aus", "Off"), tr("Besondere", "Special"), tr("Jeder Tod", "Every death")), Settings.finishers) { Settings.setFinishers(it); refresh() }, 0f)

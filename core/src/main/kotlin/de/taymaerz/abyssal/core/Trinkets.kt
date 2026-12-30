@@ -210,6 +210,7 @@ internal fun Game.updateTrinkets(dt: Float) {
         drops -= d
         finder.trinket = d.trinket; finder.trinketTimer = 1f; finder.trinketHits = 0
         shout(finder, d.trinket, "${d.trinket.label}!", "${d.trinket.label}!")
+        if (finder is Creature) rejoice(finder)
         val who = if (finder is Hero) finder.look?.label ?: finder.type.label else if ((finder as Creature).isHerald) herald.name else finder.name
         log(if (finder is Hero) tr("$who (Gegner) hebt auf: ${d.trinket.label}", "$who (foe) picks up: ${d.trinket.label}") else tr("$who hebt auf: ${d.trinket.label}", "$who picks up: ${d.trinket.label}"))
     }

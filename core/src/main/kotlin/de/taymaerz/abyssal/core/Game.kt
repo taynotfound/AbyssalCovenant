@@ -185,6 +185,16 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     var followers = 20
     var ration = Ration.NORMAL
     var tithe = Tithe.NORMAL
+    /** Ausschank der Schenken, Schlucke aus Fässern vor der Treppe und die Uhren der Gefühle (siehe Moods.kt). */
+    var pour = Pour.NORMAL
+    var kegSips = 0
+    internal val moodRng = Random(seed * 17 + 3)
+    internal var moodTimer = 0f
+    internal var chatTimer = 10f
+    internal var loveTimer = 0f
+    internal var desertPause = 0f
+    internal var chatReply: Pair<Int, String>? = null
+    internal var chatReplyIn = 0f
     var unrestTimer = 0f
     var followerTimer = 0f
     /** Beliebtheit 0–100 (siehe Popularity.kt). */
@@ -1072,7 +1082,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         buildingCount(BuildingType.GESANDTSCHAFT) * 0.02f + buildingCount(BuildingType.SCHREIBSTUBE) * 0.03f) * (1f + mods.research) * (if (noMans.midrealm) 1.25f else 1f)
     fun foodUse() = followers * ration.foodPerFollower +
         creatures.filter { it.state != CreatureState.EXPEDITION }.sumOf { it.upkeepFood.toDouble() }.toFloat() +
-        buildingCount(BuildingType.SCHENKE) * 0.05f
+        buildingCount(BuildingType.SCHENKE) * 0.05f * pour.food
 
     fun log(msg: String) {
         log.addFirst(msg)
@@ -1806,6 +1816,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         updateSurface(dt)
         imps.forEach { updateImp(it, dt) }
         updateCreatures(dt)
+        updateMoods(dt)
+        updateReply(dt)
         legendaryPassives(dt)
         updateConverters(dt)
         updateHerald(dt)
@@ -2321,6 +2333,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         fields.clear()
         val story = Waves.storyAfter(waveIndex, waveCount)?.let { Lore.afterWave[it] }
         waveIndex++
+        for (c in creatures.filter { it.fighting }) { c.mind.cheer = min(100f, c.mind.cheer + 8f); if (moodRng.nextInt(3) == 0) rejoice(c) }
         addRenown(2)
         cards.addLast(Card(tr("Welle $waveIndex abgewehrt", "Wave $waveIndex repelled"), tr("+${loot.toInt()} Gold, +10 Essenz", "+${loot.toInt()} gold, +10 essence"), CardKind.GOOD, "🛡"))
         if (waveIndex < waveCount) cards.addLast(Card(tr("Die Lichtwacht lernt", "The Lightwatch Learns"), report, CardKind.INFO, "🧠"))
@@ -2672,7 +2685,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     private fun updateActiveCreature(c: Creature, dt: Float) {
         if (c.held) return
         craftTick(c, dt)
-        c.cooldown -= dt
+        c.cooldown -= dt * c.mind.haste
         if (c.frenzy > 0) c.frenzy -= dt
         if (c.prodCooldown > 0) c.prodCooldown -= dt
         if (c.attackAnim > 0) c.attackAnim -= dt
@@ -2774,7 +2787,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     internal fun hitMight(c: Creature): Float {
         val ember = if (faction.systemKind == FactionSystem.EMBER) 1f + factionMeter * 0.0025f else 1f
         return (if (fanatic) 1.2f else 1f) * (1f + mods.creatureDamage + (if (hasBoon(Boon.BLUTDURST)) 0.15f else 0f)) *
-            (if (c.frenzy > 0) 1.3f else 1f) * ember * packBonus(c) * cryBonus(c, 1.3f) * battalionMight(c) * dutyMight(c) * aquaticMight(c)
+            (if (c.frenzy > 0) 1.3f else 1f) * ember * packBonus(c) * cryBonus(c, 1.3f) * battalionMight(c) * dutyMight(c) * aquaticMight(c) * moodMight(c)
     }
 
     /** Kriegsruf des Helden: Faktor [f] für alle Kreaturen in seiner Nähe. */
@@ -2947,6 +2960,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             c.timer = Balance.WOUNDED_SECONDS
             c.path = emptyList()
             stats.lossEvents++
+            mournFallen(c)
             fallenCreature(c, type, source)
             trinketFall(c, source)
             if (c.isHerald) {
@@ -3011,7 +3025,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         val fighters = creatures.filter { it.fighting && !sheltered(it) }
         for (h in heroes.toList()) {
             if (h !in heroes) continue
-            h.cooldown -= dt
+            h.cooldown -= dt * h.mind.haste
             if (h.slow > 0) h.slow -= dt
             if (h.healBlock > 0) h.healBlock -= dt
             if (h.burn > 0f) {
@@ -3041,7 +3055,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             val tile = tileOf(h.x, h.y)
             if (tile != h.lastTile) { h.lastTile = tile; triggerTrap(h, tile) }
             if (h !in heroes) continue
-            val speed = stats.speed * (h.gear?.speed ?: 1f) * (if (h.slow > 0) 0.5f else 1f) * (if (h.enraged) 1.3f else 1f) * trinketPace(h)
+            val speed = stats.speed * (h.gear?.speed ?: 1f) * (if (h.slow > 0) 0.5f else 1f) * (if (h.enraged) 1.3f else 1f) * trinketPace(h) * h.mind.haste
             if (h.confused > 0f) {
                 if (h.wanderTarget < 0 || !walkable(h.wanderTarget)) {
                     val opts = neighbors(tile % W, tile / W).map { idx(it.first, it.second) }.filter { walkable(it) }
@@ -3230,6 +3244,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (c.level > before) {
             c.hp += c.maxHp - oldMax
             levelEvents++
+            rejoice(c, "Beförderung! Mit Helm und allem!|Promotion! Helmet and all!")
             effects += Effect(EffectKind.TEXT, c.x, c.y - 1.2f, 0f, 0f, 0xFFFFD040.toInt(), 1.6f, 0f, "${c.rankName}!")
             cards.addLast(Card(tr("${c.body.label} steigt auf: ${c.rankName}", "${c.body.label} ranks up: ${c.rankName}"),
                 tr("Kampferfahrung macht stark: jetzt Stufe ${c.level + 1} von ${Veterancy.names.size}, +${12 * c.level} % Leben und Schaden.", "Battle makes strong: now level ${c.level + 1} of ${Veterancy.names.size}, +${12 * c.level} % health and damage.") +

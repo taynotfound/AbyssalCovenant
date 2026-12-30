@@ -44,7 +44,7 @@ object SaveGame {
         o.put("essence", g.essence.toDouble()); o.put("relics", g.relics); o.put("research", g.research.toDouble())
         o.put("techs", JSONArray(g.techs.map { it.name }))
         o.put("devotion", g.devotion.toDouble()); o.put("fear", g.fear.toDouble()); o.put("followers", g.followers)
-        o.put("ration", g.ration.name); o.put("tithe", g.tithe.name); o.put("popularity", g.popularity.toDouble()); o.put("relicBinding", g.relicBinding)
+        o.put("ration", g.ration.name); o.put("tithe", g.tithe.name); o.put("pour", g.pour.name); o.put("kegSips", g.kegSips); o.put("popularity", g.popularity.toDouble()); o.put("relicBinding", g.relicBinding)
         o.put("imps", g.imps.size)
         o.put("broodBody", g.broodBody.name)
         o.put("faction", g.faction.name)
@@ -80,6 +80,7 @@ object SaveGame {
                 put("hybridHp", c.hybridHp.toDouble()); put("hybridDamage", c.hybridDamage.toDouble())
                 c.mercName?.let { put("merc", it) }
                 c.trinket?.let { put("trinket", it.name) }
+                put("cheer", c.mind.cheer.toInt()); if (c.mind.beloved >= 0) put("love", c.mind.beloved); if (c.mind.drunk > 0f) put("drunk", c.mind.drunk.toInt())
                 c.craft?.let { put("craft", it.toJson()) }
             }
         }))
@@ -233,7 +234,7 @@ object SaveGame {
         // Mauern halten mit Forschung und Ausbau mehr aus – erst jetzt ist beides bekannt.
         for (i in g.structureHp.indices) if (g.building[i] >= 0) g.structureHp[i] = g.structureMax(i)
         g.devotion = o.getDouble("devotion").toFloat(); g.fear = o.getDouble("fear").toFloat(); g.followers = o.getInt("followers")
-        g.ration = Ration.valueOf(o.getString("ration")); g.tithe = Tithe.valueOf(o.getString("tithe"))
+        g.ration = Ration.valueOf(o.getString("ration")); g.tithe = Tithe.valueOf(o.getString("tithe")); g.pour = Pour.entries.firstOrNull { it.name == o.optString("pour") } ?: Pour.NORMAL; g.kegSips = o.optInt("kegSips")
         g.popularity = o.optDouble("popularity", Popularity.START.toDouble()).toFloat()
         g.relicBinding = o.optInt("relicBinding", 0)
         g.imps.clear()
@@ -270,6 +271,7 @@ object SaveGame {
                 c.mercName = co.optString("merc", "").ifEmpty { null }
                 c.hybrid = co.optString("hybrid", "").takeIf { it.isNotEmpty() }?.let { n -> runCatching { Body.valueOf(n) }.getOrNull() }
                 c.trinket = Trinket.byName(co.optString("trinket", ""))
+                c.mind.cheer = co.optDouble("cheer", 60.0).toFloat(); c.mind.beloved = co.optInt("love", -1); c.mind.drunk = co.optDouble("drunk", 0.0).toFloat()
                 c.hybridHp = co.optDouble("hybridHp", 1.0).toFloat()
                 c.hybridDamage = co.optDouble("hybridDamage", 1.0).toFloat()
                 c.craft = co.optJSONObject("craft")?.let { Crafted.read(it) }

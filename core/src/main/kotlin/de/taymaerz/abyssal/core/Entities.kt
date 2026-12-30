@@ -35,6 +35,8 @@ class Creature(val id: Int, val body: Body) : Bearer {
     var injuredUntilMs = 0L
     var pendingAspects: List<Aspect> = emptyList()
     var frenzy = 0f
+    /** Gefühle, Worte, Rausch und Zufriedenheit (siehe [Moods]). */
+    val mind = Mind()
     var held = false
     var prodCooldown = 0f
     var facing = 1f
@@ -106,7 +108,7 @@ class Creature(val id: Int, val body: Body) : Bearer {
     val maxHp: Float get() = (stats.hp + (craft?.itemHp ?: 0f) + (if (Aspect.HORNSCHAEDEL in aspects) 25f else 0f)) * (1f + gift(GiftKind.LEBEN)) * levelMult * hpMult * upHp * hybridHp * (mount?.trait?.hp ?: 1f)
     val armor: ArmorClass get() = if (Aspect.HORNSCHAEDEL in aspects) ArmorClass.SCHWER else stats.armor
     val speed: Float get() = (stats.speed + (if (Aspect.ASCHENSCHWINGEN in aspects) 0.6f else 0f)) * speedMult * upSpeed * (mount?.trait?.speed ?: 1f) *
-        (1f + gift(GiftKind.FLINK) + (craft?.itemSpd ?: 0f)).coerceAtLeast(0.3f) * trinketPace(this) * (if (gummed > 0f) 0.5f else 1f)
+        (1f + gift(GiftKind.FLINK) + (craft?.itemSpd ?: 0f)).coerceAtLeast(0.3f) * trinketPace(this) * (if (gummed > 0f) 0.5f else 1f) * mind.haste
     val damageType: DamageType get() = when {
         Aspect.FLAMMENMAUL in aspects -> DamageType.FEUER
         Aspect.KETTENFAEUSTE in aspects -> DamageType.DUNKEL
@@ -179,6 +181,7 @@ class Hero(val type: HeroType, override var x: Float, override var y: Float) : B
     var siegeStyle: Faction = Faction.MENSCHEN
     var docked = -1
     var climb = 0f
+    val mind = Mind()
     /** Nur Bruder Aldric: Zeit bis zum nächsten Lichtstoß und ob er seinen Racheschwur gesprochen hat. */
     var pulseTimer = 6f
     var enraged = false

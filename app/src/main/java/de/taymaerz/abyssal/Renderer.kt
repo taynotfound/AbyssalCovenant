@@ -1426,6 +1426,60 @@ class Renderer {
         if (h.hp < h.maxHp) bar(c, h.x, h.y - 0.7f, 0.5f, h.hp / h.maxHp, Pal.DANGER)
     }
 
+    /** Aufsteigende Blasen und ein Krug: So sieht man, wer zu tief hineingeschaut hat. */
+    private fun drunkBubbles(c: Canvas, x: Float, y: Float, time: Float, scale: Float) {
+        for (n in 0 until 3) {
+            val u = (time * 0.6f + n * 0.33f) % 1f
+            pixel(c, snap(x + sin(u * 7f + n * 2f) * 0.18f), snap(y - (0.35f + u * 0.5f) * scale), Sprites.PALETTE[if (n == 1) 'O' else 'y']!!, if (n == 0) 2 else 1)
+        }
+        val mx = snap(x + 0.32f * scale); val my = snap(y + 0.02f)
+        pixel(c, mx - P, my - P, Sprites.PALETTE['k']!!, 5); pixel(c, mx, my, Sprites.PALETTE['O']!!, 3)
+        for (n in 0 until 3) pixel(c, mx + n * P, my - P, Sprites.PALETTE['W']!!)
+    }
+
+    /** Kleines Gefühlszeichen über dem Kopf. */
+    private fun drawEmote(c: Canvas, e: de.taymaerz.abyssal.core.Emote, ox: Float, oy: Float, top: Int, scale: Float, time: Float) {
+        val art = EMOTES[e.ordinal]; val bob = if (sin(time * 6f) > 0f) 1 else 0
+        for ((yy, row) in art.withIndex()) for ((xx, ch) in row.withIndex()) if (ch != '.') dot(c, ox, oy, 5 + xx, top - 8 + yy - bob, Sprites.PALETTE[ch]!!, scale = scale)
+    }
+    private val EMOTES = listOf(
+        listOf("..kkk..", ".kyyyk.", "kykykyk", "kyyyyyk", "kyWWWyk", ".kyyyk.", "..kkk.."),
+        listOf("..k.k..", ".kRkRk.", "kRRkRRk", ".kk.kk.", "kRRkRRk", ".kRkRk.", "..k.k.."),
+        listOf("...k...", "..kBk..", "..kBk..", ".kBBBk.", ".kWBBk.", ".kBBBk.", "..kkk.."),
+        listOf(".kk.kk.", "kRRkRRk", "kRWRRRk", "kRRRRRk", ".kRRRk.", "..kRk..", "...k..."),
+        listOf("..kkk..", "..kyk..", "..kyk..", "..kyk..", "..kkk..", "..kyk..", "..kkk.."),
+        listOf(".kkkkk.", "kWWWWk.", "kOOOOkk", "kOWOOkk", "kOOOOkk", "kOOOOk.", ".kkkk.."),
+    )
+
+    /** Sprechblasen in voller Auflösung; weit herausgezoomt bleiben nur die Gefühlszeichen. */
+    fun drawSpeech(c: Canvas, g: Game, tile: Float, camX: Float, camY: Float, ox: Float, oy: Float) {
+        if (!Settings.chatter || tile < 40f) return
+        var left = 5
+        fun bubble(x: Float, y: Float, line: String, hostile: Boolean, up: Boolean) {
+            if (left <= 0) return
+            val u = (tile / TP).coerceAtLeast(2f)
+            sharpText.typeface = Pal.SANS_BOLD; sharpText.style = Paint.Style.FILL
+            sharpText.textSize = (tile * 0.24f * Pal.textScale).coerceIn(22f, 44f)
+            val rows = ArrayList<String>(); var row = ""
+            for (w in line.split(' ')) { val n = if (row.isEmpty()) w else "$row $w"; if (row.isNotEmpty() && n.length > 20) { rows += row; row = w } else row = n }
+            rows += row
+            val lh = sharpText.textSize * 1.2f
+            val bw = rows.maxOf { sharpText.measureText(it) } + 8 * u; val bh = rows.size * lh + 5 * u
+            val tipX = x * tile - camX + ox; val tipY = (y - (if (up) 1.35f else 1.0f)) * tile - camY + oy
+            if (tipX < -tile || tipY < -tile || tipX > c.width + tile || tipY > c.height + tile) return
+            left--
+            val l = (tipX - bw / 2).coerceIn(2 * u, (c.width - bw - 2 * u).coerceAtLeast(2 * u)); val t = tipY - bh - 3 * u
+            fill.color = Pal.OUTLINE
+            c.drawRect(l + u, t, l + bw - u, t + bh, fill); c.drawRect(l, t + u, l + bw, t + bh - u, fill); c.drawRect(tipX - 2 * u, t + bh, tipX + 2 * u, t + bh + 2 * u, fill)
+            fill.color = if (hostile) 0xFFF4D8C8.toInt() else 0xFFF6EED8.toInt()
+            c.drawRect(l + u, t + u, l + bw - u, t + bh - u, fill); c.drawRect(tipX - u, t + bh - u, tipX + u, t + bh + u, fill)
+            sharpText.color = 0xFF2A1A10.toInt()
+            for ((n, r) in rows.withIndex()) c.drawText(r, l + bw / 2, t + 2.5f * u + lh * (n + 0.8f), sharpText)
+        }
+        for (cr in g.creatures) cr.mind.say?.let { if (cr.state == CreatureState.AKTIV) bubble(cr.x, cr.y, it, false, cr.mind.emote != null) }
+        for (h in g.heroes) h.mind.say?.let { bubble(h.x, h.y, it, true, h.mind.emote != null) }
+    }
+
     /** Schilde und Spieße einer Einheit, die in Reih und Glied steht. */
     private fun drawRank(c: Canvas, g: Game, cr: Creature, ox: Float, oy: Float, scale: Float, attacking: Boolean) {
         val b = g.battalionOf(cr) ?: return
@@ -2105,7 +2159,16 @@ class Renderer {
         // Blödsinn im Leerlauf: alle paar Sekunden schaut die Kreatur zur anderen Seite.
         val idle = cr.path.isEmpty() && cr.attackAnim <= 0.06f && !held && !mountedPass
         val bony = base.startsWith("skelett") || cr.body.faction == de.taymaerz.abyssal.core.Faction.UNTOTE || cr.body.faction == de.taymaerz.abyssal.core.Faction.GRAB
-        val gag = if (idle && cr.craft == null && cr.state != CreatureState.VERWUNDET) creatureGag(cr, time, bony) else null
+        val tipsy = cr.mind.drunk > 0f && !held
+        // Betrunken: Alle paar Sekunden gibt der Boden nach
+        if (tipsy && !mountedPass && cr.state == CreatureState.AKTIV && (time + cr.id * 1.3f) % 4.6f < 0.8f) {
+            shadow(c, x, y + 0.3f * scale, 0.36f * scale)
+            unit(c, "$base#rotR", x, y + 0.45f * scale, cr.facing < 0, scale)
+            stars(c, x, y + 0.1f, time, 0.22f * scale); drunkBubbles(c, x, y, time, scale)
+            return
+        }
+        val merry = cr.mind.emote == de.taymaerz.abyssal.core.Emote.FREUDE
+        val gag = if (idle && !tipsy && !merry && cr.craft == null && cr.state != CreatureState.VERWUNDET) creatureGag(cr, time, bony) else null
         val lookAround = gag == null && idle && ((time * 0.31f + cr.id * 0.37f) % 3.4f) < 0.5f
         var flip = if (lookAround) cr.facing >= 0 else cr.facing < 0
         val seen = seenCreatures[cr]
@@ -2132,6 +2195,8 @@ class Renderer {
         var sneeze = -1f; var fart = -1f
         var confetti = -1f; var sweat = -1f; var thought = -1f; var crumbs = -1f; var cloud = -1f; var pebble = -1f; var howl = -1f; var steam = -1f
         val dir = if (cr.facing < 0) -1f else 1f
+        if (merry) gagHop = kotlin.math.floor(abs(sin(time * 9f + cr.id)) * 5f)
+        if (tipsy) { gagDx = kotlin.math.floor(sin(time * 2.3f + cr.id) * 3f + 0.5f); dizzy = true; if (sin(time * 1.1f + cr.id) > 0.6f) flip = !flip }
         if (gag != null) {
             val t = gag.t
             frame = base; lift = 0f
@@ -2266,7 +2331,7 @@ class Renderer {
             c.drawOval(rect, fill)
         }
         // Hüpfchen: wer nichts zu tun hat, hüpft alle paar Sekunden einmal kurz auf.
-        val hop = if (gag != null) gagHop else if (idle) {
+        val hop = if (gag != null || merry) gagHop else if (idle) {
             val h = (time + cr.id * 1.7f) % 4.7f
             if (h < 0.24f) (1f - h / 0.24f) * 2.5f else 0f
         } else 0f
@@ -2333,6 +2398,9 @@ class Renderer {
                 pixel(c, bx + cos(a) * r * scale, by + sin(a) * r * 0.7f * scale, if (n % 3 == 0) Sprites.PALETTE['q']!! else if (n % 3 == 1) Sprites.PALETTE['Z']!! else Sprites.PALETTE['z']!!, if (fart < 0.5f) 2 else 1)
             }
         }
+        if (tipsy) drunkBubbles(c, x, y, time, scale)
+        if (cr.mind.rage > 0f) for (n in 0 until 6) { val u = (time * 1.4f + n * 0.17f) % 1f; dot(c, ox, oy, 2 + n * 2, (13 - u * 14).toInt(), Sprites.PALETTE[if (n % 2 == 0) 'R' else 'o']!!, 1, 2, scale = scale) }
+        cr.mind.emote?.let { drawEmote(c, it, ox, oy, Sprites.top(base) - hop.toInt() / 9, scale, time) }
         world?.let { drawRank(c, it, cr, ox, oy, scale, attacking) }
         cr.craft?.let { drawExtraHeads(c, it, ox, oy, flip, scale, time + cr.id, k, base, gm); drawCraftFront(c, it, ox, oy, flip, scale, time + cr.id, k, gm, attacking, base) }
         cr.trait?.let { tr ->
@@ -2486,9 +2554,12 @@ class Renderer {
             val tp = (time * 2.6f + h.x * 3f) % 1.6f
             if (tp < 0.3f) 1f - tp / 0.3f else 0f
         } else 0f
+        if (h.mind.drunk > 0f) gDx += kotlin.math.floor(sin(time * 2.3f + hid) * 3f + 0.5f)
         val (ox, oy) = unit(c, frame, h.x + lunge + sway + gDx * P, h.y + 0.4f - lift - (if (gag != null) gHop else tap) * P + gDy * P, flip)
         if ((seen?.flash ?: 0f) > 0f) flash(c, frame, flip, ox, oy)
         gag?.kind?.trick?.let { tr -> drawTrick(c, tr, gag.t, ox, oy, Sprites.top(base), flip) }
+        if (h.mind.drunk > 0f) { stars(c, h.x, oy + Sprites.top(base) * P, time, 0.22f); drunkBubbles(c, h.x, h.y, time, 1f) }
+        h.mind.emote?.let { drawEmote(c, it, ox, oy, Sprites.top(base), 1f, time) }
         if (nose) {
             // Grüner Mief um den Kopf
             val top = Sprites.top(base)

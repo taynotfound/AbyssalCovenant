@@ -637,6 +637,12 @@ Jedes Volk hat eine Paradeformation (`Formation.signature`). Auf „Auto“ wäh
 haben nur 5 bis 8 Speere je Welle und wechseln dann in den Nahkampf; acht Frontkämpfer werfen im Anlauf ein bis zwei.
 Belagerungselefant und Elefantenreiter trampeln Helden nieder und laufen unter 25 % Leben fünf Sekunden Amok.
 
+## Laune, Liebe, Bier
+
+`core/Moods.kt`: Jede Einheit hat Zufriedenheit (0–100), Gefühle und Sprechblasen. Unter 15 für 45 Sekunden flieht sie oder
+läuft als Gegner über (höchstens eine je Minute). Der Ausschank (`Pour`) hebt die Laune und macht im gleichen Maß betrunken
+(Tempo und Schlagfolge ×0,3). Fässer machen Angreifer betrunken. Heimliche Paare: Fällt einer, gerät der andere in Blutrage.
+
 ## Spielerprofil
 
 `core/Profile.kt`, gespeichert über `app/Profiles.kt`. Jeder Sieg bringt einen Punkt, drei von 30 Skills stehen zur Wahl
