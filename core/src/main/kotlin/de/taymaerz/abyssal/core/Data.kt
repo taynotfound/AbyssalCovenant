@@ -538,12 +538,12 @@ enum class Body(
     /** Gehört zur Sieben-Einheiten-Schar einer Fraktion (der Überläufer nicht). */
     val roster: Boolean = true,
 ) {
-    ROTZAHN("Rotzahn|Redtooth", UnitStats(70f, 1.0f, 8f, DamageType.HIEB, 1.1f, ArmorClass.LEICHT, Role.FRONT), 0xFF7BC043.toInt(), "Hält die Linie, provoziert|Holds the line, taunts"),
-    MOOSSPAEHER("Moosspäher|Moss Scout", UnitStats(40f, 1.6f, 6f, DamageType.STICH, 3.5f, ArmorClass.LEICHT, Role.FERN), 0xFF4FB08A.toInt(), "Fernkämpfer, schnell|Ranged, fast"),
+    ROTZAHN("Rotzahn|Redtooth", UnitStats(82f, 1.0f, 9f, DamageType.HIEB, 1.1f, ArmorClass.LEICHT, Role.FRONT), 0xFF7BC043.toInt(), "Hält die Linie, provoziert|Holds the line, taunts"),
+    MOOSSPAEHER("Moosspäher|Moss Scout", UnitStats(42f, 1.6f, 8f, DamageType.STICH, 3.5f, ArmorClass.LEICHT, Role.FERN), 0xFF4FB08A.toInt(), "Fernkämpfer, schnell|Ranged, fast"),
     SCHLACKENHAND("Schlackenhand|Slaghand", UnitStats(55f, 0.8f, 4f, DamageType.HIEB, 1.1f, ArmorClass.LEICHT, Role.STUETZE), 0xFF8A9A50.toInt(), "Heilt Verbündete, isst weniger|Heals allies, eats less"),
-    GRUBENHUND("Grubenhund|Pit Hound", UnitStats(60f, 1.3f, 7f, DamageType.HIEB, 1.1f, ArmorClass.LEICHT, Role.FRONT), 0xFFA8B050.toInt(), "Schneller Hetzer, hält Helden auf|Fast harrier, pins heroes down", Faction.BUND, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
-    NEBELWERFER("Nebelwerfer|Mist Thrower", UnitStats(45f, 1.0f, 8f, DamageType.GIFT, 3.2f, ArmorClass.LEICHT, Role.FERN), 0xFF6A8AA0.toInt(), "Wirft Dunkelnebel auf Distanz|Hurls dark mist at range", Faction.BUND, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
-    KETTENBRECHER("Kettenbrecher|Chainbreaker", UnitStats(110f, 0.75f, 12f, DamageType.WUCHT, 1.1f, ArmorClass.SCHWER, Role.FRONT), 0xFF9A7A50.toInt(), "Schwere Rüstung, bricht Schildreihen|Heavy armour, breaks shield lines", Faction.BUND, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+    GRUBENHUND("Grubenhund|Pit Hound", UnitStats(90f, 1.3f, 10f, DamageType.HIEB, 1.1f, ArmorClass.LEICHT, Role.FRONT), 0xFFA8B050.toInt(), "Schneller Hetzer, hält Helden auf|Fast harrier, pins heroes down", Faction.BUND, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    NEBELWERFER("Nebelwerfer|Mist Thrower", UnitStats(50f, 1.0f, 10f, DamageType.GIFT, 3.6f, ArmorClass.LEICHT, Role.FERN), 0xFF6A8AA0.toInt(), "Wirft Dunkelnebel auf Distanz|Hurls dark mist at range", Faction.BUND, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    KETTENBRECHER("Kettenbrecher|Chainbreaker", UnitStats(145f, 0.75f, 14f, DamageType.WUCHT, 1.1f, ArmorClass.SCHWER, Role.FRONT), 0xFF9A7A50.toInt(), "Schwere Rüstung, bricht Schildreihen|Heavy armour, breaks shield lines", Faction.BUND, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
     SCHLEUDER("Steinschleuder|Stone Sling", UnitStats(70f, 0.6f, 14f, DamageType.WUCHT, 4.5f, ArmorClass.SCHWER, Role.BELAGERER, 2.2f), 0xFF8A8A70.toInt(), "Belagerer: Flächenschaden auf Distanz|Besieger: area damage at range", Faction.BUND, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
 
     GLUTLING("Glutling|Emberling", UnitStats(55f, 1.1f, 9f, DamageType.FEUER, 1.1f, ArmorClass.LEICHT, Role.FRONT), 0xFFE0701E.toInt(), "Brennende Klinge, schnell|Burning blade, fast", Faction.ASCHE),
