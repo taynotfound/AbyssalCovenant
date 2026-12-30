@@ -3,6 +3,8 @@ package de.taymaerz.abyssal
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
+import de.taymaerz.abyssal.core.Formation
+import de.taymaerz.abyssal.core.formationOf
 import de.taymaerz.abyssal.core.Body
 import de.taymaerz.abyssal.core.Faction
 import de.taymaerz.abyssal.core.Game
@@ -69,6 +71,26 @@ class MountShotTest {
             v.draw(Canvas(b)); v.focus(10.5f, 11f); v.draw(Canvas(b))
             save(b, f.name.lowercase() + ".png")
         }
+    }
+
+    @Test
+    fun battalionsLineUp() {
+        val ctx = RuntimeEnvironment.getApplication(); Pal.init(ctx); Px.init(ctx)
+        val g = Game(5L); g.chooseFaction(Faction.MENSCHEN)
+        for (y in 4..17) for (x in 3..17) { val i = g.idx(x, y); g.tiles[i] = Tile.FLOOR; g.room[i] = -1; g.building[i] = -1; g.trap[i] = -1 }
+        g.creatures.removeAll { !it.isHerald }
+        val show = listOf(Triple(Body.MENSCH_RITTER, Formation.SCHILDWALL, 6f to 7f), Triple(Body.ELF_SILBERWAECHTER, Formation.PHALANX, 14f to 7f),
+            Triple(Body.ZWERG_EISEN, Formation.SCHILDKROETE, 6f to 11f), Triple(Body.ORK_KRIEGER, Formation.KEIL, 14f to 11f), Triple(Body.HUHN_KAMPF, Formation.IGEL, 6f to 14.5f), Triple(Body.NORD_WALKYRIE, Formation.STAFFEL, 14f to 14.5f))
+        for ((b, _, at) in show) repeat(9) { g.spawnCreature(b).also { c -> c.x = at.first; c.y = at.second } }
+        g.regroupBattalions()
+        for ((b, f, at) in show) { val w = g.battalions.first { it.body == b }; w.autoFormation = false; w.formation = f; w.members.forEachIndexed { k, id -> val c = g.creatures.first { it.id == id }; c.x = at.first + (k % 3) * 0.2f; c.y = at.second } }
+        repeat(25) { g.update(0.1f, 1_800_000_000_000L) }
+        g.effects.clear()
+        val v = GameView(ctx, ShotHost(g)).apply { fixedTime = 1f; paused = true }
+        v.measure(View.MeasureSpec.makeMeasureSpec(1233, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1100, View.MeasureSpec.EXACTLY)); v.layout(0, 0, 1233, 1100)
+        val b = Bitmap.createBitmap(1233, 1100, Bitmap.Config.ARGB_8888)
+        v.draw(Canvas(b)); v.focus(10.5f, 11f); v.draw(Canvas(b)); save(b, "formationen.png")
+        assertTrue(g.creatures.count { g.formationOf(it) != Formation.LOSE } > 30)
     }
 
     private fun find(v: View, text: String): View? {

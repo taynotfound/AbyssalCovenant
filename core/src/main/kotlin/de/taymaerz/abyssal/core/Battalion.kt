@@ -18,7 +18,7 @@ enum class BattalionAbility(
     val cooldown: Float,
     val color: Int,
 ) {
-    SCHILDWALL("Schildwall|Shield Wall", "10 s lang −40 % Schaden, aber 40 % langsamer.|For 10 s −40 % damage taken, but 40 % slower.",
+    SCHILDWALL("Schilde hoch|Shields Up", "10 s lang −40 % Schaden, aber 40 % langsamer.|For 10 s −40 % damage taken, but 40 % slower.",
         Role.FRONT, 3, 10f, 40f, 0xFF80B0FF.toInt()),
     STURMANGRIFF("Sturmangriff|Charge", "6 s lang +60 % Tempo und +30 % Schaden.|For 6 s +60 % speed and +30 % damage.",
         Role.FRONT, 6, 6f, 45f, 0xFFFF7040.toInt()),
@@ -77,6 +77,12 @@ class Battalion(val number: Int, val body: Body) {
     var auto = true
     /** Angriff oder Verteidigung; ohne Zutun greifen Frontkämpfer an, alle anderen verteidigen. */
     var duty = if (body.stats.role == Role.FRONT) Duty.ANGRIFF else Duty.VERTEIDIGUNG
+    /** Aufstellung (siehe [Formation]); mit [autoFormation] wählt der Bannerträger je nach Feind selbst. */
+    var formation = Formation.known(body).let { k -> Formation.signature(body.faction).takeIf { it in k } ?: k.last() }
+    var autoFormation = true
+    internal var formationTimer = 0f
+    /** Blickrichtung der Reihe. */
+    var dirX = 1f; var dirY = 0f
     val active = mutableMapOf<BattalionAbility, Float>()
     val cooldowns = mutableMapOf<BattalionAbility, Float>()
     /** Das gemeinsame Ziel, vom Bannerträger gewählt. */
@@ -112,7 +118,7 @@ class Battalion(val number: Int, val body: Body) {
     fun isActive(a: BattalionAbility) = (active[a] ?: 0f) > 0f
 
     fun toJson(): JSONObject = JSONObject().apply {
-        put("n", number); put("body", body.name); put("auto", auto); put("duty", duty.name); put("kills", kills)
+        put("n", number); put("body", body.name); put("auto", auto); put("duty", duty.name); put("form", formation.name); put("formAuto", autoFormation); put("kills", kills)
         put("m", JSONArray(members))
         put("cd", JSONObject().apply { cooldowns.filterValues { it > 0f }.forEach { (k, v) -> put(k.name, v.toDouble()) } })
     }
@@ -181,9 +187,9 @@ private fun Game.inFormation(c: Creature, b: Battalion): Boolean =
     membersOf(b).count { it !== c && it.fighting && dist(it.x, it.y, c.x, c.y) < Battalion.FORMATION } >= 2
 
 /** Faktor auf den Schaden, den eine Kreatur nimmt. */
-internal fun Game.battalionGuard(c: Creature): Float {
+internal fun Game.battalionGuard(c: Creature, source: Hero? = null): Float {
     val b = battalionOf(c) ?: return 1f
-    var f = if (inFormation(c, b)) b.guard else 1f
+    var f = (if (inFormation(c, b)) b.guard else 1f) * formationGuard(c, source)
     if (b.isActive(BattalionAbility.SCHILDWALL)) f *= 0.6f
     return f
 }
@@ -193,6 +199,7 @@ internal fun Game.battalionMight(c: Creature): Float {
     var f = 1f
     battalionOf(c)?.let { b ->
         if (inFormation(c, b)) f *= b.might
+        f *= formationOf(c).might
         if (b.isActive(BattalionAbility.STURMANGRIFF)) f *= 1.3f
         if (b.isActive(BattalionAbility.STELLUNG)) f *= 1.4f
     }
@@ -205,7 +212,7 @@ internal fun Game.battalionMight(c: Creature): Float {
 
 internal fun Game.battalionSpeed(c: Creature): Float {
     val b = battalionOf(c) ?: return 1f
-    return when {
+    return formationOf(c).pace * when {
         b.isActive(BattalionAbility.STELLUNG) -> 0f
         b.isActive(BattalionAbility.STURMANGRIFF) -> 1.6f
         b.isActive(BattalionAbility.SCHILDWALL) -> 0.6f
@@ -306,6 +313,7 @@ internal fun Game.updateBattalions(dt: Float) {
         val banner = bannerOf(b)
         b.target = if (banner == null || heroes.isEmpty()) null
             else heroes.filter { dist(it.x, it.y, banner.x, banner.y) <= banner.range + 3f }.minByOrNull { it.hp }
+        steerFormation(b, dt)
         if (!b.auto || banner == null || heroes.isEmpty()) continue
         val ms = membersOf(b).filter { it.fighting }
         val near = heroes.count { h -> ms.any { dist(it.x, it.y, h.x, h.y) < 4f } }
@@ -334,6 +342,8 @@ internal fun Game.readBattalions(a: JSONArray?) {
         val b = Battalion(o.optInt("n", i + 1), body)
         b.auto = o.optBoolean("auto", true)
         runCatching { Duty.valueOf(o.optString("duty")) }.getOrNull()?.let { b.duty = it }
+        runCatching { Formation.valueOf(o.optString("form")) }.getOrNull()?.takeIf { it in Formation.known(body) }?.let { b.formation = it }
+        b.autoFormation = o.optBoolean("formAuto", true)
         b.kills = o.optInt("kills", 0)
         o.optJSONArray("m")?.let { m -> for (k in 0 until m.length()) b.members += m.getInt(k) }
         o.optJSONObject("cd")?.let { cd -> for (k in cd.keys()) runCatching { b.cooldowns[BattalionAbility.valueOf(k)] = cd.getDouble(k).toFloat() } }

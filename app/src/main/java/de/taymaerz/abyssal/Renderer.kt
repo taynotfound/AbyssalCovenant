@@ -23,6 +23,8 @@ import de.taymaerz.abyssal.core.EffectKind
 import de.taymaerz.abyssal.core.Game
 import de.taymaerz.abyssal.core.visible
 import de.taymaerz.abyssal.core.bannerOf
+import de.taymaerz.abyssal.core.battalionOf
+import de.taymaerz.abyssal.core.formationOf
 import de.taymaerz.abyssal.core.Hero
 import de.taymaerz.abyssal.core.HeroType
 import de.taymaerz.abyssal.core.Imp
@@ -1424,6 +1426,35 @@ class Renderer {
         if (h.hp < h.maxHp) bar(c, h.x, h.y - 0.7f, 0.5f, h.hp / h.maxHp, Pal.DANGER)
     }
 
+    /** Schilde und Spieße einer Einheit, die in Reih und Glied steht. */
+    private fun drawRank(c: Canvas, g: Game, cr: Creature, ox: Float, oy: Float, scale: Float, attacking: Boolean) {
+        val b = g.battalionOf(cr) ?: return
+        val f = g.formationOf(cr)
+        if (f != de.taymaerz.abyssal.core.Formation.SCHILDWALL && f != de.taymaerz.abyssal.core.Formation.PHALANX && f != de.taymaerz.abyssal.core.Formation.SCHILDKROETE) return
+        val banner = g.bannerOf(b) ?: return
+        val k = Sprites.PALETTE['k']!!; val metal = Sprites.PALETTE['M']!!; val wood = Sprites.PALETTE['T']!!
+        val fc = b.body.faction.color; val dark = lerpColor(fc, k, 0.45f)
+        val back = (cr.x - banner.x) * b.dirX + (cr.y - banner.y) * b.dirY < -0.3f
+        val left = b.dirX < 0f
+        fun shield(x: Int, y: Int, w: Int, h: Int) {
+            dot(c, ox, oy, x, y, k, w, h, left, scale); dot(c, ox, oy, x + 1, y + 1, fc, w - 2, h - 2, left, scale)
+            dot(c, ox, oy, x + 1, y + h - 3, dark, w - 2, 2, left, scale); dot(c, ox, oy, x + w / 2 - 1, y + h / 2 - 1, metal, 2, 2, left, scale)
+        }
+        when (f) {
+            de.taymaerz.abyssal.core.Formation.SCHILDWALL -> if (!back) shield(9, 7, 7, 9) else shield(9, 3, 6, 6)
+            de.taymaerz.abyssal.core.Formation.SCHILDKROETE -> if (back) shield(2, 0, 12, 6) else { shield(2, 1, 12, 5); shield(8, 7, 8, 9) }
+            else -> {
+                // Langer Spieß in Blickrichtung, beim Stoß zwei Pixel weiter
+                val push = if (attacking) 3f else 0f
+                for (n in 0 until 20) {
+                    val x = ox + 8 * P * scale + b.dirX * (n + push) * P * scale; val y = oy + 10 * P * scale + b.dirY * (n + push) * P * scale
+                    pixel(c, x, y, if (n > 17) Sprites.PALETTE['W']!! else if (n > 15) metal else wood)
+                    if (abs(b.dirX) > abs(b.dirY)) pixel(c, x, y + P, k) else pixel(c, x + P, y, k)
+                }
+            }
+        }
+    }
+
     /** Bataillone: ein Banner über dem Bannerträger (Pips = Stärke), farbige Schimmer bei wirkenden Fähigkeiten. */
     private fun drawBattalions(c: Canvas, g: Game, time: Float) {
         for (b in g.battalions) {
@@ -2302,6 +2333,7 @@ class Renderer {
                 pixel(c, bx + cos(a) * r * scale, by + sin(a) * r * 0.7f * scale, if (n % 3 == 0) Sprites.PALETTE['q']!! else if (n % 3 == 1) Sprites.PALETTE['Z']!! else Sprites.PALETTE['z']!!, if (fart < 0.5f) 2 else 1)
             }
         }
+        world?.let { drawRank(c, it, cr, ox, oy, scale, attacking) }
         cr.craft?.let { drawExtraHeads(c, it, ox, oy, flip, scale, time + cr.id, k, base, gm); drawCraftFront(c, it, ox, oy, flip, scale, time + cr.id, k, gm, attacking, base) }
         cr.trait?.let { tr ->
             val eye = if (!tr.good) Sprites.PALETTE['j']!! else Sprites.PALETTE['W']!!

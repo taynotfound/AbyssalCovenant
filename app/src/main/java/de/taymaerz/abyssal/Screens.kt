@@ -634,6 +634,17 @@ class Screens(private val a: MainActivity) {
             })
             s.add(Ui.segmented(a, Duty.entries.map { it.label }, b.duty.ordinal) { b.duty = Duty.entries[it]; g.assignMounts(); refresh() })
             s.para(b.duty.info + g.mounts.count { m -> m.rider in b.members }.let { n -> if (n > 0) tr(" Beritten: $n von ${b.size}.", " Mounted: $n of ${b.size}.") else "" }, Pal.DIM, 12f)
+            val forms = de.taymaerz.abyssal.core.Formation.known(b.body)
+            s.para(tr("Formation: ${b.formation.nameFor(b.body.faction)}", "Formation: ${b.formation.nameFor(b.body.faction)}") + (if (b.autoFormation) tr(" (selbst gewählt)", " (chosen by them)") else "") + "\n" + b.formation.info, Pal.TEXT, 12f)
+            for ((n, part) in (listOf<de.taymaerz.abyssal.core.Formation?>(null) + forms).chunked(3).withIndex()) {
+                val on = part.indexOfFirst { if (it == null) b.autoFormation else !b.autoFormation && it == b.formation }
+                s.add(Ui.segmented(a, part.map { it?.nameFor(b.body.faction) ?: tr("Auto", "Auto") }, on) { i ->
+                    val f = part[i]
+                    b.autoFormation = f == null; if (f != null) b.formation = f
+                    refresh()
+                }, if (n == 0) 4f else 2f)
+            }
+            if (de.taymaerz.abyssal.core.Spears.of(b.body) > 0) s.para(tr("Wurfspeere: ${de.taymaerz.abyssal.core.Spears.of(b.body)} je Kopf und Welle, danach Nahkampf.", "Throwing spears: ${de.taymaerz.abyssal.core.Spears.of(b.body)} each per wave, then melee."), Pal.DIM, 12f)
             val row = Ui.column(a)
             for (ab in BattalionAbility.entries.filter { it.role == null || it.role == b.role }) {
                 val has = ab in b.abilities

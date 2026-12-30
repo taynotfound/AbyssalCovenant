@@ -2667,12 +2667,15 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (c.attackAnim > 0) c.attackAnim -= dt
         if (c.isHerald && followOrders(c, dt)) return
         if (c.post >= 0 && manWall(c, dt)) return
+        if (heroes.isNotEmpty()) trample(c, dt)
         if (holdPost(c, dt)) return
         if (heroes.isEmpty()) {
+            c.spears = Spears.of(c.body); c.amok = 0f
             c.hp = min(c.maxHp, c.hp + 5f * dt)
             // Bataillone sammeln sich um ihren Bannerträger, sonst gemütlich umherstreifen
             if (c.path.isEmpty()) dropTarget(c).takeIf { it >= 0 }?.let { c.path = bfsPath(idx(c.x.toInt(), c.y.toInt()), it) }
             if (c.path.isEmpty()) huntTarget(c).takeIf { it >= 0 }?.let { c.path = bfsPath(idx(c.x.toInt(), c.y.toInt()), it).take(8) }
+            if (c.path.isEmpty() && keepRank(c, dt, null)) return
             if (c.path.isEmpty()) battalionRallyPoint(c).takeIf { it >= 0 }?.let { c.path = bfsPath(idx(c.x.toInt(), c.y.toInt()), it).take(6) }
             if (c.path.isEmpty()) {
                 c.repath -= dt
@@ -2717,12 +2720,15 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                 }
             }
         }
-        if (d <= c.range) {
+        if (throwSpear(c, target, d)) return
+        if (d <= c.range + reach(c)) {
             c.path = emptyList()
             c.facing = if (target.x >= c.x) 1f else -1f
             if (c.cooldown <= 0f) {
                 c.cooldown = c.stats.cooldown * (if (c.frenzy > 0) 0.75f else 1f) * (if (c.isHerald) herald.cooldownMult else 1f) * battalionCooldown(c)
                 c.attackAnim = 0.25f
+                if (Spears.isThrower(c.body) && !c.onWall && c.spears > 0 && --c.spears == 0)
+                    effects += Effect(EffectKind.TEXT, c.x, c.y - 1f, 0f, 0f, 0xFFE8DCC2.toInt(), 1.2f, 0f, tr("Klingen raus!", "Blades out!"))
                 val mult = hitMight(c)
                 val hits = if (c.trait == Trait.DOPPELSCHLAG) 2 else 1
                 repeat(hits) { damageHero(target, c.attack * mult, c.damageType, c) }
@@ -2740,6 +2746,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                 }
             }
         } else {
+            if (keepRank(c, dt, target)) return
             c.repath -= dt
             if (c.repath <= 0f || c.path.isEmpty()) {
                 c.repath = 0.5f
@@ -2879,7 +2886,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
 
     internal fun damageCreature(c: Creature, amount: Float, type: DamageType, source: Hero?) {
         if (rng.nextFloat() < c.dodge) return
-        val dmg = amount * (1f - (c.craft?.guard ?: 0f)) * DamageTable.factor(type, c.armor) * holyFactor(c, type) * defenseShield(c.x, c.y) * biomeAt(c.x, c.y).damage(type) * strategistShield(c) * battalionGuard(c) * dutyGuard(c) * (if (c.isHerald && herald.stone > 0f) 0.4f else 1f) * (if (onRoad(c.x, c.y)) 0.95f else 1f) / (1f + mods.creatureArmor) * (if (c.onWall) Defenses.WALL_COVER else 1f) * (if (c.posted && wallPart(c.post) == WallPart.HURDE) Walls.HURDE_COVER else 1f)
+        val dmg = amount * (1f - (c.craft?.guard ?: 0f)) * DamageTable.factor(type, c.armor) * holyFactor(c, type) * defenseShield(c.x, c.y) * biomeAt(c.x, c.y).damage(type) * strategistShield(c) * battalionGuard(c, source) * dutyGuard(c) * (if (c.isHerald && herald.stone > 0f) 0.4f else 1f) * (if (onRoad(c.x, c.y)) 0.95f else 1f) / (1f + mods.creatureArmor) * (if (c.onWall) Defenses.WALL_COVER else 1f) * (if (c.posted && wallPart(c.post) == WallPart.HURDE) Walls.HURDE_COVER else 1f)
         val force = trinketStrike(source, c)
         if (force <= 0f) return
         c.hp -= dmg * force

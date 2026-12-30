@@ -82,6 +82,12 @@ class Creature(val id: Int, val body: Body) : Bearer {
     /** Zugewiesenes Mauerfeld (-1: keins) und ob sie schon oben steht. */
     @Transient var post = -1
     @Transient var posted = false
+    /** Wurfspeere, die noch übrig sind (siehe [Spears]); nach der Welle gibt es neue. */
+    @Transient var spears = Spears.of(body)
+    /** Kriegselefanten: Pause zwischen zwei Tritten und Rest des Amoklaufs. */
+    @Transient var trampleTimer = 0f
+    @Transient var amok = 0f
+    @Transient var panicked = false
 
     /** Das Reittier unter dem Sattel (vom Spiel gesetzt, siehe [Mounts]). */
     @Transient var mount: MountKind? = null
@@ -108,7 +114,7 @@ class Creature(val id: Int, val body: Body) : Bearer {
         gift(GiftKind.DUNKEL) > 0f -> DamageType.DUNKEL
         else -> stats.damageType
     }
-    val range: Float get() = maxOf(
+    val range: Float get() = if (spears <= 0 && !onWall && Spears.isThrower(body)) Spears.BLADE else maxOf(
         stats.range + gift(GiftKind.REICHWEITE) + (craft?.itemRange ?: 0f),
         if (Aspect.FLAMMENMAUL in aspects) 3f else 0f,
         if (Aspect.KETTENFAEUSTE in aspects) 2f else 0f,

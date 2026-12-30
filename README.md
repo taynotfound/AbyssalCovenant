@@ -621,6 +621,22 @@ ein weiteres. Fällt ein Bataillon unter 3, löst es sich auf. Der Vorbote, sein
 | Stellung beziehen | Belagerer | 6 | 12 s unbeweglich, +40 % Schaden | 50 s |
 | Unerschütterlich | alle | 9 | 8 s fällt keine Einheit | 75 s |
 
+### Formationen, Wurfspeere, Kriegselefanten
+
+| Formation | Wer | Wirkung |
+|---|---|---|
+| Schildwall | Front | von vorn −30 % Schaden, hinteres Glied weitere −25 %, 25 % langsamer |
+| Phalanx | Front | +20 % Wucht, lange Spieße, von vorn −25 %, von der Seite +25 % Schaden, 40 % langsamer |
+| Schildkröte | Front | Geschosse nur 35 % Schaden, −35 % Wucht, 55 % langsamer |
+| Keil | Front | +25 % Wucht, +15 % Tempo, +10 % erlittener Schaden |
+| Igel | alle | −15 % Schaden von überall, 40 % langsamer |
+| Plänklerkette | Fern | Geschosse −33 %, +10 % Tempo |
+| Staffelfeuer | Fern, Belagerer | +15 % Schaden, +15 % erlittener Schaden |
+
+Jedes Volk hat eine Paradeformation (`Formation.signature`). Auf „Auto“ wählt der Bannerträger nach Lage. Fünf Fernkämpfer
+haben nur 5 bis 8 Speere je Welle und wechseln dann in den Nahkampf; acht Frontkämpfer werfen im Anlauf ein bis zwei.
+Belagerungselefant und Elefantenreiter trampeln Helden nieder und laufen unter 25 % Leben fünf Sekunden Amok.
+
 ## Kreaturenlabor
 
 **Wo?** Im Spiel unter **Kreaturen → Fusion**. Dort liegt alles, was verschmilzt: das Labor (zwei Urwesen zu einer
