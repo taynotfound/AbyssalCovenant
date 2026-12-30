@@ -245,6 +245,18 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     /** Waffenschmiede, Ankleidekammer und Munition. */
     val armory = Armory()
     internal val moodRng = Random(seed * 17 + 3)
+    internal val charmRng = Random(seed * 71 + 13)
+    /** Woche der Sterndeuter, Treffer am Stück und die Bewertung der letzten Welle, siehe [Charm]. */
+    var week: Week? = null; internal set
+    var combo = 0; internal set
+    var comboLeft = 0f; internal set
+    var bestCombo = 0; internal set
+    var show: Show? = null; internal set
+    internal var waveCombo = 0
+    internal val waveKinds = HashSet<DamageType>()
+    internal var waveLosses = 0
+    internal var waveHeart = 0f
+    internal var waveSlain = 0
     internal val mishapRng = Random(seed * 43 + 11)
     internal val wonderRng = Random(seed * 53 + 29)
     internal var moodTimer = 0f
@@ -1878,6 +1890,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         updateMishaps(dt)
         updateWonders(dt)
         updateFloors()
+        updateCombo(dt)
         updateArmory(dt)
         updateReply(dt)
         legendaryPassives(dt)
@@ -2361,6 +2374,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     }
 
     fun startWave() {
+        if (!waveActive) beginShow()
         if (inAfterlife) { startExchange(); return }
         if (waveActive || waveIndex >= waveCount) return
         waveCallEvents++
@@ -2394,6 +2408,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         // Verbündete eines Marionettenstaats ziehen nach der Welle wieder ab.
         creatures.removeAll { it.allied }
         waveDoneToday = true
+        judgeWave()
         val loot = 40f + 30f * waveIndex
         gold += loot
         essence += 10f
@@ -2494,6 +2509,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         trinketNewDay()
         puzzleNewDay()
         wondersNewDay()
+        charmNewDay()
         dayEvents++
         dayTime = 0f
         // Langsamer Aufbau: Jeden Tag reparieren die Anhänger ein Stück der Basis.
@@ -2855,12 +2871,14 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             c.path = emptyList()
             c.facing = if (target.x >= c.x) 1f else -1f
             if (c.cooldown <= 0f) {
-                c.cooldown = c.stats.cooldown * (if (c.frenzy > 0) 0.75f else 1f) * (if (c.isHerald) herald.cooldownMult else 1f) * battalionCooldown(c)
+                val spirit = rollMorale(c)
+                if (spirit < 0) { c.cooldown = c.stats.cooldown; return }
+                c.cooldown = (if (spirit > 0) 0.15f else 1f) * c.stats.cooldown * (if (c.frenzy > 0) 0.75f else 1f) * (if (c.isHerald) herald.cooldownMult else 1f) * battalionCooldown(c)
                 c.attackAnim = 0.25f
                 if (Spears.isThrower(c.body) && !c.onWall && c.spears > 0 && --c.spears == 0 && !resupply(c))
                     effects += Effect(EffectKind.TEXT, c.x, c.y - 1f, 0f, 0f, 0xFFE8DCC2.toInt(), 1.2f, 0f, tr("Klingen raus!", "Blades out!"))
                 val load = loadAmmo(c)
-                val mult = hitMight(c) * load.might()
+                val mult = hitMight(c) * load.might() * rollLuck(c)
                 val hits = if (c.trait == Trait.DOPPELSCHLAG) 2 else 1
                 repeat(hits) { damageHero(target, c.attack * mult, c.damageType, c) }
                 load.afterHit(target)
@@ -2945,6 +2963,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         val dmg = amount * DamageTable.factor(type, h.type.stats.armor) * biomeAt(h.x, h.y).damage(type) * trinketStrike(source, h)
         if (dmg <= 0f) return
         h.hp -= dmg
+        countHit(dmg, type, source)
         if (dmg >= 5f && looseRng.nextInt(3) == 0) stain(h.x, h.y, Gore.of(h), 1)
         if (source != null) trinketHit(source, h)
         if (h.hp <= 0f && heroes.contains(h)) trinketSaves(h)
@@ -3020,7 +3039,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
 
     internal fun damageCreature(c: Creature, amount: Float, type: DamageType, source: Hero?) {
         if (rng.nextFloat() < c.dodge) return
-        val dmg = amount * (1f - (c.craft?.guard ?: 0f)) * (1f - (c.arms?.guard ?: 0f) - (c.mail?.guard ?: 0f)) * (if (c.ward > 0f) 0.6f else 1f) * DamageTable.factor(type, c.armor) * holyFactor(c, type) * defenseShield(c.x, c.y) * biomeAt(c.x, c.y).damage(type) * strategistShield(c) * battalionGuard(c, source) * dutyGuard(c) * (if (c.isHerald && herald.stone > 0f) 0.4f else 1f) * (if (onRoad(c.x, c.y)) 0.95f else 1f) / (1f + mods.creatureArmor) * (if (c.onWall) Defenses.WALL_COVER else 1f) * (if (c.posted && wallPart(c.post) == WallPart.HURDE) Walls.HURDE_COVER else 1f)
+        val dmg = amount * (if (source != null) weekNow?.foe ?: 1f else 1f) * (1f - (c.craft?.guard ?: 0f)) * (1f - (c.arms?.guard ?: 0f) - (c.mail?.guard ?: 0f)) * (if (c.ward > 0f) 0.6f else 1f) * DamageTable.factor(type, c.armor) * holyFactor(c, type) * defenseShield(c.x, c.y) * biomeAt(c.x, c.y).damage(type) * strategistShield(c) * battalionGuard(c, source) * dutyGuard(c) * (if (c.isHerald && herald.stone > 0f) 0.4f else 1f) * (if (onRoad(c.x, c.y)) 0.95f else 1f) / (1f + mods.creatureArmor) * (if (c.onWall) Defenses.WALL_COVER else 1f) * (if (c.posted && wallPart(c.post) == WallPart.HURDE) Walls.HURDE_COVER else 1f)
         val force = trinketStrike(source, c)
         if (force <= 0f) return
         c.hp -= dmg * force

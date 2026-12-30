@@ -70,7 +70,8 @@ enum class Stat(private val raw: String, val best: Boolean = false) {
     AUSGEBRUETET("Ausgebrütet|Hatched"), FUSIONEN("Fusionen|Fusions"), ZAUBER("Zauber gewirkt|Spells cast"),
     GOLD("Gold eingenommen|Gold earned"), FORSCHUNG("Technologien|Technologies"),
     BEKEHRT("Helden bekehrt|Heroes converted"), SPIONE("Spione ausgesandt|Spies sent"),
-    SERIE("Beste Siegesserie|Best streak", true), TAGE("Tage|Days"), MINUTEN("Spielzeit (Minuten)|Play time (minutes)"), RAETSEL("Rätsel gelöst|Riddles solved");
+    SERIE("Beste Siegesserie|Best streak", true), TAGE("Tage|Days"), MINUTEN("Spielzeit (Minuten)|Play time (minutes)"), RAETSEL("Rätsel gelöst|Riddles solved"),
+    KOMBO("Längste Kombo|Longest combo", true);
     val label: String get() = bi(raw)
 }
 
@@ -96,7 +97,7 @@ class MatchStats {
         lastGold = g.gold
         values[Stat.WELLEN.ordinal] = g.waveIndex; values[Stat.HELDEN.ordinal] = g.heroesSlain
         values[Stat.GEGRABEN.ordinal] = g.tilesDug; values[Stat.FORSCHUNG.ordinal] = g.techs.size
-        values[Stat.SERIE.ordinal] = g.bestStreak; values[Stat.TAGE.ordinal] = g.day
+        values[Stat.KOMBO.ordinal] = g.bestCombo; values[Stat.SERIE.ordinal] = g.bestStreak; values[Stat.TAGE.ordinal] = g.day
         values[Stat.MINUTEN.ordinal] = (g.totalTime / 60f).toInt()
     }
     fun toJson(): JSONObject = JSONObject().apply { putStats(this, values); put("recorded", recorded) }

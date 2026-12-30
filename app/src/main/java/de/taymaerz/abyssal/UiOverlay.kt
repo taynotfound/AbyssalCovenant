@@ -1,5 +1,7 @@
 package de.taymaerz.abyssal
 
+import de.taymaerz.abyssal.core.weekLeft
+import de.taymaerz.abyssal.core.weekNow
 import de.taymaerz.abyssal.core.inAfterlife
 import de.taymaerz.abyssal.core.HeroSkill
 import de.taymaerz.abyssal.core.maxPower
@@ -137,6 +139,31 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
     internal val mishapOpen: Boolean get() = mishap != null
     internal fun mishapMuteCenter() = mishapMuteRect.centerX() to mishapMuteRect.centerY()
 
+    private var comboSeen = 0
+    private var comboAt = 0f
+
+    /** Treffer am Stück, rechts unter der Kopfzeile: Die Zahl springt bei jedem Treffer und verblasst mit der Restzeit. */
+    private fun drawCombo(c: Canvas, g: Game, w: Float) {
+        val n = g.combo
+        if (n != comboSeen) { if (n > comboSeen) comboAt = time; comboSeen = n }
+        if (n < 5) return
+        val pop = 1f + 0.35f * (1f - ((time - comboAt) / 0.18f).coerceIn(0f, 1f))
+        val col = when { n >= 120 -> Pal.DANGER; n >= 50 -> Color.parseColor("#FF9A40"); n >= 25 -> Pal.GOLD; else -> Pal.TEXT }
+        val x = w - dp(14f); val y = hudBottom + dp(8f) + banners.size * dp(52f) + dp(34f)
+        fun out(s: String, yy: Float, size: Float, color: Int) {
+            for ((dx, dy) in OUTLINE) text(c, s, x + dx * dp(1.5f), yy + dy * dp(1.5f), size, Color.BLACK, bold = true, align = Paint.Align.RIGHT)
+            text(c, s, x, yy, size, color, bold = true, align = Paint.Align.RIGHT)
+        }
+        out("$n", y, 30f * pop, col)
+        out(tr("TREFFER", "HITS"), y + dp(15f), 11f, Pal.TEXT)
+        de.taymaerz.abyssal.core.Charm.shout(n).let { if (it.isNotEmpty()) out(it, y + dp(32f), 12.5f, col) }
+        val full = dp(64f); val left = (g.comboLeft / de.taymaerz.abyssal.core.Charm.COMBO_SECONDS).coerceIn(0f, 1f); val by = y + dp(38f)
+        fill.color = Color.BLACK; c.drawRect(x - full - dp(1f), by - dp(1f), x + dp(1f), by + dp(4f), fill)
+        fill.color = col; c.drawRect(x - full * left, by, x, by + dp(3f), fill)
+    }
+
+    private val OUTLINE = listOf(-1 to 0, 1 to 0, 0 to -1, 0 to 1, -1 to -1, 1 to 1, 1 to -1, -1 to 1)
+
     private fun drawMishap(c: Canvas, w: Float) {
         mishapRect.setEmpty()
         val m = mishap ?: return
@@ -207,6 +234,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         if (adv != null) y = drawAdvisor(c, w, y, adv) - dp(8f)
         else if (g.objective != null && host.mode == Mode.Hand && !g.waveActive) y = drawQuest(c, g, w, y) - dp(8f)
         if (g.factionChosen) floorMaps.draw(c, g, dp(8f), hudBottom + dp(8f), y - dp(6f), host.viewRect(), host.viewFloor, time) else floorMaps.bounds.setEmpty()
+        drawCombo(c, g, w)
         drawBanners(c, w)
         drawMishap(c, w)
         drawToast(c, w, y)
@@ -287,7 +315,8 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         menuRect.set(w - pad - menuW, y, w - pad, y + row2)
         speedRect.set(menuRect.left - gap - speedW, y, menuRect.left - gap, y + row2)
         moodRect.set(speedRect.left - gap - moodW, y, speedRect.left - gap, y + row2)
-        r.set(pad, y, pad + dayW, y + row2); pill(c, r)
+        r.set(pad, y, pad + dayW, y + row2); pill(c, r, border = if (g.weekNow != null) Pal.VIOLET else Pal.BORDER)
+        g.weekNow?.let { k -> resRects += RectF(r) to "${k.label} (${tr("noch", "left:")} ${g.weekLeft} ${tr("Tage", "days")}): ${k.effects()}" }
         val night = g.isNight
         val prog = (g.dayTime / de.taymaerz.abyssal.core.Balance.DAY_SECONDS).coerceIn(0f, 1f)
         val icx = pad + dp(16f); val icy = y + row2 / 2

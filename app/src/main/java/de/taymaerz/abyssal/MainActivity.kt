@@ -536,6 +536,12 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         if (g.spyCaughtEvents != lastSpyCaughtEv) { lastSpyCaughtEv = g.spyCaughtEvents; Sfx.play(Sfx.S.DENY, 400) }
         Ambience.tick(dt, g.waveActive, sheet != null)
         // Träume und Ereignisse mit Wahl
+        val due = g.show?.takeIf { it.picked < 0 && it !== showSeen && Coop.role != Coop.Role.GUEST }
+        if (due != null && sheet == null && !storyOpen) {
+            showSeen = due
+            Sfx.play(if (due.rank >= de.taymaerz.abyssal.core.ShowRank.S) Sfx.S.FANFARE else Sfx.S.STREAK)
+            screens.show(due)
+        }
         val ch = g.currentChoice()
         if (ch != null && sheet == null && !storyOpen && System.currentTimeMillis() >= choiceSnoozeUntil) {
             choiceSnoozeUntil = System.currentTimeMillis() + 25_000L
@@ -934,6 +940,9 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     override fun viewRect() = gameView.viewRect()
     override val viewFloor: Int get() = gameView.floor
     override fun onMapJump(wx: Float, wy: Float) = gameView.focus(wx, wy)
+
+    /** Diese Bewertung lag schon einmal offen; ungezogen zieht Grubba nach der nächsten Welle. */
+    private var showSeen: de.taymaerz.abyssal.core.Show? = null
 
     override fun modeInfo(): String {
         val g = game

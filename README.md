@@ -673,6 +673,11 @@ läuft als Gegner über (höchstens eine je Minute). Der Ausschank (`Pour`) hebt
 oder betörend. Davon hängen ab: eine kurze, einmalige Wirkung je Angreifer, dessen Sprüche und die Augen, die nachts aus dem Fels blinzeln
 (`Renderer.drawWatchers`).
 
+## Wochen, Glück und Auftritt
+
+`core/Charm.kt`: Alle drei Tage eine von 14 Wochen (`Week`), Glück und Moral je Angriff, Kombozähler und nach jeder Welle ein Rang F–SSS mit
+vier verdeckten Karten (`Show`). Eigener Zufall (`charmRng`), in Partien gegen andere aus. Letzte Worte und Nachrufe stehen in `Moods.kt`.
+
 ## Etagen
 
 `core/Floors.kt`: Ein bis vier Etagen im Einzelspiel (`Game(floors = …)`). Alle liegen im selben Feldraster, getrennt durch 14 Reihen harten

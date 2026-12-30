@@ -73,6 +73,7 @@ object SaveGame {
         o.put("puzzle", g.puzzleJson())
         o.put("mishap", g.mishapJson())
         o.put("wonders", g.wondersJson())
+        o.put("charm", g.charmJson())
         o.put("armory", g.armory.toJson())
         g.afterlifeJson()?.let { o.put("afterlife", it) }
         o.put("winRule", g.winRule.name); o.put("alliedVictory", g.alliedVictory)
@@ -407,6 +408,7 @@ object SaveGame {
         g.readPuzzle(o.optJSONObject("puzzle"), dx, dy)
         g.readMishaps(o.optJSONObject("mishap"))
         g.readWonders(o.optJSONObject("wonders"), dx, dy)
+        g.readCharm(o.optJSONObject("charm"))
         g.readWorks(o.optJSONObject("works"))
         g.designs.clear()
         o.optJSONArray("designs")?.let { a -> for (i in 0 until count(a)) CreatureDesign.fromJson(a.getJSONObject(i))?.let { g.designs += it } }

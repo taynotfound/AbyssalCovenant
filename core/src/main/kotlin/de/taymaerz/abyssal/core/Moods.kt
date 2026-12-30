@@ -76,9 +76,50 @@ object Moods {
         "Ist das dein Blut?|Is that your blood?#Jetzt schon.|It is now.",
         "Man sagt, Größe sei nicht alles.|They say size isn't everything.#Das sagen nur Leute mit Dolchen.|Only people with daggers say that.",
         "Ich hab dem Priester die Beichte abgenommen.|I took the priest's confession.#Und den Rest?|And the rest?",
+        "Was ist das Rote an der Decke?|What's that red stuff on the ceiling?#Der Knappe von gestern. Er war sehr begeistert.|Yesterday's squire. Very enthusiastic.",
+        "Wie war dein erstes Mal?|How was your first time?#Kurz. Er hatte keinen Helm auf.|Short. They weren't wearing a helmet.",
+        "Ich hab was Hartes in der Hose.|There's something hard in my trousers.#Gib den Oberschenkelknochen zurück.|Give the thigh bone back.",
+        "Schatz, der Ritter ist schon wieder an der Tür.|Darling, the knight's at the door again.#Nagel ihn fester an.|Nail him on tighter.",
+        "Wo tut's denn weh?|Where does it hurt?#Zeig ich dir. Es liegt da drüben.|I'll show you. It's lying over there.",
+        "Man kann einen Menschen dreimal falten.|You can fold a human three times.#Viermal, wenn er nicht hinsieht.|Four times if they aren't looking.",
+        "Hast du den Heiler gesehen?|Have you seen the healer?#Teilweise.|Parts of him.",
+        "Warum läufst du so breitbeinig?|Why are you walking bow-legged?#Der Paladin hatte Stacheln. Unten.|The paladin had spikes. Low ones.",
+        "Mein Arzt sagt, ich soll weniger Rot essen.|My doctor says less red meat.#Dann iss die Blauen. Die sind nur erfroren.|Eat the blue ones, then. They're just frozen.",
+        "Ist das Tee?|Is this tea?#Es war mal ein Barde.|It used to be a bard.",
+        "Er hat um Gnade gefleht.|He begged for mercy.#Und wer ist Gnade?|And who is Mercy?",
+        "Dein Atem riecht nach Friedhof.|Your breath smells of graveyard.#Das ist mein Mittagessen. Mit Frau und Kindern.|That's lunch. He had a big family.",
+        "Was hängt da an deinem Gürtel?|What's that hanging from your belt?#Mein Ex. In Auszügen.|My ex. Excerpts.",
+        "Ich kann mit der Zunge meine Nase berühren.|I can touch my nose with my tongue.#Mach sie erst wieder an.|Put it back on first.",
+        "Er sagte, ich soll ihm ein Ohr leihen.|He told me to lend him an ear.#Du solltest eins von deinen nehmen!|You were meant to use one of yours!",
+        "Meinst du, er spürt noch was?|Think he can still feel anything?#Frag ihn. Der Kopf ist im Eimer.|Ask him. The head's in the bucket.",
+        "Ich hatte gestern drei in meinem Bett.|I had three in my bed last night.#Wanzen zählen nicht.|Bedbugs don't count.",
+        "Der Paladin hat seine Hose verloren.|The paladin lost his trousers.#Kein Wunder. Er hat ja auch keine Beine mehr.|No wonder. He lost the legs too.",
+        "Warum ist die Suppe so knusprig?|Why is the soup crunchy?#Kettenhemd. Lutschen, nicht kauen.|Chainmail. Suck, don't chew.",
+        "Wer hat in den Burggraben gepinkelt?|Who peed in the moat?#Woher, glaubst du, kommt der Burggraben?|Where do you think the moat came from?",
+        "Ich bin eigentlich ganz romantisch.|I'm quite romantic, really.#Du hast ihr eine Leber geschenkt.|You gave her a liver.",
+        "Man soll mit Essen nicht spielen.|You shouldn't play with your food.#Dann soll es aufhören wegzulaufen.|Then it should stop running away.",
     )
     /** Eigene Töne einzelner Völker. */
     internal val FOLK = mapOf(
+        Faction.BUND to l("Der Priester sagt, wir kommen in die Tiefe.|The priest says we'll go below.#Wir WOHNEN in der Tiefe.|We LIVE below."),
+        Faction.ASCHE to l("Hast du Feuer?|Got a light?#Ich BIN Feuer. Halt still.|I AM a light. Hold still."),
+        Faction.GRAB to l("Du warst auch mal hübscher.|You used to be prettier.#Da hatte ich noch Lippen.|I still had lips then."),
+        Faction.MENSCHEN to l("Warum kämpfen wir gegen Menschen?|Why are we fighting humans?#Weil wir sie kennen.|Because we've met them."),
+        Faction.NORDEN to l("In Walhall gibt's Met und Schlägereien.|Valhalla has mead and brawls.#Also wie Dienstag.|So, like Tuesday."),
+        Faction.INDIEN to l("Der Tiger sieht dich hungrig an.|The tiger's looking at you hungrily.#Er sieht mich seit dem Frühstück an. Mein Arm IST das Frühstück.|Since breakfast. My arm WAS breakfast."),
+        Faction.VIETNAM to l("Leise. Der Drache schläft.|Quiet. The dragon's asleep.#Dann nimm den Fuß aus seiner Nase.|Then take your foot out of its nose."),
+        Faction.SLAWEN to l("Die Hütte hat Hühnerbeine.|The hut has chicken legs.#Iss nicht dein Haus.|Don't eat your house."),
+        Faction.JAPAN to l("Der Regenschirm hat gezwinkert.|The umbrella winked.#Er mag dich. Lauf.|It likes you. Run."),
+        Faction.MAERCHEN to l("Und wenn sie nicht gestorben sind?|And if they haven't died?#Dann hau noch mal drauf.|Then hit them again."),
+        Faction.IRLAND to l("Am Ende des Regenbogens liegt Gold.|There's gold at the end of the rainbow.#Und drei, die es gesucht haben.|And three who went looking."),
+        Faction.GNOME to l("Ist der Druck im Kessel normal?|Is that boiler pressure normal?#Welcher Kessel?|What boiler?"),
+        Faction.DRACHEN to l("Ich hab einen Ritter zwischen den Zähnen.|I've got a knight between my teeth.#Nimm seine Lanze.|Use his lance."),
+        Faction.TIERMENSCHEN to l("Riechst du an meinem Hintern?|Are you sniffing my bottom?#Ich wollte nur höflich sein.|I was just being polite."),
+        Faction.GREMLINS to l("Eine Schraube ist übrig.|There's a screw left over.#Dann ist es fertig. LAUF!|Then it's finished. RUN!"),
+        Faction.GARGOYLE to l("Eine Taube hat mich getroffen.|A pigeon got me.#Steht dir. Betont die Augen.|Suits you. Brings out your eyes."),
+        Faction.GOLEMS to l("Ich. Habe. Gefühle.|I. Have. Feelings.#Das. Ist. Moos.|That. Is. Moss."),
+        Faction.LIEBESWESEN to l("Er hat mir sein Herz geschenkt.|He gave me his heart.#Es tropft auf den Teppich.|It's dripping on the carpet."),
+        Faction.LATEINAMERIKA to l("Dein Schädel ist wunderschön bemalt.|Your skull is beautifully painted.#Danke. Der alte war noch bewohnt.|Thanks. The old one was still occupied."),
         Faction.HUEHNER to l("Wer war zuerst da?|Who came first?#ICH! Und jetzt PICK ICH DICH!|ME! And now I'll PECK YOU!", "Bruder Broiler ist fort.|Brother Broiler is gone.#Er riecht wunderbar.|He smells wonderful."),
         Faction.PFOTENREICH to l("Mein Mensch hat aufs Sofa gemacht.|My human went on the sofa.#Nase reinstupsen. Nur so lernen sie's.|Rub their nose in it. Only way they learn.", "Wer ist ein braver Mensch?|Who's a good human?#Er weiß es nicht. Sie wissen es nie.|He doesn't know. They never do."),
         Faction.BAYERN to l("Host du no Durscht?|Are you still thirsty?#Durscht is schlimmer wia Hoamweh.|Thirst is worse than homesickness."),
@@ -92,24 +133,73 @@ object Moods {
         Faction.LOVECRAFT to l("Hörst du das Pochen in der Wand?|Do you hear the knocking in the wall?#Es ist keine Wand.|That is no wall."),
         Faction.DAEMONEN to l("Heiß heute.|Hot today.#Das sagst du seit neuntausend Jahren.|You've said that for nine thousand years."),
     )
+    /** Letzte Worte eines Angreifers. */
+    internal val LAST_WORDS = l(
+        "Sagt meiner Frau … und meiner anderen Frau …|Tell my wife … and my other wife …", "Der Schatz liegt unter der … urgs.|The treasure is under the … urgh.", "War das mein Kopf?|Was that my head?", "Ich hatte Resturlaub!|I had holiday left!",
+        "Oh. Innen bin ich ja hübsch.|Oh. I'm pretty on the inside.", "Hab ich gewonnen?|Did I win?", "Nicht … plündern … nicht die Unterhose!|Don't … loot … not the underpants!", "Es ist nur ein Kratz– ach so, alles.|Just a scratch– oh, all of it.",
+        "Kann mich mal jemand zudecken?|Could someone cover me up?", "Ich seh ein Licht! Nein, Fackel. Im Auge.|I see a light! No, a torch. In my eye.", "Mein Bein ist schon mal vorgegangen.|My leg has gone on ahead.", "Mama hatte recht …|Mum was right …",
+        "Ich hab doch bezahlt!|But I paid!", "Pfui. Ich schmecke nach Eisen.|Ugh. I taste of iron.",
+    )
+    /** Nachruf im Protokoll, hinter dem Namen des Gefallenen. */
+    internal val OBITS = l(
+        "acht Jahre Ausbildung, ein Arbeitstag.|eight years of training, one day at work.", "ruht hier. Und dort. Und ein bisschen an der Decke.|rests here. And there. And a little on the ceiling.",
+        "wird vermisst, vor allem vom eigenen Unterleib.|is missed, chiefly by the lower half.", "hinterlässt zwei Stiefel, einer davon bewohnt.|leaves two boots, one of them occupied.",
+        "starb, wie er lebte: zu laut.|died as they lived: too loudly.", "wollte sowieso abnehmen.|wanted to lose weight anyway.", "spendet Organe. Unfreiwillig, aber großzügig.|is an organ donor. Unwilling, but generous.",
+        "Die Wichtel bitten darum, nächstes Mal am Stück zu sterben.|the imps ask that you die in one piece next time.", "schmeckt laut Grubba nach Huhn.|tastes of chicken, says Grubba.", "war zwei Tage vor der Pension.|was two days from retirement.",
+    )
     /** Gebrüll der eigenen Leute im Kampf. */
     internal val CURSES = l(
         "Friss Stein, du Kerzenlutscher!|Eat stone, you candle licker!", "Deine Mutter putzt Rüstungen mit der Zunge!|Your mother cleans armour with her tongue!",
         "Ich trag dich als Hose!|I'll wear you as trousers!", "Verdammte Blechbüchse!|Damn tin can!", "Verreck leiser!|Die quieter!", "Scheiße, der blutet auf meine Stiefel!|Damn, he's bleeding on my boots!",
         "Halt still, du Arschgeige!|Hold still, you arse fiddle!", "Deine Knochen werden Löffel!|Your bones will be spoons!", "Komm her, Weihrauchfurz!|Come here, incense fart!", "Ich hab Schlimmeres im Bart!|I've had worse in my beard!",
         "Dich nehm ich zum Nachtisch!|You're dessert!", "Leck mich am Amboss!|Kiss my anvil!", "Einmal Held, gut durch!|One hero, well done!", "Du kämpfst wie ein Klosterfrühstück!|You fight like a monastery breakfast!", "Zieh den Bauch ein, ich ziele!|Suck it in, I'm aiming!",
+        "Ich zieh dir die Haut ab und schick sie deiner Mutter!|I'll skin you and post it to your mother!",
+        "Bück dich, die Axt ist schwer!|Bend down, this axe is heavy!",
+        "Dein Darm hat die perfekte Länge für Weihnachten!|Your guts are just the right length for bunting!",
+        "Ich scheiß auf deinen Schild! Moment. Jetzt!|I'll shit on your shield! Wait. Now!",
+        "Ich brech dir Knochen, von denen du nichts weißt!|I'll break bones you've never heard of!",
+        "Dein Gesicht passt auf meinen Türklopfer!|Your face would suit my door knocker!",
+        "Heul lauter, ich hab Publikum!|Cry louder, I've got an audience!",
+        "Aus dir mach ich zwei Knappen!|I'll make two squires out of you!",
+        "Zieh die Rüstung aus, ich ess kein Blech!|Take the armour off, I don't eat tin!",
+        "Halt das mal! War deine Hand!|Hold this! It was your hand!",
+        "Du Beichtstuhlfurzer!|You confessional farter!",
+        "Ich trink aus deinem Schädel! Mit Strohhalm!|I'll drink from your skull! With a straw!",
+        "Friss meinen Hintern, Heiliger!|Kiss my arse, holy boy!",
     )
     /** Was die Lichtwacht zurückbrüllt. */
     internal val RETORTS = l(
         "Stirb, Höhlenschimmel!|Die, cave mould!", "Im Namen des Lichts: igitt!|In the name of the Light: ew!", "Wasch dich, Unhold!|Wash yourself, fiend!", "Dafür krieg ich zu wenig Sold!|They don't pay me enough!",
         "Das war mein guter Arm!|That was my good arm!", "Hier stinkt's nach Sünde und Socken!|It reeks of sin and socks!", "Ihr Mistviecher!|You filthy beasts!", "Mama!|Mummy!", "Verdammt, wo ist der Ausgang?|Damn, where's the exit?", "Ich sag das alles dem Bruder Aldric!|I'm telling Brother Aldric!",
+        "Der hat mir in den Schritt gebissen!|It bit me in the crotch!",
+        "Ist das MEIN Darm?|Is that MY intestine?",
+        "Drei Jahre Akademie. Für DAS.|Three years at the academy. For THIS.",
+        "Nicht ins Gesicht! Ich heirate Samstag!|Not the face! I'm getting married on Saturday!",
+        "Verpiss dich, du Warze!|Piss off, you wart!",
+        "Wer hat mich von unten angefasst?|Who touched me from below?",
+        "Ich hab mir in die Beinschienen gemacht!|I've soiled my greaves!",
+        "Gott, bist du hässlich! Und Gott weiß es!|God, you're ugly! And God knows it!",
+        "Das da ist noch gut! Näht das wieder an!|That's still good! Sew it back on!",
+        "Im Prospekt stand „leichte Höhlenwanderung“!|The leaflet said “gentle cave walk”!",
     )
     internal val DRUNK_TALK = l("Isch liebe eusch alle, hicks!|I love you all, hic!", "Warum gibt's zwei von dir?|Why are there two of you?", "Der Boden hat angefangen!|The floor started it!", "Halt die Wand, sie fällt!|Hold the wall, it's falling!",
         "Noch eins. Für den Eimer.|One more. For the bucket.", "Isch bin nüschtern. Gans doll.|I'm sober. Very mush.", "Wer hat meine Beine?|Who has my legs?")
-    internal val JOY = l("Juhuu!|Woohoo!", "Meins! Meins!|Mine! Mine!", "Schaut mal, schaut mal!|Look, look!", "Beste Schicht seit Wochen!|Best shift in weeks!", "Ich könnt heulen vor Glück!|I could cry with joy!")
-    internal val GRIEF = l("Nein … nicht er.|No … not them.", "Wer kriegt jetzt sein Bett?|Who gets the bunk now?", "Er schuldet mir noch Gold!|They still owe me gold!", "Ich hasse Mittwoche.|I hate Wednesdays.")
+    internal val JOY = l("Juhuu!|Woohoo!", "Meins! Meins!|Mine! Mine!", "Schaut mal, schaut mal!|Look, look!", "Beste Schicht seit Wochen!|Best shift in weeks!", "Ich könnt heulen vor Glück!|I could cry with joy!",
+        "Er hat gequiekt! Habt ihr das gehört?|They squeaked! Did you hear that?",
+        "Ich hab einen Kopf gewonnen!|I won a head!",
+    )
+    internal val GRIEF = l("Nein … nicht er.|No … not them.", "Wer kriegt jetzt sein Bett?|Who gets the bunk now?", "Er schuldet mir noch Gold!|They still owe me gold!", "Ich hasse Mittwoche.|I hate Wednesdays.",
+        "Er hatte noch meinen Löffel. Im Bauch.|They still had my spoon. In their belly.",
+        "Wenigstens riecht's jetzt besser.|At least it smells better now.",
+        "Darf ich seine Zähne haben?|Can I have the teeth?",
+    )
     internal val FEAR = l("Ich will zu Mama!|I want my mum!", "Das ist nicht mein Blut! Doch. Doch.|That's not my blood! Oh. It is.", "Rückzug! Nur ich!|Retreat! Just me!")
-    internal val SWEET = l("Du riechst heute besonders modrig.|You smell extra musty today.", "Ich hab dir ein Ohr mitgebracht.|I brought you an ear.", "Psst. Nicht vor den Wichteln.|Shh. Not in front of the imps.", "Heute Nacht hinter der Pilzfarm?|Tonight, behind the mushroom farm?")
+    internal val SWEET = l("Du riechst heute besonders modrig.|You smell extra musty today.", "Ich hab dir ein Ohr mitgebracht.|I brought you an ear.", "Psst. Nicht vor den Wichteln.|Shh. Not in front of the imps.", "Heute Nacht hinter der Pilzfarm?|Tonight, behind the mushroom farm?",
+        "Dein Buckel glänzt so schön.|Your hump shines so nicely.",
+        "Zieh den Helm aus. Langsam.|Take your helmet off. Slowly.",
+        "Ich würde für dich töten. Hab ich schon. Dienstag.|I'd kill for you. I have. Tuesday.",
+        "Bei dir wird mir warm. Oder du brennst.|You make me feel warm. Or you're on fire.",
+    )
     internal val RAGE = l("MEIN HERZ! ICH REISS EUCH ALLE AUF!|MY HEART! I'LL TEAR YOU ALL OPEN!", "DAFÜR FRESSE ICH EURE SEELEN!|I'LL EAT YOUR SOULS FOR THIS!", "WER WAR DAS?! WER?!|WHO DID THAT?! WHO?!")
     internal val SOUR = l("Mir reicht's hier.|I've had it here.", "Die Gegner haben Pausen. PAUSEN!|The enemy gets breaks. BREAKS!", "Seit Tagen nur Pilzsuppe.|Nothing but mushroom soup.", "Ich kündige. Mit der Axt.|I quit. With the axe.")
 }

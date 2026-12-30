@@ -111,6 +111,10 @@ internal fun Game.fallenHero(h: Hero, type: DamageType, source: Creature?) {
     corpses += Corpse(h.x, h.y, h.type, h.look, gore, cause, h.facing < 0, totalTime)
     if (corpses.size > MAX_CORPSES) corpses.removeAt(0)
     if (cause != Fatality.HIMMELFAHRT) stain(h.x, h.y, gore, 3)
+    if (h.gear == null && h.look == null) {
+        if (moodRng.nextInt(4) == 0) effects += Effect(EffectKind.TEXT, h.x, h.y - 1.7f, 0f, 0f, 0xFFF4EBD8.toInt(), 2.4f, 0f, "„${bi(Moods.LAST_WORDS.random(moodRng))}“")
+        else if (moodRng.nextInt(4) == 0) log("${h.type.label}: ${bi(Moods.OBITS.random(moodRng))}")
+    }
     val last = waveActive && !h.npc && echoes.isEmpty() && waveQueue.isEmpty() && stairQueue.isEmpty() && heroes.none { !it.npc }
     val rank = when {
         h.boss -> 2

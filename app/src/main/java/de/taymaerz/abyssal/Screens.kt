@@ -9,6 +9,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
+import de.taymaerz.abyssal.core.flipCard
 import de.taymaerz.abyssal.core.canSpin
 import de.taymaerz.abyssal.core.claimWonder
 import de.taymaerz.abyssal.core.spinWheel
@@ -677,6 +678,67 @@ class Screens(private val a: MainActivity) {
             }, 10f)
             if (g.canSpin(w)) s.add(Ui.button(a, tr("Am Rad drehen", "Spin the wheel")) { wheelNote = g.spinWheel(w); Sfx.play(Sfx.S.STREAK); refresh() }, 10f)
             else if (here && w.kind == de.taymaerz.abyssal.core.WonderKind.GLUECKSRAD && w.holder == de.taymaerz.abyssal.core.Holder.DU) s.para(wheelNote ?: tr("Heute schon gedreht. Morgen wieder.", "Already spun today. Again tomorrow."), Pal.GOLD, 15f)
+        }
+    }
+
+    // ---------- Bewertung der Welle ----------
+
+    private fun rankColor(r: de.taymaerz.abyssal.core.ShowRank) = when (r) {
+        de.taymaerz.abyssal.core.ShowRank.F, de.taymaerz.abyssal.core.ShowRank.E -> Pal.MUTED
+        de.taymaerz.abyssal.core.ShowRank.D, de.taymaerz.abyssal.core.ShowRank.C -> Pal.TEXT
+        de.taymaerz.abyssal.core.ShowRank.B, de.taymaerz.abyssal.core.ShowRank.A -> Pal.GOOD
+        de.taymaerz.abyssal.core.ShowRank.S, de.taymaerz.abyssal.core.ShowRank.SS -> Pal.GOLD
+        de.taymaerz.abyssal.core.ShowRank.SSS -> Pal.DANGER
+    }
+
+    private fun prizeIcon(k: de.taymaerz.abyssal.core.PrizeKind) = when (k) {
+        de.taymaerz.abyssal.core.PrizeKind.GOLD -> Icon.GOLD; de.taymaerz.abyssal.core.PrizeKind.BASALT -> Icon.BASALT
+        de.taymaerz.abyssal.core.PrizeKind.ESSENZ -> Icon.ESSENCE; de.taymaerz.abyssal.core.PrizeKind.NAHRUNG -> Icon.FOOD
+        de.taymaerz.abyssal.core.PrizeKind.ERFAHRUNG -> Icon.STAR; de.taymaerz.abyssal.core.PrizeKind.EINHEIT -> Icon.CREATURE
+        de.taymaerz.abyssal.core.PrizeKind.RELIKT -> Icon.RELIC; de.taymaerz.abyssal.core.PrizeKind.NIETE -> Icon.SKULL
+    }
+
+    fun show(w: de.taymaerz.abyssal.core.Show) {
+        open(null) { s ->
+            s.header(Icon.STAR, tr("Welle ${w.wave}: Bewertung", "Wave ${w.wave}: Verdict"), tr("${w.score} von 100 Punkten", "${w.score} of 100 points"))
+            val col = rankColor(w.rank)
+            s.add(Ui.column(a).apply { addView(PreviewView(a, true) { c, cw, ch, t ->
+                Px.halo(c, cw / 2, ch / 2, ch * 0.8f, Renderer.withAlpha(col, 70))
+                val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { typeface = Pal.SERIF; textAlign = android.graphics.Paint.Align.CENTER }
+                // Der Stempel fällt groß herein.
+                p.textSize = ch * 0.72f * (1f + 1.2f * (1f - (t / 0.22f).coerceIn(0f, 1f)))
+                val y = ch / 2 + p.textSize * 0.35f; val o = a.dp(2f).toFloat()
+                p.color = Color.BLACK; for (dx in -1..1) for (dy in -1..1) c.drawText(w.rank.label, cw / 2 + dx * o, y + dy * o, p)
+                p.color = col; c.drawText(w.rank.label, cw / 2, y, p)
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, a.dp(96f))) })
+            s.para(w.rank.line, Pal.TEXT, 14f)
+            s.para(tr("Längste Kombo: ${w.combo} · Schadensarten: ${w.kinds} · Verluste: ${w.losses} · Herzschaden: ${w.heartLost}", "Longest combo: ${w.combo} · Damage types: ${w.kinds} · Losses: ${w.losses} · Heart damage: ${w.heartLost}"), Pal.DIM, 12f)
+            s.section(if (w.picked < 0) tr("Zieh eine Karte", "Draw a card") else tr("Das hättest du haben können", "What you could have had"))
+            val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
+            w.cards.forEachIndexed { i, p ->
+                val v = PreviewView(a, w.picked < 0) { c, cw, ch, t ->
+                    val lift = if (w.picked < 0) kotlin.math.sin(t * 2.5f + i) * a.dp(2f) else 0f
+                    val r = android.graphics.RectF(a.dp(3f).toFloat(), a.dp(4f) + lift, cw - a.dp(3f), ch - a.dp(4f) + lift)
+                    val mine = w.picked == i
+                    Px.frame(c, r, if (w.picked < 0) Color.parseColor("#4A1420") else if (mine) Pal.PANEL2 else Pal.PANEL, if (mine || w.picked < 0) Pal.GOLD else Pal.BORDER)
+                    if (w.picked < 0) { Icons.draw(c, Icon.EYE, cw / 2, r.centerY(), cw * 0.42f, Pal.GOLD) }
+                    else {
+                        Icons.draw(c, prizeIcon(p.kind), cw / 2, r.top + r.height() * 0.26f, cw * 0.36f)
+                        val tp = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = a.dp(11f) * Pal.textScale; typeface = Pal.SANS_BOLD; color = if (mine) Pal.TEXT else Pal.MUTED }
+                        val l = android.text.StaticLayout.Builder.obtain(p.label, 0, p.label.length, tp, (cw - a.dp(12f)).toInt().coerceAtLeast(1)).setAlignment(android.text.Layout.Alignment.ALIGN_CENTER).build()
+                        c.save(); c.translate(a.dp(6f).toFloat(), r.top + r.height() * 0.46f); l.draw(c); c.restore()
+                    }
+                }
+                v.contentDescription = if (w.picked < 0) tr("Verdeckte Karte ${i + 1}", "Face-down card ${i + 1}") else p.label
+                if (w.picked < 0) v.setOnClickListener {
+                    val e = g.flipCard(i)
+                    if (e != null) { Sfx.play(Sfx.S.DENY); a.toast(e) } else { Sfx.play(if (p.kind == de.taymaerz.abyssal.core.PrizeKind.NIETE) Sfx.S.PLUMPS else Sfx.S.COIN) }
+                    refresh()
+                }
+                row.addView(v, LinearLayout.LayoutParams(0, a.dp(132f), 1f))
+            }
+            s.add(row, 6f)
+            if (w.picked >= 0) s.add(Ui.button(a, tr("Einstecken", "Pocket it")) { a.sheet?.close() }, 10f)
         }
     }
 
