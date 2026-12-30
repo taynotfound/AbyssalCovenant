@@ -281,7 +281,7 @@ object Mounts {
 /** Kann diese Kreatur ein Reittier führen? */
 internal fun Creature.canRide(): Boolean =
     !allied && stats.role != Role.BELAGERER && (isHerald || mercName != null || Mounts.rideable(body)) &&
-        state != CreatureState.VERWUNDET && state != CreatureState.FUSION
+        mind.dizzy <= 0f && state != CreatureState.VERWUNDET && state != CreatureState.FUSION
 
 /** Reihenfolge am Hort: 0 Hauptheld, 1 Söldnerhelden, 2 Angriffs-, 3 Verteidigungs-Bataillone, 4 alle übrigen. */
 fun Game.mountRank(c: Creature): Int = when {

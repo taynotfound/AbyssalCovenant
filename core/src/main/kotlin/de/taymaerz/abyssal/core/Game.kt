@@ -73,6 +73,15 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     val trinketOffers = mutableListOf<Trinket>()
     /** Der Rätselstein des Tages, wie viele schon da waren und gelöst sind, und was der letzte dazu sagte. */
     var puzzle: Puzzle? = null
+    /** Zwischenfälle (siehe [Mishap]): die Figur auf der Karte, Rest des Wichtelstreiks, noch nicht gemeldete Ereignisse. */
+    var caper: Caper? = null
+    var strike = 0f
+    val mishapNews = ArrayDeque<Mishap>()
+    var mishapsSeen = 0
+    /** So oft ist der Frosch schon auf deinem Bildschirm gelandet. */
+    var frogOnScreen = 0
+    internal var mishapTimer = Mishap.FIRST
+    internal var lastMishap = -1
     var puzzlesSeen = 0
         internal set
     var puzzlesSolved = 0
@@ -224,6 +233,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     /** Waffenschmiede, Ankleidekammer und Munition. */
     val armory = Armory()
     internal val moodRng = Random(seed * 17 + 3)
+    internal val mishapRng = Random(seed * 43 + 11)
     internal var moodTimer = 0f
     internal var chatTimer = 10f
     internal var loveTimer = 0f
@@ -1842,6 +1852,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         imps.forEach { updateImp(it, dt) }
         updateCreatures(dt)
         updateMoods(dt)
+        updateMishaps(dt)
         updateArmory(dt)
         updateReply(dt)
         legendaryPassives(dt)
@@ -2546,7 +2557,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     private fun digTarget(i: Int) = tiles[i].diggable && digMark[i]
 
     private fun updateImp(imp: Imp, dt: Float) {
-        if (imp.held) return
+        if (imp.held || strike > 0f) return
         if (imp.boost > 0) imp.boost -= dt
         if (imp.prodCooldown > 0) imp.prodCooldown -= dt
         val speedMul = (if (encourageTimer > 0) 1.5f else 1f) * (if (imp.boost > 0) 2f else 1f)
@@ -2730,7 +2741,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     }
 
     private fun updateActiveCreature(c: Creature, dt: Float) {
-        if (c.held) return
+        if (c.held || c.mind.dizzy > 0f) return
         craftTick(c, dt)
         c.cooldown -= dt * c.mind.haste
         if (c.frenzy > 0) c.frenzy -= dt

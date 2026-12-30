@@ -23,6 +23,10 @@ class Mind {
     var rage = 0f
     /** Ein Held hat schon aus deinem Fass getrunken oder es verschmäht. */
     internal var tasted = false
+    /** Umgerannt, geniest oder blind: Eine Einheit tut so lange nichts. */
+    var dizzy = 0f
+    /** Ein Frosch sitzt im Gesicht. */
+    var frog = 0f
     /** Ein Held hat den Eindruck deines Volks ([Tone]) schon hinter sich. */
     internal var moved = false
     val haste: Float get() = (if (drunk > 0f) Moods.DRUNK else 1f) * (if (rage > 0f) 1.3f else 1f)
@@ -183,6 +187,8 @@ internal fun Game.updateMoods(dt: Float) {
         if (m.emoteLeft > 0f) { m.emoteLeft -= dt; if (m.emoteLeft <= 0f) m.emote = null }
         if (m.drunk > 0f) m.drunk -= dt
         if (m.rage > 0f) m.rage -= dt
+        if (m.dizzy > 0f) m.dizzy -= dt
+        if (m.frog > 0f) m.frog -= dt
     }
     if (kegSips > 0) for (h in heroes) {
         if (h.mind.tasted || h.gear != null || kegSips <= 0) continue

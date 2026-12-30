@@ -111,6 +111,71 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         while (banners.size > 2) banners.removeAt(0)
     }
 
+    // ---------------------------------------------------------------- Zwischenfälle
+
+    private var mishap: de.taymaerz.abyssal.core.Mishap? = null
+    private var mishapAt = 0L
+    private val mishapRect = RectF(); private val mishapOkRect = RectF(); private val mishapMuteRect = RectF()
+    private var frogAt = 0L
+    private val frogRect = RectF()
+
+    /** Geräusch immer, das kleine Fenster nur, wenn es nicht abbestellt ist. */
+    fun showMishap(m: de.taymaerz.abyssal.core.Mishap) {
+        Sfx.play(mishapSound(m), 0)
+        if (Settings.mishapInfo && m.name !in Settings.mishapMuted) { mishap = m; mishapAt = System.currentTimeMillis() }
+    }
+
+    /** Der Frosch hat dich gemeint. */
+    fun showFrog() { frogAt = System.currentTimeMillis(); Sfx.play(Sfx.S.SLAP, 0); Sfx.play(Sfx.S.CROAK, 0) }
+
+    internal val mishapOpen: Boolean get() = mishap != null
+    internal fun mishapMuteCenter() = mishapMuteRect.centerX() to mishapMuteRect.centerY()
+
+    private fun drawMishap(c: Canvas, w: Float) {
+        mishapRect.setEmpty()
+        val m = mishap ?: return
+        val age = (System.currentTimeMillis() - mishapAt) / 1000f
+        if (age > 16f) { mishap = null; return }
+        val inner = dp(12f); val art = dp(48f)
+        val textW = (w - dp(32f) - 3 * inner - art).toInt().coerceAtLeast(10)
+        tp.textSize = 12.5f * d * Pal.textScale; tp.typeface = Pal.SANS; tp.color = Pal.TEXT
+        val body = StaticLayout.Builder.obtain(m.info, 0, m.info.length, tp, textW).setLineSpacing(0f, 1.08f).build()
+        val top = hudBottom + dp(8f) + banners.size * dp(52f); val btnH = dp(34f)
+        val h = inner + dp(20f) + body.height + dp(10f) + btnH + inner
+        mishapRect.set(dp(16f), top, w - dp(16f), top + h)
+        Px.frame(c, mishapRect, Pal.PANEL, Pal.GOLD)
+        val hop = if (age < 1.2f) -kotlin.math.abs(kotlin.math.sin(age * 10f)) * dp(8f) else 0f
+        r.set(mishapRect.left + inner, mishapRect.top + inner + hop, mishapRect.left + inner + art, mishapRect.top + inner + art + hop)
+        c.drawBitmap(Sprites.get(mishapSprite(m)), null, r, fill)
+        val x = mishapRect.left + 2 * inner + art
+        text(c, m.label, x, mishapRect.top + inner + dp(11f), 14f, Pal.GOLD, bold = true)
+        tp.textSize = 12.5f * d * Pal.textScale; tp.typeface = Pal.SANS; tp.color = Pal.TEXT
+        c.save(); c.translate(x, mishapRect.top + inner + dp(20f)); body.draw(c); c.restore()
+        val by = mishapRect.bottom - inner - btnH
+        tp.textSize = 13f * d * Pal.textScale; tp.typeface = Pal.SANS_BOLD
+        val ok = tr("Na toll", "Oh, great"); val mute = tr("Nicht mehr zeigen", "Don't show again")
+        val okW = tp.measureText(ok) + dp(28f); val muteW = tp.measureText(mute) + dp(28f)
+        mishapOkRect.set(mishapRect.right - inner - okW, by, mishapRect.right - inner, by + btnH)
+        mishapMuteRect.set(mishapOkRect.left - dp(8f) - muteW, by, mishapOkRect.left - dp(8f), by + btnH)
+        Px.frame(c, mishapOkRect, brass, brassEdge)
+        text(c, ok, mishapOkRect.centerX(), mishapOkRect.centerY() + dp(4.5f), 13f, ink, bold = true, align = Paint.Align.CENTER)
+        pill(c, mishapMuteRect, Color.parseColor("#453B33"), Color.parseColor("#332A23"), Pal.BORDER_HI, dp(10f))
+        text(c, mute, mishapMuteRect.centerX(), mishapMuteRect.centerY() + dp(4.5f), 13f, Pal.TEXT, bold = true, align = Paint.Align.CENTER)
+    }
+
+    /** Klatscht gegen die Scheibe und rutscht quietschend ab. Antippen verscheucht ihn. */
+    private fun drawFrog(c: Canvas, w: Float) {
+        frogRect.setEmpty()
+        val age = (System.currentTimeMillis() - frogAt) / 1000f
+        if (age > 3f) return
+        val u = kotlin.math.floor(w / 26f)
+        val size = 16f * u * (if (age < 0.12f) 0.4f + age * 5f else 1f)
+        val slide = if (age > 0.8f) (age - 0.8f) * (age - 0.8f) * height * 0.22f else 0f
+        val y = height * 0.38f + slide
+        frogRect.set(w / 2 - size / 2, y - size / 2, w / 2 + size / 2, y + size / 2)
+        c.drawBitmap(Sprites.get(if (age < 0.8f) "ms_frosch_a" else "ms_frosch"), null, frogRect, fill)
+    }
+
     private var toastText: String? = null
     private var toastAt = 0L
     fun toast(msg: String) { toastText = msg; toastAt = System.currentTimeMillis(); Sfx.ui(Sfx.S.POP) }
@@ -136,7 +201,9 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         if (adv != null) y = drawAdvisor(c, w, y, adv) - dp(8f)
         else if (g.objective != null && host.mode == Mode.Hand && !g.waveActive) y = drawQuest(c, g, w, y) - dp(8f)
         drawBanners(c, w)
+        drawMishap(c, w)
         drawToast(c, w, y)
+        drawFrog(c, w)
     }
 
     private fun text(c: Canvas, s: String, x: Float, y: Float, sizeSp: Float, color: Int, bold: Boolean = false, align: Paint.Align = Paint.Align.LEFT, serif: Boolean = false) {
@@ -645,7 +712,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
                 downSkill = !heroBarRect.isEmpty && heroSkillRects.any { it.contains(x, y) }
                 if (downTarget != null) Sfx.ui(Sfx.S.PRESS)
                 downInside = downTarget != null || heroBarRect.contains(x, y) || hudRect.contains(x, y) || dockRect.contains(x, y) ||
-                    modeRect.contains(x, y) || spellBarRect.contains(x, y) || advisorRect.contains(x, y) || objRect.contains(x, y) || banners.any { it.rect.contains(x, y) }
+                    modeRect.contains(x, y) || spellBarRect.contains(x, y) || advisorRect.contains(x, y) || mishapRect.contains(x, y) || frogRect.contains(x, y) || objRect.contains(x, y) || banners.any { it.rect.contains(x, y) }
                 return downInside
             }
             MotionEvent.ACTION_UP -> {
@@ -665,6 +732,12 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
     }
 
     private fun hit(x: Float, y: Float): (() -> Unit)? {
+        if (frogRect.contains(x, y)) return { frogAt = 0L; toast(tr("Der Frosch ist beleidigt, aber weg.", "The frog is offended, but gone.")) }
+        if (!mishapRect.isEmpty && mishapRect.contains(x, y)) return when {
+            mishapMuteRect.contains(x, y) -> ({ mishap?.let { Settings.muteMishap(it.name) }; mishap = null; toast(tr("Ab jetzt nur noch das Geräusch. Zurück geht es in den Einstellungen.", "From now on only the sound. You can undo this in the settings.")) })
+            mishapOkRect.contains(x, y) -> ({ mishap = null })
+            else -> null
+        }
         for ((i, rr) in dockRects.withIndex()) if (rr.contains(x, y)) return { host.onDock(Dock.entries[i]) }
         if (speedRect.contains(x, y)) return { host.onSpeed() }
         if (menuRect.contains(x, y)) return { host.onMenu() }
@@ -705,4 +778,16 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         de.taymaerz.abyssal.core.RoomType.HEILGARTEN -> Icon.HEART
         else -> Icon.MUSHROOM
     }
+}
+
+internal fun mishapSprite(m: de.taymaerz.abyssal.core.Mishap): String = when (m) {
+    de.taymaerz.abyssal.core.Mishap.ZIEGE -> "ms_ziege"; de.taymaerz.abyssal.core.Mishap.FROSCH -> "ms_frosch"; de.taymaerz.abyssal.core.Mishap.ELSTER -> "ms_elster"
+    de.taymaerz.abyssal.core.Mishap.KAESE -> "ms_kaese"; de.taymaerz.abyssal.core.Mishap.SCHWEIN -> "ms_schwein"; de.taymaerz.abyssal.core.Mishap.NIESEN -> "ms_pfeffer"
+    de.taymaerz.abyssal.core.Mishap.DONNERBALKEN -> "ms_klo"; de.taymaerz.abyssal.core.Mishap.STREIK -> "ms_schild"
+}
+
+internal fun mishapSound(m: de.taymaerz.abyssal.core.Mishap): Sfx.S = when (m) {
+    de.taymaerz.abyssal.core.Mishap.ZIEGE -> Sfx.S.GOAT; de.taymaerz.abyssal.core.Mishap.FROSCH -> Sfx.S.CROAK; de.taymaerz.abyssal.core.Mishap.ELSTER -> Sfx.S.CAW
+    de.taymaerz.abyssal.core.Mishap.KAESE -> Sfx.S.CHEESE; de.taymaerz.abyssal.core.Mishap.SCHWEIN -> Sfx.S.OINK; de.taymaerz.abyssal.core.Mishap.NIESEN -> Sfx.S.SNEEZE
+    de.taymaerz.abyssal.core.Mishap.DONNERBALKEN -> Sfx.S.PLUMPS; de.taymaerz.abyssal.core.Mishap.STREIK -> Sfx.S.STRIKE
 }

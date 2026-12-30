@@ -28,6 +28,9 @@ object Settings {
     var textSpeed = 1; private set
     /** Sprache: Englisch oder Deutsch. Ohne Wahl folgt sie der Gerätesprache. */
     var english = false; private set
+    /** Zwischenfälle erklären sich in einem kleinen Fenster; [mishapMuted]: Namen, die das nicht mehr sollen (Geräusch bleibt). */
+    var mishapInfo = true; private set
+    var mishapMuted: Set<String> = emptySet(); private set
     /** Leicht lesbare Schrift (Atkinson Hyperlegible) statt der Pixelschrift, z. B. bei Legasthenie. */
     var readableFont = false; private set
 
@@ -48,6 +51,8 @@ object Settings {
         tips = p.getBoolean("tipsOn", true)
         blood = p.getBoolean("blood", true)
         chatter = p.getBoolean("chatter", true)
+        mishapInfo = p.getBoolean("mishapInfo", true)
+        mishapMuted = p.getStringSet("mishapMuted", null)?.toSet() ?: emptySet()
         finishers = p.getInt("finishers", 1)
         ambience = p.getBoolean("ambience", true)
         voices = p.getBoolean("voices", true)
@@ -71,6 +76,7 @@ object Settings {
             ?.putInt("musicLevel", musicLevel)?.putInt("sfxLevel", sfxLevel)
             ?.putBoolean("uiSounds", uiSounds)?.putBoolean("haptics", haptics)?.putBoolean("shake", shake)
             ?.putBoolean("particles", particles)?.putBoolean("tipsOn", tips)?.putBoolean("blood", blood)?.putBoolean("chatter", chatter)?.putInt("finishers", finishers)?.putBoolean("ambience", ambience)?.putBoolean("voices", voices)?.putInt("textSpeed", textSpeed)?.putBoolean("english", english)?.putBoolean("readableFont", readableFont)
+            ?.putBoolean("mishapInfo", mishapInfo)?.putStringSet("mishapMuted", mishapMuted)
             ?.apply()
         apply()
     }
@@ -84,6 +90,9 @@ object Settings {
     fun setTips(v: Boolean) { tips = v; save() }
     fun setBlood(v: Boolean) { blood = v; save() }
     fun setChatter(v: Boolean) { chatter = v; save() }
+    /** Wieder einschalten heißt: alle erklären sich noch einmal. */
+    fun setMishapInfo(v: Boolean) { mishapInfo = v; if (v) mishapMuted = emptySet(); save() }
+    fun muteMishap(name: String) { mishapMuted = mishapMuted + name; save() }
     fun setFinishers(v: Int) { finishers = v.coerceIn(0, 2); save() }
     fun setAmbience(v: Boolean) { ambience = v; save() }
     fun setVoices(v: Boolean) { voices = v; save() }

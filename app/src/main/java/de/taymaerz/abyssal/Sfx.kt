@@ -9,6 +9,7 @@ import kotlin.math.exp
 object Sfx {
     enum class S { PRESS, TICK, TOCK, MARK, PORTAL, WHOOSH, BUILT, TRAPPED, GOB0, GOB1, GOB2, GOB3, GOB4, GOB5, NAR0, NAR1, NAR2, NAR3, SELECT, TAB, OPEN, CLOSE, PAGE, TOGGLE_ON, TOGGLE_OFF, POP, CLICK, DIG, SLAP, THUD, SPELL, HIT, DEATH, COIN, HORN, BLIP, BUILD, FANFARE, PICK, DROP, DENY, HEART, SPAWN, SOUL, STEP_IN, LEVEL, STREAK, BELL, DREAM, BOSS,
         ROOM, HATCH, FUSE, HERALD, BASE_HIT, BASE_DOWN, REPAIR, DAWN, DRIP, RUMBLE, WIND, CREAK, BATS, WAVE_CALL,
+        GOAT, CROAK, CAW, CHEESE, OINK, SNEEZE, PLUMPS, STRIKE,
     }
 
     var enabled = true
@@ -233,6 +234,22 @@ object Sfx {
             S.CREAK -> buf(0.7f).also { tone(it, 0f, 0.6f, 220f, 300f, 0.08f, 0, 4f); tone(it, 0.05f, 0.4f, 310f, 240f, 0.05f, 0, 5f) }
             // Ambiente: Fledermäuse schwirren
             S.BATS -> buf(0.6f).also { for ((i, f) in listOf(2400f, 2900f, 2100f, 3200f).withIndex()) tone(it, i * 0.1f, 0.06f, f, f * 1.1f, 0.06f, 0, 18f) }
+            // Zwischenfälle. Ziege: zitterndes Meckern
+            S.GOAT -> buf(0.75f).also { for (i in 0 until 9) tone(it, i * 0.07f, 0.06f, 520f - i * 12f, 470f - i * 12f, 0.24f, 0, 1.5f) }
+            // Frosch: zwei knarrende Quaker
+            S.CROAK -> buf(0.7f).also { for (q in 0..1) for (i in 0 until 6) tone(it, q * 0.34f + i * 0.035f, 0.03f, 150f + i * 22f, 170f + i * 22f, 0.3f, 0, 3f) }
+            // Elster: heiseres Schäckern
+            S.CAW -> buf(0.6f).also { for (i in 0 until 5) { tone(it, i * 0.1f, 0.06f, 1500f, 1050f, 0.16f, 0, 4f); tone(it, i * 0.1f, 0.05f, 0f, 0f, 0.12f, 2, 6f) } }
+            // Käse: rumpelt schneller und schneller
+            S.CHEESE -> buf(1.3f).also { var t = 0f; var g = 0.22f; while (t < 1.2f) { tone(it, t, 0.09f, 110f, 60f, 0.34f, 1, 5f); tone(it, t, 0.03f, 0f, 0f, 0.1f, 2, 14f); t += g; g *= 0.86f; if (g < 0.05f) g = 0.05f } }
+            // Schwein: Grunzen, dann Quieken
+            S.OINK -> buf(0.8f).also { for (i in 0 until 5) tone(it, i * 0.045f, 0.04f, 130f, 95f, 0.3f, 0, 2f); tone(it, 0.3f, 0.4f, 900f, 1900f, 0.18f, 0, 1.6f) }
+            // Niesen: ha … ha … TSCHI
+            S.SNEEZE -> buf(0.95f).also { tone(it, 0f, 0.14f, 300f, 380f, 0.14f, 1, 1f); tone(it, 0.24f, 0.16f, 360f, 480f, 0.18f, 1, 1f); tone(it, 0.52f, 0.36f, 0f, 0f, 0.5f, 2, 5f); tone(it, 0.52f, 0.2f, 700f, 240f, 0.22f, 0, 5f) }
+            // Plumpsklo: Knall und langes Blubbern
+            S.PLUMPS -> buf(1.3f).also { tone(it, 0f, 0.5f, 90f, 32f, 0.55f, 1, 3f); tone(it, 0f, 0.35f, 0f, 0f, 0.4f, 2, 5f); for (i in 0 until 8) tone(it, 0.45f + i * 0.09f, 0.07f, 120f + (i * 53 % 90), 260f, 0.2f, 1, 3f) }
+            // Streik: Trillerpfeife
+            S.STRIKE -> buf(0.9f).also { for (i in 0 until 22) tone(it, i * 0.035f, 0.033f, if (i % 2 == 0) 2300f else 2550f, 2400f, 0.13f, 0, 1f) }
             // Wellenbeginn: kurzes Signalhorn
             S.WAVE_CALL -> buf(0.55f).also { tone(it, 0f, 0.2f, 147f, 147f, 0.28f, 0, 2f); tone(it, 0.22f, 0.3f, 196f, 196f, 0.24f, 0, 2.5f) }
         }

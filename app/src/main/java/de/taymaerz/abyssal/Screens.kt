@@ -2867,6 +2867,7 @@ class Screens(private val a: MainActivity) {
 
             s.section(tr("Blut und Abgänge", "Blood and Exits"))
             toggle(Icon.CREATURE, tr("Sprechblasen", "Speech bubbles"), tr("Einheiten plaudern, fluchen und lallen.", "Units chat, curse and slur."), Settings.chatter) { Settings.setChatter(it) }
+            toggle(Icon.CREATURE, tr("Zwischenfälle erklären", "Explain mishaps"), tr("Ein kleines Fenster sagt, was Ziege, Frosch und Co. angerichtet haben. Aus: nur das Geräusch.", "A small window says what goat, frog and friends have done. Off: only the sound."), Settings.mishapInfo) { Settings.setMishapInfo(it) }
             toggle(Icon.SKULL, tr("Blut und Leichen", "Blood and corpses"), tr("Flecken und Gefallene auf dem Boden. Aus: In den Sequenzen fliegt Konfetti.", "Stains and the fallen on the ground. Off: confetti flies in the finishers."), Settings.blood) { Settings.setBlood(it) }
             s.para(tr("Finisher: Eigene Sequenz je Todesart, das Spiel hält solange an. Tippen überspringt.", "Finishers: a sequence of its own for each kind of death; the game pauses meanwhile. Tap to skip."), Pal.DIM, 12.5f)
             s.add(Ui.segmented(a, listOf(tr("Aus", "Off"), tr("Besondere", "Special"), tr("Jeder Tod", "Every death")), Settings.finishers) { Settings.setFinishers(it); refresh() }, 0f)

@@ -673,6 +673,12 @@ läuft als Gegner über (höchstens eine je Minute). Der Ausschank (`Pour`) hebt
 oder betörend. Davon hängen ab: eine kurze, einmalige Wirkung je Angreifer, dessen Sprüche und die Augen, die nachts aus dem Fels blinzeln
 (`Renderer.drawWatchers`).
 
+## Zwischenfälle
+
+`core/Mishaps.kt`: Nach vier Minuten und dann alle vier bis acht passiert eine von acht Albernheiten (Ziege, Frosch, Elster, Käse, Sau, Pfeffer, Plumpsklo,
+Wichtelstreik), nie in Partien gegen andere. `Caper` ist die Figur auf der Karte, `mishapNews` meldet der App, was sie mit Geräusch und
+Fenster erklärt (`UiOverlay.showMishap`). Abbestellte Fenster stehen in `Settings.mishapMuted`.
+
 ## Spielerprofil
 
 `core/Profile.kt`, gespeichert über `app/Profiles.kt`. Jeder Sieg bringt einen Punkt, drei von 30 Skills stehen zur Wahl

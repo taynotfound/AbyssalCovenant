@@ -25,6 +25,7 @@ import de.taymaerz.abyssal.core.grand
 import de.taymaerz.abyssal.core.springGrand
 import de.taymaerz.abyssal.core.wallPart
 import de.taymaerz.abyssal.core.TrapType
+import de.taymaerz.abyssal.core.tapMishap
 import kotlin.math.abs
 import kotlin.math.sin
 
@@ -508,6 +509,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
                 return
             }
         }
+        if (!Coop.guest) g.tapMishap(wx, wy)?.let { host.toast(it); buzz(HapticFeedbackConstants.LONG_PRESS); Sfx.play(Sfx.S.SLAP); return }
         g.puzzle?.let { p -> if (g.dist(p.x + 0.5f, p.y + 0.2f, wx, wy) < 0.8f) { host.openPuzzle(); return } }
         if (g.trinketTraderHere && g.trinketTraderSpot().let { (x, y) -> g.dist(x, y, wx, wy) < 0.75f }) { host.openTrinkets(); return }
         // Du steuerst den Helden: Jeder Tipp auf die Karte ist ein Befehl an ihn.

@@ -1583,6 +1583,8 @@ class Renderer {
         g.puzzle?.let { p -> drawables += (p.y + 0.9f) to { drawRiddleStone(c, p.x + 0.5f, p.y + 0.5f, time) } }
         if (g.trinketTraderHere) g.trinketTraderSpot().let { (x, y) -> drawables += y to { drawTrader(c, x, y, time) } }
         for (cp in corpses) drawables += cp.y to { drawCorpse(c, cp) }
+        g.caper?.let { m -> drawables += (m.y + 0.1f) to { drawCaper(c, m, time) } }
+        if (g.strike > 0f) for ((n, imp) in g.imps.withIndex()) if (n % 2 == 0 && !imp.held) drawables += (imp.y + 0.05f) to { blit(c, Sprites.get("ms_schild"), imp.x - 0.1f, imp.y - 0.75f - (if (sin(time * 7f + n) > 0f) 2 * P else 0f), 0.8f) }
         for (r in g.grandRuns) drawables += (r.y + 0.3f) to { drawGrandRun(c, r) }
         drawables.sortBy { it.first }
         drawables.forEach { it.second() }
@@ -2662,6 +2664,7 @@ class Renderer {
             // Schutzzauber: ein umlaufender Runenring
             for (n in 0 until 6) { val a = time * 2f + n * PI.toFloat() / 3f; pixel(c, x + cos(a) * 0.5f * scale, y + sin(a) * 0.35f * scale, Sprites.PALETTE[if (n % 2 == 0) 'B' else 'j']!!, 2) }
         }
+        if (cr.mind.frog > 0f) faceFrog(c, x, oy + Sprites.top(base) * P * scale, time) else if (cr.mind.dizzy > 0f) stars(c, x, oy + Sprites.top(base) * P * scale, time, 0.22f)
         cr.mind.emote?.let { drawEmote(c, it, ox, oy, Sprites.top(base) - hop.toInt() / 9, scale, time) }
         if ("#rot" !in frame) drawGear(c, cr, base, ox, oy, headDx, headDy, flip, scale, attacking)
         world?.let { drawRank(c, it, cr, ox, oy, scale, attacking) }
@@ -2822,6 +2825,7 @@ class Renderer {
         if ((seen?.flash ?: 0f) > 0f) flash(c, frame, flip, ox, oy)
         gag?.kind?.trick?.let { tr -> drawTrick(c, tr, gag.t, ox, oy, Sprites.top(base), flip) }
         if (h.mind.drunk > 0f) { stars(c, h.x, oy + Sprites.top(base) * P, time, 0.22f); drunkBubbles(c, h.x, h.y, time, 1f) }
+        if (h.mind.frog > 0f) faceFrog(c, h.x, oy + Sprites.top(base) * P, time)
         h.mind.emote?.let { drawEmote(c, it, ox, oy, Sprites.top(base), 1f, time) }
         if (nose) {
             // Grüner Mief um den Kopf
@@ -2962,6 +2966,28 @@ class Renderer {
         fill.color = k; for ((px, py) in mark) c.drawRect(snap(ox) + (px - 1) * P, snap(oy) + (py - 1) * P, snap(ox) + (px + 2) * P, snap(oy) + (py + 2) * P, fill)
         fill.color = Pal.GOLD; for ((px, py) in mark) c.drawRect(snap(ox) + px * P, snap(oy) + py * P, snap(ox) + (px + 1) * P, snap(oy) + (py + 1) * P, fill)
     }
+
+    /** Die Figur eines Zwischenfalls: rennt, hüpft, fliegt oder rollt. */
+    internal fun drawCaper(c: Canvas, m: de.taymaerz.abyssal.core.Caper, time: Float) {
+        val step = (time * 9f).toInt() % 2 == 0
+        val name = when (m.kind) {
+            de.taymaerz.abyssal.core.Mishap.ZIEGE -> "ms_ziege"; de.taymaerz.abyssal.core.Mishap.FROSCH -> "ms_frosch"
+            de.taymaerz.abyssal.core.Mishap.ELSTER -> "ms_elster"; de.taymaerz.abyssal.core.Mishap.SCHWEIN -> "ms_schwein"; else -> "ms_kaese"
+        }
+        shadow(c, m.x, m.y + 0.38f, 0.4f)
+        if (m.kind == de.taymaerz.abyssal.core.Mishap.KAESE) {
+            // Rollt in Vierteldrehungen, damit die Kunstpixel gerade bleiben
+            c.save(); c.rotate(m.facing * 90f * ((time * 8f).toInt() % 4), snap(m.x), snap(m.y)); blit(c, Sprites.get(name), m.x - 0.5f, m.y - 0.5f); c.restore()
+            return
+        }
+        val hop = when (m.kind) { de.taymaerz.abyssal.core.Mishap.FROSCH -> abs(sin(time * 7f)) * 0.6f; de.taymaerz.abyssal.core.Mishap.ELSTER -> 0.5f + sin(time * 5f) * 0.1f; else -> if (step) P else 0f }
+        unit(c, if (m.kind == de.taymaerz.abyssal.core.Mishap.FROSCH) (if (hop > 0.25f) "ms_frosch_a" else "ms_frosch") else if (step) name + "_a" else name, m.x, m.y + 0.42f - hop, m.facing < 0)
+        if (m.loot > 0f) for (n in 0 until 3) pixel(c, m.x + m.facing * 0.42f + (n - 1) * P, m.y - 0.02f - hop + (n % 2) * P, Pal.GOLD, 2)
+        if (m.kind == de.taymaerz.abyssal.core.Mishap.SCHWEIN) for (n in 0 until 4) pixel(c, m.x - m.facing * (0.5f + n * 0.16f), m.y + 0.36f + (n % 2) * P, 0x90FFE89A.toInt(), 2)
+    }
+
+    /** Der Frosch sitzt mitten im Gesicht. */
+    private fun faceFrog(c: Canvas, x: Float, top: Float, time: Float) = blit(c, Sprites.get("ms_frosch"), x - 0.3f, top - 0.14f + (if (sin(time * 8f) > 0f) P else 0f), 0.6f)
 
     private fun drawPoofs(c: Canvas) {
         for (p in poofs) {
