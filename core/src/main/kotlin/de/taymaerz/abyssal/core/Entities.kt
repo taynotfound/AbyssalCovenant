@@ -15,12 +15,17 @@ class Imp(var x: Float, var y: Float) {
 
 enum class CreatureState { AKTIV, FUSION, VERWUNDET, EXPEDITION }
 
-class Creature(val id: Int, val body: Body) {
+class Creature(val id: Int, val body: Body) : Bearer {
+    override var trinket: Trinket? = null
+    override var trinketTimer = 0f
+    override var trinketHits = 0
+    /** Klebt an Kaugummi oder riecht die Riesensocke: halbes Tempo, so lange. */
+    var gummed = 0f
     val aspects = mutableListOf<Aspect>()
     var trait: Trait? = null
-    var x = 0f
-    var y = 0f
-    var hp = body.stats.hp
+    override var x = 0f
+    override var y = 0f
+    override var hp = body.stats.hp
     var state = CreatureState.AKTIV
     var timer = 0f
     var cooldown = 0f
@@ -95,7 +100,7 @@ class Creature(val id: Int, val body: Body) {
     val maxHp: Float get() = (stats.hp + (craft?.itemHp ?: 0f) + (if (Aspect.HORNSCHAEDEL in aspects) 25f else 0f)) * (1f + gift(GiftKind.LEBEN)) * levelMult * hpMult * upHp * hybridHp * (mount?.trait?.hp ?: 1f)
     val armor: ArmorClass get() = if (Aspect.HORNSCHAEDEL in aspects) ArmorClass.SCHWER else stats.armor
     val speed: Float get() = (stats.speed + (if (Aspect.ASCHENSCHWINGEN in aspects) 0.6f else 0f)) * speedMult * upSpeed * (mount?.trait?.speed ?: 1f) *
-        (1f + gift(GiftKind.FLINK) + (craft?.itemSpd ?: 0f)).coerceAtLeast(0.3f)
+        (1f + gift(GiftKind.FLINK) + (craft?.itemSpd ?: 0f)).coerceAtLeast(0.3f) * trinketPace(this) * (if (gummed > 0f) 0.5f else 1f)
     val damageType: DamageType get() = when {
         Aspect.FLAMMENMAUL in aspects -> DamageType.FEUER
         Aspect.KETTENFAEUSTE in aspects -> DamageType.DUNKEL
@@ -131,8 +136,11 @@ class Creature(val id: Int, val body: Body) {
     val fighting: Boolean get() = state == CreatureState.AKTIV && !held
 }
 
-class Hero(val type: HeroType, var x: Float, var y: Float) {
-    var hp = type.stats.hp
+class Hero(val type: HeroType, override var x: Float, override var y: Float) : Bearer {
+    override var hp = type.stats.hp
+    override var trinket: Trinket? = null
+    override var trinketTimer = 0f
+    override var trinketHits = 0
     /** Gehört zum feindlichen Kult im PvP, nicht zur Lichtwacht. */
     var npc = false
     /** Wellenheld aus der Treppe eines Neutrums: Nummer des Kults, sonst -1. */

@@ -29,6 +29,8 @@ import de.taymaerz.abyssal.core.Imp
 import de.taymaerz.abyssal.core.RoomType
 import de.taymaerz.abyssal.core.ShipType
 import de.taymaerz.abyssal.core.Tile
+import de.taymaerz.abyssal.core.trinketTraderHere
+import de.taymaerz.abyssal.core.trinketTraderSpot
 import de.taymaerz.abyssal.core.structureMax
 import de.taymaerz.abyssal.core.DefenseKind
 import de.taymaerz.abyssal.core.TrapEffect
@@ -1280,6 +1282,7 @@ class Renderer {
         // Beleuchtete Ebene: Raumschmuck, Fallen, Tor, Gebäude
         drawProps(c, g, time, tx0, ty0, tx1, ty1)
         drawDigCracks(c, g)
+        if (Settings.blood) drawGore(c, g, tx0, ty0, tx1, ty1)
         drawGate(c, g)
         for (y in ty0..ty1) for (x in tx0..tx1) {
             val i = g.idx(x, y)
@@ -1357,12 +1360,16 @@ class Renderer {
         }
         for (hero in g.heroes) drawables += hero.y to { if (hero.gear != null && hero.gear != de.taymaerz.abyssal.core.SiegeGear.LEITER) drawSiegeEngine(c, hero, time) else if (hero.look != null) drawInvader(c, hero, time) else drawHero(c, hero, time) }
         for (w in g.wilds) if (w.alive) drawables += w.y to { drawWild(c, w, time) }
+        for (d in g.drops) if (g.visible(d.x.toInt(), d.y.toInt())) drawables += d.y to { drawDrop(c, d, time) }
+        if (g.trinketTraderHere) g.trinketTraderSpot().let { (x, y) -> drawables += y to { drawTrader(c, x, y, time) } }
         for (cp in corpses) drawables += cp.y to { drawCorpse(c, cp) }
         drawables.sortBy { it.first }
         drawables.forEach { it.second() }
         bmpPaint.colorFilter = null
         drawBattalions(c, g, time)
 
+        for (cr in g.creatures) if (cr.trinket != null && !cr.held && cr.state == CreatureState.AKTIV) drawWorn(c, cr.trinket!!, cr.x, cr.y - (if (cr.mount != null) 0.9f else 0.55f) - (if (cr.posted) 0.5f else 0f), time + cr.id)
+        for (h in g.heroes) if (h.trinket != null) drawWorn(c, h.trinket!!, h.x, h.y - 0.55f, time)
         drawPoofs(c)
         drawEffects(c, g, time)
         updateParticles(g, dt, time, tx0, ty0, tx1, ty1)
@@ -1464,10 +1471,7 @@ class Renderer {
     private var lastTraps: IntArray? = null
     private var unitTint = 1f
 
-    private fun heroSprite(t: HeroType) = when (t) {
-        HeroType.KNAPPE -> "knappe"; HeroType.BOGEN -> "bogen"; HeroType.SCHILDRITTER -> "schild"
-        HeroType.PRIESTERIN -> "priest"; HeroType.PALADIN -> "paladin"; HeroType.ALDRIC -> "aldric"
-    }
+    private fun heroSprite(t: HeroType) = heroSpriteName(t)
     /**
      * Einheiten-Bild je Körper. Neue Fraktions-Einheiten teilen sich die drei Grundkörper und werden
      * über die Palette ihrer Fraktion eingefärbt (Spielerfarbe): Bund natürlich, Asche hell, Stille dunkel.
@@ -2508,6 +2512,67 @@ class Renderer {
         }
     }
 
+    /** Flecken und Gefallene auf dem Boden; nach einer Weile bleiben nur Knochen, dann nichts. */
+    private fun drawGore(c: Canvas, g: Game, x0: Int, y0: Int, x1: Int, y1: Int) {
+        fun seen(x: Float, y: Float) = x.toInt() in x0..x1 && y.toInt() in y0..y1 && g.visible(x.toInt(), y.toInt())
+        for (s in g.stains) if (seen(s.x, s.y)) {
+            val cols = goreColors(s.gore, true); val old = g.totalTime - s.at
+            val n = (when (s.size) { 1 -> 4; 2 -> 9; else -> 20 } * (if (old > 60f) 0.5f else 1f)).toInt(); val r = s.size * 1.7f
+            for (k in 0 until n) {
+                val a = ((s.seed + k * 97) % 628) / 100f; val d = ((s.seed / 7 + k * 61) % 100) / 100f * r
+                pixel(c, s.x + cos(a) * d * P * 1.5f, s.y + sin(a) * d * P * 0.8f, cols[if (old > 20f) 2 else k % 3], if (s.size == 3 && k % 3 == 0) 2 else 1)
+            }
+        }
+        for (cp in g.corpses) if (seen(cp.x, cp.y)) {
+            val age = g.totalTime - cp.at
+            if (age < 1.2f) continue // solange läuft noch das Hinfallen
+            val name = cp.body?.let { bodySprite(it) } ?: heroSprite(cp.hero); val rot = if (cp.left) "#rotR" else "#rotL"; val y = cp.y + 0.45f
+            val cols = goreColors(cp.gore, true); val dir = if (cp.left) -1 else 1
+            when {
+                cp.cause == de.taymaerz.abyssal.core.Fatality.ASCHE || cp.gore == de.taymaerz.abyssal.core.Gore.HOLZ -> for (k in 0 until 26) {
+                    val a = (k * 53 % 100) / 100f - 0.5f; pixel(c, cp.x + a * 0.7f, y - (0.5f - abs(a)) * ((k * 31 % 100) / 100f) * 0.4f, if (cp.gore == de.taymaerz.abyssal.core.Gore.HOLZ) cols[k % 3] else if (k % 3 == 0) 0xFF9A9A9A.toInt() else 0xFF50484A.toInt(), 1 + k % 2)
+                }
+                age > 55f -> { // Nur noch Gebein
+                    for (k in 0 until 7) { fill.color = Sprites.PALETTE[if (k % 2 == 0) 'w' else 'l']!!; val bx = snap(cp.x - 0.35f + k * 0.1f); val by = snap(y - 0.05f - (k % 3) * 0.06f); c.drawRect(bx, by, bx + 3 * P, by + P, fill) }
+                    fill.color = Sprites.PALETTE['w']!!; val sx = snap(cp.x + dir * 0.35f); val sy = snap(y - 0.2f); c.drawRect(sx, sy, sx + 4 * P, sy + 3 * P, fill); pixel(c, sx + P, sy + P, Sprites.PALETTE['k']!!); pixel(c, sx + 3 * P, sy + P, Sprites.PALETTE['k']!!)
+                }
+                cp.cause == de.taymaerz.abyssal.core.Fatality.BRIEFMARKE -> { val b = Sprites.get(name); dst.set(snap(cp.x - 0.62f), snap(y - 0.2f), snap(cp.x + 0.62f), snap(y)); c.drawBitmap(b, null, dst, bmpPaint) }
+                cp.cause == de.taymaerz.abyssal.core.Fatality.KOPFLOS -> {
+                    unit(c, "$name#nohead$rot", cp.x, y, cp.left, 1f, bmpPaint); unit(c, "$name#headonly", cp.x + dir * 0.55f, y + 0.25f, cp.left, 1f, bmpPaint)
+                }
+                cp.cause == de.taymaerz.abyssal.core.Fatality.ZERRISSEN || cp.cause == de.taymaerz.abyssal.core.Fatality.TROMMELFELL -> {
+                    unit(c, "$name#nohead$rot", cp.x - 0.3f, y + 0.05f, cp.left, 0.8f, bmpPaint); unit(c, "$name#headonly", cp.x + 0.45f, y + 0.3f, !cp.left, 1f, bmpPaint)
+                }
+                cp.cause == de.taymaerz.abyssal.core.Fatality.EISWUERFEL && age < 25f -> { unit(c, "$name$rot#cool", cp.x, y, cp.left); for (k in 0 until 8) pixel(c, cp.x - 0.4f + k * 0.11f, y - 0.05f - (k * 7 % 5) * 0.07f, Sprites.PALETTE[if (k % 2 == 0) 'j' else 'W']!!) }
+                else -> {
+                    unit(c, "$name$rot", cp.x, y, cp.left, 1f, bmpPaint)
+                    if (cp.cause == de.taymaerz.abyssal.core.Fatality.NADELKISSEN || cp.cause == de.taymaerz.abyssal.core.Fatality.ANGENAGELT) for (k in 0..3) { fill.color = Sprites.PALETTE['T']!!; val ax = snap(cp.x - 0.3f + k * 0.18f); val ay = snap(y - 0.75f + (k % 2) * 0.12f); c.drawRect(ax, ay, ax + P, ay + 6 * P, fill); pixel(c, ax, ay - P, Sprites.PALETTE['W']!!) }
+                }
+            }
+        }
+    }
+
+    /** Ein Artefakt am Boden: hüpft, glänzt und will gefunden werden. */
+    private fun drawDrop(c: Canvas, d: de.taymaerz.abyssal.core.TrinketDrop, time: Float) {
+        val hop = (if (d.age < 0.6f) sin(d.age / 0.6f * PI.toFloat()) * 0.7f else abs(sin(time * 2.5f)) * 0.12f)
+        shadow(c, d.x, d.y + 0.35f, 0.2f)
+        blit(c, Sprites.get(trinketSpriteName(d.trinket)), d.x - 4 * P, d.y - 0.15f - hop)
+        if ((time * 1.3f) % 1f < 0.4f) bling(c, d.x + 3 * P, d.y - 0.15f - hop, false)
+    }
+
+    /** Getragenes Artefakt schwebt klein über der Schulter. */
+    private fun drawWorn(c: Canvas, t: de.taymaerz.abyssal.core.Trinket, x: Float, y: Float, time: Float) =
+        blit(c, Sprites.get(trinketSpriteName(t)), x + 0.22f, y - 0.35f + (if (sin(time * 3f) > 0f) P else 0f), 0.75f)
+
+    /** Der fahrende Artefaktehändler wippt neben seinem Teppich voller Ware. */
+    private fun drawTrader(c: Canvas, x: Float, y: Float, time: Float) {
+        fill.color = Sprites.PALETTE['r']!!; c.drawRect(snap(x - 0.6f), snap(y + 0.32f), snap(x + 0.6f), snap(y + 0.52f), fill)
+        fill.color = Sprites.PALETTE['U']!!; c.drawRect(snap(x - 0.6f), snap(y + 0.32f), snap(x + 0.6f), snap(y + 0.32f) + P, fill)
+        unit(c, "haendler_art", x, y + 0.42f - (if (sin(time * 3f) > 0.4f) P else 0f), false)
+        world?.trinketOffers?.forEachIndexed { k, t -> blit(c, Sprites.get(trinketSpriteName(t)), x - 0.58f + k * 0.3f, y + 0.28f, 0.6f) }
+        if ((time * 0.7f) % 1f < 0.3f) bling(c, x + 0.35f, y - 0.35f, true)
+    }
+
     private fun drawPoofs(c: Canvas) {
         for (p in poofs) {
             val f = (p.t / 0.45f * 4).toInt().coerceIn(0, 3)
@@ -3074,6 +3139,8 @@ internal fun mercSpriteName(name: String?): String? {
     val i = de.taymaerz.abyssal.core.Guild.HERO_NAMES.indexOfFirst { n -> n.split('|').any { it == name } }
     return if (i >= 0) "merc_$i".takeIf { Sprites.has(it) } else null
 }
+
+internal fun trinketSpriteName(t: de.taymaerz.abyssal.core.Trinket) = "tk_" + t.name.lowercase()
 
 /** Eigenes Bild eines Markt-Artefakts („art_kronjuwel“), sonst null. */
 internal fun artifactSpriteName(art: de.taymaerz.abyssal.core.Artifact): String? =

@@ -1,6 +1,8 @@
 package de.taymaerz.abyssal
 
 import de.taymaerz.abyssal.core.commandHero
+import de.taymaerz.abyssal.core.trinketTraderHere
+import de.taymaerz.abyssal.core.trinketTraderSpot
 import de.taymaerz.abyssal.core.placeWallLine
 import de.taymaerz.abyssal.core.tr
 import android.annotation.SuppressLint
@@ -36,6 +38,51 @@ sealed class Mode(private val labelFn: () -> String) {
 @SuppressLint("ViewConstructor")
 class GameView(context: Context, private val host: Host) : View(context) {
 
+    // ---------------------------------------------------------------- Abschluss-Sequenzen
+
+    private val stage = FinisherStage()
+    private var finish: de.taymaerz.abyssal.core.Finish? = null
+    private var finishTime = 0f
+    private var finishSounds = 0
+    private var sinceFinish = 99f
+    /** Läuft gerade eine Sequenz, die das Spiel anhält? Endkarten warten so lange. */
+    val finishing: Boolean get() = finish != null
+
+    /** Holt die nächste fällige Sequenz ab. Im Mehrspieler läuft sie klein in der Ecke, ohne die anderen warten zu lassen. */
+    private fun finisherTick(g: Game, dt: Float) {
+        sinceFinish += dt
+        val f = finish
+        if (f != null) {
+            if (blocked) return
+            finishTime += dt
+            val at = finishTime - FinisherStage.HIT
+            if (finishSounds == 0) { Sfx.play(Sfx.S.BOSS); finishSounds = 1 }
+            if (finishSounds == 1 && at >= 0f) { Sfx.play(Sfx.S.THUD); Sfx.play(Sfx.S.HIT, 0); finishSounds = 2; buzz(HapticFeedbackConstants.LONG_PRESS) }
+            if (finishSounds == 2 && at >= 1.1f) { Sfx.play(Sfx.S.DEATH); finishSounds = 3 }
+            if (finishTime > FinisherStage.LENGTH) { finish = null; sinceFinish = 0f }
+            return
+        }
+        val level = Settings.finishers
+        while (finish == null) {
+            val n = g.finishes.removeFirstOrNull() ?: break
+            // „Besondere Tode“: Anführer und dein Hauptheld immer, andere höchstens alle 15 Sekunden.
+            val show = when (level) { 0 -> false; 1 -> n.rank == 2 || (n.rank == 1 && sinceFinish > 15f); else -> true }
+            if (show) { finish = n; finishTime = 0f; finishSounds = 0 }
+        }
+    }
+
+    private fun drawFinisher(c: Canvas) {
+        val f = finish ?: return
+        val d = resources.displayMetrics.density
+        stage.heraldLook = renderer.heraldLook
+        val full = !Coop.active && !Pvp.active
+        val w = if (full) width * 0.94f else width * 0.42f
+        val h = w * FinisherStage.H / FinisherStage.W
+        val top = if (full) (height - h) / 2 else host.viewportTop() + 8 * d
+        val left = if (full) (width - w) / 2 else width - w - 8 * d
+        stage.draw(c, f, finishTime, RectF(left, top, left + w, top + h), full, Settings.blood, d)
+    }
+
     interface Host {
         val game: Game
         fun onFrame(dt: Float)
@@ -45,6 +92,8 @@ class GameView(context: Context, private val host: Host) : View(context) {
         fun highlightTiles(): List<Int>
         /** Öffnet das Menü eines Hauses (Werft, Markt, …); false, wenn es keins hat. */
         fun openBuilding(b: BuildingType): Boolean = false
+        /** Der Artefaktehändler wurde angetippt. */
+        fun openTrinkets() {}
         /** Wehrbau auf Feld [i]: Stufe, Leben, Ausbau. */
         fun openEngine(i: Int): Boolean = false
         /** Öffnet das Menü eines Raums (Fusionsaltar → Fusion); false, wenn es keins hat. */
@@ -57,6 +106,8 @@ class GameView(context: Context, private val host: Host) : View(context) {
     var lineAnchor = -1
     var speed = 1f
     var paused = false
+    /** Etwas liegt über dem Spielfeld: Sequenzen warten, bis man sie sieht. */
+    var blocked = false
     var showDanger = false
 
     val renderer = Renderer()
@@ -120,7 +171,9 @@ class GameView(context: Context, private val host: Host) : View(context) {
         val nowNs = System.nanoTime()
         val dt = if (lastFrame == 0L) 0f else ((nowNs - lastFrame) / 1e9f).coerceAtMost(0.1f)
         lastFrame = nowNs
-        val simDt = if (paused) 0f else dt * speed
+        finisherTick(g, dt)
+        val frozen = paused || (finish != null && !Coop.active && !Pvp.active)
+        val simDt = if (frozen) 0f else dt * speed
         g.update(simDt, System.currentTimeMillis())
         host.onFrame(dt)
         val time = fixedTime ?: ((nowNs - start) / 1e9f)
@@ -138,7 +191,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
         val shy = if (sh > 0.5f) ((Math.random() - 0.5) * 2 * sh).toFloat() else 0f
         val ox = -(camX - lcx * px) + shx; val oy = -(camY - lcy * px) + shy
         renderer.deferText = true
-        renderer.draw(lowCanvas!!, g, tile / px, lcx, lcy, lw, lh, time, if (paused) 0f else dt,
+        renderer.draw(lowCanvas!!, g, tile / px, lcx, lcy, lw, lh, time, if (frozen) 0f else dt,
             heldX, heldY, cursor, showDanger)
         canvas.drawColor(Pal.BG0)
         lowDst.set(ox, oy, ox + lw * px, oy + lh * px)
@@ -174,6 +227,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
                 }
             }
         }
+        drawFinisher(canvas)
         postInvalidateOnAnimation()
     }
 
@@ -211,6 +265,11 @@ class GameView(context: Context, private val host: Host) : View(context) {
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        // Tippen überspringt die Sequenz (den ersten Augenblick schützt vor versehentlichem Wegtippen).
+        if (finish != null && !Coop.active && !Pvp.active) {
+            if (e.actionMasked == MotionEvent.ACTION_DOWN && finishTime > 0.4f) finish = null.also { sinceFinish = 0f }
+            return true
+        }
         scaleDetector.onTouchEvent(e)
         val g = host.game
         when (e.actionMasked) {
@@ -426,6 +485,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
 
     private fun handTap(wx: Float, wy: Float, tx: Int, ty: Int) {
         val g = host.game
+        if (g.trinketTraderHere && g.trinketTraderSpot().let { (x, y) -> g.dist(x, y, wx, wy) < 0.75f }) { host.openTrinkets(); return }
         // Du steuerst den Helden: Jeder Tipp auf die Karte ist ein Befehl an ihn.
         if (!Coop.guest && !g.herald.auto && g.champion != null) {
             val e = g.commandHero(wx, wy)

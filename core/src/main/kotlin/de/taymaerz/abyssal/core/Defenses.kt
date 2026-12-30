@@ -94,7 +94,7 @@ internal fun Game.updateEngines(dt: Float) {
                 engineTimers[i] = 2.2f
                 val fire = lit(i)
                 effects += Effect(EffectKind.HIT, x, y, h.x, h.y, if (fire) 0xFFFF8030.toInt() else 0xFFB39A7C.toInt(), 0.3f)
-                hurtHero(h, 24f * towerMult * lvl * (if (fire) 1.25f else 1f), if (fire) DamageType.FEUER else DamageType.STICH)
+                blaming(Fatality.ANGENAGELT) { hurtHero(h, 24f * towerMult * lvl * (if (fire) 1.25f else 1f), if (fire) DamageType.FEUER else DamageType.STICH) }
                 // Der Bolzen fährt durch: wer dicht dahinter steht, bekommt den Rest ab.
                 heroes.firstOrNull { it !== h && dist(it.x, it.y, h.x, h.y) < 0.9f }?.let { hurtHero(it, 10f * towerMult * lvl, DamageType.STICH) }
             }
@@ -106,7 +106,7 @@ internal fun Game.updateEngines(dt: Float) {
                 effects += Effect(EffectKind.DEATH, h.x, h.y, 0f, 0f, 0xFF8E7660.toInt(), 0.5f, 0.8f)
                 for (o in heroes.toList()) if (dist(o.x, o.y, h.x, h.y) < 1.4f) {
                     o.stun = max(o.stun, 0.5f)
-                    hurtHero(o, 18f * towerMult * lvl, DamageType.WUCHT)
+                    blaming(Fatality.KEGELN) { hurtHero(o, 18f * towerMult * lvl, DamageType.WUCHT) }
                 }
             }
             Engine.PITCH -> if (engineTimers[i] <= 0f) {
@@ -118,7 +118,7 @@ internal fun Game.updateEngines(dt: Float) {
                 for (o in heroes.toList()) if (dist(o.x, o.y, x, y) <= 1.8f) {
                     o.slow = max(o.slow, 3f)
                     if (fire) { o.burn = max(o.burn, 4f); o.burnTick = 0f }
-                    hurtHero(o, 14f * towerMult * lvl * (if (fire) 2f else 1f), DamageType.FEUER)
+                    blaming(Fatality.BRATHUHN) { hurtHero(o, 14f * towerMult * lvl * (if (fire) 2f else 1f), DamageType.FEUER) }
                 }
             }
         }

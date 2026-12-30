@@ -57,6 +57,20 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     val gateY: Int get() = oy
 
     var rng = Random(seed)
+    /** Eigener Zufall für Artefakte und Flecken, damit sie den Lauf der übrigen Partie nicht verschieben. */
+    internal val looseRng = Random(seed * 31 + 7)
+
+    /** Leichen und Flecken: reine Zierde, nicht im Spielstand. */
+    val corpses = mutableListOf<Corpse>()
+    val stains = mutableListOf<Stain>()
+    /** Fällige Abschluss-Sequenzen; die Ansicht holt sie ab. */
+    val finishes = ArrayDeque<Finish>()
+    /** Wer an einem Tod gerade schuld ist, wenn es nicht nur die Schadensart ist. */
+    internal var blame: Fatality? = null
+
+    /** Artefakte am Boden und das Angebot des fahrenden Händlers (leer: er ist nicht da). */
+    val drops = mutableListOf<TrinketDrop>()
+    val trinketOffers = mutableListOf<Trinket>()
     /** Spiellänge und Schwierigkeit (bestimmen die Wellen; im Spielstand gesichert). */
     var length: GameLength = GameLength.KLASSISCH
         set(v) { field = v; wavesCache = null }
@@ -1602,9 +1616,9 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (a != null) {
             artifacts += a
             artifactsBought++
-            log(tr("Artefakt erworben: ${a.label} (${a.effect}).", "Artifact acquired: ${a.label} (${a.effect})."))
+            log(tr("Kleinod erworben: ${a.label} (${a.effect}).", "Curio acquired: ${a.label} (${a.effect})."))
             cards.addLast(Card(
-                tr("Artefakt: ${a.label}", "Artifact: ${a.label}"),
+                tr("Kleinod: ${a.label}", "Curio: ${a.label}"),
                 tr("${a.info}\n\nEs wirkt dauerhaft: ${a.effect}.", "${a.info}\n\nIt works permanently: ${a.effect}."),
                 CardKind.GOOD, "🏺",
             ))
@@ -1625,7 +1639,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     /** Verkauft ein Artefakt sofort zum Marktpreis – der Vorteil ist damit fort. */
     fun sellArtifact(a: Artifact): String? {
         marketLockedMessage()?.let { return it }
-        if (a !in artifacts) return tr("Dieses Artefakt liegt nicht im Berg.", "That artifact is not in the mountain.")
+        if (a !in artifacts) return tr("Dieses Kleinod liegt nicht im Berg.", "That curio is not in the mountain.")
         val price = Market.round5(Market.value(a, marketMood) * Market.INSTANT_SELL)
         artifacts -= a
         gold += price
@@ -1774,6 +1788,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (spyCooldown > 0f) spyCooldown = (spyCooldown - dt).coerceAtLeast(0f)
         if (streakTimer > 0f) { streakTimer -= dt; if (streakTimer <= 0f) streak = 0 }
         applyBoonStats()
+        updateGore()
+        updateTrinkets(dt)
         updateDay(dt)
         for (n in npcs) n.update(this, dt)
         for (v in villages) v.update(this, dt)
@@ -2220,6 +2236,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                 if (h.boss) cards.addLast(Card(tr("Bruder Aldric betritt den Berg", "Brother Aldric Enters the Mountain"), tr("Der Anführer der Lichtwacht selbst. Sein Lichtstoß heilt die Helden um ihn und versengt deine Kreaturen. Fällt er unter die Hälfte, schwört er Rache.", "The leader of the Lightwatch himself. His holy pulse heals the heroes around him and scorches your creatures. Below half health he swears vengeance."), CardKind.BAD, "👑"))
                 lichtwacht.recordSpawn(h.type)
                 heroes += h
+                maybeCarry(h)
                 equipSiege(h, siegeQueue, Faction.MENSCHEN, waveHpMult())
             }
             if (stairQueue.isNotEmpty()) {
@@ -2237,6 +2254,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                         h.maxHp = h.type.stats.hp * waveHpMult() * (if (bloodMoon) 1.25f else 1f)
                         h.hp = h.maxHp
                         lichtwacht.recordSpawn(h.type)
+                        maybeCarry(h)
                         heroes += h
                     }
                 }
@@ -2358,6 +2376,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         dwellersNewDay()
         worksNewDay()
         day++
+        trinketNewDay()
         dayEvents++
         dayTime = 0f
         // Langsamer Aufbau: Jeden Tag reparieren die Anhänger ein Stück der Basis.
@@ -2651,6 +2670,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (heroes.isEmpty()) {
             c.hp = min(c.maxHp, c.hp + 5f * dt)
             // Bataillone sammeln sich um ihren Bannerträger, sonst gemütlich umherstreifen
+            if (c.path.isEmpty()) dropTarget(c).takeIf { it >= 0 }?.let { c.path = bfsPath(idx(c.x.toInt(), c.y.toInt()), it) }
             if (c.path.isEmpty()) huntTarget(c).takeIf { it >= 0 }?.let { c.path = bfsPath(idx(c.x.toInt(), c.y.toInt()), it).take(8) }
             if (c.path.isEmpty()) battalionRallyPoint(c).takeIf { it >= 0 }?.let { c.path = bfsPath(idx(c.x.toInt(), c.y.toInt()), it).take(6) }
             if (c.path.isEmpty()) {
@@ -2782,8 +2802,12 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     internal fun hurtHero(h: Hero, amount: Float, type: DamageType) = damageHero(h, amount, type, null)
 
     private fun damageHero(h: Hero, amount: Float, type: DamageType, source: Creature?) {
-        val dmg = amount * DamageTable.factor(type, h.type.stats.armor) * biomeAt(h.x, h.y).damage(type)
+        val dmg = amount * DamageTable.factor(type, h.type.stats.armor) * biomeAt(h.x, h.y).damage(type) * trinketStrike(source, h)
+        if (dmg <= 0f) return
         h.hp -= dmg
+        if (dmg >= 5f && looseRng.nextInt(3) == 0) stain(h.x, h.y, Gore.of(h), 1)
+        if (source != null) trinketHit(source, h)
+        if (h.hp <= 0f && heroes.contains(h)) trinketSaves(h)
         lichtwacht.recordHit(tileOf(h.x, h.y), dmg)
         val color = type.color
         if (source != null) effects += Effect(EffectKind.HIT, source.x, source.y, h.x, h.y, color, 0.2f)
@@ -2794,6 +2818,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             lichtwacht.recordDeath(tileOf(h.x, h.y))
             lichtwacht.recordProgress(h.type, progressOf(h))
             heroes.remove(h)
+            fallenHero(h, type, source)
+            trinketFall(h, source)
             heroesSlain++
             battalionKill(source)
             craftLoot(source)
@@ -2842,8 +2868,13 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     internal fun damageCreature(c: Creature, amount: Float, type: DamageType, source: Hero?) {
         if (rng.nextFloat() < c.dodge) return
         val dmg = amount * (1f - (c.craft?.guard ?: 0f)) * DamageTable.factor(type, c.armor) * holyFactor(c, type) * defenseShield(c.x, c.y) * biomeAt(c.x, c.y).damage(type) * strategistShield(c) * battalionGuard(c) * dutyGuard(c) * (if (c.isHerald && herald.stone > 0f) 0.4f else 1f) * (if (onRoad(c.x, c.y)) 0.95f else 1f) / (1f + mods.creatureArmor) * (if (c.onWall) Defenses.WALL_COVER else 1f) * (if (c.posted && wallPart(c.post) == WallPart.HURDE) Walls.HURDE_COVER else 1f)
-        c.hp -= dmg
+        val force = trinketStrike(source, c)
+        if (force <= 0f) return
+        c.hp -= dmg * force
+        if (dmg >= 5f && looseRng.nextInt(3) == 0) stain(c.x, c.y, Gore.of(c.body), 1)
+        if (source != null) trinketHit(source, c)
         if (c.hp <= 0f && battalionUnbreakable(c)) c.hp = 1f
+        if (c.hp <= 0f) trinketSaves(c)
         if (c.hp <= 0f && c.isHerald) {
             val back = when {
                 herald.has(HeraldAbility.EISERN) && herald.ironWave != waveIndex -> { herald.ironWave = waveIndex; 0.25f }
@@ -2885,6 +2916,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             c.state = CreatureState.VERWUNDET
             c.timer = Balance.WOUNDED_SECONDS
             c.path = emptyList()
+            fallenCreature(c, type, source)
+            trinketFall(c, source)
             if (c.isHerald) {
                 herald.falls++
                 gameOver = true
@@ -2977,7 +3010,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             val tile = tileOf(h.x, h.y)
             if (tile != h.lastTile) { h.lastTile = tile; triggerTrap(h, tile) }
             if (h !in heroes) continue
-            val speed = stats.speed * (h.gear?.speed ?: 1f) * (if (h.slow > 0) 0.5f else 1f) * (if (h.enraged) 1.3f else 1f)
+            val speed = stats.speed * (h.gear?.speed ?: 1f) * (if (h.slow > 0) 0.5f else 1f) * (if (h.enraged) 1.3f else 1f) * trinketPace(h)
             if (h.confused > 0f) {
                 if (h.wanderTarget < 0 || !walkable(h.wanderTarget)) {
                     val opts = neighbors(tile % W, tile / W).map { idx(it.first, it.second) }.filter { walkable(it) }
@@ -3071,7 +3104,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (trapUses[i] <= 0) mapVersion++
         effects += Effect(EffectKind.SPELL, i % W + 0.5f, i / W + 0.5f, 0f, 0f, 0xFFFFA040.toInt(), 0.4f, 0.7f)
         val m = trapMult * t.power
-        when (t.effect) {
+        blaming(Fatality.of(t.effect)) { when (t.effect) {
             TrapEffect.SPIKES -> damageHero(h, 30f * m, DamageType.STICH, null)
             TrapEffect.SPARK -> { h.slow = 3f; damageHero(h, 8f * m, DamageType.FEUER, null) }
             TrapEffect.MIST -> { h.confused = 4f; h.wanderTarget = -1 }
@@ -3089,7 +3122,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                 } else damageHero(h, 2f * m, DamageType.HIEB, null)
             }
             TrapEffect.FROST -> { h.stun = max(h.stun, 1f); h.slow = max(h.slow, 4f); damageHero(h, 8f * m, DamageType.FROST, null) }
-        }
+        } }
     }
 
     /** Steht ein Feuerkorb oder Feuerbecken in Reichweite [r] von (x, y)? */

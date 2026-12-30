@@ -10,6 +10,10 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import de.taymaerz.abyssal.core.Artifact
+import de.taymaerz.abyssal.core.buyTrinket
+import de.taymaerz.abyssal.core.passTrinket
+import de.taymaerz.abyssal.core.sellTrinket
+import de.taymaerz.abyssal.core.trinketTraderHere
 import de.taymaerz.abyssal.core.CreatureDesign
 import de.taymaerz.abyssal.core.Crafted
 import de.taymaerz.abyssal.core.Species
@@ -531,17 +535,19 @@ class Screens(private val a: MainActivity) {
 
     /** Tipp auf den Reittierhort: eigener Reiter im Kreaturen-Menü. */
     fun openMounts() { creatureTab = 3; creatures() }
+    fun openTrinkets() { creatureTab = 5; creatures() }
 
     fun creatures() {
         open(Dock.CREATURES) { s ->
             s.header(Icon.CREATURE, tr("Kreaturen", "Creatures"), tr("${g.creatures.size} Kreaturen · ${g.food.toInt()} ${g.faction.food}", "${g.creatures.size} creatures · ${g.food.toInt()} ${g.faction.food}"))
-            s.setTabs(listOf(tr("Schar", "Horde"), tr("Fusion", "Fusion"), tr("Brut", "Brood"), tr("Reittiere", "Mounts"), tr("Aufwertung", "Upgrades")), creatureTab) { creatureTab = it; refresh(); s.scrollToTop() }
+            s.setTabs(listOf(tr("Schar", "Horde"), tr("Fusion", "Fusion"), tr("Brut", "Brood"), tr("Reittiere", "Mounts"), tr("Ausbau", "Upgrades"), tr("Artefakte", "Artefacts")), creatureTab) { creatureTab = it; refresh(); s.scrollToTop() }
             when (creatureTab) {
                 0 -> creatureList(s)
                 1 -> fusionHub(s)
                 2 -> brood(s)
                 3 -> mountSection(s)
-                else -> upgrades(s)
+                4 -> upgrades(s)
+                else -> trinketSection(s)
             }
         }
     }
@@ -686,6 +692,7 @@ class Screens(private val a: MainActivity) {
             val desc = buildString {
                 append(tr("${c.body.stats.role.label} · ${c.damageType.label} · Rüstung ${c.armor.label}", "${c.body.stats.role.label} · ${c.damageType.label} · armour ${c.armor.label}"))
                 c.mount?.let { append(tr("\nReitet: ${it.label} (${it.trait.info})", "\nRides: ${it.label} (${it.trait.info})")) }
+                c.trinket?.let { append(tr("\nArtefakt: ${it.label}", "\nArtefact: ${it.label}")) }
                 c.trait?.let { append(tr("\nMerkmal: ${it.label}", "\nTrait: ${it.label}")) }
                 append(tr("\nLeben ${c.hp.toInt()}/${c.maxHp.toInt()} · Angriff ${c.attack.toInt()} · Instabilität ${c.instability}/${g.binding}", "\nHealth ${c.hp.toInt()}/${c.maxHp.toInt()} · attack ${c.attack.toInt()} · instability ${c.instability}/${g.binding}"))
                 if (c.isHerald) append(tr("\nVorbote Stufe ${g.herald.level} · ${g.herald.abilities.joinToString(", ") { it.label }}", "\nHerald level ${g.herald.level} · ${g.herald.abilities.joinToString(", ") { it.label }}"))
@@ -775,6 +782,41 @@ class Screens(private val a: MainActivity) {
     }
 
     /** Reittierhort: die fünf Tiere des Volks, wie viele es gibt und wer sie reitet. */
+    private fun trinketPreview(t: de.taymaerz.abyssal.core.Trinket) = PreviewView(a) { c, w, h, _ ->
+        Px.halo(c, w / 2, h / 2, w * 0.5f, Renderer.withAlpha(t.color, 70)); val z = w * 0.62f
+        c.drawBitmap(Sprites.get(trinketSpriteName(t)), null, android.graphics.RectF((w - z) / 2, (h - z) / 2, (w + z) / 2, (h + z) / 2), android.graphics.Paint().apply { isFilterBitmap = false })
+    }
+
+    /** Wer das nächste gekaufte oder weitergereichte Artefakt bekommt (Nummer der Kreatur). */
+    private var trinketFor = -1
+
+    private fun trinketSection(s: Sheet) {
+        s.para(tr("Artefakte trägt man am Leib, und jedes tut etwas Absurdes. Fällt der Träger, liegt es am Boden, und die nächste Einheit hebt es auf – auch ein Gegner. Je Einheit eines. (Relikte weiht man, Kleinode liegen in der Markthalle.)",
+            "Artefacts are worn, and each does something absurd. When the bearer falls it lies on the ground and the next unit picks it up – even a foe. One per unit. (Relics are consecrated, curios lie in the Trade Hall.)"))
+        val units = g.creatures.filter { it.available && !it.allied }
+        val to = units.firstOrNull { it.id == trinketFor } ?: units.firstOrNull { it.trinket == null }
+        s.section(tr("Artefaktehändler", "Artefact Trader"))
+        if (Coop.guest) s.para(tr("Mit dem Händler verhandelt nur der Gastgeber.", "Only the host deals with the trader."), Pal.MUTED, 12.5f)
+        else if (!g.trinketTraderHere) s.para(tr("Er zieht durch die Stollen und kommt jeden dritten Tag vorbei.", "He wanders the tunnels and drops by every third day."), Pal.MUTED, 12.5f)
+        else {
+            s.para(tr("Er steht bis morgen neben dem Herzstein. ${g.gold.toInt()} Gold in der Kasse.", "He stands beside the Heartstone until tomorrow. ${g.gold.toInt()} gold in the coffers."), Pal.DIM, 12.5f)
+            for (t in g.trinketOffers.toList()) s.add(Ui.card(a, trinketPreview(t), t.label, t.info + (to?.let { tr("\nFür: ${it.name}", "\nFor: ${it.name}") } ?: ""), costs(gold = t.price),
+                enabled = to != null && g.gold >= t.price) { to?.let { act(g.buyTrinket(t, it), tr("${it.name} trägt: ${t.label}", "${it.name} wears: ${t.label}")) } })
+        }
+        if (Coop.guest) return
+        val worn = units.filter { it.trinket != null }
+        if (worn.isNotEmpty()) s.section(tr("Getragen", "Worn"))
+        for (c in worn) {
+            val t = c.trinket!!
+            s.add(Ui.card(a, trinketPreview(t), t.label, tr("Träger: ${c.name}\n${t.info}", "Bearer: ${c.name}\n${t.info}"), onClick = null))
+            if (to != null && to !== c) s.add(Ui.button(a, tr("An ${to.name} geben", "Give to ${to.name}"), primary = false) { act(g.passTrinket(c, to), tr("Weitergereicht.", "Handed over.")) })
+            if (g.trinketTraderHere) s.add(Ui.button(a, tr("Verkaufen: +${(t.price * de.taymaerz.abyssal.core.TrinketTrader.SELL).toInt()} Gold", "Sell: +${(t.price * de.taymaerz.abyssal.core.TrinketTrader.SELL).toInt()} gold"), primary = false) { act(g.sellTrinket(c), tr("Verkauft.", "Sold.")) })
+        }
+        s.section(tr("Wer bekommt das nächste?", "Who gets the next one?"))
+        for (c in units) s.add(Ui.card(a, creaturePreview(c), c.name, c.trinket?.let { tr("Trägt ${it.label} (wird getauscht)", "Wears ${it.label} (will be swapped)") } ?: tr("Hat noch keines", "Has none yet"),
+            state = if (c === to) stateChip(tr("gewählt", "chosen"), Pal.GOLD, fill = true) else null, highlighted = c === to) { trinketFor = c.id; refresh() })
+    }
+
     private fun mountSection(s: Sheet) {
         s.section(tr("Reittierhort", "Mount Brood"))
         val cap = g.mountCap()
@@ -1567,16 +1609,16 @@ class Screens(private val a: MainActivity) {
         open(null) { s ->
             s.header(
                 Icon.RELIC, tr("Markthalle", "Trade Hall"),
-                tr("Artefakte ${g.artifacts.size}/${Artifact.entries.size} · ${g.gold.toInt()} Gold · Tag ${g.day}",
-                    "Artifacts ${g.artifacts.size}/${Artifact.entries.size} · ${g.gold.toInt()} gold · day ${g.day}"),
+                tr("Kleinode ${g.artifacts.size}/${Artifact.entries.size} · ${g.gold.toInt()} Gold · Tag ${g.day}",
+                    "Curios ${g.artifacts.size}/${Artifact.entries.size} · ${g.gold.toInt()} gold · day ${g.day}"),
             )
             val locked = g.marketLockedMessage()
             if (locked != null) {
                 s.para(locked, Pal.EMBER, 13.5f)
-                s.para(tr("Dann hängen hier jeden Tag Artefakte und Söldner fremder Kulte aus, und Sammler schreiben dir Angebote in die Post. Artefakte sammelst du über den ganzen Spielstand.", "From then on artifacts and mercenaries of foreign cults hang here every day, and collectors write you offers. You collect artifacts across the whole run."), Pal.DIM, 12.5f)
+                s.para(tr("Dann hängen hier jeden Tag Kleinode und Söldner fremder Kulte aus, und Sammler schreiben dir Angebote in die Post. Kleinode sammelst du über den ganzen Spielstand.", "From then on curios and mercenaries of foreign cults hang here every day, and collectors write you offers. You collect curios across the whole run."), Pal.DIM, 12.5f)
                 return@open
             }
-            s.para(tr("Der Marktplatz anderer Kulte: links das Brett mit den Angeboten des Tages, in der Post Angebote an dich. Artefakte bleiben und wirken dauerhaft – verkaufst du eines, ist der Vorteil fort.", "The marketplace of other cults: the board holds today's offers, the mail holds offers to you. Artifacts stay and work permanently – sell one and the benefit is gone."), Pal.DIM, 12.5f)
+            s.para(tr("Der Marktplatz anderer Kulte: links das Brett mit den Angeboten des Tages, in der Post Angebote an dich. Kleinode bleiben und wirken dauerhaft – verkaufst du eines, ist der Vorteil fort.", "The marketplace of other cults: the board holds today's offers, the mail holds offers to you. Curios stay and work permanently – sell one and the benefit is gone."), Pal.DIM, 12.5f)
             s.setTabs(
                 listOf(tr("Markt", "Market"), tr("Gesuche", "Orders"), tr("Sammlung", "Collection"), tr("Post", "Mail") + " (${g.marketOffers.size})"),
                 marketTab,
@@ -1617,7 +1659,7 @@ class Screens(private val a: MainActivity) {
                 ) { act(g.buyListing(l), tr("Angeworben: ${l.label}", "Hired: ${l.label}")) })
             }
         }
-        s.para(tr("Das Brett wechselt jeden Tag und die Preise schwanken. Wer ein bestimmtes Artefakt will, stellt unter Gesuche ein Gesuch mit eigenem Preis.", "The board changes daily and prices move. If you want a particular artifact, place an order with your own price under Orders."), Pal.MUTED, 12f)
+        s.para(tr("Das Brett wechselt jeden Tag und die Preise schwanken. Wer ein bestimmtes Kleinod will, stellt unter Gesuche ein Gesuch mit eigenem Preis.", "The board changes daily and prices move. If you want a particular curio, place an order with your own price under Orders."), Pal.MUTED, 12f)
     }
 
     private fun marketOrders(s: Sheet) {
@@ -1641,7 +1683,7 @@ class Screens(private val a: MainActivity) {
             orderMarkup = markups[it]; refresh()
         })
         s.para(tr("Ein niedriger Preis wird selten erfüllt, ein hoher fast immer. Sofort kaufen geht nur am Brett.", "A low price is rarely met, a high one almost always. Buying instantly only works on the board."), Pal.MUTED, 12f)
-        s.section(tr("Fehlende Artefakte", "Missing artifacts"))
+        s.section(tr("Fehlende Kleinode", "Missing curios"))
         val missing = Artifact.entries.filter { it !in g.artifacts }.sortedWith(compareBy({ it.rarity.ordinal }, { it.value }))
         if (missing.isEmpty()) s.para(tr("Die Sammlung ist vollständig. Respekt.", "The collection is complete. Respect."), Pal.GOOD, 13f)
         for (art in missing) {
@@ -1661,7 +1703,7 @@ class Screens(private val a: MainActivity) {
     private fun marketCollection(s: Sheet) {
         val owned = g.artifacts.sortedWith(compareByDescending<Artifact> { it.rarity.ordinal }.thenByDescending { it.value })
         s.para(tr("Alles, was im Berg liegt, wirkt dauerhaft – ${owned.size}/${Artifact.entries.size} gesammelt. Ein Verkauf bringt ${(Market.INSTANT_SELL * 100).toInt()} % des Marktwerts und kostet den Vorteil.", "Everything in the mountain works permanently – ${owned.size}/${Artifact.entries.size} collected. A sale brings ${(Market.INSTANT_SELL * 100).toInt()} % of the market value and costs you the benefit."), Pal.DIM, 12.5f)
-        if (owned.isEmpty()) s.para(tr("Noch kein Artefakt. Brett und Post sind der schnellste Weg zum ersten.", "No artifact yet. The board and the mail are the fastest way to the first one."), Pal.MUTED, 12.5f)
+        if (owned.isEmpty()) s.para(tr("Noch kein Kleinod. Brett und Post sind der schnellste Weg zum ersten.", "No curio yet. The board and the mail are the fastest way to the first one."), Pal.MUTED, 12.5f)
         for (art in owned) {
             val price = (Market.value(art, g.marketMood) * Market.INSTANT_SELL).toInt()
             s.add(Ui.card(
@@ -1698,8 +1740,8 @@ class Screens(private val a: MainActivity) {
                 val value = Market.value(art, g.marketMood).toInt()
                 s.add(Ui.card(
                     a, iconPreview(Icon.GOLD, null, Pal.GOLD), tr("${o.who} will ${art.label}", "${o.who} wants ${art.label}"),
-                    tr("Bietet ${o.price.toInt()} Gold (Marktwert $value). Das Artefakt verlässt dafür die Sammlung. Gültig bis Tag ${o.day}.",
-                        "Offers ${o.price.toInt()} gold (market value $value). The artifact leaves the collection for it. Valid until day ${o.day}."),
+                    tr("Bietet ${o.price.toInt()} Gold (Marktwert $value). Das Kleinod verlässt dafür die Sammlung. Gültig bis Tag ${o.day}.",
+                        "Offers ${o.price.toInt()} gold (market value $value). The curio leaves the collection for it. Valid until day ${o.day}."),
                     state = smallButton(tr("Ablehnen", "Decline")) { g.declineOffer(o); refresh() },
                     highlighted = o.price > value,
                 ) { act(g.acceptOffer(o), tr("Verkauft: ${art.label}", "Sold: ${art.label}")) })
@@ -1741,8 +1783,8 @@ class Screens(private val a: MainActivity) {
             item(
                 Icon.RELIC, tr("Markthalle", "Trade Hall"),
                 if (g.marketOpen)
-                    tr("Artefakte ${g.artifacts.size}/${Artifact.entries.size} · ${g.marketOffers.size} Angebote in der Post · ${g.marketOrders.size} Gesuche",
-                        "Artifacts ${g.artifacts.size}/${Artifact.entries.size} · ${g.marketOffers.size} offers in the mail · ${g.marketOrders.size} orders")
+                    tr("Kleinode ${g.artifacts.size}/${Artifact.entries.size} · ${g.marketOffers.size} Angebote in der Post · ${g.marketOrders.size} Gesuche",
+                        "Curios ${g.artifacts.size}/${Artifact.entries.size} · ${g.marketOffers.size} offers in the mail · ${g.marketOrders.size} orders")
                 else tr("Öffnet nach der ersten geschlagenen Welle.", "Opens after the first wave is beaten."),
                 state = if (g.marketOpen && g.marketOffers.isNotEmpty()) stateChip("${g.marketOffers.size}", Pal.GOLD, fill = true) else null,
             ) { market() }
@@ -2365,6 +2407,11 @@ class Screens(private val a: MainActivity) {
             toggle(Icon.HAMMER, tr("Vibration", "Vibration"), tr("Kurzes Rütteln bei Tippen, Graben und Greifen.", "A short buzz when tapping, digging and grabbing."), Settings.haptics) { Settings.setHaptics(it) }
             toggle(Icon.FIRE, tr("Bildschirmwackeln", "Screen shake"), tr("Einschläge und Herztreffer lassen die Höhle beben.", "Impacts and heart hits make the cave shake."), Settings.shake) { Settings.setShake(it) }
             toggle(Icon.MUSHROOM, tr("Höhlenpartikel", "Cave particles"), tr("Staub, Sporen, Funken und Nebel.", "Dust, spores, sparks and mist."), Settings.particles) { Settings.setParticles(it) }
+
+            s.section(tr("Blut und Abgänge", "Blood and Exits"))
+            toggle(Icon.SKULL, tr("Blut und Leichen", "Blood and corpses"), tr("Flecken und Gefallene auf dem Boden. Aus: In den Sequenzen fliegt Konfetti.", "Stains and the fallen on the ground. Off: confetti flies in the finishers."), Settings.blood) { Settings.setBlood(it) }
+            s.para(tr("Finisher: Eigene Sequenz je Todesart, das Spiel hält solange an. Tippen überspringt.", "Finishers: a sequence of its own for each kind of death; the game pauses meanwhile. Tap to skip."), Pal.DIM, 12.5f)
+            s.add(Ui.segmented(a, listOf(tr("Aus", "Off"), tr("Besondere", "Special"), tr("Jeder Tod", "Every death")), Settings.finishers) { Settings.setFinishers(it); refresh() }, 0f)
 
             s.section("Grubba")
             toggle(Icon.CANDLE, tr("Tipps", "Tips"), tr("Grubba meldet sich mit Ratschlägen. Ziele erklärt er immer.", "Grubba chimes in with advice. He always explains goals."), Settings.tips) { Settings.setTips(it) }

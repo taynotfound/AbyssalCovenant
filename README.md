@@ -6,6 +6,9 @@ Dungeon-Management mit schwarzem Humor und kosmischem Grusel: Du führst einen K
 gräbst Hallen, verschmilzt Goblins mit Dämonen-Aspekten und hältst acht Wellen der Lichtwacht vom Herzstein fern.
 Umgesetzt nach dem Game-Konzept-Dokument, inzwischen als spielbare Alpha zum Weitergeben.
 
+Neu: zehn Schadensarten mit Nebenwirkungen, getragene **Artefakte** mit absurden Fähigkeiten samt fahrendem Händler
+(fallen beim Tod zu Boden, die nächste Einheit hebt sie auf), eine eigene **Finisher-Sequenz** für jede Todesart, Blut und Leichen (abschaltbar).
+
 ## Screenshots
 
 Echte Renderings der Spielansicht, ohne Gerät erzeugt vom Robolectric-Test

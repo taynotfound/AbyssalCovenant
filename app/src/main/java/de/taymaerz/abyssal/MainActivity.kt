@@ -213,6 +213,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     }
 
     fun refreshPause() {
+        gameView.blocked = appPaused || sheet != null || !inGame || storyOpen
         gameView.paused = userPaused || appPaused || sheet != null || !inGame || storyOpen || updatePopup != null || villageWar != null || feedbackPopup != null
     }
 
@@ -471,7 +472,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         if (Pvp.inMatch && (game.victory || game.matchWinner >= 0)) Pvp.report(game)
         if (Coop.guest) g.cards.clear()
         // Karten der Simulation verteilen
-        while (g.cards.isNotEmpty() && !storyOpen && inGame) {
+        while (g.cards.isNotEmpty() && !storyOpen && inGame && !gameView.finishing) {
             val card = g.cards.removeFirst()
             when (card.kind) {
                 CardKind.STORY -> showStory(card)
@@ -655,6 +656,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         screens.works(b)
         return true
     }
+    override fun openTrinkets() = screens.openTrinkets()
     override fun openEngine(i: Int): Boolean { screens.engine(i); return true }
     override fun openRoom(r: de.taymaerz.abyssal.core.RoomType): Boolean {
         if (r == de.taymaerz.abyssal.core.RoomType.REITTIERHORT) { screens.openMounts(); return true }

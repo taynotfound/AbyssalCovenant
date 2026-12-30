@@ -65,6 +65,7 @@ object SaveGame {
         o.put("designs", org.json.JSONArray(g.designs.map { it.toJson() }))
         // Ein laufender Feldzug wird nicht gesichert: Beim Laden stehen seine Kreaturen wieder daheim.
         g.sortie?.let { r -> o.put("sortie", JSONArray(r.members.map { it.id })) }
+        o.put("trinkets", g.trinketsJson())
         o.put("creatures", JSONArray(g.creatures.map { c ->
             JSONObject().apply {
                 put("id", c.id); put("body", c.body.name)
@@ -77,6 +78,7 @@ object SaveGame {
                 put("hybrid", c.hybrid?.name ?: "")
                 put("hybridHp", c.hybridHp.toDouble()); put("hybridDamage", c.hybridDamage.toDouble())
                 c.mercName?.let { put("merc", it) }
+                c.trinket?.let { put("trinket", it.name) }
                 c.craft?.let { put("craft", it.toJson()) }
             }
         }))
@@ -262,6 +264,7 @@ object SaveGame {
                 c.herald = co.optBoolean("herald", false)
                 c.mercName = co.optString("merc", "").ifEmpty { null }
                 c.hybrid = co.optString("hybrid", "").takeIf { it.isNotEmpty() }?.let { n -> runCatching { Body.valueOf(n) }.getOrNull() }
+                c.trinket = Trinket.byName(co.optString("trinket", ""))
                 c.hybridHp = co.optDouble("hybridHp", 1.0).toFloat()
                 c.hybridDamage = co.optDouble("hybridDamage", 1.0).toFloat()
                 c.craft = co.optJSONObject("craft")?.let { Crafted.read(it) }
@@ -362,6 +365,7 @@ object SaveGame {
         g.mountTimer = o.optDouble("mountTimer", 0.0).toFloat()
         g.readMounts(o.optJSONArray("mounts")?.takeIf { it.length() <= MAX_LIST })
         g.readWilds(o.optJSONArray("wilds")?.takeIf { it.length() <= MAX_LIST })
+        g.readTrinkets(o.optJSONObject("trinkets"), dx, dy)
         g.readWorks(o.optJSONObject("works"))
         g.designs.clear()
         o.optJSONArray("designs")?.let { a -> for (i in 0 until count(a)) CreatureDesign.fromJson(a.getJSONObject(i))?.let { g.designs += it } }
