@@ -95,6 +95,16 @@ class VictoryTest {
         assertTrue(Surface.COST_GOLD < Balance.ECONOMY_GOAL)
     }
 
+    /** Der höchste Tagespreis mit vollem Aufschlag bleibt unter dem Goldziel, sonst ließe sich nicht darauf sparen. */
+    @Test
+    fun mercenaryHeroesAndArtifactsAreAffordableBeforeTheEconomyVictory() {
+        assertTrue(Guild.HERO_GOLD < Balance.ECONOMY_GOAL)
+        for (a in Artifact.entries) {
+            val top = Market.round5(Market.value(a, 1.14f) * 1.25f)
+            assertTrue(top < Balance.ECONOMY_GOAL, "${a.name}: $top")
+        }
+    }
+
     @Test
     fun onlyTheFirstVictoryCounts() {
         val g = game(305)

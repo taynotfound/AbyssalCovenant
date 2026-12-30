@@ -113,15 +113,15 @@ enum class Artifact(
 
     // ---------- Mythisch ----------
     ACHTES_SIEGEL(
-        "Das Achte Siegel|The Eighth Seal", Rarity.MYTHISCH, 2100, Mods(work = 0.15f, creatureDamage = 0.10f),
+        "Das Achte Siegel|The Eighth Seal", Rarity.MYTHISCH, 1250, Mods(work = 0.15f, creatureDamage = 0.10f),
         "Die Lichtwacht kennt sieben Siegel. Auf diesem steht eine Acht, und niemand weiß, was sie hält.|The Lightwatch knows seven seals. This one has an eight, and nobody knows what it holds.",
     ),
     SCHLAEFERKRONE(
-        "Krone des Schläfers|Crown of the Sleeper", Rarity.MYTHISCH, 2300, Mods(gold = 0.20f, followerCap = 5),
+        "Krone des Schläfers|Crown of the Sleeper", Rarity.MYTHISCH, 1320, Mods(gold = 0.20f, followerCap = 5),
         "Zu groß für jeden Kopf in der Halle, und doch passt sie genau.|Too large for any head in the hall, and yet it fits exactly.",
     ),
     TRAUM(
-        "Ysh'goraths Traum|Ysh'gorath's Dream", Rarity.MYTHISCH, 2500, Mods(creatureDamage = 0.20f, fear = 0.08f),
+        "Ysh'goraths Traum|Ysh'gorath's Dream", Rarity.MYTHISCH, 1390, Mods(creatureDamage = 0.20f, fear = 0.08f),
         "Kein Gegenstand, sondern ein Gedanke, der sich in die Hand legt und dort bleibt.|Not an object, but a thought that lays itself in your hand and stays there.",
     );
 
