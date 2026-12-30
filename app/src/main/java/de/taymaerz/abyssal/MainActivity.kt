@@ -956,7 +956,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
                 "${t.basaltPerTile} Basalt" + (if (t.goldPerTile > 0) " + ${t.goldPerTile} Gold" else "") + tr(" je Feld · $n/$MIN_ROOM_TILES Felder", " per tile · $n/$MIN_ROOM_TILES tiles") + if (n >= MIN_ROOM_TILES) " ✓" else ""
             } ?: tr("Entfernt Raumfelder, ohne Erstattung", "Removes room tiles, no refund")
             is Mode.Build -> "${m.type.basalt} Basalt" + (if (m.type.gold > 0) " · ${m.type.gold} Gold" else "") + " · ${m.type.info}"
-            is Mode.Trap -> "${m.type.basalt} Basalt · ${m.type.uses} " + tr("Ladungen", "charges") + " · ${m.type.info}"
+            is Mode.Trap -> "${m.type.basalt} Basalt · ${m.type.uses} " + (if (m.type.uses == 1) tr("Ladung", "charge") else tr("Ladungen", "charges")) + " · ${m.type.info}"
             is Mode.Cast -> tr("${m.spell.essence} Essenz · ${m.spell.info(game.spellMight(m.spell))}", "${m.spell.essence} essence · ${m.spell.info(game.spellMight(m.spell))}")
             Mode.Demolish -> tr("Entfernt Bauten und Fallen", "Removes buildings and traps")
             Mode.Hand -> ""

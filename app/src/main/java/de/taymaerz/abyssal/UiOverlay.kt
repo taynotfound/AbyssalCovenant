@@ -100,6 +100,8 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
 
     // Layout-Ergebnisse
     var hudBottom = 0f; private set
+    /** Unterkante der Kopfzeile samt Lebensleiste des Endgegners: Ab hier beginnen Meldungen. */
+    private var newsTop = 0f
     var dockTop = 0f; private set
     private val dockRects = Dock.entries.map { RectF() }
     private val speedRect = RectF(); private val menuRect = RectF(); private val objRect = RectF(); private val moodRect = RectF()
@@ -146,10 +148,10 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
     private fun drawCombo(c: Canvas, g: Game, w: Float) {
         val n = g.combo
         if (n != comboSeen) { if (n > comboSeen) comboAt = time; comboSeen = n }
-        if (n < 5) return
+        if (n < 5 || mishap != null) return
         val pop = 1f + 0.35f * (1f - ((time - comboAt) / 0.18f).coerceIn(0f, 1f))
         val col = when { n >= 120 -> Pal.DANGER; n >= 50 -> Color.parseColor("#FF9A40"); n >= 25 -> Pal.GOLD; else -> Pal.TEXT }
-        val x = w - dp(14f); val y = hudBottom + dp(8f) + banners.size * dp(52f) + dp(34f)
+        val x = w - dp(14f); val y = newsTop + dp(8f) + banners.size * dp(52f) + dp(34f)
         fun out(s: String, yy: Float, size: Float, color: Int) {
             for ((dx, dy) in OUTLINE) text(c, s, x + dx * dp(1.5f), yy + dy * dp(1.5f), size, Color.BLACK, bold = true, align = Paint.Align.RIGHT)
             text(c, s, x, yy, size, color, bold = true, align = Paint.Align.RIGHT)
@@ -173,7 +175,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         val textW = (w - dp(32f) - 3 * inner - art).toInt().coerceAtLeast(10)
         tp.textSize = 12.5f * d * Pal.textScale; tp.typeface = Pal.SANS; tp.color = Pal.TEXT
         val body = StaticLayout.Builder.obtain(m.info, 0, m.info.length, tp, textW).setLineSpacing(0f, 1.08f).build()
-        val top = hudBottom + dp(8f) + banners.size * dp(52f); val btnH = dp(34f)
+        val top = newsTop + dp(8f) + banners.size * dp(52f); val btnH = dp(34f)
         val h = inner + dp(20f) + body.height + dp(10f) + btnH + inner
         mishapRect.set(dp(16f), top, w - dp(16f), top + h)
         Px.frame(c, mishapRect, Pal.PANEL, Pal.GOLD)
@@ -409,7 +411,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
             c.drawRect(inner.left, inner.top, inner.left + inner.width() * (boss.hp / boss.maxHp).coerceIn(0f, 1f), inner.bottom, fill)
             text(c, if (boss.enraged) tr("BRUDER ALDRIC · RACHESCHWUR", "BROTHER ALDRIC · VENGEANCE") else tr("BRUDER ALDRIC", "BROTHER ALDRIC"), w / 2, r.top + dp(12f), 10.5f, Pal.GOLD, bold = true, align = Paint.Align.CENTER)
         }
-        hudBottom = h
+        hudBottom = h; newsTop = if (boss != null) h + dp(34f) else h
     }
 
     private fun rate(v: Float): String = if (kotlin.math.abs(v) < 0.05f) "±0/s" else (if (v > 0) "+" else "−") + String.format("%.1f/s", kotlin.math.abs(v))
@@ -455,7 +457,12 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
     // ---------------------------------------------------------------- über der Leiste
 
     private fun drawModeChip(c: Canvas, w: Float, bottom: Float): Float {
-        val h = dp(48f)
+        // Die Erklärung darf bis zu drei Zeilen lang sein, dann wächst die Leiste mit.
+        val room = (w - dp(20f) - dp(92f) - dp(56f)).coerceAtLeast(dp(60f))
+        val about = host.modeInfo()
+        tp.textSize = 11f * d * Pal.textScale; tp.typeface = Pal.SANS; tp.color = Pal.DIM
+        val info = StaticLayout.Builder.obtain(about, 0, about.length, tp, room.toInt()).setMaxLines(3).setEllipsize(TextUtils.TruncateAt.END).build()
+        val h = kotlin.math.max(dp(48f), dp(28f) + info.height + dp(6f))
         modeRect.set(dp(10f), bottom - h, w - dp(10f), bottom)
         pill(c, modeRect, Color.parseColor("#382F28"), Color.parseColor("#231D18"), Pal.BORDER_HI, dp(14f))
         val icon = when (val m = host.mode) {
@@ -468,16 +475,17 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
             Mode.Hand -> Icon.HAND
         }
         Icons.draw(c, icon, modeRect.left + dp(24f), modeRect.centerY(), dp(24f))
-        modeDoneRect.set(modeRect.right - dp(92f), modeRect.top + dp(7f), modeRect.right - dp(7f), modeRect.bottom - dp(7f))
+        modeDoneRect.set(modeRect.right - dp(92f), modeRect.centerY() - dp(17f), modeRect.right - dp(7f), modeRect.centerY() + dp(17f))
         tp.textSize = 13.5f * d * Pal.textScale; tp.typeface = Pal.SANS_BOLD
-        val title = TextUtils.ellipsize(host.mode.label, tp, modeDoneRect.left - modeRect.left - dp(56f), TextUtils.TruncateAt.END).toString()
-        text(c, title, modeRect.left + dp(46f), modeRect.centerY() - dp(2f), 13.5f, Pal.TEXT, bold = true)
-        tp.textSize = 11f * d * Pal.textScale; tp.typeface = Pal.SANS
-        val info = TextUtils.ellipsize(host.modeInfo(), tp, modeDoneRect.left - modeRect.left - dp(56f), TextUtils.TruncateAt.END).toString()
-        text(c, info, modeRect.left + dp(46f), modeRect.centerY() + dp(13f), 11f, Pal.DIM)
+        val name = host.mode.label
+        val sp = 13.5f * (room / tp.measureText(name)).coerceIn(0.72f, 1f)
+        tp.textSize = sp * d * Pal.textScale
+        text(c, TextUtils.ellipsize(name, tp, room, TextUtils.TruncateAt.END).toString(), modeRect.left + dp(46f), modeRect.top + dp(20f), sp, Pal.TEXT, bold = true)
+        tp.textSize = 11f * d * Pal.textScale; tp.typeface = Pal.SANS; tp.color = Pal.DIM
+        c.save(); c.translate(modeRect.left + dp(46f), modeRect.top + dp(26f)); info.draw(c); c.restore()
         Px.frame(c, modeDoneRect, brass, brassEdge)
         Icons.draw(c, Icon.CHECK, modeDoneRect.left + dp(18f), modeDoneRect.centerY(), dp(16f), Color.parseColor("#2A1406"))
-        text(c, "Fertig", modeDoneRect.left + dp(30f), modeDoneRect.centerY() + dp(5f), 13f, Color.parseColor("#2A1406"), bold = true)
+        text(c, tr("Fertig", "Done"), modeDoneRect.left + dp(30f), modeDoneRect.centerY() + dp(5f), 13f, Color.parseColor("#2A1406"), bold = true)
         return modeRect.top
     }
 
@@ -702,7 +710,9 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
     private fun drawBanners(c: Canvas, w: Float) {
         val now = System.currentTimeMillis()
         banners.removeAll { now - it.born > 4200 }
-        var y = hudBottom + dp(8f)
+        var y = newsTop + dp(8f)
+        // Neben den Etagenkarten, nicht darüber
+        val left = if (floorMaps.bounds.isEmpty) dp(16f) else kotlin.math.max(dp(16f), floorMaps.bounds.right + dp(6f))
         for (b in banners) {
             val age = (now - b.born) / 1000f
             val inT = min(1f, age / 0.25f)
@@ -710,7 +720,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
             val a = (255 * (1f - outT)).toInt().coerceIn(0, 255)
             val h = dp(46f)
             val off = (1f - inT) * -dp(24f)
-            b.rect.set(dp(16f), y + off, w - dp(16f), y + off + h)
+            b.rect.set(left, y + off, w - dp(16f), y + off + h)
             val accent = when (b.card.kind) {
                 CardKind.GOOD -> Pal.GOOD
                 CardKind.BAD -> Pal.DANGER

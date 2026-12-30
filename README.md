@@ -1497,6 +1497,7 @@ Zufallstests: `MonkeyTest` (Kern) und `ScreenMonkeyTest` (Menüs und Karte, ohne
 kurze feste Auswahl; `MONKEY_SECONDS=60 MONKEY_SEED=5000` sucht länger in neuen Partien.
 `LanguageTest` geht alle Menüs auf einem kleinen Handy mit größerer Schrift durch: keine falsche Sprache, kein abgeschnittener Text
 (`LANG_FONT=1.3 LANG_SECONDS=60` sucht länger mit großer Schrift).
+`DrawnTextTest` liest mit, was direkt auf die Leinwand gezeichnet wird (Leisten, Meldungen, Titelbild): Sprache, Überlappung, Bildschirmrand.
 
 Kotlin, natives Android ohne Fremdbibliotheken, Darstellung über einen eigenen Canvas-View.
 
