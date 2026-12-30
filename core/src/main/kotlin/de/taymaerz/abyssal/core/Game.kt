@@ -2903,6 +2903,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             lichtwacht.recordProgress(h.type, progressOf(h))
             heroes.remove(h)
             fallenHero(h, type, source)
+            witnessDeath(h)
             trinketFall(h, source)
             heroesSlain++
             adopt(h)

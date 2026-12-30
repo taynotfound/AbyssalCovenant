@@ -46,6 +46,7 @@ import de.taymaerz.abyssal.core.DefenseKind
 import de.taymaerz.abyssal.core.TrapEffect
 import de.taymaerz.abyssal.core.TrapType
 import de.taymaerz.abyssal.core.diggable
+import de.taymaerz.abyssal.core.tone
 import java.util.IdentityHashMap
 import kotlin.math.PI
 import kotlin.math.abs
@@ -1115,6 +1116,34 @@ class Renderer {
         }
     }
 
+    /**
+     * Nachts blinzelt etwas aus dem Fels neben den Gängen. Kommt jemand auf drei Felder heran, ist es weg:
+     * die Ahnung zählt, nicht der Anblick (docs/stil.md).
+     */
+    internal fun drawWatchers(c: Canvas, g: Game, time: Float, tx0: Int, ty0: Int, tx1: Int, ty1: Int): Int {
+        var seen = 0
+        for (y in max(1, ty0)..min(g.H - 2, ty1)) for (x in max(1, tx0)..min(g.W - 2, tx1)) {
+            val i = g.idx(x, y)
+            if (g.tiles[i] != Tile.ROCK || !g.visible(x, y)) continue
+            val t = time / 6f + (i * 37 % 100) / 100f; val phase = t - floor(t)
+            if ((i * 7919 + t.toInt() * 104729 and 0x7fffffff) % 41 != 0 || phase > 0.75f) continue
+            if (listOf(i - 1, i + 1, i - g.W, i + g.W).none { g.tiles[it] == Tile.FLOOR }) continue
+            if (g.creatures.any { abs(it.x - x) < 3.5f && abs(it.y - y) < 3.5f } || g.heroes.any { abs(it.x - x) < 3.5f && abs(it.y - y) < 3.5f }) continue
+            seen++
+            if (phase % 0.25f > 0.225f) continue
+            val left = x + 0.5f - 4 * P; val top = y + 0.45f
+            when (g.faction.tone) {
+                de.taymaerz.abyssal.core.Tone.NIEDLICH -> for (e in 0..1) { pixel(c, left + e * 5 * P, top, 0xFFFFFFFF.toInt(), 3); pixel(c, left + (e * 5 + 1) * P, top + P, 0xFF140C0A.toInt(), 2) }
+                // Drei, und nicht auf einer Höhe: Ein Gesicht soll es gerade nicht ergeben.
+                de.taymaerz.abyssal.core.Tone.KOSMISCH -> { pixel(c, left, top, 0xFF8CE8D8.toInt(), 2); pixel(c, left + 4 * P, top - 3 * P, 0xFF8CE8D8.toInt()); pixel(c, left + 6 * P, top + 2 * P, 0xFF8CE8D8.toInt(), 2) }
+                de.taymaerz.abyssal.core.Tone.ANZIEHEND -> for (e in 0..1) { pixel(c, left + e * 5 * P, top, 0xFFFF7AA8.toInt(), 2); pixel(c, left + (e * 5 + 2) * P, top, 0xFFFF7AA8.toInt()) }
+                de.taymaerz.abyssal.core.Tone.VERTRAUT -> for (e in 0..1) pixel(c, left + e * 4 * P, top, 0xFFFFE45A.toInt(), 1)
+                de.taymaerz.abyssal.core.Tone.GRAUSAM -> for (e in 0..1) { pixel(c, left + e * 5 * P, top, 0xFFD8483A.toInt(), 2); pixel(c, left + e * 6 * P, top - P, 0xFFD8483A.toInt()) }
+            }
+        }
+        return seen
+    }
+
     /** Pflöcke oder Krokodil im Graben, dazu die Erde, die schon drinliegt. */
     private fun drawMoatWork(c: Canvas, g: Game, x: Int, y: Int, i: Int, time: Float) {
         val ox = x.toFloat(); val oy = y.toFloat(); val k = Sprites.PALETTE['k']!!
@@ -1507,6 +1536,7 @@ class Renderer {
         c.translate(-camX, -camY)
         c.scale(tile, tile)
         drawEmissive(c, g, time, tx0, ty0, tx1, ty1)
+        if (g.isNight) drawWatchers(c, g, time, tx0, ty0, tx1, ty1)
         drawHeart(c, g, time)
         drawDigMarks(c, g, time)
         if (showDanger) drawDanger(c, g)

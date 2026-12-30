@@ -9,6 +9,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
+import de.taymaerz.abyssal.core.tone
 import de.taymaerz.abyssal.core.Alliance
 import de.taymaerz.abyssal.core.Tribute
 import de.taymaerz.abyssal.core.WinRule
@@ -2990,7 +2991,7 @@ class Screens(private val a: MainActivity) {
                 val units = rosterOf(f)
                 s.add(Ui.card(
                     a, factionPreview(f), f.label,
-                    f.motto + "\n" + f.systemInfo + "\n\n" +
+                    f.motto + "\n" + f.systemInfo + "\n" + f.tone.label + ": " + f.tone.info + "\n\n" +
                         tr("Nahrung: ${f.food} · Falle: ${factionTrapOf(f).label}\n${f.hand}", "Food: ${f.food} · trap: ${factionTrapOf(f).label}\n${f.hand}") + "\n" +
                         tr("Einheiten: " + units.joinToString { it.label }, "Units: " + units.joinToString { it.label }),
                     state = stateChip(f.system, f.accent),
@@ -3029,6 +3030,7 @@ class Screens(private val a: MainActivity) {
             s.add(Ui.column(a).apply { addView(factionPreview(f, wide = true), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(76f))) }, 4f)
             s.para(f.story, Pal.TEXT, 15f)
             s.para(f.systemInfo, Pal.DIM, 13f)
+            s.para(f.tone.label + ": " + f.tone.info, Pal.DIM, 13f)
             s.add(Ui.button(a, tr("Mit diesem Volk beginnen", "Begin with this people")) {
                 val err = g.chooseFaction(f)
                 if (err != null) a.toast(err) else { Sfx.play(Sfx.S.FANFARE); a.sheet?.close(); a.enterGame() }
@@ -3044,6 +3046,7 @@ class Screens(private val a: MainActivity) {
             s.header(Icon.SWORD, f.label, f.system)
             s.para(f.motto, Pal.TEXT, 14f)
             s.para(f.systemInfo, Pal.DIM, 13f)
+            s.para(f.tone.label + ": " + f.tone.info, Pal.DIM, 13f)
             s.section(tr("Wie alles begann", "How it all began"))
             s.para(f.story, Pal.TEXT, 14f)
             s.section(tr("Eigene Zahlen", "Your numbers"))

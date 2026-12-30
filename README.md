@@ -667,6 +667,12 @@ ein Stück. Haupthelden, Verbündete und Laborgeschöpfe tragen nichts aus der S
 läuft als Gegner über (höchstens eine je Minute). Der Ausschank (`Pour`) hebt die Laune und macht im gleichen Maß betrunken
 (Tempo und Schlagfolge ×0,3). Fässer machen Angreifer betrunken. Heimliche Paare: Fällt einer, gerät der andere in Blutrage.
 
+## Tonlagen
+
+`core/Tones.kt`, Regeln und Quellen in [docs/stil.md](docs/stil.md): Jedes Volk ist niedlich, grausam, kosmisch, unheimlich vertraut
+oder betörend. Davon hängen ab: eine kurze, einmalige Wirkung je Angreifer, dessen Sprüche und die Augen, die nachts aus dem Fels blinzeln
+(`Renderer.drawWatchers`).
+
 ## Spielerprofil
 
 `core/Profile.kt`, gespeichert über `app/Profiles.kt`. Jeder Sieg bringt einen Punkt, drei von 30 Skills stehen zur Wahl

@@ -23,6 +23,8 @@ class Mind {
     var rage = 0f
     /** Ein Held hat schon aus deinem Fass getrunken oder es verschmäht. */
     internal var tasted = false
+    /** Ein Held hat den Eindruck deines Volks ([Tone]) schon hinter sich. */
+    internal var moved = false
     val haste: Float get() = (if (drunk > 0f) Moods.DRUNK else 1f) * (if (rage > 0f) 1.3f else 1f)
 }
 
@@ -188,6 +190,7 @@ internal fun Game.updateMoods(dt: Float) {
         if (moodRng.nextFloat() < (if (h.boss) 0.25f else 0.67f)) { h.mind.drunk = if (h.boss) 10f else 35f; h.mind.feel(Emote.RAUSCH, Moods.DRUNK_TALK.random(moodRng)) }
         else h.mind.feel(null, "Nicht im Dienst!|Not on duty!")
     }
+    updateTone()
     moodTimer += dt
     if (moodTimer < 1f) return
     moodTimer -= 1f
