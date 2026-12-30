@@ -83,8 +83,20 @@ class UpdaterTest {
     @Test
     fun notesHideTheMachineLine() {
         val notes = Updater.cleanNotes("Automatischer Build von abc.\nversionCode: 142\nNeue Fraktionen!")
-        assertTrue(notes.contains("Automatischer Build"))
-        assertTrue(notes.contains("Neue Fraktionen!"))
-        assertTrue(!notes.contains("versionCode"))
+        assertEquals("Neue Fraktionen!", notes)
+        assertEquals("• Ziegen\n• Käse", Updater.cleanNotes("- Ziegen\n- Käse\n\nversionCode: 7"))
+    }
+
+    @Test
+    fun theSameBuildKeepsTheRicherNotes() {
+        val json = list(release("Kurz.\\nversionCode: 142"), release("Eine lange Liste mit Neuem.\\nversionCode: 142"), release("versionCode: 142"))
+        assertEquals("Eine lange Liste mit Neuem.", Updater.findRelease(json, 100)?.notes)
+    }
+
+    @Test
+    fun starsBecomeColourInsteadOfText() {
+        val t = Ui.marked("Ein **Loch** und **zwei** Treppen") as android.text.Spanned
+        assertEquals("Ein Loch und zwei Treppen", t.toString()); assertEquals(2, t.getSpans(0, t.length, android.text.style.ForegroundColorSpan::class.java).size)
+        assertEquals("2 ** 3", Ui.marked("2 ** 3").toString())
     }
 }

@@ -54,6 +54,8 @@ android {
     // Robolectric braucht die Assets (Schriften) und Ressourcen der App.
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        // Testklassen laufen auf mehreren Kernen nebeneinander.
+        unitTests.all { it.maxParallelForks = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 3) }
     }
 }
 

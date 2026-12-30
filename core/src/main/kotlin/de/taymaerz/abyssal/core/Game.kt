@@ -2425,7 +2425,9 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         story?.let { (title, text) -> cards.addLast(Card(title, text, if (waveIndex >= waveCount) CardKind.MAJOR else CardKind.STORY)) }
         heartHp = min(heartMax, heartHp + 150f)
         addDream(30f)
-        if (waveIndex >= waveCount) { if (inAfterlife) afterlifeVerdict() else win(WinKind.SURVIVE) }
+        // Die Kopien können fallen, bevor drüben fertig gekämpft ist.
+        if (inAfterlife && widerpart?.heart == 0f) win(WinKind.AFTERLIFE)
+        else if (waveIndex >= waveCount) { if (inAfterlife) afterlifeVerdict() else win(WinKind.SURVIVE) }
         if (!victory && !gameOver) offerReward()
         clampResources()
     }
@@ -2763,7 +2765,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     // ---------- Kreaturen ----------
 
     private fun updateCreatures(dt: Float) {
-        for (c in creatures) {
+        // Kopie: Ein Schlag kann neue Kreaturen bringen, etwa einen adoptierten Menschen im Pfotenreich.
+        for (c in creatures.toList()) {
             when (c.state) {
                 CreatureState.FUSION -> {
                     c.timer -= dt

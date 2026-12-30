@@ -75,4 +75,12 @@ class AfterlifeTest {
         assertTrue(r[Difficulty.NORMAL]!! in 6..22, "$r"); assertTrue(r[Difficulty.LEICHT]!! <= r[Difficulty.NORMAL]!!)
         assertTrue(rounds(Difficulty.NORMAL, 0f) >= 24); assertTrue(rounds(Difficulty.SCHWER, 3f) < 20); assertTrue(rounds(Difficulty.ALPTRAUM, 4f) < 20)
     }
+
+    /** Fallen alle Kopien, bevor drüben fertig gekämpft ist, zählt das Ende trotzdem sofort. */
+    @Test
+    fun winningEarlyInTheRoundStillEndsIt() {
+        val g = game(); val w = g.meetWiderpart()!!; repeat(12) { g.spawnCreature(Body.ROTZAHN) }
+        w.heart = 2f; g.startWave(); g.echoes.clear(); g.heroes.clear(); g.finishWave()
+        assertEquals(0f, w.heart); assertTrue(g.victory); assertEquals(WinKind.AFTERLIFE, g.winKind)
+    }
 }

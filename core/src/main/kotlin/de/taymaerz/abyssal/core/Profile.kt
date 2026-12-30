@@ -83,6 +83,7 @@ class MatchStats {
     internal var lossEvents = 0
     internal var spellEvents = 0
     private val seen = HashMap<Stat, Int>()
+    private val COUNTED = listOf(Stat.GEBAEUDE, Stat.RAEUME, Stat.FALLEN, Stat.AUSGEBRUETET, Stat.FUSIONEN, Stat.BEKEHRT, Stat.SPIONE, Stat.VERLUSTE, Stat.ZAUBER)
     private var lastGold = -1f
     private var goldRest = 0f
 
@@ -100,6 +101,8 @@ class MatchStats {
         values[Stat.KOMBO.ordinal] = g.bestCombo; values[Stat.SERIE.ordinal] = g.bestStreak; values[Stat.TAGE.ordinal] = g.day
         values[Stat.MINUTEN.ordinal] = (g.totalTime / 60f).toInt()
     }
+    /** Nach dem Laden: Was beim Wiederaufbau der Partie schon gezählt wurde, ist nichts Neues. */
+    internal fun prime(g: Game) { val kept = values.copyOf(); lastGold = g.gold; tally(g); for (s in COUNTED) values[s.ordinal] = kept[s.ordinal]; values[Stat.GOLD.ordinal] = kept[Stat.GOLD.ordinal] }
     fun toJson(): JSONObject = JSONObject().apply { putStats(this, values); put("recorded", recorded) }
     internal fun read(o: JSONObject?) { o ?: return; readStats(o, values); recorded = o.optBoolean("recorded") }
 }

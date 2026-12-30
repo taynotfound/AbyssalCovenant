@@ -119,7 +119,7 @@ object SaveGame {
         o.put("commandmentDay", g.commandmentDay); o.put("renown", g.renown)
         o.put("objectiveIndex", g.objectiveIndex); o.put("tilesDug", g.tilesDug)
         o.put("handUses", g.handUses); o.put("expeditionsSent", g.expeditionsSent)
-        o.put("followerTimer", g.followerTimer.toDouble())
+        o.put("followerTimer", g.followerTimer.toDouble()); o.put("playTime", g.totalTime.toDouble())
         o.put("lwDanger", JSONArray(g.lichtwacht.danger.map { (it * 100).toInt() }))
         o.put("lwWeights", JSONArray(g.lichtwacht.weights.map { it.toDouble() }))
         o.put("lwWaves", g.lichtwacht.wavesLearned)
@@ -322,6 +322,9 @@ object SaveGame {
         o.optJSONArray("commandments")?.let { a ->
             for (i in 0 until count(a)) runCatching { Commandment.valueOf(a.getString(i)) }.getOrNull()?.let { g.commandments += it }
         }
+        g.followerTimer = o.optDouble("followerTimer", 0.0).toFloat()
+        // Ältere Spielstände kennen nur die Minuten aus der Statistik.
+        g.totalTime = o.optDouble("playTime", 60.0 * (o.optJSONObject("stats")?.optInt(Stat.MINUTEN.name) ?: 0)).toFloat()
         g.commandmentDay = o.optInt("commandmentDay", 0); g.renown = o.optInt("renown", 0)
         g.objectiveIndex = o.optInt("objectiveIndex", 0).coerceAtLeast(0); g.tilesDug = o.optInt("tilesDug", 0)
         g.handUses = o.optInt("handUses", 0); g.expeditionsSent = o.optInt("expeditionsSent", 0)
@@ -421,6 +424,7 @@ object SaveGame {
             g.creatures.filter { it.id in set && it.state == CreatureState.EXPEDITION }.forEach { it.state = CreatureState.AKTIV; it.x = g.heartX + 0.5f; it.y = g.heartY - 1.5f }
         }
         g.creatures.filter { it.state == CreatureState.AKTIV }.forEach { it.hp = it.maxHp }
+        g.stats.prime(g)
         g.mapVersion++
         // Kreaturen, die mitten im Kampf verwundet wurden, warten wieder ihre 30 s ab.
         return g to o.getLong("savedAt")

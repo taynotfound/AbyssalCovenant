@@ -71,6 +71,8 @@ jobs:
           make_latest: false
           files: abyssal-covenant-poc.apk
           body: |
+            **Neu:** ${{ github.event.head_commit.message }}
+
             Automatischer Build von ${{ github.sha }}.
             versionCode: ${{ steps.vc.outputs.code }}
             APK auf dem Handy herunterladen und installieren (Installation aus unbekannten Quellen erlauben).

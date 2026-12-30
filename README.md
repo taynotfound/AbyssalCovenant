@@ -1492,6 +1492,9 @@ Für schnelles Testen gibt es im Menü ☰ „Schnelle Expeditionen“ (2 h → 
 
 ## Technik
 
+Zufallstests: `MonkeyTest` (Kern) und `ScreenMonkeyTest` (Menüs und Karte, ohne Netz) spielen mit zufälligen Eingaben. Normal läuft eine
+kurze feste Auswahl; `MONKEY_SECONDS=60 MONKEY_SEED=5000` sucht länger in neuen Partien.
+
 Kotlin, natives Android ohne Fremdbibliotheken, Darstellung über einen eigenen Canvas-View.
 
 - `core/` – reine Kotlin-Simulation, kennt keine Grafik (Konzept: „Simulation und Darstellung getrennt“).

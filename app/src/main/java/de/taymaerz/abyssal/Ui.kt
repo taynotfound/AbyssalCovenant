@@ -50,8 +50,22 @@ object Ui {
     fun panelBg(ctx: Context, radius: Float = 14f, top: Int = Pal.PANEL, bottom: Int = Pal.PANEL2, border: Int = Pal.BORDER, strokeDp: Float = 1.2f): android.graphics.drawable.Drawable =
         PixelFrameDrawable(top, border, thin = radius < 10f)
 
+    private val MARK = Regex("\\*\\*(.+?)\\*\\*")
+
+    /** `**Wort**` wird golden hervorgehoben statt mit Sternchen gezeigt. */
+    fun marked(s: CharSequence): CharSequence {
+        if ("**" !in s) return s
+        val out = android.text.SpannableStringBuilder(); var from = 0
+        for (m in MARK.findAll(s)) {
+            out.append(s.subSequence(from, m.range.first)); val at = out.length
+            out.append(m.groupValues[1]); out.setSpan(android.text.style.ForegroundColorSpan(Pal.GOLD), at, out.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            from = m.range.last + 1
+        }
+        return out.append(s.subSequence(from, s.length))
+    }
+
     fun text(ctx: Context, s: CharSequence, sp: Float = 14f, color: Int = Pal.TEXT, bold: Boolean = false, serif: Boolean = false) = TextView(ctx).apply {
-        text = s
+        text = marked(s)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, if (serif) sp else sp * Pal.textScale)
         setTextColor(color)
         typeface = when { serif -> Pal.SERIF; bold -> Pal.SANS_BOLD; else -> Pal.SANS }

@@ -173,7 +173,7 @@ internal fun Game.updateGuild(dt: Float) {
 internal fun Game.updateSortie(dt: Float) {
     val r = sortie ?: return
     for (c in r.members.filter { it.hp <= 0f }) {
-        c.state = CreatureState.VERWUNDET
+        c.state = CreatureState.VERWUNDET; c.hp = 0f
         c.timer = Balance.WOUNDED_SECONDS
         c.injuredUntilMs = 0L
         c.x = heartX + 0.5f; c.y = heartY - 1.5f

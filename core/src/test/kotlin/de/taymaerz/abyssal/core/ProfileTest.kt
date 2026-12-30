@@ -67,4 +67,13 @@ class ProfileTest {
         for (w in WaveReward.entries) { val h = Game(4); h.gold = 10f; h.rewardChoices = listOf(w); val m = h.mods; assertNull(h.chooseReward(w)); assertEquals(w.lasting, h.mods != m, w.name)
             if (w.lasting) assertEquals(h.mods, SaveGame.load(SaveGame.save(h, now)).first.mods, w.name) }
     }
+
+    /** Laden zählt nichts doppelt und vergisst die Spielzeit nicht. */
+    @Test
+    fun loadingKeepsStatisticsAsTheyWere() {
+        var g = Game(3); g.chooseFaction(Faction.UNTOTE); repeat(3) { g.spawnCreature(g.broodBody) }; g.totalTime = 754f; g.stats.tally(g)
+        val hatched = g.stats[Stat.AUSGEBRUETET]; assertTrue(hatched >= 3)
+        repeat(3) { g = SaveGame.load(SaveGame.save(g, 1L)).first; g.stats.tally(g); assertEquals(hatched, g.stats[Stat.AUSGEBRUETET]); assertEquals(12, g.stats[Stat.MINUTEN]); assertEquals(754f, g.totalTime) }
+        g.spawnCreature(g.broodBody); g.stats.tally(g); assertEquals(hatched + 1, g.stats[Stat.AUSGEBRUETET])
+    }
 }

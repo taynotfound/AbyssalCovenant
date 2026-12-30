@@ -49,8 +49,10 @@ object Updater {
             val version = MARKER.find(body)?.groupValues?.get(1)?.toIntOrNull() ?: continue
             if (version <= installed) continue
             val apk = apkUrl(o) ?: continue
-            if (best == null || version > best.versionCode) {
-                best = Release(version, cleanNotes(body), apk, o.optString("html_url", PAGE))
+            // Eine benannte Version und „latest“ können derselbe Build sein: Dann gilt die ausführlichere Beschreibung.
+            val notes = cleanNotes(body)
+            if (best == null || version > best.versionCode || version == best.versionCode && notes.length > best.notes.length) {
+                best = Release(version, notes, apk, o.optString("html_url", PAGE))
             }
         }
         return best
@@ -67,9 +69,14 @@ object Updater {
         return null
     }
 
+    /** Hinweise für Besucher der GitHub-Seite; das Pop-up erklärt das Installieren selbst. */
+    private val NOISE = listOf("Automatischer Build von", "APK auf dem Handy", "Die App erkennt die Zeile", "Alpha-Version. APK herunterladen")
+
     /** Der Release-Text ohne die Maschinenzeile, ohne leere Ränder, gekürzt fürs Pop-up. */
     fun cleanNotes(body: String): String =
-        body.lines().filterNot { MARKER.containsMatchIn(it) }.joinToString("\n").trim().take(900)
+        body.lines().filterNot { l -> MARKER.containsMatchIn(l) || NOISE.any { l.trim().startsWith(it) } }
+            .joinToString("\n") { if (it.startsWith("- ")) "• " + it.drop(2) else it }.trim()
+            .let { if (it.length <= 2500) it else it.take(2500).substringBeforeLast('\n') + "\n…" }
 
     private fun fetch(url: String): String {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
