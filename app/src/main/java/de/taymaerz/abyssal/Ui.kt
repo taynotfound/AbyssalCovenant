@@ -249,7 +249,13 @@ class Sheet(context: Context, private val host: FrameLayout, private val bottomI
 
     fun setTabs(names: List<String>, selected: Int, onPick: (Int) -> Unit) {
         tabs.removeAllViews()
-        tabs.addView(Ui.segmented(context, names, selected, onPick), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // Viele Reiter passen nicht nebeneinander: dann zwei Reihen, damit kein Wort umbricht.
+        val per = if (names.size > 5) (names.size + 1) / 2 else names.size
+        val box = Ui.column(context)
+        names.chunked(per.coerceAtLeast(1)).forEachIndexed { r, part ->
+            box.addView(Ui.segmented(context, part, selected - r * per) { onPick(it + r * per) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        tabs.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
     fun show() {

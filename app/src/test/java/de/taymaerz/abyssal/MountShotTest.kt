@@ -3,6 +3,8 @@ package de.taymaerz.abyssal
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
+import de.taymaerz.abyssal.core.forge
+import de.taymaerz.abyssal.core.BuildingType
 import de.taymaerz.abyssal.core.Formation
 import de.taymaerz.abyssal.core.formationOf
 import de.taymaerz.abyssal.core.Body
@@ -109,6 +111,35 @@ class MountShotTest {
         v.measure(View.MeasureSpec.makeMeasureSpec(1233, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1100, View.MeasureSpec.EXACTLY)); v.layout(0, 0, 1233, 1100)
         val b = Bitmap.createBitmap(1233, 1100, Bitmap.Config.ARGB_8888)
         v.draw(Canvas(b)); v.focus(10.5f, 11f); v.draw(Canvas(b)); save(b, "laune.png")
+    }
+
+    /** Alle 25 Schmiedestücke an echten Einheiten, daneben die drei neuen Bauten; dazu Schmiede und Ankleidekammer. */
+    @Test
+    fun smithyAndWardrobe() {
+        val a = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        de.taymaerz.abyssal.core.Lang.english = false
+        val g = Game(5).apply { chooseFaction(Faction.MENSCHEN); if (champion == null) spawnChampion(); cards.clear(); gold = 900f; basalt = 900f }
+        for (y in 3..19) for (x in 3..17) { val i = g.idx(x, y); g.tiles[i] = Tile.FLOOR; g.room[i] = -1; g.building[i] = -1; g.trap[i] = -1 }
+        g.creatures.removeAll { !it.isHerald }
+        val near = listOf(Body.MENSCH_RITTER, Body.ORK_KRIEGER, Body.PFOT_KATZE, Body.UNTOT_SKELETT, Body.ROTZAHN)
+        val far = Body.entries.filter { it.stats.range >= 2.5f && it.tier < 4 }.let { l -> List(7) { l[it * l.size / 7] } }
+        de.taymaerz.abyssal.core.Gear.entries.forEachIndexed { k, p ->
+            val c = g.spawnCreature(if (p.slot == de.taymaerz.abyssal.core.GearSlot.FERNKAMPF) far[k - 9] else near[k % near.size])
+            c.x = 5f + (k % 7) * 1.7f; c.y = 5f + (k / 7) * 2.2f; c.path = emptyList(); if (p.weapon) c.arms = p else c.mail = p
+        }
+        listOf(BuildingType.WAFFENSCHMIEDE, BuildingType.PFEILMACHEREI, BuildingType.KUGELGIESSEREI).forEachIndexed { k, b -> g.building[g.idx(7 + k * 3, 14)] = b.ordinal }
+        a.game = g; a.enterGame(); org.robolectric.shadows.ShadowLooper.idleMainLooper(); a.gameView.paused = true
+        val v = GameView(a, ShotHost(g)).apply { fixedTime = 1.4f; paused = true }
+        v.measure(View.MeasureSpec.makeMeasureSpec(1300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1200, View.MeasureSpec.EXACTLY)); v.layout(0, 0, 1300, 1200)
+        val b = Bitmap.createBitmap(1300, 1200, Bitmap.Config.ARGB_8888)
+        v.draw(Canvas(b)); v.focus(10f, 9.6f); v.draw(Canvas(b)); save(b, "schmiede_feld.png")
+        val root = a.window.decorView
+        fun shot(n: String) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); val i = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888); root.draw(Canvas(i)); save(i, n) }
+        g.armory.loadout(Body.MENSCH_RITTER).apply { arms = de.taymaerz.abyssal.core.Gear.ZWEIHAENDER; mail = de.taymaerz.abyssal.core.Gear.TOPFHELM }
+        a.screens.openWardrobe(Body.MENSCH_RITTER); shot("ankleide.png")
+        g.forge(de.taymaerz.abyssal.core.Gear.BRATPFANNE); g.forge(de.taymaerz.abyssal.core.Gear.HELLEBARDE)
+        a.screens.works(BuildingType.WAFFENSCHMIEDE); shot("schmiede.png")
+        a.screens.works(BuildingType.PFEILMACHEREI); shot("pfeile.png")
     }
 
     private fun find(v: View, text: String): View? {

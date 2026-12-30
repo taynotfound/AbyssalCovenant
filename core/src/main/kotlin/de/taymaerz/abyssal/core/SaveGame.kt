@@ -67,6 +67,7 @@ object SaveGame {
         // Ein laufender Feldzug wird nicht gesichert: Beim Laden stehen seine Kreaturen wieder daheim.
         g.sortie?.let { r -> o.put("sortie", JSONArray(r.members.map { it.id })) }
         o.put("trinkets", g.trinketsJson())
+        o.put("armory", g.armory.toJson())
         o.put("creatures", JSONArray(g.creatures.map { c ->
             JSONObject().apply {
                 put("id", c.id); put("body", c.body.name)
@@ -80,6 +81,7 @@ object SaveGame {
                 put("hybridHp", c.hybridHp.toDouble()); put("hybridDamage", c.hybridDamage.toDouble())
                 c.mercName?.let { put("merc", it) }
                 c.trinket?.let { put("trinket", it.name) }
+                c.arms?.let { put("arms", it.name) }; c.mail?.let { put("mail", it.name) }
                 put("cheer", c.mind.cheer.toInt()); if (c.mind.beloved >= 0) put("love", c.mind.beloved); if (c.mind.drunk > 0f) put("drunk", c.mind.drunk.toInt())
                 c.craft?.let { put("craft", it.toJson()) }
             }
@@ -255,6 +257,7 @@ object SaveGame {
         g.herald.spawnTimer = o.optDouble("heraldSpawn", 0.0).toFloat()
         o.optJSONObject("heroSheet")?.let { g.herald.readJson(it) }
             ?: run { g.herald.freePoints = (g.herald.level - 1) * Herald.POINTS_PER_LEVEL }
+        o.optJSONObject("armory")?.let { g.armory.read(it) }
         g.creatures.clear()
         o.getJSONArray("creatures").let { a ->
             for (i in 0 until count(a)) {
@@ -271,6 +274,7 @@ object SaveGame {
                 c.mercName = co.optString("merc", "").ifEmpty { null }
                 c.hybrid = co.optString("hybrid", "").takeIf { it.isNotEmpty() }?.let { n -> runCatching { Body.valueOf(n) }.getOrNull() }
                 c.trinket = Trinket.byName(co.optString("trinket", ""))
+                c.arms = Gear.byName(co.optString("arms", ""))?.takeIf { it.weapon }; c.mail = Gear.byName(co.optString("mail", ""))?.takeIf { !it.weapon }
                 c.mind.cheer = co.optDouble("cheer", 60.0).toFloat(); c.mind.beloved = co.optInt("love", -1); c.mind.drunk = co.optDouble("drunk", 0.0).toFloat()
                 c.hybridHp = co.optDouble("hybridHp", 1.0).toFloat()
                 c.hybridDamage = co.optDouble("hybridDamage", 1.0).toFloat()

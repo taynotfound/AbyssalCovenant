@@ -188,6 +188,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     /** Ausschank der Schenken, Schlucke aus Fässern vor der Treppe und die Uhren der Gefühle (siehe Moods.kt). */
     var pour = Pour.NORMAL
     var kegSips = 0
+    /** Waffenschmiede, Ankleidekammer und Munition. */
+    val armory = Armory()
     internal val moodRng = Random(seed * 17 + 3)
     internal var moodTimer = 0f
     internal var chatTimer = 10f
@@ -309,6 +311,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     var trapEvents = 0
     var hatchEvents = 0
     var fuseEvents = 0
+    var forgeEvents = 0
+    var equipEvents = 0
     var heraldEvents = 0
     /** Bataillone: ab 4 gleichen Einheiten, voll mit 8 (siehe [Battalion]). */
     val battalions = mutableListOf<Battalion>()
@@ -1351,6 +1355,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         a.hybridDamage = dmg / a.attack
         a.hybrid = b.body
         a.hp = a.maxHp
+        returnGear(b)
         creatures.remove(b)
         fuseEvents++
         log(tr("Verschmolzen: ${a.name}", "Combined: ${a.name}"))
@@ -1387,6 +1392,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         gold -= l.gold
         val offered = sacrifice.displayLabel
         val sx = sacrifice.x; val sy = sacrifice.y
+        returnGear(sacrifice)
         creatures.remove(sacrifice)
         val c = spawnCreature(l.body)
         c.x = sx; c.y = sy; c.hp = c.maxHp
@@ -1817,6 +1823,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         imps.forEach { updateImp(it, dt) }
         updateCreatures(dt)
         updateMoods(dt)
+        updateArmory(dt)
         updateReply(dt)
         legendaryPassives(dt)
         updateConverters(dt)
@@ -2014,16 +2021,17 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                     val h = nearest(6.5f + (p - 1f) * 2f, 2f)
                     if (h != null) {
                         effects += Effect(EffectKind.IMPACT, h.x, h.y, 0f, 0f, 0xFFB8B8C4.toInt(), 0.5f, 1.3f)
-                        heroes.filter { dist(it.x, it.y, h.x, h.y) < 1.3f }.forEach { damageHero(it, 18f * p, DamageType.HIEB, null) }
+                        heroes.filter { dist(it.x, it.y, h.x, h.y) < 1.3f }.let { hit -> val load = loadAmmo(true); hit.forEach { damageHero(it, 18f * p * load.might(), DamageType.HIEB, null); load.afterHit(it) } }
                     }
                 }
                 DefenseKind.BOLT, DefenseKind.FIREBOLT -> if (every(4)) {
                     val h = nearest(7f)
                     if (h != null) {
                         val fire = kind == DefenseKind.FIREBOLT
+                        val load = loadAmmo(true); load.afterHit(h)
                         effects += Effect(EffectKind.HIT, x, y, h.x, h.y, if (fire) 0xFFFF8030.toInt() else 0xFFE8DCC2.toInt(), 0.3f)
-                        if (fire) { h.burn = max(h.burn, 3f); h.burnTick = 0f; damageHero(h, 10f * p, DamageType.FEUER, null) }
-                        else damageHero(h, 16f * p, DamageType.HIEB, null)
+                        if (fire) { h.burn = max(h.burn, 3f); h.burnTick = 0f; damageHero(h, 10f * p * load.might(), DamageType.FEUER, null) }
+                        else damageHero(h, 16f * p * load.might(), DamageType.HIEB, null)
                     }
                 }
                 DefenseKind.HOUNDS -> heroes.filter { dist(it.x, it.y, x, y) < 2.5f }.sortedBy { dist(it.x, it.y, x, y) }.take(2).forEach {
@@ -2690,6 +2698,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (c.prodCooldown > 0) c.prodCooldown -= dt
         if (c.attackAnim > 0) c.attackAnim -= dt
         if (c.isHerald && followOrders(c, dt)) return
+        if (heroes.isEmpty()) { if (gearErrand(c, dt)) return } else c.errand = null
         if (c.post >= 0 && manWall(c, dt)) return
         if (heroes.isNotEmpty()) trample(c, dt)
         if (holdPost(c, dt)) return
@@ -2751,11 +2760,13 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             if (c.cooldown <= 0f) {
                 c.cooldown = c.stats.cooldown * (if (c.frenzy > 0) 0.75f else 1f) * (if (c.isHerald) herald.cooldownMult else 1f) * battalionCooldown(c)
                 c.attackAnim = 0.25f
-                if (Spears.isThrower(c.body) && !c.onWall && c.spears > 0 && --c.spears == 0)
+                if (Spears.isThrower(c.body) && !c.onWall && c.spears > 0 && --c.spears == 0 && !resupply(c))
                     effects += Effect(EffectKind.TEXT, c.x, c.y - 1f, 0f, 0f, 0xFFE8DCC2.toInt(), 1.2f, 0f, tr("Klingen raus!", "Blades out!"))
-                val mult = hitMight(c)
+                val load = loadAmmo(c)
+                val mult = hitMight(c) * load.might()
                 val hits = if (c.trait == Trait.DOPPELSCHLAG) 2 else 1
                 repeat(hits) { damageHero(target, c.attack * mult, c.damageType, c) }
+                load.afterHit(target)
                 craftOnHit(c, target, c.attack * mult * hits)
                 // Wirbelhieb: zwei weitere Helden neben dem Ziel nehmen halben Schaden.
                 if (c.isHerald && herald.has(HeraldAbility.WIRBEL)) {
@@ -2910,7 +2921,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
 
     internal fun damageCreature(c: Creature, amount: Float, type: DamageType, source: Hero?) {
         if (rng.nextFloat() < c.dodge) return
-        val dmg = amount * (1f - (c.craft?.guard ?: 0f)) * DamageTable.factor(type, c.armor) * holyFactor(c, type) * defenseShield(c.x, c.y) * biomeAt(c.x, c.y).damage(type) * strategistShield(c) * battalionGuard(c, source) * dutyGuard(c) * (if (c.isHerald && herald.stone > 0f) 0.4f else 1f) * (if (onRoad(c.x, c.y)) 0.95f else 1f) / (1f + mods.creatureArmor) * (if (c.onWall) Defenses.WALL_COVER else 1f) * (if (c.posted && wallPart(c.post) == WallPart.HURDE) Walls.HURDE_COVER else 1f)
+        val dmg = amount * (1f - (c.craft?.guard ?: 0f)) * (1f - (c.arms?.guard ?: 0f) - (c.mail?.guard ?: 0f)) * DamageTable.factor(type, c.armor) * holyFactor(c, type) * defenseShield(c.x, c.y) * biomeAt(c.x, c.y).damage(type) * strategistShield(c) * battalionGuard(c, source) * dutyGuard(c) * (if (c.isHerald && herald.stone > 0f) 0.4f else 1f) * (if (onRoad(c.x, c.y)) 0.95f else 1f) / (1f + mods.creatureArmor) * (if (c.onWall) Defenses.WALL_COVER else 1f) * (if (c.posted && wallPart(c.post) == WallPart.HURDE) Walls.HURDE_COVER else 1f)
         val force = trinketStrike(source, c)
         if (force <= 0f) return
         c.hp -= dmg * force

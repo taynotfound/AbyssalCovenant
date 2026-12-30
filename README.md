@@ -637,6 +637,14 @@ Jedes Volk hat eine Paradeformation (`Formation.signature`). Auf „Auto“ wäh
 haben nur 5 bis 8 Speere je Welle und wechseln dann in den Nahkampf; acht Frontkämpfer werfen im Anlauf ein bis zwei.
 Belagerungselefant und Elefantenreiter trampeln Helden nieder und laufen unter 25 % Leben fünf Sekunden Amok.
 
+## Waffenschmiede, Ankleidekammer, Munition
+
+`Armory.kt`: 25 Stücke (`Gear`), Plan je Einheitenart (`Loadout`, Reiter „Kleider“ unter Kreaturen), Lager und Aufträge.
+`missingGear` sagt, was fehlt; mit `auto` schmiedet die Schmiede es selbst (lässt je 40 Basalt und Gold übrig). In Friedenszeiten
+läuft `gearErrand`: Die Einheit geht zur Schmiede, legt das Stück an und freut sich (`rejoice`). Gezeichnet wird es als `g_<name>`
+(`FactionArtForge.kt`) in `drawGear`. Pfeilmacherei und Kugelgießerei füllen das Munitionslager (`Ammo`); `loadAmmo` nimmt je Schuss
+ein Stück. Haupthelden, Verbündete und Laborgeschöpfe tragen nichts aus der Schmiede.
+
 ## Laune, Liebe, Bier
 
 `core/Moods.kt`: Jede Einheit hat Zufriedenheit (0–100), Gefühle und Sprechblasen. Unter 15 für 45 Sekunden flieht sie oder

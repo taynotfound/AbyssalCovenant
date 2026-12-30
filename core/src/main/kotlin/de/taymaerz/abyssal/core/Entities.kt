@@ -21,6 +21,11 @@ class Creature(val id: Int, val body: Body) : Bearer {
     override var trinketHits = 0
     /** Klebt an Kaugummi oder riecht die Riesensocke: halbes Tempo, so lange. */
     var gummed = 0f
+    /** Waffe und Rüstung aus der Schmiede (siehe [Gear]) und der Gang dorthin. */
+    var arms: Gear? = null
+    var mail: Gear? = null
+    @Transient var errand: Gear? = null
+    @Transient var errandWait = 0f
     val aspects = mutableListOf<Aspect>()
     var trait: Trait? = null
     override var x = 0f
@@ -105,22 +110,23 @@ class Creature(val id: Int, val body: Body) : Bearer {
         if (aspects.isNotEmpty()) append(tr(" mit ", " with ")).append(aspects.joinToString(", ") { it.label })
     }
 
-    val maxHp: Float get() = (stats.hp + (craft?.itemHp ?: 0f) + (if (Aspect.HORNSCHAEDEL in aspects) 25f else 0f)) * (1f + gift(GiftKind.LEBEN)) * levelMult * hpMult * upHp * hybridHp * (mount?.trait?.hp ?: 1f)
+    val maxHp: Float get() = (stats.hp + (craft?.itemHp ?: 0f) + (if (Aspect.HORNSCHAEDEL in aspects) 25f else 0f)) * (1f + gift(GiftKind.LEBEN)) * levelMult * hpMult * upHp * hybridHp * (1f + (arms?.hp ?: 0f) + (mail?.hp ?: 0f)) * (mount?.trait?.hp ?: 1f)
     val armor: ArmorClass get() = if (Aspect.HORNSCHAEDEL in aspects) ArmorClass.SCHWER else stats.armor
-    val speed: Float get() = (stats.speed + (if (Aspect.ASCHENSCHWINGEN in aspects) 0.6f else 0f)) * speedMult * upSpeed * (mount?.trait?.speed ?: 1f) *
+    val speed: Float get() = (stats.speed + (if (Aspect.ASCHENSCHWINGEN in aspects) 0.6f else 0f)) * speedMult * upSpeed * (1f + (arms?.spd ?: 0f) + (mail?.spd ?: 0f)) * (mount?.trait?.speed ?: 1f) *
         (1f + gift(GiftKind.FLINK) + (craft?.itemSpd ?: 0f)).coerceAtLeast(0.3f) * trinketPace(this) * (if (gummed > 0f) 0.5f else 1f) * mind.haste
     val damageType: DamageType get() = when {
         Aspect.FLAMMENMAUL in aspects -> DamageType.FEUER
         Aspect.KETTENFAEUSTE in aspects -> DamageType.DUNKEL
         gift(GiftKind.FEUER) > 0f -> DamageType.FEUER
         gift(GiftKind.DUNKEL) > 0f -> DamageType.DUNKEL
+        arms?.type != null -> arms!!.type!!
         else -> stats.damageType
     }
     val range: Float get() = if (spears <= 0 && !onWall && Spears.isThrower(body)) Spears.BLADE else maxOf(
         stats.range + gift(GiftKind.REICHWEITE) + (craft?.itemRange ?: 0f),
         if (Aspect.FLAMMENMAUL in aspects) 3f else 0f,
         if (Aspect.KETTENFAEUSTE in aspects) 2f else 0f,
-    ) + upRange + (if (onWall) Defenses.WALL_RANGE else 0f)
+    ) + upRange + (arms?.reach ?: 0f) + (if (onWall) Defenses.WALL_RANGE else 0f)
     val attack: Float get() {
         var a = stats.attack + (craft?.itemAtk ?: 0f)
         if (!posted) a *= mount?.trait?.damage ?: 1f // oben auf der Mauer bleibt das Tier unten
@@ -133,7 +139,7 @@ class Creature(val id: Int, val body: Body) : Bearer {
             Trait.SCHUECHTERN -> a *= 0.7f
             else -> {}
         }
-        return a * levelMult * upDamage * hybridDamage
+        return a * levelMult * upDamage * hybridDamage * (1f + (arms?.atk ?: 0f) + (mail?.atk ?: 0f))
     }
     val dodge: Float get() = (if (Aspect.ASCHENSCHWINGEN in aspects) 0.2f else 0f) + gift(GiftKind.AUSWEICHEN)
     val reflect: Float get() = (if (Aspect.GLUTPANZER in aspects) 0.3f else 0f) + gift(GiftKind.DORNEN)

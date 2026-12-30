@@ -9,6 +9,16 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
+import de.taymaerz.abyssal.core.Ammo
+import de.taymaerz.abyssal.core.Armory
+import de.taymaerz.abyssal.core.Gear
+import de.taymaerz.abyssal.core.GearSlot
+import de.taymaerz.abyssal.core.ammoCap
+import de.taymaerz.abyssal.core.canWear
+import de.taymaerz.abyssal.core.cancelForge
+import de.taymaerz.abyssal.core.dress
+import de.taymaerz.abyssal.core.forge
+import de.taymaerz.abyssal.core.missingGear
 import de.taymaerz.abyssal.core.Artifact
 import de.taymaerz.abyssal.core.buyTrinket
 import de.taymaerz.abyssal.core.passTrinket
@@ -538,19 +548,21 @@ class Screens(private val a: MainActivity) {
 
     /** Tipp auf den Reittierhort: eigener Reiter im Kreaturen-Menü. */
     fun openMounts() { creatureTab = 3; creatures() }
+    fun openWardrobe(b: Body? = null) { b?.let { dressing = it }; creatureTab = 6; creatures() }
     fun openTrinkets() { creatureTab = 5; creatures() }
 
     fun creatures() {
         open(Dock.CREATURES) { s ->
             s.header(Icon.CREATURE, tr("Kreaturen", "Creatures"), tr("${g.creatures.size} Kreaturen · ${g.food.toInt()} ${g.faction.food}", "${g.creatures.size} creatures · ${g.food.toInt()} ${g.faction.food}"))
-            s.setTabs(listOf(tr("Schar", "Horde"), tr("Fusion", "Fusion"), tr("Brut", "Brood"), tr("Reittiere", "Mounts"), tr("Ausbau", "Upgrades"), tr("Artefakte", "Artefacts")), creatureTab) { creatureTab = it; refresh(); s.scrollToTop() }
+            s.setTabs(listOf(tr("Schar", "Horde"), tr("Fusion", "Fusion"), tr("Brut", "Brood"), tr("Reittiere", "Mounts"), tr("Ausbau", "Upgrades"), tr("Artefakte", "Artefacts"), tr("Kleider", "Wardrobe")), creatureTab) { creatureTab = it; refresh(); s.scrollToTop() }
             when (creatureTab) {
                 0 -> creatureList(s)
                 1 -> fusionHub(s)
                 2 -> brood(s)
                 3 -> mountSection(s)
                 4 -> upgrades(s)
-                else -> trinketSection(s)
+                5 -> trinketSection(s)
+                else -> wardrobe(s)
             }
         }
     }
@@ -707,6 +719,7 @@ class Screens(private val a: MainActivity) {
                 append(tr("${c.body.stats.role.label} · ${c.damageType.label} · Rüstung ${c.armor.label}", "${c.body.stats.role.label} · ${c.damageType.label} · armour ${c.armor.label}"))
                 c.mount?.let { append(tr("\nReitet: ${it.label} (${it.trait.info})", "\nRides: ${it.label} (${it.trait.info})")) }
                 c.trinket?.let { append(tr("\nArtefakt: ${it.label}", "\nArtefact: ${it.label}")) }
+                listOfNotNull(c.arms, c.mail).takeIf { it.isNotEmpty() }?.let { w -> append(tr("\nTrägt: ", "\nWears: ") + w.joinToString(", ") { it.label }) }
                 if (!c.isHerald) append(tr("\nZufriedenheit: ${c.mind.cheer.toInt()} von 100", "\nContentment: ${c.mind.cheer.toInt()} of 100") + (if (c.mind.cheer < 30f) tr(" – murrt", " – grumbling") else "") + (if (c.mind.drunk > 0f) tr(" · betrunken", " · drunk") else "") + (if (c.mind.rage > 0f) tr(" · Blutrage", " · blood rage") else ""))
                 c.trait?.let { append(tr("\nMerkmal: ${it.label}", "\nTrait: ${it.label}")) }
                 append(tr("\nLeben ${c.hp.toInt()}/${c.maxHp.toInt()} · Angriff ${c.attack.toInt()} · Instabilität ${c.instability}/${g.binding}", "\nHealth ${c.hp.toInt()}/${c.maxHp.toInt()} · attack ${c.attack.toInt()} · instability ${c.instability}/${g.binding}"))
@@ -1476,7 +1489,8 @@ class Screens(private val a: MainActivity) {
     // Werke: Werft, Wasserbrutplatz, Markt, Taverne, Söldnergilde
     // =====================================================================
 
-    private val worksTypes = listOf(BuildingType.WERFT, BuildingType.WASSERBRUT, BuildingType.MARKT, BuildingType.TAVERNE, BuildingType.SOELDNERGILDE)
+    private val worksTypes = listOf(BuildingType.WERFT, BuildingType.WASSERBRUT, BuildingType.MARKT, BuildingType.TAVERNE, BuildingType.SOELDNERGILDE,
+        BuildingType.WAFFENSCHMIEDE, BuildingType.PFEILMACHEREI, BuildingType.KUGELGIESSEREI)
     fun hasWorksMenu(b: BuildingType) = b in worksTypes
     private var lastRumour: String? = null
 
@@ -1488,6 +1502,9 @@ class Screens(private val a: MainActivity) {
                 BuildingType.MARKT -> bazaar(s)
                 BuildingType.TAVERNE -> tavern(s)
                 BuildingType.SOELDNERGILDE -> guildSheet(s)
+                BuildingType.WAFFENSCHMIEDE -> smithy(s)
+                BuildingType.PFEILMACHEREI -> munitions(s, false)
+                BuildingType.KUGELGIESSEREI -> munitions(s, true)
                 else -> s.para(b.info)
             }
             val others = worksTypes.filter { it != b && g.buildingCount(it) > 0 }
@@ -1495,6 +1512,85 @@ class Screens(private val a: MainActivity) {
                 s.section(tr("Weitere Häuser", "Other houses"))
                 for (o in others) s.add(Ui.card(a, buildingPreview(o), o.label, o.info, onClick = { works(o) }))
             }
+        }
+    }
+
+    private fun gearPreview(g: Gear) = worldPreview(18f) { c, _ -> pr.drawGearIcon(c, g) }
+    private var gearTab = 0
+    private var dressing: Body? = null
+
+    /** Waffenschmiede: Aufträge, Lager und alle 25 Stücke. */
+    private fun smithy(s: Sheet) {
+        val y = g.armory
+        s.header(Icon.ANVIL, BuildingType.WAFFENSCHMIEDE.label, tr("${g.basalt.toInt()} Basalt · ${g.gold.toInt()} Gold", "${g.basalt.toInt()} basalt · ${g.gold.toInt()} gold"))
+        if (Coop.guest) { s.para(tr("Aufträge erteilt nur der Gastgeber.", "Only the host places orders."), Pal.MUTED, 12.5f); return }
+        s.para(tr("Lege in der Ankleidekammer fest, wer was tragen soll. Sobald ein Stück fertig ist, geht die passende Einheit zwischen zwei Wellen selbst zur Schmiede und legt es an.",
+            "Decide in the wardrobe who should wear what. Once a piece is ready, the matching unit walks to the smithy between waves and puts it on."), Pal.DIM, 12.5f)
+        s.add(buttons(Ui.button(a, tr("Zur Ankleidekammer", "To the wardrobe")) { openWardrobe() }))
+        s.section(tr("Aufträge", "Orders"))
+        s.add(liveText({
+            val now = y.queue.firstOrNull()
+            if (now == null) tr("Der Amboss ist kalt.", "The anvil is cold.")
+            else tr("${now.label}: noch ${kotlin.math.ceil(now.seconds - y.progress).toInt()} s", "${now.label}: ${kotlin.math.ceil(now.seconds - y.progress).toInt()} s left") +
+                (if (y.queue.size > 1) tr(" · danach ", " · then ") + y.queue.drop(1).groupingBy { it }.eachCount().entries.joinToString(", ") { (k, n) -> if (n > 1) "$n× ${k.label}" else k.label } else "")
+        }))
+        s.add(Ui.segmented(a, listOf(tr("Nur auf Befehl", "Only on order"), tr("Fehlendes selbst schmieden", "Forge what is missing")), if (y.auto) 1 else 0) { y.auto = it == 1; refresh() })
+        if (y.queue.isNotEmpty()) s.add(Ui.button(a, tr("Letzten Auftrag zurücknehmen", "Cancel the last order"), primary = false) { g.cancelForge(); refresh() })
+        s.section(tr("Waren", "Wares"))
+        s.add(Ui.segmented(a, GearSlot.entries.map { it.label }, gearTab) { gearTab = it; refresh() })
+        for (p in Gear.entries.filter { it.slot.ordinal == gearTab }) {
+            val n = y.count(p); val miss = g.missingGear(p)
+            s.add(Ui.card(a, gearPreview(p), p.label, p.info + tr("\n${p.seconds.toInt()} s Arbeit", "\n${p.seconds.toInt()} s of work") + (if (miss > 0) tr(" · es fehlen noch $miss", " · $miss still missing") else ""),
+                costs(basalt = p.basalt, gold = p.gold), state = if (n > 0) stateChip(tr("Lager $n", "Stock $n"), Pal.GOLD) else null, highlighted = miss > 0,
+                enabled = g.basalt >= p.basalt && g.gold >= p.gold) { act(g.forge(p), tr("${p.label} in Auftrag.", "${p.label} ordered.")) })
+        }
+    }
+
+    /** Ankleidekammer: links die Startausrüstung, rechts der Plan, darunter alles, was die Einheit tragen kann. */
+    private fun wardrobe(s: Sheet) {
+        s.para(tr("Was du hier wählst, gilt für alle Einheiten dieser Art. Die Waffenschmiede stellt es her, und jeder holt sich sein Stück selbst ab.",
+            "What you choose here applies to every unit of this kind. The weapon smithy makes it, and everyone fetches their own piece."), Pal.DIM, 12.5f)
+        if (Coop.guest) { s.para(tr("Einkleiden kann nur der Gastgeber.", "Only the host can dress the troops."), Pal.MUTED, 12.5f); return }
+        if (g.buildingCount(BuildingType.WAFFENSCHMIEDE) == 0) s.para(tr("Noch steht keine Waffenschmiede. Du kannst schon planen, geschmiedet wird erst danach.", "There is no weapon smithy yet. You can plan already; forging starts once it stands."), Pal.EMBER, 12.5f)
+        val wearers = g.creatures.filter { it.canWear() }
+        val kinds = wearers.map { it.body }.distinct()
+        if (kinds.isEmpty()) { s.para(tr("Noch niemand zum Einkleiden da.", "Nobody to dress yet."), Pal.MUTED, 12.5f); return }
+        val b = dressing?.takeIf { it in kinds } ?: kinds.first()
+        s.add(unitStrip(kinds.map { k -> Creature(0, k).apply { g.armory.wardrobe[k]?.let { arms = it.arms; mail = it.mail } } }) { dressing = it.body; refresh() })
+        val plan = g.armory.loadout(b); val mine = wearers.filter { it.body == b }
+        s.section(b.label)
+        val dressed = Creature(0, b).apply { arms = plan.arms; mail = plan.mail }
+        val plain = Creature(0, b)
+        s.add(Ui.card(a, creaturePreview(plain), tr("Startausrüstung", "Starting gear"), tr("${b.stats.role.label} · Rüstung ${b.stats.armor.label}\nLeben ${plain.maxHp.toInt()} · Angriff ${"%.1f".format(plain.attack)} · ${plain.damageType.label} · Reichweite ${"%.1f".format(plain.range)}",
+            "${b.stats.role.label} · armour ${b.stats.armor.label}\nHealth ${plain.maxHp.toInt()} · attack ${"%.1f".format(plain.attack)} · ${plain.damageType.label} · range ${"%.1f".format(plain.range)}"), onClick = null))
+        val worn = mine.count { it.arms == plan.arms && it.mail == plan.mail }
+        s.add(Ui.card(a, creaturePreview(dressed), tr("Dein Plan", "Your plan"), listOfNotNull(plan.arms, plan.mail).joinToString(" + ") { it.label }.ifEmpty { tr("Noch nichts gewählt", "Nothing chosen yet") } +
+            tr("\nLeben ${dressed.maxHp.toInt()} · Angriff ${"%.1f".format(dressed.attack)} · ${dressed.damageType.label} · Reichweite ${"%.1f".format(dressed.range)}", "\nHealth ${dressed.maxHp.toInt()} · attack ${"%.1f".format(dressed.attack)} · ${dressed.damageType.label} · range ${"%.1f".format(dressed.range)}"),
+            state = if (plan.empty) null else stateChip(tr("$worn/${mine.size} tragen es", "$worn/${mine.size} wear it"), if (worn == mine.size) Pal.GOOD else Pal.EMBER), onClick = null))
+        for (mail in listOf(false, true)) {
+            s.section(if (mail) GearSlot.RUESTUNG.label else tr("Waffe", "Weapon"))
+            val now = if (mail) plan.mail else plan.arms
+            if (now != null) s.add(Ui.button(a, tr("${now.label} ablegen", "Take off ${now.label}"), primary = false) { act(g.dress(b, null, mail)) })
+            for (p in Gear.entries.filter { it.weapon != mail && it.fits(b) }) {
+                val n = g.armory.count(p)
+                s.add(Ui.card(a, creaturePreview(Creature(0, b).apply { if (mail) this.mail = p else arms = p }), p.label, p.info, costs(basalt = p.basalt, gold = p.gold),
+                    state = if (p == now) stateChip(tr("gewählt", "chosen"), Pal.GOLD, fill = true) else if (n > 0) stateChip(tr("Lager $n", "Stock $n"), Pal.GOLD) else null, highlighted = p == now) { act(g.dress(b, p, mail)) })
+            }
+        }
+    }
+
+    /** Pfeilmacherei und Kugelgießerei: welche Sorte, wie viel im Lager. */
+    private fun munitions(s: Sheet, shot: Boolean) {
+        val y = g.armory; val house = if (shot) BuildingType.KUGELGIESSEREI else BuildingType.PFEILMACHEREI
+        s.header(Icon.ANVIL, house.label, tr("${g.basalt.toInt()} Basalt · ${g.gold.toInt()} Gold", "${g.basalt.toInt()} basalt · ${g.gold.toInt()} gold"))
+        if (Coop.guest) { s.para(tr("Die Werkstatt hört nur auf den Gastgeber.", "The workshop only listens to the host."), Pal.MUTED, 12.5f); return }
+        s.para((if (shot) tr("Belagerer, Steinwerfer, Schleudern und Ballisten laden von selbst.", "Besiegers, hurlers, catapults and ballistas load by themselves.")
+            else tr("Fernkämpfer legen von selbst auf. Wem die Wurfspeere ausgehen, der bekommt für ${Armory.BATCH} Pfeile einen neuen Satz.", "Ranged units nock by themselves. Whoever runs out of javelins gets a new set for ${Armory.BATCH} arrows.")) +
+            tr(" Jede Werkstatt macht alle ${Armory.AMMO_SECONDS.toInt()} s ${Armory.BATCH} Stück und lagert ${Armory.STORE} je Sorte. Tippe an, was sie herstellen soll.", " Each workshop makes ${Armory.BATCH} every ${Armory.AMMO_SECONDS.toInt()} s and stores ${Armory.STORE} of each kind. Tap what it should make."), Pal.DIM, 12.5f)
+        for (k in Ammo.entries.filter { it.shot == shot }) {
+            val on = y.chosen(shot) == k
+            s.add(Ui.card(a, iconPreview(if (k == Ammo.BRANDPFEIL || k == Ammo.BRANDKUGEL) Icon.FIRE else if (shot) Icon.BASALT else Icon.SWORD), k.label, k.info + tr("\nLager ${y.ammo[k.ordinal]}/${g.ammoCap(k)}", "\nStock ${y.ammo[k.ordinal]}/${g.ammoCap(k)}"),
+                costs(basalt = k.basalt, gold = k.gold), state = if (on) stateChip(tr("wird gemacht", "in production"), Pal.GOLD, fill = true) else null, highlighted = on) { if (shot) y.shot = k else y.arrow = k; refresh() })
         }
     }
 

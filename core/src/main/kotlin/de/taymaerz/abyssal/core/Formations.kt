@@ -199,7 +199,7 @@ object Spears {
 /** Frontkämpfer werfen im Anlauf. true: gerade geworfen. */
 internal fun Game.throwSpear(c: Creature, foe: Hero, d: Float): Boolean {
     if (!Spears.isVolley(c.body) || c.spears <= 0 || c.cooldown > 0f || d <= c.range + 0.5f || d > Spears.FLIGHT) return false
-    c.spears--
+    if (--c.spears == 0) resupply(c)
     c.cooldown = 0.8f; c.attackAnim = 0.25f
     c.facing = if (foe.x >= c.x) 1f else -1f
     strikeHero(foe, c.attack * 1.2f * hitMight(c), DamageType.STICH, c)

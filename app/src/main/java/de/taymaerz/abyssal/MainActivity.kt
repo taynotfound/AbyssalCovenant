@@ -514,6 +514,8 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         if (g.roomEvents != lastRoomEv) { lastRoomEv = g.roomEvents; Sfx.play(Sfx.S.ROOM, 70) }
         if (g.trapEvents != lastTrapEv) { lastTrapEv = g.trapEvents; Sfx.play(Sfx.S.TRAPPED, 120) }
         if (g.hatchEvents != lastHatchEv) { lastHatchEv = g.hatchEvents; Sfx.play(Sfx.S.HATCH, 150) }
+        if (g.forgeEvents != lastForgeEv) { lastForgeEv = g.forgeEvents; Sfx.play(Sfx.S.BUILT, 200) }
+        if (g.equipEvents != lastEquipEv) { lastEquipEv = g.equipEvents; Sfx.play(Sfx.S.LEVEL, 400) }
         if (g.fuseEvents != lastFuseEv) { lastFuseEv = g.fuseEvents; Sfx.play(Sfx.S.FUSE, 250) }
         if (g.heraldEvents != lastHeraldEv) { lastHeraldEv = g.heraldEvents; Sfx.play(Sfx.S.HERALD, 300) }
         if (g.battalionEvents != lastBattalionEv) { lastBattalionEv = g.battalionEvents; Sfx.play(Sfx.S.HORN, 300) }
@@ -572,6 +574,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     var choiceSnoozeUntil = 0L
     private var lastStreakEv = 0; private var lastLevelEv = 0; private var lastVeinEv = 0; private var lastPulseEv = 0
     private var lastBuildEv = 0; private var lastRoomEv = 0; private var lastTrapEv = 0; private var lastHatchEv = 0
+    private var lastForgeEv = 0; private var lastEquipEv = 0
     private var lastFuseEv = 0; private var lastHeraldEv = 0; private var lastBattalionEv = 0; private var lastDwellerEv = 0; private var lastBaseHitEv = 0; private var lastBaseDownEv = 0
     private var lastRepairEv = 0; private var lastDayEv = 0; private var lastWaveCallEv = 0; private var lastLegendEv = 0
     private var lastConvertEv = 0; private var lastSpyEv = 0; private var lastSpyCaughtEv = 0

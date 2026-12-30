@@ -1119,6 +1119,11 @@ class Renderer {
             val k = (time * 0.9f) % 1f
             if (k < 0.7f) dot(c, ox, oy, 5 + (time.toInt() % 6), 9 - (k * 4).toInt(), Sprites.PALETTE['j']!!)
         }
+        if (b == BuildingType.WAFFENSCHMIEDE) for (n in 0 until 4) {
+            // Funken springen vom Amboss
+            val u = (time * 1.5f + n * 0.27f) % 1f
+            if (u < 0.6f) dot(c, ox, oy, 9 + ((n * 5 + (time * 1.5f).toInt() * 3) % 5) - 1, 8 - (u * 6).toInt(), Sprites.PALETTE[if (n % 2 == 0) 'y' else 'O']!!)
+        }
         if (b == BuildingType.SCHENKE || b == BuildingType.TAVERNE) {
             val chimney = b == BuildingType.TAVERNE
             // Dampf über dem Krug
@@ -1906,6 +1911,33 @@ class Renderer {
         return if (e.isEmpty()) 8 to Sprites.top(base) + 3 else e.sumOf { it.first } / e.size to e.minOf { it.second }
     }
 
+    /** Waffe und Rüstung aus der Waffenschmiede: eigene Bilder, ausgerichtet an Kopf und Hand der Einheit. */
+    private fun drawGear(c: Canvas, cr: Creature, base: String, ox: Float, oy: Float, headDx: Float, headDy: Float, flip: Boolean, scale: Float, attacking: Boolean) {
+        if (cr.arms == null && cr.mail == null) return
+        val (hx, hy) = headAt(base)
+        fun put(g: de.taymaerz.abyssal.core.Gear, dx: Float, dy: Float) {
+            val n = "g_" + g.name.lowercase()
+            blit(c, if (flip) Sprites.getFlipped(n) else Sprites.get(n), ox + (if (flip) -dx else dx) * P * scale, oy + dy * P * scale, scale)
+        }
+        cr.mail?.let {
+            if (it == de.taymaerz.abyssal.core.Gear.TOPFHELM) put(it, (hx - 7).toFloat() + headDx, (hy - 5).toFloat() + headDy)
+            else put(it, (hx - 7).coerceIn(-1, 1).toFloat(), (hy - 6).coerceIn(-2, 3).toFloat())
+        }
+        cr.arms?.let { put(it, 0f, if (attacking) 2f else 0f) }
+    }
+
+    /** Ein Schmiedestück für sich, mittig (Menüs). */
+    fun drawGearIcon(c: Canvas, g: de.taymaerz.abyssal.core.Gear) {
+        val b = Sprites.get("g_" + g.name.lowercase())
+        val m = iconShift.getOrPut(g) {
+            val px = (0 until b.width * b.height).filter { Color.alpha(b.getPixel(it % b.width, it / b.width)) > 0 }
+            val xs = px.map { it % b.width }; val ys = px.map { it / b.width }
+            if (px.isEmpty()) 0 to 0 else (b.width - 1 - xs.min() - xs.max()) / 2 to (b.height - 1 - ys.min() - ys.max()) / 2
+        }
+        blit(c, b, m.first * P, m.second * P)
+    }
+    private val iconShift = HashMap<de.taymaerz.abyssal.core.Gear, Pair<Int, Int>>()
+
     /** Vor dem Körper: Helm, Waffen und Schilde in den Händen. */
     private fun drawCraftFront(c: Canvas, cr: de.taymaerz.abyssal.core.Crafted, ox: Float, oy: Float, flip: Boolean, scale: Float, time: Float, k: Int, gm: Geo, attacking: Boolean, base: String) {
         val worn = cr.inv.worn
@@ -2401,6 +2433,7 @@ class Renderer {
         if (tipsy) drunkBubbles(c, x, y, time, scale)
         if (cr.mind.rage > 0f) for (n in 0 until 6) { val u = (time * 1.4f + n * 0.17f) % 1f; dot(c, ox, oy, 2 + n * 2, (13 - u * 14).toInt(), Sprites.PALETTE[if (n % 2 == 0) 'R' else 'o']!!, 1, 2, scale = scale) }
         cr.mind.emote?.let { drawEmote(c, it, ox, oy, Sprites.top(base) - hop.toInt() / 9, scale, time) }
+        if ("#rot" !in frame) drawGear(c, cr, base, ox, oy, headDx, headDy, flip, scale, attacking)
         world?.let { drawRank(c, it, cr, ox, oy, scale, attacking) }
         cr.craft?.let { drawExtraHeads(c, it, ox, oy, flip, scale, time + cr.id, k, base, gm); drawCraftFront(c, it, ox, oy, flip, scale, time + cr.id, k, gm, attacking, base) }
         cr.trait?.let { tr ->

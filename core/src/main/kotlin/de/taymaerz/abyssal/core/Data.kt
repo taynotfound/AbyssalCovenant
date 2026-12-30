@@ -380,7 +380,10 @@ enum class BuildingType(
     SPUKTURM("Spukturm|Haunted Tower", "👻", 65, 40, 0f, 0.05f, Tech.NEBELKUNDE, "Gespenster treiben Helden in weitem Umkreis in die Irre|Ghosts lead heroes astray over a wide area", null, DefenseKind.DREAD, 1.4f),
 
     // Später dazugekommene Völker stehen hinten, weil Spielstände die Reihenfolge speichern
-    KRATZBAUM("Kratzbaum|Scratching Post", "🐾", 55, 35, 0f, 0.02f, null, "Von oben starrt eine Katze. Helden vergessen, was sie wollten|A cat stares from above. Heroes forget what they came for", Faction.PFOTENREICH, DefenseKind.DREAD);
+    KRATZBAUM("Kratzbaum|Scratching Post", "🐾", 55, 35, 0f, 0.02f, null, "Von oben starrt eine Katze. Helden vergessen, was sie wollten|A cat stares from above. Heroes forget what they came for", Faction.PFOTENREICH, DefenseKind.DREAD),
+    WAFFENSCHMIEDE("Waffenschmiede|Weapon Smithy", "⚒", 70, 60, 0f, 0.01f, null, "Schmiedet 25 Waffen und Rüstungen. Was die Ankleidekammer vorsieht, holen sich deine Einheiten hier selbst ab|Forges 25 weapons and armours. Your units fetch whatever the wardrobe orders on their own"),
+    PFEILMACHEREI("Pfeilmacherei|Fletcher's Workshop", "🏹", 45, 25, 0f, 0f, null, "Macht Pfeile für alle Fernkämpfer und füllt Werfern mitten in der Welle die Speere auf|Makes arrows for all ranged units and refills throwers' spears in the middle of a wave"),
+    KUGELGIESSEREI("Kugelgießerei|Shot Foundry", "💣", 65, 45, 0f, 0.01f, null, "Gießt Kugeln für Belagerer, Schleudern, Ballisten und Turmgeschütze|Casts shot for besiegers, catapults, ballistas and tower guns");
     val label: String get() = bi(labelRaw)
     val info: String get() = bi(infoRaw)
     /** Helden schlagen nicht darauf ein (sie waten hindurch). */
