@@ -64,6 +64,11 @@ class UnitSheetTest {
             val b = Bitmap.createBitmap(r.width, r.height, Bitmap.Config.ARGB_8888); r.draw(Canvas(b)); File("build/unit-sheet/$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
         File("build/unit-sheet").mkdirs()
+        val p = Profiles.active; val won = de.taymaerz.abyssal.core.Game(6).also { it.buildEvents = 31; it.heroesSlain = 44; it.win(de.taymaerz.abyssal.core.WinKind.SURVIVE) }
+        p.skills[de.taymaerz.abyssal.core.PlayerSkill.SCHWIELEN] = 3; Profiles.record(won); Profiles.record(de.taymaerz.abyssal.core.Game(7).also { it.gameOver = true })
+        a.titleView.scene = TitleView.Scene.End(true, "Der Berg ist unser", "Alle Wellen sind abgewehrt."); shot("ende"); Thread.sleep(1500); shot("ende"); a.titleView.scene = TitleView.Scene.Title(true); shot("titel")
+        for (k in 0..4) { a.screens.profile(k); shot("profil$k") }
+        a.game.rewardChoices = de.taymaerz.abyssal.core.WaveReward.entries.take(3); a.screens.choice(a.game.currentChoice()!!); shot("belohnung")
         a.screens.factionChoice(); shot("wahl"); shot("wahl2", 14000)
         a.screens.factionStory(Faction.PFOTENREICH); shot("story")
     }

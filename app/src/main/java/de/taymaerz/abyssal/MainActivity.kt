@@ -1,5 +1,6 @@
 package de.taymaerz.abyssal
 
+import de.taymaerz.abyssal.core.applySkills
 import de.taymaerz.abyssal.core.setHeroAuto
 import de.taymaerz.abyssal.core.useHeroSkill
 import de.taymaerz.abyssal.core.tr
@@ -88,6 +89,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         Sfx.init()
         Music.init()
         setupWindow()
+        Profiles.load(prefs)
         game = loadGame() ?: Game()
         startTemplate = templateOf(game)
         screens = Screens(this)
@@ -386,6 +388,8 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
             } else screens.newGameSetup(::startNewGame)
             "handbook" -> screens.handbook()
             "settings" -> screens.settings()
+            "profile" -> screens.profile()
+            "result" -> screens.profile(if (Profiles.active.points > 0) 1 else 0)
             "heroes" -> screens.heroForge()
             "lab" -> screens.creatureLab()
             "multiplayer" -> screens.pvp()
@@ -410,6 +414,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         foreignGame = false
         game = Game(soloNpcs = npcs).also { it.length = length; it.difficulty = difficulty }
         screens.chosenHero()?.let { game.adoptHero(it) }
+        game.applySkills(Profiles.active)
         syncDesigns()
         game.bringLabCreatures()
         startTemplate = templateOf(game)
@@ -638,8 +643,12 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         sheet?.close()
         inGame = false
         titleView.visibility = View.VISIBLE
-        val stats = tr("\n\nTag ${game.day} · ${game.waveIndex} von 5 Wellen · Rang ${game.rank.label}", "\n\nDay ${game.day} · ${game.waveIndex} of 5 waves · Rank ${game.rank.label}")
-        titleView.scene = TitleView.Scene.End(game.victory, card.title, card.text + stats)
+        val stats = tr("\n\nTag ${game.day} · ${game.waveIndex} von ${game.waveCount} Wellen · Rang ${game.rank.label}", "\n\nDay ${game.day} · ${game.waveIndex} of ${game.waveCount} waves · Rank ${game.rank.label}")
+        val fresh = Profiles.record(game)
+        val p = Profiles.active
+        val gain = (if (game.victory) tr("\n★ Ein Skillpunkt für ${p.name} – drei Skills stehen zur Wahl.", "\n★ A skill point for ${p.name} – three skills to choose from.") else "") +
+            fresh.joinToString("") { tr("\nMeilenstein: ${it.label}", "\nMilestone: ${it.label}") }
+        titleView.scene = TitleView.Scene.End(game.victory, card.title, card.text + stats + gain)
         Music.jingle(if (game.victory) Music.Jingle.VICTORY else Music.Jingle.DEFEAT)
         // Endet ein PvP-Spiel, bleibt der eigene Bund davon unberührt.
         if (!foreignGame) prefs.edit().remove("save").apply()

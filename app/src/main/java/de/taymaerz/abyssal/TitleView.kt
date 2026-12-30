@@ -282,6 +282,11 @@ class TitleView(context: Context, private val listener: Listener) : View(context
         // Fraktur liest sich in gemischter Schreibung, nicht in Versalien.
         glowText(c, "Velthar", w / 2, ty + dp(30f) + drop(k1), 64f, Color.parseColor("#FFE6B0"), Pal.EMBER, true, 0.04f, alpha = (255 * k1).toInt(), logo = true)
         centered(c, "Battle of the Dungeons", w / 2, ty + dp(84f), 21f, Pal.TEXT, serif = true, spacing = 0.04f)
+        val pb = Btn("profile", Profiles.active.let { p -> p.name.take(12) + " · " + p.level + (if (p.points > 0) " ★" else "") }, false)
+        pb.rect.set(w - dp(190f), insetTop + dp(12f), w - dp(14f), insetTop + dp(46f))
+        Px.frame(c, pb.rect, Pal.PANEL, if (Profiles.active.points > 0) Pal.GOLD else Pal.BORDER, thin = true)
+        centered(c, pb.label, pb.rect.centerX(), pb.rect.centerY() + dp(6f), 15f, Pal.TEXT, bold = true)
+        buttons += pb
         // Knöpfe
         var y = h - insetBottom - dp(52f) * 5 - dp(12f) * 4 - dp(54f)
         val bw = min(w - dp(64f), dp(320f))
@@ -353,7 +358,8 @@ class TitleView(context: Context, private val listener: Listener) : View(context
         val layout = StaticLayout.Builder.obtain(s.text, 0, s.text.length, tp, (w - 2 * pad).toInt()).setLineSpacing(0f, 1.25f).setAlignment(Layout.Alignment.ALIGN_CENTER).build()
         c.save(); c.translate(pad, top + dp(70f)); layout.draw(c); c.restore()
         val bw = min(w - dp(64f), dp(300f))
-        button(c, Btn("new", tr("Neues Spiel", "New Game"), true), w / 2, h - insetBottom - dp(150f), bw)
+        button(c, Btn("result", if (Profiles.active.points > 0) tr("Skillpunkt verteilen", "Spend Skill Point") else tr("Statistik ansehen", "View Statistics"), Profiles.active.points > 0), w / 2, h - insetBottom - dp(214f), bw)
+        button(c, Btn("new", tr("Neues Spiel", "New Game"), Profiles.active.points == 0), w / 2, h - insetBottom - dp(150f), bw)
         button(c, Btn("look", tr("Dungeon ansehen", "View dungeon"), false), w / 2, h - insetBottom - dp(86f), bw)
     }
 

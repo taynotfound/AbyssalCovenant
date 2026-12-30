@@ -637,6 +637,13 @@ Jedes Volk hat eine Paradeformation (`Formation.signature`). Auf „Auto“ wäh
 haben nur 5 bis 8 Speere je Welle und wechseln dann in den Nahkampf; acht Frontkämpfer werfen im Anlauf ein bis zwei.
 Belagerungselefant und Elefantenreiter trampeln Helden nieder und laufen unter 25 % Leben fünf Sekunden Amok.
 
+## Spielerprofil
+
+`core/Profile.kt`, gespeichert über `app/Profiles.kt`. Jeder Sieg bringt einen Punkt, drei von 30 Skills stehen zur Wahl
+(sechs Äste, je fünf, bis Stufe 5; ein Skill braucht den darunter). Spielerlevel = 1 + verteilte Punkte. Skills gelten ab der
+nächsten Partie und nie gegen andere Menschen. Dazu Statistik je Partie (die letzten 30) und gesamt, 24 Meilensteine und
+bis zu sechs Profile je Gerät. Nach jeder Welle gibt es eine von drei Belohnungen (`WaveReward`), nur für diese Partie.
+
 ## Kreaturenlabor
 
 **Wo?** Im Spiel unter **Kreaturen → Fusion**. Dort liegt alles, was verschmilzt: das Labor (zwei Urwesen zu einer

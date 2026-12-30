@@ -1,5 +1,6 @@
 package de.taymaerz.abyssal.core
 
+import kotlin.math.min
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -116,6 +117,10 @@ object SaveGame {
         }
         o.put("dream", g.dream.toDouble())
         o.put("boons", JSONArray(g.boons.map { it.name }))
+        g.stats.tally(g)
+        o.put("stats", g.stats.toJson())
+        o.put("skills", JSONObject().apply { for ((s, n) in g.skills) put(s.name, n) })
+        o.put("rewards", JSONArray(g.rewards.map { it.name })); o.put("rewardChoices", JSONArray(g.rewardChoices.map { it.name })); o.put("rewardsOwed", g.rewardsOwed)
         o.put("dreamChoices", JSONArray(g.dreamChoices.map { it.name }))
         o.put("bloodMoon", g.bloodMoon); o.put("bestStreak", g.bestStreak); o.put("heroesSlain", g.heroesSlain)
         o.put("eventsSeen", JSONArray(g.eventsSeen.toList()))
@@ -311,6 +316,11 @@ object SaveGame {
         fun names(key: String): List<String> = o.optJSONArray(key)?.let { a -> (0 until count(a)).map { a.getString(it) } } ?: emptyList()
         g.dream = o.optDouble("dream", 0.0).toFloat()
         names("boons").forEach { n -> runCatching { Boon.valueOf(n) }.getOrNull()?.let { g.boons += it } }
+        g.stats.read(o.optJSONObject("stats"))
+        o.optJSONObject("skills")?.let { j -> for (s in PlayerSkill.entries) j.optInt(s.name).let { n -> if (n > 0) g.skills[s] = min(n, PlayerSkill.MAX) } }
+        fun reward(n: String) = WaveReward.entries.firstOrNull { it.name == n }
+        g.rewards += names("rewards").mapNotNull(::reward); g.rewardChoices = names("rewardChoices").mapNotNull(::reward); g.rewardsOwed = o.optInt("rewardsOwed")
+        g.refreshSkillMods()
         g.dreamChoices = names("dreamChoices").mapNotNull { n -> runCatching { Boon.valueOf(n) }.getOrNull() }
         g.bloodMoon = o.optBoolean("bloodMoon", false)
         g.bestStreak = o.optInt("bestStreak", 0); g.heroesSlain = o.optInt("heroesSlain", 0)

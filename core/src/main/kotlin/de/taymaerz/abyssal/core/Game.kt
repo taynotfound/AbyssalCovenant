@@ -281,6 +281,13 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     var streakTimer = 0f
     var bestStreak = 0
     var heroesSlain = 0
+    /** Zähler dieser Partie, Skills des Spielers und Belohnungen der Wellen (siehe Profile.kt). */
+    val stats = MatchStats()
+    val skills = mutableMapOf<PlayerSkill, Int>()
+    val rewards = linkedSetOf<WaveReward>()
+    var rewardChoices: List<WaveReward> = emptyList()
+    internal var rewardsOwed = 0
+    internal var skillMods = Mods()
     /** Zähler, an denen die Darstellung Ereignisse hörbar macht. */
     var streakEvents = 0
     var levelEvents = 0
@@ -997,7 +1004,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     }
     val settlementName: String get() = listOf(tr("Lager", "Camp"), tr("Halle", "Hall"), tr("Zitadelle", "Citadel"))[settlementLevel - 1]
 
-    val storage: Float get() = Balance.BASE_STORAGE + Balance.STORAGE_PER_TREASURY_TILE * roomTiles(RoomType.SCHATZ) + guild.tier * Guild.VAULT_PER_TIER
+    val storage: Float get() = Balance.BASE_STORAGE + Balance.STORAGE_PER_TREASURY_TILE * roomTiles(RoomType.SCHATZ) + guild.tier * Guild.VAULT_PER_TIER + skillValue(PlayerSkill.TRESOR)
     val essenceCap: Float get() = 200f + 5f * roomTiles(RoomType.TEMPEL)
     val followerCap: Int get() = max(5, 15 + roomTiles(RoomType.TEMPEL) + 3 * building.count { it >= 0 && BuildingType.entries[it].engine == null } + mods.followerCap)
     val maxAspects: Int get() = if (has(Tech.DRITTE_BINDUNG)) 3 else 2
@@ -1015,9 +1022,9 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     val mods: Mods get() = techMods + commandments.fold(Mods()) { acc, c -> acc + c.mods } +
         pacts.mapNotNull { Diplomacy.byKey(it) }.fold(Mods()) { acc, p -> acc + p.mods } +
         artifacts.fold(Mods()) { acc, a -> acc + a.mods } + herald.mods() +
-        pets.fold(Mods()) { acc, p -> acc + p.mods }
+        pets.fold(Mods()) { acc, p -> acc + p.mods } + skillMods
     fun hasBoon(b: Boon) = b in boons
-    val heartMax: Float get() = Balance.HEART_HP + (if (hasBoon(Boon.STEINHERZ)) 150f else 0f)
+    val heartMax: Float get() = Balance.HEART_HP + (if (hasBoon(Boon.STEINHERZ)) 150f else 0f) + skillValue(PlayerSkill.HERZWACHE)
 
     val rank: Rank get() = Rank.entries.last { renown >= it.renown }
     val nextRank: Rank? get() = Rank.entries.firstOrNull { it.renown > renown }
@@ -1217,6 +1224,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         spell.requires?.let { if (!has(it)) return tr("Braucht Forschung: ${it.label}.", "Needs research: ${it.label}.") }
         if (essence < spell.essence) return tr("Nicht genug Essenz.", "Not enough essence.")
         essence -= spell.essence
+        stats.spellEvents++
         val color = when (spell) {
             Spell.FUNKENSTURM -> 0xFFFF7A20.toInt()
             Spell.SCHATTENSCHLEIER -> 0xFF7A40C0.toInt()
@@ -2159,6 +2167,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             it.x = heartX + 0.5f; it.y = heartY - 1.5f
         }
         essence += buildingCount(BuildingType.BRUNNEN) * 0.05f
+        stats.tally(this)
         updateEvents()
         resolveExpeditions(nowMs)
         checkObjective()
@@ -2183,6 +2192,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     /** Die offene Wahl: zuerst ein Traum des Schläfers, sonst ein Ereignis. */
     fun currentChoice(): Choice? {
         npcs.firstOrNull { it.state == Npc.State.DEFEATED }?.let { return npcChoice(it) }
+        if (rewardChoices.isNotEmpty()) return rewardChoice()
         if (dreamChoices.isNotEmpty()) return Choice(
             "traum", tr("Der Schläfer träumt", "The Sleeper Dreams"), tr("Ysh’gorath, im Schlaf", "Ysh’gorath, asleep"), "dream",
             tr("Tief unter dem Herzstein murmelt der Schläfer. Zwei Träume ringen um Wirklichkeit – einer wird wahr, für immer.", "Deep beneath the Heartstone the Sleeper murmurs. Two dreams wrestle to become real – one will come true, forever."),
@@ -2195,7 +2205,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         val ch = currentChoice() ?: return tr("Hier gibt es nichts mehr zu wählen.", "There's nothing left to choose here.")
         val opt = ch.options.getOrNull(index) ?: return tr("Diese Wahl gibt es nicht.", "That choice doesn't exist.")
         opt.apply(this)?.let { return it }
-        if (ch.key != "traum" && ch.key != Npc.CHOICE) pendingEvent = null
+        if (ch.key != "traum" && ch.key != "beute" && ch.key != Npc.CHOICE) pendingEvent = null
         // Das Schicksal eines Kults schreibt seine eigene Karte.
         if (ch.key != Npc.CHOICE) cards.addLast(Card(ch.title, opt.outcome, CardKind.INFO, if (ch.key == "traum") "💤" else "📜"))
         clampResources()
@@ -2318,6 +2328,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         heartHp = min(heartMax, heartHp + 150f)
         addDream(30f)
         if (waveIndex >= waveCount) win(WinKind.SURVIVE)
+        if (!victory) offerReward()
         clampResources()
     }
 
@@ -2935,6 +2946,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             c.state = CreatureState.VERWUNDET
             c.timer = Balance.WOUNDED_SECONDS
             c.path = emptyList()
+            stats.lossEvents++
             fallenCreature(c, type, source)
             trinketFall(c, source)
             if (c.isHerald) {
@@ -3229,8 +3241,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
 
     /** Segen auf die Werte der Kreaturen legen. */
     fun applyBoonStats() {
-        val hm = if (hasBoon(Boon.ZAEHE)) 1.2f else 1f
-        val sm = if (hasBoon(Boon.FLINK)) 1.15f else 1f
+        val hm = (if (hasBoon(Boon.ZAEHE)) 1.2f else 1f) * (1f + skillValue(PlayerSkill.KRAFTBRUEHE))
+        val sm = (if (hasBoon(Boon.FLINK)) 1.15f else 1f) * (1f + skillValue(PlayerSkill.LEICHTFUSS))
         for (c in creatures) {
             if (c.hpMult != hm) { val f = c.hp / c.maxHp; c.hpMult = hm; c.hp = f * c.maxHp }
             c.speedMult = sm

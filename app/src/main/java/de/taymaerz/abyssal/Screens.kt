@@ -1818,6 +1818,7 @@ class Screens(private val a: MainActivity) {
                 },
                 state = if (Pvp.active) stateChip(tr("aktiv", "active"), Pal.GOOD, fill = true) else null,
             ) { pvp() }
+            item(Icon.STAR, tr("Spielerprofil", "Player profile"), tr("${Profiles.active.name} · Level ${Profiles.active.level}. Skills, Statistik, Meilensteine.", "${Profiles.active.name} · level ${Profiles.active.level}. Skills, statistics, milestones.")) { profile() }
             item(Icon.GEAR, tr("Einstellungen", "Settings"), tr("Musik, Geräusche, Vibration, Effekte, Grubba.", "Music, sounds, vibration, effects, Grubba, language.")) { settings() }
             item(Icon.TABLET, tr("Nach Update suchen", "Check for updates"), tr("Fragt GitHub nach einem neueren Build.", "Asks GitHub for a newer build.")) { a.sheet?.close(); a.checkForUpdates(false) }
             item(Icon.CANDLE, tr("Tipps wiederholen", "Repeat tips"), tr("Grubba erklärt alles noch einmal.", "Grubba explains everything again.")) { a.resetTips(); a.sheet?.close(); a.toast(tr("Grubba erzählt wieder.", "Grubba is talking again.")) }
@@ -2387,6 +2388,84 @@ class Screens(private val a: MainActivity) {
         })
     }
 
+    private var profileTab = 0
+
+    /** Das Spielerprofil: Übersicht, Skilltree, Statistik, Meilensteine, Profile. */
+    fun profile(tab: Int = profileTab) {
+        profileTab = tab
+        open(null) { s ->
+            val p = Profiles.active
+            s.header(Icon.STAR, p.name, tr("Spielerlevel ${p.level} · ${p.wins} Siege · ${p.losses} Niederlagen", "Player level ${p.level} · ${p.wins} wins · ${p.losses} losses"))
+            s.setTabs(listOf(tr("Partien", "Games"), "Skills" + (if (p.points > 0) " ★${p.points}" else ""), tr("Gesamt", "Total"), tr("Ziele", "Goals"), tr("Profile", "Profiles")), profileTab) { profileTab = it; refresh() }
+            when (profileTab) {
+                0 -> profileMatches(s, p)
+                1 -> profileSkills(s, p)
+                2 -> { s.section(tr("Alle Partien", "All games")); statTable(s, listOf(tr("Partien", "Games") to "${p.wins + p.losses}", tr("Siegquote", "Win rate") to (if (p.wins + p.losses == 0) "–" else "${p.wins * 100 / (p.wins + p.losses)} %"), tr("Gespielte Völker", "Peoples played") to "${p.factionsPlayed.size}") + de.taymaerz.abyssal.core.Stat.entries.map { it.label to "${p.total(it)}" }) }
+                3 -> for (m in de.taymaerz.abyssal.core.Milestone.entries.sortedByDescending { it in p.milestones }) {
+                    val done = m in p.milestones
+                    s.add(Ui.card(a, iconPreview(if (done) Icon.STAR else Icon.LOCK), m.label, m.info, state = stateChip(if (done) tr("erreicht", "done") else "${m.value(p).coerceAtMost(m.goal)}/${m.goal}", if (done) Pal.GOLD else Pal.MUTED), enabled = done, onClick = null))
+                }
+                else -> profileList(s)
+            }
+        }
+    }
+
+    private fun statTable(s: Sheet, rows: List<Pair<String, String>>) {
+        for ((k, v) in rows) {
+            val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(4f), dp(4f), dp(4f), dp(4f)) }
+            row.addView(Ui.text(a, k, 14f, Pal.DIM), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(Ui.text(a, v, 14f, Pal.TEXT, bold = true))
+            s.add(row, 0f)
+        }
+    }
+
+    private fun profileMatches(s: Sheet, p: de.taymaerz.abyssal.core.PlayerProfile) {
+        if (p.matches.isEmpty()) s.para(tr("Noch keine Partie beendet. Nach jeder Partie steht hier, was du gebaut, gegraben, besiegt und verloren hast.", "No game finished yet. After each game you see here what you built, dug, defeated and lost."), Pal.DIM, 14f)
+        p.matches.forEachIndexed { n, m ->
+            val at = android.text.format.DateFormat.getDateFormat(a).format(java.util.Date(m.whenMs))
+            val open = n == matchOpen
+            s.add(Ui.card(a, iconPreview(if (m.won) Icon.STAR else Icon.SKULL), (if (m.won) tr("Sieg", "Victory") else tr("Niederlage", "Defeat")) + " · " + m.faction.label,
+                "$at · ${m.difficulty.label}\n" + tr("${m[de.taymaerz.abyssal.core.Stat.WELLEN]} Wellen · ${m[de.taymaerz.abyssal.core.Stat.HELDEN]} Helden · ${m[de.taymaerz.abyssal.core.Stat.GEBAEUDE]} Bauten", "${m[de.taymaerz.abyssal.core.Stat.WELLEN]} waves · ${m[de.taymaerz.abyssal.core.Stat.HELDEN]} heroes · ${m[de.taymaerz.abyssal.core.Stat.GEBAEUDE]} buildings"),
+                highlighted = open) { matchOpen = if (open) -1 else n; refresh() })
+            if (open) statTable(s, de.taymaerz.abyssal.core.Stat.entries.map { it.label to "${m[it]}" })
+        }
+    }
+    private var matchOpen = 0
+
+    private fun profileSkills(s: Sheet, p: de.taymaerz.abyssal.core.PlayerProfile) {
+        if (p.points > 0) {
+            s.section(tr("Ein Punkt – wähle einen von dreien", "One point – choose one of three"))
+            for (k in p.offer) s.add(Ui.card(a, iconPreview(Icon.STAR), k.label, "${k.branch.label} · ${k.info}", state = stateChip("${p.rank(k)}→${p.rank(k) + 1}", Pal.GOLD, fill = true), highlighted = true, sound = false) {
+                val err = p.learn(k)
+                if (err != null) { a.toast(err); Sfx.play(Sfx.S.DENY) } else { Sfx.play(Sfx.S.LEVEL); Profiles.save() }
+                refresh()
+            })
+        }
+        s.para(tr("Jeder Sieg bringt einen Punkt. Jeder Punkt hebt dein Spielerlevel um eins und gilt ab der nächsten Partie. Gegen andere Menschen zählen Skills nicht, dort sind alle gleich.", "Every victory earns a point. Every point raises your player level by one and counts from the next game on. Skills do not count against other people; there everyone is equal."), Pal.DIM, 12.5f)
+        for (b in de.taymaerz.abyssal.core.SkillBranch.entries) {
+            s.section(b.label)
+            for (k in de.taymaerz.abyssal.core.PlayerSkill.entries.filter { it.branch == b }) {
+                val n = p.rank(k); val max = de.taymaerz.abyssal.core.PlayerSkill.MAX
+                s.add(Ui.card(a, null, k.label, k.info + (if (n == 0 && !p.open(k)) tr(" · erst nach ${k.below?.label}", " · only after ${k.below?.label}") else ""),
+                    state = stateChip("■".repeat(n) + "□".repeat(max - n), if (n > 0) Pal.GOLD else Pal.MUTED), enabled = n > 0 || p.open(k), onClick = null))
+            }
+        }
+    }
+
+    private fun profileList(s: Sheet) {
+        var name = Profiles.active.name
+        s.section(tr("Name", "Name"))
+        s.add(field(name, tr("Dein Name", "Your name"), 16, false) { name = it }, 0f)
+        s.add(Ui.button(a, tr("Umbenennen", "Rename"), primary = false) { if (name.isNotBlank()) { Profiles.active.name = name.trim(); Profiles.save(); refresh() } }, 6f)
+        s.section(tr("Profile auf diesem Gerät", "Profiles on this device"))
+        Profiles.all.forEachIndexed { i, q ->
+            val on = q === Profiles.active
+            s.add(Ui.card(a, iconPreview(if (on) Icon.CHECK else Icon.FOLLOWERS), q.name, tr("Level ${q.level} · ${q.wins} Siege", "Level ${q.level} · ${q.wins} wins"), highlighted = on,
+                state = if (on) null else smallButton(tr("Löschen", "Delete")) { confirm(tr("${q.name} löschen?", "Delete ${q.name}?"), tr("Skills, Statistik und Meilensteine dieses Profils gehen verloren.", "This profile's skills, statistics and milestones will be lost."), tr("Löschen", "Delete")) { Profiles.delete(q); profile(4) } }) { Profiles.select(i); refresh() })
+        }
+        if (Profiles.all.size < Profiles.MAX) s.add(Ui.button(a, tr("Neues Profil", "New profile")) { Profiles.create(); refresh() }, 6f)
+    }
+
     fun settings() {
         open(null) { s ->
             s.header(Icon.GEAR, tr("Einstellungen", "Settings"), tr("Ton, Gefühl und Grubba", "Sound, feel and Grubba"))
@@ -2511,7 +2590,11 @@ class Screens(private val a: MainActivity) {
                     }
                 }, 6f)
             }
-            if (g.boons.isNotEmpty()) {
+            if (ch.key == "beute" && g.rewards.isNotEmpty()) {
+                s.section(tr("Bisherige Belohnungen", "Rewards so far"))
+                s.para(g.rewards.joinToString("\n") { "• ${it.label}: ${it.info}" })
+            }
+            if (ch.key == "traum" && g.boons.isNotEmpty()) {
                 s.section(tr("Erfüllte Träume", "Fulfilled dreams"))
                 s.para(g.boons.joinToString("\n") { "• ${it.label}: ${it.text}" })
             }
