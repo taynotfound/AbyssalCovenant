@@ -188,6 +188,11 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     /** Ausschank der Schenken, Schlucke aus Fässern vor der Treppe und die Uhren der Gefühle (siehe Moods.kt). */
     var pour = Pour.NORMAL
     var kegSips = 0
+    /** Zauberbuch: Beute zerstörter Herzsteine, Leiste, Würfe je Zauber und wie viele Herzsteine du zerschlagen hast. */
+    val spellSpoils = LinkedHashSet<Faction>()
+    val quickSpells = mutableListOf<Spell>()
+    val spellCasts = HashMap<Spell, Int>()
+    var heartsBroken = 0
     /** Waffenschmiede, Ankleidekammer und Munition. */
     val armory = Armory()
     internal val moodRng = Random(seed * 17 + 3)
@@ -1233,28 +1238,6 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         building[i] = -1; trap[i] = -1; room[i] = -1
     }
 
-    fun castSpell(x: Float, y: Float, spell: Spell): String? {
-        if (x >= 0f && y >= 0f) locked(x.toInt(), y.toInt())?.let { return it }
-        spell.requires?.let { if (!has(it)) return tr("Braucht Forschung: ${it.label}.", "Needs research: ${it.label}.") }
-        if (essence < spell.essence) return tr("Nicht genug Essenz.", "Not enough essence.")
-        essence -= spell.essence
-        stats.spellEvents++
-        val color = when (spell) {
-            Spell.FUNKENSTURM -> 0xFFFF7A20.toInt()
-            Spell.SCHATTENSCHLEIER -> 0xFF7A40C0.toInt()
-            Spell.WURZELSEGEN -> 0xFF60D060.toInt()
-        }
-        effects += Effect(EffectKind.SPELL, x, y, x, y, color, 0.8f, spell.radius)
-        when (spell) {
-            Spell.FUNKENSTURM -> heroes.filter { dist(it.x, it.y, x, y) <= spell.radius }
-                .forEach { damageHero(it, 35f, DamageType.FEUER, null) }
-            Spell.SCHATTENSCHLEIER -> heroes.filter { dist(it.x, it.y, x, y) <= spell.radius }.forEach { it.blind = 4f }
-            Spell.WURZELSEGEN -> creatures.filter { it.fighting && dist(it.x, it.y, x, y) <= spell.radius }
-                .forEach { it.hp = min(it.maxHp, it.hp + 40f) }
-        }
-        return null
-    }
-
     fun summonImp(): String? {
         if (imps.size >= Balance.MAX_IMPS) return tr("Mehr Wichtel passen nicht in den Berg.", "No more imps fit in the mountain.")
         if (gold < Balance.IMP_COST_GOLD) return tr("Ein Wichtel kostet ${Balance.IMP_COST_GOLD.toInt()} Gold.", "An imp costs ${Balance.IMP_COST_GOLD.toInt()} gold.")
@@ -2259,7 +2242,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (waveActive) {
             spawnTimer -= dt
             if (waveQueue.isNotEmpty() && spawnTimer <= 0f) {
-                spawnTimer = 1.6f
+                spawnTimer = 1.6f / waveFactor.coerceAtMost(2)
                 // Im PvP kommen die Wellen aus der Treppe am Herzstein, sonst durchs Tor.
                 val h = if (pvp != null && tiles[idx(stairX, stairY)] == Tile.TREPPE) Hero(waveQueue.removeAt(0), stairX + 0.5f, stairY + 0.5f) else Hero(waveQueue.removeAt(0), gateX + 0.5f, gateY + 0.5f)
                 h.maxHp = h.type.stats.hp * waveHpMult() * (if (bloodMoon) 1.25f else 1f) * (if (h.boss && sealBroken) 1.3f else 1f)
@@ -2273,7 +2256,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             if (stairQueue.isNotEmpty()) {
                 stairTimer -= dt
                 if (stairTimer <= 0f) {
-                    stairTimer = 1.6f
+                    stairTimer = 1.6f / waveFactor.coerceAtMost(2)
                     // Je Treppe steigt einer herauf.
                     for (k in stairQueue.map { it.first }.distinct()) {
                         val q = stairQueue.first { it.first == k }
@@ -2312,18 +2295,18 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             log(tr("Die Sturmglocke läutet: Blutrausch!", "The storm bell rings: berserk!"))
         }
         // Gebündelt: Frontkämpfer zuerst, Fernkämpfer und Heiler dahinter
-        waveQueue = (waves[waveIndex] + extra).sortedBy { if (it == HeroType.ALDRIC) 9 else it.stats.role.ordinal }.toMutableList()
+        waveQueue = swell(waves[waveIndex] + extra).sortedBy { if (it == HeroType.ALDRIC) 9 else it.stats.role.ordinal }.toMutableList()
         if (extra.isNotEmpty()) log(tr("Verstärkung: ${extra.joinToString { it.label }}", "Reinforcements: ${extra.joinToString { it.label }}"))
         spawnTimer = 0f
         siegeQueue.clear(); siegeQueue += siegeTrain(waveIndex, wallCount())
         for (n in npcs) n.sendAllies(this)
         // Aus jeder Treppe steigt eine Welle: Auch aus den Neutren an deinem Gebiet kommt je ein Trupp der Lichtwacht.
         stairQueue.clear()
-        for (n in stairNpcs()) for (t in waves[waveIndex].filter { it != HeroType.ALDRIC }.let { w -> w.take(max(1, (w.size * STAIR_SHARE).roundToInt())) }) stairQueue += n.index to t
+        for (n in stairNpcs()) for (t in swell(waves[waveIndex].filter { it != HeroType.ALDRIC }.let { w -> w.take(max(1, (w.size * STAIR_SHARE).roundToInt())) })) stairQueue += n.index to t
         // Pakt mit den Riesen: zwei kämpfen zu jeder Welle mit (sie ziehen danach wieder ab).
         if (noMans.giantPact) repeat(if (herald.has(HeraldAbility.RIESENFREUND)) 3 else 2) { spawnCreature(Body.MAER_RIESE).allied = true }
         log(tr("Welle ${waveIndex + 1}: Die Lichtwacht steht am Tor!", "Wave ${waveIndex + 1}: the Lightwatch is at the gate!"))
-        cards.addLast(Card(tr("Welle ${waveIndex + 1}: Die Lichtwacht greift an!", "Wave ${waveIndex + 1}: the Lightwatch attacks!"), Waves.lesson(waveIndex, waveCount) + (if (bloodMoon) tr("\n\nBlutmond: Die Helden sind zäher, ihre Beute doppelt.", "\n\nBlood Moon: the heroes are tougher, their loot doubled.") else ""), CardKind.BAD, "⚔"))
+        cards.addLast(Card(tr("Welle ${waveIndex + 1}: Die Lichtwacht greift an!", "Wave ${waveIndex + 1}: the Lightwatch attacks!"), Waves.lesson(waveIndex, waveCount) + (if (bloodMoon) tr("\n\nBlutmond: Die Helden sind zäher, ihre Beute doppelt.", "\n\nBlood Moon: the heroes are tougher, their loot doubled.") else "") + (if (waveFactor > 1) tr("\n\nRache für den Herzstein: Es kommen dreimal so viele.", "\n\nRevenge for the Heartstone: three times as many are coming.") else ""), CardKind.BAD, "⚔"))
     }
 
     internal fun finishWave() {
@@ -2695,6 +2678,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         craftTick(c, dt)
         c.cooldown -= dt * c.mind.haste
         if (c.frenzy > 0) c.frenzy -= dt
+        if (c.ward > 0) c.ward -= dt
         if (c.prodCooldown > 0) c.prodCooldown -= dt
         if (c.attackAnim > 0) c.attackAnim -= dt
         if (c.isHerald && followOrders(c, dt)) return
@@ -2921,7 +2905,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
 
     internal fun damageCreature(c: Creature, amount: Float, type: DamageType, source: Hero?) {
         if (rng.nextFloat() < c.dodge) return
-        val dmg = amount * (1f - (c.craft?.guard ?: 0f)) * (1f - (c.arms?.guard ?: 0f) - (c.mail?.guard ?: 0f)) * DamageTable.factor(type, c.armor) * holyFactor(c, type) * defenseShield(c.x, c.y) * biomeAt(c.x, c.y).damage(type) * strategistShield(c) * battalionGuard(c, source) * dutyGuard(c) * (if (c.isHerald && herald.stone > 0f) 0.4f else 1f) * (if (onRoad(c.x, c.y)) 0.95f else 1f) / (1f + mods.creatureArmor) * (if (c.onWall) Defenses.WALL_COVER else 1f) * (if (c.posted && wallPart(c.post) == WallPart.HURDE) Walls.HURDE_COVER else 1f)
+        val dmg = amount * (1f - (c.craft?.guard ?: 0f)) * (1f - (c.arms?.guard ?: 0f) - (c.mail?.guard ?: 0f)) * (if (c.ward > 0f) 0.6f else 1f) * DamageTable.factor(type, c.armor) * holyFactor(c, type) * defenseShield(c.x, c.y) * biomeAt(c.x, c.y).damage(type) * strategistShield(c) * battalionGuard(c, source) * dutyGuard(c) * (if (c.isHerald && herald.stone > 0f) 0.4f else 1f) * (if (onRoad(c.x, c.y)) 0.95f else 1f) / (1f + mods.creatureArmor) * (if (c.onWall) Defenses.WALL_COVER else 1f) * (if (c.posted && wallPart(c.post) == WallPart.HURDE) Walls.HURDE_COVER else 1f)
         val force = trinketStrike(source, c)
         if (force <= 0f) return
         c.hp -= dmg * force
@@ -3039,6 +3023,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             h.cooldown -= dt * h.mind.haste
             if (h.slow > 0) h.slow -= dt
             if (h.healBlock > 0) h.healBlock -= dt
+            if (h.hexed > 0) h.hexed -= dt
             if (h.burn > 0f) {
                 h.burn -= dt
                 h.burnTick -= dt
@@ -3057,7 +3042,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             if (h.blind > 0) { h.blind -= dt; continue }
             val stats = h.type.stats
             if (h.boss) { updateAldric(h, dt); if (h !in heroes) continue }
-            val atk = stats.attack * h.atk * (if (h.enraged) 1.5f else 1f)
+            val atk = stats.attack * h.atk * (if (h.enraged) 1.5f else 1f) * (if (h.hexed > 0f) 0.1f else 1f)
             val cd = stats.cooldown * (if (h.enraged) 0.7f else 1f)
             if (h.type.healPerSec > 0f && h.healBlock <= 0f) {
                 heroes.filter { dist(it.x, it.y, h.x, h.y) < 3f }.minByOrNull { it.hp / it.maxHp }
@@ -3102,7 +3087,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             if (target != null && h.cooldown <= 0f) {
                 // Priesterin: schwacher Feuerstoß, bleibt aber in Bewegung
                 h.cooldown = stats.cooldown; h.attackAnim = 0.25f
-                damageCreature(target, stats.attack, stats.damageType, h)
+                damageCreature(target, stats.attack * (if (h.hexed > 0f) 0.1f else 1f), stats.damageType, h)
             }
             // Bauten und Räume sind angreifbar: Steht etwas in Reichweite, wird es zerschlagen.
             val struct = structureTarget(tile, stats.range)

@@ -9,6 +9,14 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
+import de.taymaerz.abyssal.core.Spell
+import de.taymaerz.abyssal.core.pinSpell
+import de.taymaerz.abyssal.core.spellBlock
+import de.taymaerz.abyssal.core.spellLevel
+import de.taymaerz.abyssal.core.spellMight
+import de.taymaerz.abyssal.core.spellSlots
+import de.taymaerz.abyssal.core.spellbook
+import de.taymaerz.abyssal.core.waveFactor
 import de.taymaerz.abyssal.core.Ammo
 import de.taymaerz.abyssal.core.Armory
 import de.taymaerz.abyssal.core.Gear
@@ -1512,6 +1520,40 @@ class Screens(private val a: MainActivity) {
                 s.section(tr("Weitere Häuser", "Other houses"))
                 for (o in others) s.add(Ui.card(a, buildingPreview(o), o.label, o.info, onClick = { works(o) }))
             }
+        }
+    }
+
+    /** Zauberbuch: eigene, allgemeine und erbeutete Zauber; Antippen wirkt sie oder legt sie auf die Leiste. */
+    private var pinning = false
+    fun spells() {
+        open(Dock.SPELLS) { s ->
+            val book = g.spellbook(); val bar = g.spellSlots()
+            s.header(Icon.SPELL, tr("Zauberbuch", "Spellbook"), tr("${g.essence.toInt()} Essenz · ${book.size} von ${Spell.entries.size} Zaubern", "${g.essence.toInt()} essence · ${book.size} of ${Spell.entries.size} spells"))
+            s.para(tr("Jedes Volk hat drei eigene Zauber. Zerschlägst du einen fremden Herzstein, gehören dir seine drei sofort und ohne Forschung. Ab ${Spell.MASTERY[0]} und ${Spell.MASTERY[1]} Würfen wird ein Zauber je 20 % stärker.",
+                "Every people has three spells of its own. Shatter a foreign Heartstone and its three are yours at once, without research. After ${Spell.MASTERY[0]} and ${Spell.MASTERY[1]} casts a spell grows 20 % stronger each time."), Pal.DIM, 12.5f)
+            if (g.waveFactor > 1) s.para(tr("Du hast einen Herzstein zerstört: Jede Welle ist dreimal so groß.", "You shattered a Heartstone: every wave is three times as large."), Pal.EMBER, 12.5f)
+            s.section(tr("Antippen heißt …", "Tapping means …"))
+            s.add(Ui.segmented(a, listOf(tr("Zaubern", "Cast"), tr("Auf die Leiste legen", "Put on the bar")), if (pinning) 1 else 0) { pinning = it == 1; refresh() })
+            for (f in listOf(g.faction, null) + (book.mapNotNull { it.faction }.distinct() - g.faction)) {
+                s.section(if (f == null) tr("Für alle Völker", "For every people") else if (f == g.faction) f.label else tr("Erbeutet: ${f.label}", "Captured: ${f.label}"))
+                for (sp in Spell.of(f)) {
+                    val why = g.spellBlock(sp); val lvl = g.spellLevel(sp); val n = g.spellCasts[sp] ?: 0
+                    val next = Spell.MASTERY.getOrNull(lvl - 1)
+                    s.add(Ui.card(a, PreviewView(a) { c, w, h, _ -> spellIcon(c, sp.motif, w / 2, h / 2, minOf(w, h) * 0.8f, if (why == null) 255 else 110) },
+                        sp.label + (if (lvl > 1) " " + "I".repeat(lvl) else ""),
+                        sp.info(g.spellMight(sp)) + tr("\nUmkreis ${"%.1f".format(sp.radius).replace('.', ',')}", "\nRadius ${"%.1f".format(sp.radius)}") + (if (next != null) tr(" · Meisterschaft $n/$next", " · mastery $n/$next") else tr(" · gemeistert", " · mastered")) +
+                            "\n„${sp.saying}“" + (why?.let { "\n$it" } ?: ""), costs(essence = sp.essence),
+                        state = if (sp in bar) stateChip(tr("Leiste", "Bar"), Pal.GOLD) else null, enabled = why == null) {
+                        when {
+                            why != null -> a.toast(why)
+                            pinning -> { g.pinSpell(sp); refresh() }
+                            else -> { a.overlay.spellBarOpen = true; a.onSpell(sp); a.sheet?.close() }
+                        }
+                    })
+                }
+            }
+            val shut = de.taymaerz.abyssal.core.Faction.entries.count { f -> f != g.faction && Spell.of(f).none { it in book } }
+            s.para(tr("$shut weitere Völker hüten noch je drei Zauber.", "$shut more peoples still guard three spells each."), Pal.MUTED, 12.5f)
         }
     }
 

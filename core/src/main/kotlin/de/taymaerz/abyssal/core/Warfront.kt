@@ -367,6 +367,7 @@ internal fun Game.defeatNpc(n: Npc? = npc) {
     n.guards.clear()
     heroes.removeAll { it.npc && it.band == n.band }
     gainRenown(5)
+    shatterHeart(n.faction)
     if (n.village) {
         for (y in n.heartY - 1..n.heartY + 1) for (x in n.heartX - 1..n.heartX + 1) tiles[idx(x, y)] = Tile.FLOOR
         mapVersion++

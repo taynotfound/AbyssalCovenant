@@ -142,6 +142,30 @@ class MountShotTest {
         a.screens.works(BuildingType.PFEILMACHEREI); shot("pfeile.png")
     }
 
+    /** Zauberleiste mit Buch, das Buch selbst und Zauber auf dem Feld (Regen der Leitbilder, Hühnerfluch, Schutzring). */
+    @Test
+    fun spellbookAndCasting() {
+        val a = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        de.taymaerz.abyssal.core.Lang.english = false
+        val g = Game(5).apply { chooseFaction(Faction.HUEHNER); if (champion == null) spawnChampion(); cards.clear(); essence = 100f }
+        for (y in 3..19) for (x in 3..17) { val i = g.idx(x, y); g.tiles[i] = Tile.FLOOR; g.room[i] = -1; g.building[i] = -1; g.trap[i] = -1 }
+        g.techs += de.taymaerz.abyssal.core.Tech.NEBELKUNDE
+        g.spellSpoils += Faction.LOVECRAFT; g.spellCasts[de.taymaerz.abyssal.core.Spell.EIERHAGEL] = 6
+        a.game = g; a.enterGame(); org.robolectric.shadows.ShadowLooper.idleMainLooper(); a.gameView.paused = true
+        val root = a.window.decorView
+        fun shot(n: String) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); val i = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888); root.draw(Canvas(i)); save(i, n) }
+        a.overlay.spellBarOpen = true; shot("zauberleiste.png")
+        a.onSpellBook(); shot("zauberbuch.png")
+        g.creatures.removeAll { !it.isHerald }
+        for (k in 0 until 4) { val h = de.taymaerz.abyssal.core.Hero(de.taymaerz.abyssal.core.HeroType.PALADIN, 7f + k * 1.6f, 8f); if (k > 1) h.hexed = 5f; g.heroes += h }
+        repeat(2) { val c = g.spawnCreature(Body.HUHN_KAMPF); c.x = 8f + it * 2; c.y = 11f; c.ward = 5f }
+        for ((k, s) in listOf("feuer", "hex", "dunkel").withIndex()) g.effects += de.taymaerz.abyssal.core.Effect(de.taymaerz.abyssal.core.EffectKind.MOTIF, 7f + k * 3f, 14f, 0f, 0f, -1, 1.1f, 2.2f, s).also { it.ttl = 0.55f }
+        val v = GameView(a, ShotHost(g)).apply { fixedTime = 1.4f; paused = true }
+        v.measure(View.MeasureSpec.makeMeasureSpec(1200, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1200, View.MeasureSpec.EXACTLY)); v.layout(0, 0, 1200, 1200)
+        val b = Bitmap.createBitmap(1200, 1200, Bitmap.Config.ARGB_8888)
+        v.draw(Canvas(b)); v.focus(10f, 11f); v.draw(Canvas(b)); save(b, "zauber_feld.png")
+    }
+
     private fun find(v: View, text: String): View? {
         if (v is android.widget.TextView && v.text.toString().trim() == text) return v
         if (v is android.view.ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i), text)?.let { return it }

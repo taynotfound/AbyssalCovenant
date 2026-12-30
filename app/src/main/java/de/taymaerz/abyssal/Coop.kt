@@ -7,6 +7,7 @@ import de.taymaerz.abyssal.core.Game
 import de.taymaerz.abyssal.core.RoomType
 import de.taymaerz.abyssal.core.SaveGame
 import de.taymaerz.abyssal.core.Spell
+import de.taymaerz.abyssal.core.castSpell
 import de.taymaerz.abyssal.core.TrapType
 import de.taymaerz.abyssal.core.tr
 import org.json.JSONObject

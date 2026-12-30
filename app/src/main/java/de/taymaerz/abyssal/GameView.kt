@@ -19,6 +19,7 @@ import de.taymaerz.abyssal.core.BuildingType
 import de.taymaerz.abyssal.core.Game
 import de.taymaerz.abyssal.core.RoomType
 import de.taymaerz.abyssal.core.Spell
+import de.taymaerz.abyssal.core.castSpell
 import de.taymaerz.abyssal.core.TrapType
 import kotlin.math.abs
 import kotlin.math.sin

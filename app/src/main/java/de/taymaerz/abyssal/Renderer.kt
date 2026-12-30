@@ -1365,7 +1365,7 @@ class Renderer {
                 pixel(c, snap(m.x), snap(m.y - 1.05f - P) + bob, Pal.GOLD)
             }
         }
-        for (hero in g.heroes) drawables += hero.y to { if (hero.gear != null && hero.gear != de.taymaerz.abyssal.core.SiegeGear.LEITER) drawSiegeEngine(c, hero, time) else if (hero.look != null) drawInvader(c, hero, time) else drawHero(c, hero, time) }
+        for (hero in g.heroes) drawables += hero.y to { if (hero.gear != null && hero.gear != de.taymaerz.abyssal.core.SiegeGear.LEITER) drawSiegeEngine(c, hero, time) else if (hero.hexed > 0f) drawHexed(c, hero, time) else if (hero.look != null) drawInvader(c, hero, time) else drawHero(c, hero, time) }
         for (w in g.wilds) if (w.alive) drawables += w.y to { drawWild(c, w, time) }
         for (d in g.drops) if (g.visible(d.x.toInt(), d.y.toInt())) drawables += d.y to { drawDrop(c, d, time) }
         if (g.trinketTraderHere) g.trinketTraderSpot().let { (x, y) -> drawables += y to { drawTrader(c, x, y, time) } }
@@ -1417,6 +1417,18 @@ class Renderer {
     }
 
     private val invaderBodies = HashMap<de.taymaerz.abyssal.core.Hero, Creature>()
+
+    private val hexBodies = HashMap<de.taymaerz.abyssal.core.Hero, Creature>()
+    /** Hühnerfluch: Der Held ist gerade ein Huhn. */
+    private fun drawHexed(c: Canvas, h: de.taymaerz.abyssal.core.Hero, time: Float) {
+        if (hexBodies.size > 48) hexBodies.keys.retainAll { it.hp > 0f && it.hexed > 0f }
+        val hen = hexBodies.getOrPut(h) { Creature(-9000 - hexBodies.size, Body.HUHN_KAMPF) }
+        if (h.x != hen.x) hen.facing = if (h.x > hen.x) 1f else -1f
+        hen.x = h.x; hen.y = h.y
+        drawCreature(c, hen, h.x, h.y - abs(sin(time * 9f)) * 0.08f, 0.8f, time)
+        h.mind.emote?.let { drawEmote(c, it, snap(h.x - 8 * P), snap(h.y - 10 * P), 2, 1f, time) }
+        if (h.hp < h.maxHp) bar(c, h.x, h.y - 0.6f, 0.5f, h.hp / h.maxHp, Pal.DANGER)
+    }
 
     /** PvP: das Heer eines Mitspielers – seine eigenen Kreaturen, mit rotem Ring und Lebensbalken. */
     private fun drawInvader(c: Canvas, h: de.taymaerz.abyssal.core.Hero, time: Float) {
@@ -2432,6 +2444,10 @@ class Renderer {
         }
         if (tipsy) drunkBubbles(c, x, y, time, scale)
         if (cr.mind.rage > 0f) for (n in 0 until 6) { val u = (time * 1.4f + n * 0.17f) % 1f; dot(c, ox, oy, 2 + n * 2, (13 - u * 14).toInt(), Sprites.PALETTE[if (n % 2 == 0) 'R' else 'o']!!, 1, 2, scale = scale) }
+        if (cr.ward > 0f) {
+            // Schutzzauber: ein umlaufender Runenring
+            for (n in 0 until 6) { val a = time * 2f + n * PI.toFloat() / 3f; pixel(c, x + cos(a) * 0.5f * scale, y + sin(a) * 0.35f * scale, Sprites.PALETTE[if (n % 2 == 0) 'B' else 'j']!!, 2) }
+        }
         cr.mind.emote?.let { drawEmote(c, it, ox, oy, Sprites.top(base) - hop.toInt() / 9, scale, time) }
         if ("#rot" !in frame) drawGear(c, cr, base, ox, oy, headDx, headDy, flip, scale, attacking)
         world?.let { drawRank(c, it, cr, ox, oy, scale, attacking) }
@@ -2973,6 +2989,19 @@ class Renderer {
                     val f = (k * 6).toInt().coerceIn(0, 5)
                     val rPx = (e.radius * TP).toInt().coerceIn(4, 40)
                     blit(c, burstBmp(e.color, rPx, f, true), e.x - rPx * P, e.y - rPx * P)
+                }
+                EffectKind.MOTIF -> {
+                    // Das Leitbild regnet gestaffelt herab, das große in der Mitte zuletzt.
+                    val b = Sprites.get("s_" + e.text)
+                    val n = 4 + (e.radius * 2f).toInt()
+                    for (i in 0..n) {
+                        val u = ((k - (if (i == n) 0.25f else i * 0.35f / n)) / 0.6f)
+                        if (u <= 0f || u >= 1f) continue
+                        val a = i * 2.4f; val r = if (i == n) 0f else e.radius * (0.45f + 0.4f * ((i * 7) % 5) / 5f)
+                        val fall = if (u < 0.45f) (1f - u / 0.45f) else 0f
+                        val s = if (i == n) 1.4f else 0.8f
+                        blit(c, b, e.x + cos(a) * r - 8 * P * s, e.y + sin(a) * r * 0.8f - 8 * P * s - fall * 2.2f, s, alpha = if (u > 0.75f) ((1f - u) / 0.25f * 255).toInt() else 255)
+                    }
                 }
                 EffectKind.TEXT -> {} // immer scharf über [drawTexts]
             }

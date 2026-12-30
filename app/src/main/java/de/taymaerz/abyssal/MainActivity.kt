@@ -27,6 +27,8 @@ import de.taymaerz.abyssal.core.MIN_ROOM_TILES
 import de.taymaerz.abyssal.core.RoomType
 import de.taymaerz.abyssal.core.SaveGame
 import de.taymaerz.abyssal.core.Spell
+import de.taymaerz.abyssal.core.spellBlock
+import de.taymaerz.abyssal.core.spellMight
 import de.taymaerz.abyssal.core.Tech
 
 class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listener {
@@ -830,9 +832,11 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     }
 
     override fun onSpell(s: Spell) {
-        s.requires?.let { if (!game.has(it)) { toast(tr("${s.label} braucht die Forschung „${it.label}“.", "${s.label} needs the research “${it.label}”.")); return } }
+        game.spellBlock(s)?.let { toast("${s.label}: $it"); return }
         setMode(if ((mode as? Mode.Cast)?.spell == s) Mode.Hand else Mode.Cast(s))
     }
+
+    override fun onSpellBook() = screens.spells()
 
     override fun onModeDone() = setMode(Mode.Hand)
 
@@ -932,7 +936,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
             } ?: tr("Entfernt Raumfelder, ohne Erstattung", "Removes room tiles, no refund")
             is Mode.Build -> "${m.type.basalt} Basalt" + (if (m.type.gold > 0) " · ${m.type.gold} Gold" else "") + " · ${m.type.info}"
             is Mode.Trap -> "${m.type.basalt} Basalt · ${m.type.uses} " + tr("Ladungen", "charges") + " · ${m.type.info}"
-            is Mode.Cast -> tr("${m.spell.essence} Essenz · ${m.spell.info}", "${m.spell.essence} essence · ${m.spell.info}")
+            is Mode.Cast -> tr("${m.spell.essence} Essenz · ${m.spell.info(game.spellMight(m.spell))}", "${m.spell.essence} essence · ${m.spell.info(game.spellMight(m.spell))}")
             Mode.Demolish -> tr("Entfernt Bauten und Fallen", "Removes buildings and traps")
             Mode.Hand -> ""
         }

@@ -637,6 +637,13 @@ Jedes Volk hat eine Paradeformation (`Formation.signature`). Auf „Auto“ wäh
 haben nur 5 bis 8 Speere je Welle und wechseln dann in den Nahkampf; acht Frontkämpfer werfen im Anlauf ein bis zwei.
 Belagerungselefant und Elefantenreiter trampeln Helden nieder und laufen unter 25 % Leben fünf Sekunden Amok.
 
+## Zauberbuch
+
+`Spells.kt`: 99 Zauber als Datenliste – zwölf für alle, drei je Volk (Kreis 1–3). Jeder besteht aus Wirkungen (`SpellAct`), daraus
+entsteht auch der Beschreibungstext. `Game.castSpell` wirkt sie, `spellLevel` steigt mit den Würfen. `shatterHeart` läuft, sobald ein
+Kult fällt: Dessen Zauber landen in `spellSpoils`, und `swell` verdreifacht ab dann jede Welle (Bruder Aldric bleibt einzeln).
+Leitbilder heißen `s_<motif>` (`FactionArtSpells.kt`). Ein neues Volk braucht drei Einträge, sonst schlägt `SpellTest` an.
+
 ## Waffenschmiede, Ankleidekammer, Munition
 
 `Armory.kt`: 25 Stücke (`Gear`), Plan je Einheitenart (`Loadout`, Reiter „Kleider“ unter Kreaturen), Lager und Aufträge.

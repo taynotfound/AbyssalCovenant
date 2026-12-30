@@ -468,15 +468,6 @@ enum class TrapType(
     val info: String get() = bi(infoRaw)
 }
 
-enum class Spell(private val labelRaw: String, private val schoolRaw: String, val essence: Int, val radius: Float, val requires: Tech?, private val infoRaw: String) {
-    FUNKENSTURM("Funkensturm|Spark Storm", "Glut|Ember", 20, 2f, null, "35 Feuerschaden im Bereich|35 fire damage in an area"),
-    SCHATTENSCHLEIER("Schattenschleier|Shadow Veil", "Schatten|Shadow", 15, 2.5f, Tech.NEBELKUNDE, "Helden verlieren 4 s die Sicht|Heroes are blinded for 4 s"),
-    WURZELSEGEN("Wurzelsegen|Root Blessing", "Wurzel|Root", 20, 3f, Tech.WURZELBUND, "Heilt Kreaturen um 40|Heals creatures by 40");
-    val label: String get() = bi(labelRaw)
-    val school: String get() = bi(schoolRaw)
-    val info: String get() = bi(infoRaw)
-}
-
 enum class Role(private val labelRaw: String) { FRONT("Frontkämpfer|Frontliner"), FERN("Fernkämpfer|Ranged"), STUETZE("Unterstützer|Support"), BELAGERER("Belagerer|Besieger");
     val label: String get() = bi(labelRaw)
 }

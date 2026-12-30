@@ -22,6 +22,8 @@ import de.taymaerz.abyssal.core.Game
 import de.taymaerz.abyssal.core.Hint
 import de.taymaerz.abyssal.core.Objectives
 import de.taymaerz.abyssal.core.Spell
+import de.taymaerz.abyssal.core.spellBlock
+import de.taymaerz.abyssal.core.spellSlots
 import kotlin.math.min
 import kotlin.math.sin
 
@@ -59,6 +61,8 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         fun onSpeed()
         fun onMenu()
         fun onSpell(s: Spell)
+        /** Buch neben der Zauberleiste. */
+        fun onSpellBook() {}
         fun onModeDone()
         fun onAdvisorAction()
         fun onAdvisorDismiss()
@@ -93,7 +97,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
     private val speedRect = RectF(); private val menuRect = RectF(); private val objRect = RectF(); private val moodRect = RectF()
     private val hudRect = RectF(); private val dockRect = RectF(); private val dreamRect = RectF()
     private val modeRect = RectF(); private val modeDoneRect = RectF()
-    private val spellRects = Spell.entries.map { RectF() }
+    private val spellRects = List(Spell.SLOTS + 1) { RectF() }
     private val spellBarRect = RectF()
     private val heroBarRect = RectF(); private val heroFaceRect = RectF(); private val heroModeRect = RectF()
     private val heroSkillRects = List(4) { RectF() }
@@ -434,23 +438,31 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
     }
 
     private fun drawSpellBar(c: Canvas, g: Game, w: Float, bottom: Float): Float {
-        val size = dp(54f); val gap = dp(14f)
-        val total = Spell.entries.size * size + (Spell.entries.size - 1) * gap + dp(24f)
+        val list = g.spellSlots(); val cells = list.size + 1
+        val gap = dp(8f)
+        val size = min(dp(54f), (w - dp(40f) - (cells - 1) * gap) / cells)
+        val total = cells * size + (cells - 1) * gap + dp(24f)
         spellBarRect.set(w / 2 - total / 2, bottom - size - dp(24f), w / 2 + total / 2, bottom)
         pill(c, spellBarRect, Color.parseColor("#332A23"), Color.parseColor("#1E1A15"), Pal.BORDER_HI, dp(18f))
-        for ((i, s) in Spell.entries.withIndex()) {
+        spellRects.forEach { it.setEmpty() }
+        for (i in 0 until cells) {
+            val s = list.getOrNull(i)
             val x = spellBarRect.left + dp(12f) + i * (size + gap)
-            val rr = spellRects[i]
+            val rr = spellRects[if (s == null) Spell.SLOTS else i]
             rr.set(x, spellBarRect.top + dp(6f), x + size, spellBarRect.top + dp(6f) + size)
-            val locked = s.requires?.let { !g.has(it) } ?: false
+            r.set(rr.left, rr.top, rr.right, rr.bottom - dp(8f))
+            if (s == null) {
+                Px.frame(c, r, Color.parseColor("#17130F"), Pal.BORDER_HI)
+                spellIcon(c, "book", rr.centerX(), rr.centerY() - dp(4f), dp(32f), 255)
+                text(c, tr("Buch", "Book"), rr.centerX(), rr.bottom + dp(12f), 10.5f, Pal.DIM, bold = true, align = Paint.Align.CENTER)
+                continue
+            }
+            val locked = g.spellBlock(s) != null
             val affordable = g.essence >= s.essence
             val selected = (host.mode as? Mode.Cast)?.spell == s
-            val col = when (s) { Spell.FUNKENSTURM -> Pal.EMBER; Spell.SCHATTENSCHLEIER -> Pal.VIOLET; Spell.WURZELSEGEN -> Pal.FUNGUS }
-            r.set(rr.left, rr.top, rr.right, rr.bottom - dp(8f))
-            Px.frame(c, r, Renderer.lerpColor(Color.parseColor("#17130F"), col, if (locked) 0.1f else if (selected) 0.55f else 0.3f), if (selected) Pal.GOLD else Renderer.withAlpha(col, if (locked) 90 else 255))
-            val icon = when (s) { Spell.FUNKENSTURM -> Icon.FIRE; Spell.SCHATTENSCHLEIER -> Icon.MOON; Spell.WURZELSEGEN -> Icon.MUSHROOM }
+            Px.frame(c, r, Renderer.lerpColor(Color.parseColor("#17130F"), s.color, if (locked) 0.05f else if (selected) 0.4f else 0.16f), if (selected) Pal.GOLD else Renderer.withAlpha(s.color, if (locked) 90 else 255))
             if (locked) Icons.draw(c, Icon.LOCK, rr.centerX(), rr.centerY() - dp(4f), dp(18f), Pal.MUTED)
-            else Icons.draw(c, icon, rr.centerX(), rr.centerY() - dp(4f), dp(24f), alpha = if (affordable) 255 else 110)
+            else spellIcon(c, s.motif, rr.centerX(), rr.centerY() - dp(4f), dp(32f), if (affordable) 255 else 110)
             text(c, "${s.essence}", rr.centerX(), rr.bottom + dp(12f), 10.5f, if (affordable) Color.parseColor("#E0B0FF") else Pal.DANGER, bold = true, align = Paint.Align.CENTER)
         }
         return spellBarRect.top
@@ -670,7 +682,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
             if (heroModeRect.contains(x, y)) return { host.onHeroToggle() }
             for ((i, rr) in heroSkillRects.withIndex()) if (rr.contains(x, y)) return { host.onHeroSkill(i) }
         }
-        if (!spellBarRect.isEmpty) for ((i, rr) in spellRects.withIndex()) if (rr.contains(x, y)) return { host.onSpell(Spell.entries[i]) }
+        if (!spellBarRect.isEmpty) for ((i, rr) in spellRects.withIndex()) if (!rr.isEmpty && rr.contains(x, y)) return { if (i == Spell.SLOTS) host.onSpellBook() else host.game.spellSlots().getOrNull(i)?.let { host.onSpell(it) } }
         if (!advisorRect.isEmpty) {
             if (typing && advisorRect.contains(x, y)) return { typedStart = 0L }
             if (!advisorActionRect.isEmpty && advisorActionRect.contains(x, y)) return { host.onAdvisorAction() }

@@ -40,6 +40,10 @@ class Creature(val id: Int, val body: Body) : Bearer {
     var injuredUntilMs = 0L
     var pendingAspects: List<Aspect> = emptyList()
     var frenzy = 0f
+    /** Schutzzauber: so lange 40 % weniger Schaden. */
+    var ward = 0f
+    /** Durch einen Zauber gerufen; geht mit dem Ende der Welle. */
+    @Transient var called = false
     /** Gefühle, Worte, Rausch und Zufriedenheit (siehe [Moods]). */
     val mind = Mind()
     var held = false
@@ -177,6 +181,8 @@ class Hero(val type: HeroType, override var x: Float, override var y: Float) : B
     var poisonTick = 0f
     /** Seelennetz: Heilung ist so lange gesperrt. */
     var healBlock = 0f
+    /** Hühnerfluch: gackert so lange und schlägt kaum zu. */
+    var hexed = 0f
     var lastTile = -1
     var wanderTarget = -1
     var stun = 0f
@@ -196,7 +202,8 @@ class Hero(val type: HeroType, override var x: Float, override var y: Float) : B
     val boss: Boolean get() = type == HeroType.ALDRIC
 }
 
-enum class EffectKind { HIT, SPELL, DIG, TEXT, SLAP, IMPACT, DEATH }
+/** MOTIF: Bilder „s_<text>“ regnen auf den Umkreis (Zauber). */
+enum class EffectKind { HIT, SPELL, DIG, TEXT, SLAP, IMPACT, DEATH, MOTIF }
 
 class Effect(val kind: EffectKind, val x: Float, val y: Float, val x2: Float, val y2: Float, val color: Int, var ttl: Float, val radius: Float = 0f, val text: String = "") {
     val maxTtl = ttl

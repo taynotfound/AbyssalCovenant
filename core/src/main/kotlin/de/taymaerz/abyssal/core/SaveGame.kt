@@ -68,7 +68,9 @@ object SaveGame {
         g.sortie?.let { r -> o.put("sortie", JSONArray(r.members.map { it.id })) }
         o.put("trinkets", g.trinketsJson())
         o.put("armory", g.armory.toJson())
-        o.put("creatures", JSONArray(g.creatures.map { c ->
+        o.put("spellSpoils", JSONArray(g.spellSpoils.map { it.name })); o.put("quickSpells", JSONArray(g.quickSpells.map { it.name })); o.put("heartsBroken", g.heartsBroken)
+        o.put("spellCasts", JSONObject().also { m -> for ((s, n) in g.spellCasts) m.put(s.name, n) })
+        o.put("creatures", JSONArray(g.creatures.filter { !it.allied }.map { c ->
             JSONObject().apply {
                 put("id", c.id); put("body", c.body.name)
                 put("aspects", JSONArray(c.aspects.map { it.name }))
@@ -321,6 +323,9 @@ object SaveGame {
         }
         fun names(key: String): List<String> = o.optJSONArray(key)?.let { a -> (0 until count(a)).map { a.getString(it) } } ?: emptyList()
         g.dream = o.optDouble("dream", 0.0).toFloat()
+        names("spellSpoils").forEach { n -> Faction.entries.firstOrNull { it.name == n }?.let { g.spellSpoils += it } }
+        g.quickSpells += names("quickSpells").mapNotNull { Spell.byName(it) }; g.heartsBroken = o.optInt("heartsBroken")
+        o.optJSONObject("spellCasts")?.let { m -> for (s in Spell.entries) m.optInt(s.name, 0).let { if (it > 0) g.spellCasts[s] = it } }
         names("boons").forEach { n -> runCatching { Boon.valueOf(n) }.getOrNull()?.let { g.boons += it } }
         g.stats.read(o.optJSONObject("stats"))
         o.optJSONObject("skills")?.let { j -> for (s in PlayerSkill.entries) j.optInt(s.name).let { n -> if (n > 0) g.skills[s] = min(n, PlayerSkill.MAX) } }
