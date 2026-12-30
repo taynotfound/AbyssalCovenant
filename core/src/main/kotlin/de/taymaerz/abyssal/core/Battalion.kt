@@ -251,7 +251,7 @@ internal fun Game.holdPost(c: Creature, dt: Float): Boolean {
     if (heroes.any { dist(it.x, it.y, hx, hy) <= Duty.HOLD || dist(it.x, it.y, c.x, c.y) <= maxOf(Duty.ALERT, c.range) }) return false
     if (dist(c.x, c.y, hx, hy) > 4f) {
         c.repath -= dt
-        if (c.repath <= 0f || c.path.isEmpty()) { c.repath = 1f; c.path = bfsPath(tileOf(c.x, c.y), idx(heartX, heartY - 2)) }
+        if (c.repath <= 0f || c.path.isEmpty()) { c.repath = 1f; c.path = bfsPath(tileOf(c.x, c.y), sail = ferryFree(c), to = idx(heartX, heartY - 2)) }
         if (c.path.isNotEmpty() && moveAlong(c.path.first(), c.speed, dt, c.x, c.y) { x, y -> if (x != c.x) c.facing = if (x > c.x) 1f else -1f; c.x = x; c.y = y }) c.path = c.path.drop(1)
     } else c.path = emptyList()
     return true

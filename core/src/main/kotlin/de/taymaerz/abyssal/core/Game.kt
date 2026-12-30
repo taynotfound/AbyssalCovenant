@@ -117,6 +117,14 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     val road = BooleanArray(W * H)
     val trapUses = IntArray(W * H)
     val digMark = BooleanArray(W * H)
+    /** Markierte Felder, die nur zu einem Drittel ausgehöhlt werden (immer zusammen mit [digMark]). */
+    val nicheMark = BooleanArray(W * H)
+    /** Grabenfelder, die der eigene Schütttrupp auffüllen soll, und wer gerade schaufelt. */
+    val fillMark = BooleanArray(W * H)
+    internal val fillCrew = HashMap<Int, Int>()
+    internal var crewTimer = 0f
+    internal val ferryWater = BooleanArray(W * H)
+    internal var ferryVersion = -1
     /** Räume und Bauten der Mitspieler (nur PvP, nur zum Anzeigen – sie zählen nicht fürs eigene Spiel). */
     val rivalRoom = IntArray(W * H) { -1 }
     val rivalBuilding = IntArray(W * H) { -1 }
@@ -1121,7 +1129,9 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     fun setDigMark(x: Int, y: Int, mark: Boolean) {
         if (!own(x, y) && !noMansLand(x, y)) return
         val i = idx(x, y)
-        if (tiles[i].diggable) digMark[i] = mark
+        // Eine bestückte Nische gräbt niemand aus Versehen weg: erst die Falle abreißen.
+        if (tiles[i] == Tile.NISCHE && wallParts[i] > 0) return
+        if (tiles[i].diggable) { digMark[i] = mark; nicheMark[i] = false }
     }
 
     /** Belegt ein Feld mit einer Raumart (null = Raum entfernen). Liefert eine Fehlermeldung oder null. */
@@ -1198,6 +1208,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         val cost = type.basalt * herald.buildMult
         if (type == BuildingType.BRUECKE) {
             if (tiles[i] != Tile.WASSER) return tr("Eine Brücke gehört auf tiefes Wasser.", "A bridge belongs on deep water.")
+            if (trap[i] >= 0) return tr("Hier lauert schon eine Wasserfalle.", "A water trap already lurks here.")
             if (neighbors(x, y).none { (nx, ny) -> walkable(nx, ny) }) return tr("Die Brücke braucht festen Boden oder eine Brücke daneben.", "The bridge needs solid ground or another bridge beside it.")
         } else {
             if (tiles[i] != Tile.FLOOR && tiles[i] != Tile.BRUECKE) return tr("Straßen gehören auf Gänge oder Brücken.", "Roads belong on corridors or bridges.")
@@ -1222,7 +1233,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         foreignSoil(x, y, type.faction, type.label)?.let { return it }
         if (!has(type.requires)) return tr("Braucht Forschung: ${type.requires.label}.", "Needs research: ${type.requires.label}.")
         if (!roomWorks(RoomType.WERKSTATT)) return tr("Braucht eine Werkstatt (mind. $MIN_ROOM_TILES Felder).", "Needs a workshop (at least $MIN_ROOM_TILES tiles).")
-        if (tiles[i] != Tile.FLOOR || room[i] >= 0 || building[i] >= 0 || trap[i] >= 0) return tr("Braucht ein freies Gangfeld.", "Needs a free corridor tile.")
+        if (type.water) { if (tiles[i] != Tile.WASSER || trap[i] >= 0) return tr("Diese Falle gehört in tiefes Wasser.", "This trap belongs in deep water.") }
+        else if (tiles[i] != Tile.FLOOR || room[i] >= 0 || building[i] >= 0 || trap[i] >= 0) return tr("Braucht ein freies Gangfeld.", "Needs a free corridor tile.")
         if (basalt < type.basalt) return tr("Nicht genug Basalt.", "Not enough basalt.")
         basalt -= type.basalt
         trap[i] = type.ordinal
@@ -1242,7 +1254,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (building[i] >= 0 || trap[i] >= 0 || room[i] >= 0) mapVersion++
         // Erst das Haus, dann die Straße darunter.
         if (building[i] < 0 && trap[i] < 0 && room[i] < 0 && road[i]) { road[i] = false; mapVersion++ }
-        building[i] = -1; trap[i] = -1; room[i] = -1
+        if (wallParts[i] > 0) { wallParts[i] = 0; mapVersion++ }
+        building[i] = -1; trap[i] = -1; room[i] = -1; fillMark[i] = false
     }
 
     fun summonImp(): String? {
@@ -1823,6 +1836,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         updateBattalions(dt)
         updateDwellers(dt)
         updateWorks(dt)
+        updateTerrain(dt)
         updateGuild(dt)
         updateSortie(dt)
         updateGuards(dt)
@@ -2551,10 +2565,11 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                     imp.task = -1; imp.work = 0f
                 }
             } else {
-                val need = digSeconds() * (if (tiles[imp.task] != Tile.ROCK) 1.6f else 1f) * biomeAt(imp.task).dig *
+                val need = digSeconds() * (if (nicheMark[imp.task]) Terrain.NICHE_SHARE else if (tiles[imp.task] == Tile.NISCHE) 1f - Terrain.NICHE_SHARE else if (tiles[imp.task] != Tile.ROCK) 1.6f else 1f) * biomeAt(imp.task).dig *
                     (if (noMansLand(imp.task)) NoMansLand.DIG else 1f)
                 imp.facing = if (imp.task % W + 0.5f > imp.x) 1f else if (imp.task % W + 0.5f < imp.x) -1f else imp.facing
-                if (imp.work >= need) {
+                if (imp.work >= need && nicheMark[imp.task]) { nicheDug(imp.task); imp.task = -1; imp.work = 0f }
+                else if (imp.work >= need) {
                     val t = imp.task
                     val was = tiles[t]
                     tiles[t] = Tile.FLOOR
@@ -2563,7 +2578,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                     tilesDug++
                     dwellerOnDig(t, rng)
                     mapVersion++
-                    basalt += Balance.BASALT_PER_DIG * (if (has(Tech.TIEFENADER)) 1.25f else 1f)
+                    if (was == Tile.NISCHE) wallParts[t] = 0
+                    basalt += Balance.BASALT_PER_DIG * (if (was == Tile.NISCHE) 1f - Terrain.NICHE_SHARE else 1f) * (if (has(Tech.TIEFENADER)) 1.25f else 1f)
                     effects += Effect(EffectKind.DIG, t % W + 0.5f, t / W + 0.5f, 0f, 0f, 0xFFB090D0.toInt(), 0.4f, 0.6f)
                     if (was == Tile.GOLD) {
                         gold += Balance.VEIN_GOLD; veinEvents++
@@ -2635,8 +2651,11 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         return if (d <= stepLen) { set(gx, gy); true } else { set(x + dx / d * stepLen, y + dy / d * stepLen); false }
     }
 
-    internal fun bfsPath(from: Int, to: Int): List<Int> {
+    /** Kürzester Weg; mit [sail] auch über den See der Werft (siehe [ferryFree]). */
+    internal fun bfsPath(from: Int, to: Int, sail: Boolean = false): List<Int> {
         if (from == to) return emptyList()
+        val lake = if (sail) ferryLake() else null
+        val adrift = sail && tiles[from] == Tile.WASSER
         val prev = IntArray(W * H) { -2 }
         val queue = ArrayDeque<Int>()
         prev[from] = -1; queue.add(from)
@@ -2645,7 +2664,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             if (cur == to) break
             for ((nx, ny) in neighbors(cur % W, cur / W)) {
                 val n = idx(nx, ny)
-                if (prev[n] == -2 && (walkable(n) || n == to)) { prev[n] = cur; queue.add(n) }
+                if (prev[n] == -2 && (walkable(n) || n == to || (lake != null && tiles[n] == Tile.WASSER && (adrift || lake[n])))) { prev[n] = cur; queue.add(n) }
             }
         }
         if (prev[to] == -2) return emptyList()
@@ -2700,8 +2719,9 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (c.ward > 0) c.ward -= dt
         if (c.prodCooldown > 0) c.prodCooldown -= dt
         if (c.attackAnim > 0) c.attackAnim -= dt
+        boardOrWait(c)
         if (c.isHerald && followOrders(c, dt)) return
-        if (heroes.isEmpty()) { if (gearErrand(c, dt)) return } else c.errand = null
+        if (heroes.isEmpty()) { if (fillErrand(c, dt) || gearErrand(c, dt)) return } else c.errand = null
         if (c.post >= 0 && manWall(c, dt)) return
         if (heroes.isNotEmpty()) trample(c, dt)
         if (holdPost(c, dt)) return
@@ -2709,10 +2729,10 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             c.spears = Spears.of(c.body); c.amok = 0f
             c.hp = min(c.maxHp, c.hp + 5f * dt)
             // Bataillone sammeln sich um ihren Bannerträger, sonst gemütlich umherstreifen
-            if (c.path.isEmpty()) dropTarget(c).takeIf { it >= 0 }?.let { c.path = bfsPath(idx(c.x.toInt(), c.y.toInt()), it) }
-            if (c.path.isEmpty()) huntTarget(c).takeIf { it >= 0 }?.let { c.path = bfsPath(idx(c.x.toInt(), c.y.toInt()), it).take(8) }
+            if (c.path.isEmpty()) dropTarget(c).takeIf { it >= 0 }?.let { c.path = bfsPath(idx(c.x.toInt(), c.y.toInt()), it, ferryFree(c)) }
+            if (c.path.isEmpty()) huntTarget(c).takeIf { it >= 0 }?.let { c.path = bfsPath(idx(c.x.toInt(), c.y.toInt()), it, ferryFree(c)).take(8) }
             if (c.path.isEmpty() && keepRank(c, dt, null)) return
-            if (c.path.isEmpty()) battalionRallyPoint(c).takeIf { it >= 0 }?.let { c.path = bfsPath(idx(c.x.toInt(), c.y.toInt()), it).take(6) }
+            if (c.path.isEmpty()) battalionRallyPoint(c).takeIf { it >= 0 }?.let { c.path = bfsPath(idx(c.x.toInt(), c.y.toInt()), it, ferryFree(c)).take(6) }
             if (c.path.isEmpty()) {
                 c.repath -= dt
                 if (c.repath <= 0f) {
@@ -2788,7 +2808,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             c.repath -= dt
             if (c.repath <= 0f || c.path.isEmpty()) {
                 c.repath = 0.5f
-                c.path = bfsPath(idx(c.x.toInt(), c.y.toInt()), idx(target.x.toInt().coerceIn(0, W - 1), target.y.toInt().coerceIn(0, H - 1)))
+                c.path = bfsPath(idx(c.x.toInt(), c.y.toInt()), idx(target.x.toInt().coerceIn(0, W - 1), target.y.toInt().coerceIn(0, H - 1)), ferryFree(c))
             }
             val sp = c.speed * (if (c.frenzy > 0) 1.3f else 1f) * battalionSpeed(c) * cryBonus(c, 1.2f) * (if (c.isHerald && !herald.auto) HERO_HASTE else 1f) * (if (onRoad(c.x, c.y)) 1.2f else 1f)
             if (c.path.isNotEmpty() && moveAlong(c.path.first(), sp, dt, c.x, c.y) { x, y -> if (x != c.x) c.facing = if (x > c.x) 1f else -1f; c.x = x; c.y = y }) {
@@ -2826,7 +2846,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             if (!h.fleeing || heroes.any { dist(it.x, it.y, c.x, c.y) <= c.range } && dist(c.x, c.y, heartX + 0.5f, heartY - 1f) < 2.5f) return false
             if (dist(c.x, c.y, heartX + 0.5f, heartY - 1.5f) < 1.2f) return heroes.none { dist(it.x, it.y, c.x, c.y) <= c.range }
             c.repath -= dt
-            if (c.repath <= 0f || c.path.isEmpty()) { c.repath = 0.5f; c.path = bfsPath(tileOf(c.x, c.y), idx(heartX, heartY - 2)) }
+            if (c.repath <= 0f || c.path.isEmpty()) { c.repath = 0.5f; c.path = bfsPath(tileOf(c.x, c.y), idx(heartX, heartY - 2), ferryFree(c)) }
             walk()
             return true
         }
@@ -3157,7 +3177,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         }
     }
 
-    private fun triggerTrap(h: Hero, i: Int) {
+    internal fun triggerTrap(h: Hero, i: Int) {
         if (trap[i] < 0 || trapUses[i] <= 0) return
         val t = TrapType.entries[trap[i]]
         trapUses[i]--

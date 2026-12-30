@@ -85,7 +85,20 @@ enum class WallPart(
     BALLISTENTURM("Ballistenturm|Ballista Tower", "Turm mit Speerschleuder obenauf: schwere Bolzen, weite Sicht, +300 Leben|Tower topped by a bolt thrower: heavy bolts, long sight, +300 health",
         70, 50, Tech.GESCHUETZBAU, true, true),
     KATAPULTTURM("Katapultturm|Catapult Tower", "Turm mit Steinwerfer obenauf: trifft Gruppen in großer Entfernung, +300 Leben|Tower topped by a rock hurler: strikes distant groups, +300 health",
-        100, 70, Tech.WURFMASCHINEN, true, true);
+        100, 70, Tech.WURFMASCHINEN, true, true),
+    FALLBEIL("Fallbeil|Drop Blade", "Saust alle 5 s auf den nächsten Feind davor herab: 24 Schaden|Drops on the nearest enemy in front every 5 s: 24 damage",
+        28, 15, Tech.FALLENBAU, false),
+    PFEILSCHLITZ("Pfeilschlitz|Arrow Slit", "Schießt von selbst bis 4 Felder weit: 8 Schaden alle 1,5 s|Shoots by itself up to 4 tiles: 8 damage every 1.5 s",
+        24, 15, Tech.PFAHLBAU, false),
+    PFLOECKE("Pflöcke|Stakes", "Angespitzte Pflöcke unter Wasser: 7 Schaden je Sekunde für jeden, der hindurchwatet|Sharpened stakes under water: 7 damage per second to everyone wading through",
+        10, 0, null, false),
+    KROKODIL("Krokodil|Crocodile", "Heißt Schnuffi. Beißt alle 6 s zu: 26 Schaden und 1,2 s Schreck|Is called Snuggles. Bites every 6 s: 26 damage and a 1.2 s fright",
+        10, 45, null, false);
+
+    /** Was in einen Burggraben gehört. */
+    val moat: Boolean get() = this == PFLOECKE || this == KROKODIL
+    /** Was in eine Felsnische passt. In der Nische hockt ein Wichtel und bedient alles selbst. */
+    val niche: Boolean get() = this == STACHELN || this == PECHNASE || this == FALLBEIL || this == PFEILSCHLITZ
 
     val label: String get() = bi(labelRaw)
     val info: String get() = bi(infoRaw)
@@ -122,21 +135,29 @@ internal fun Game.isWall(i: Int): Boolean {
     return e == Engine.WALL || e == Engine.GATEHOUSE
 }
 fun Game.wallCount(): Int = building.indices.count { isWall(it) }
-fun Game.wallPart(i: Int): WallPart? = wallParts.getOrElse(i) { 0 }.takeIf { it > 0 && isWall(i) }?.let { WallPart.entries.getOrNull(it - 1) }
+fun Game.wallPart(i: Int): WallPart? = wallParts.getOrElse(i) { 0 }.takeIf { it > 0 }?.let { WallPart.entries.getOrNull(it - 1) }?.takeIf { partFits(i, it) }
+/** Passt der Anbau an diesen Untergrund: Mauer, Graben oder Nische? */
+fun Game.partFits(i: Int, p: WallPart): Boolean = when {
+    isWall(i) -> !p.moat
+    isMoat(i) -> p.moat
+    else -> isNiche(i) && p.niche
+}
 /** Steht hier jemand oben? */
 fun Game.manned(i: Int): Boolean = creatures.any { it.post == i && it.posted && it.fighting }
 /** Ein angedockter Turm oder eine stehende Leiter macht das Feld für Angreifer überwindbar. */
 internal fun Game.bridged(i: Int): Boolean = ladders.containsKey(i) || heroes.any { it.docked == i }
 
-/** Zusammenhängende Mauer, zu der [i] gehört (auch schräg). */
+/** Zusammenhängende Mauer oder zusammenhängender Graben, zu dem [i] gehört (auch schräg). */
 fun Game.wallRun(i: Int): List<Int> {
-    if (!isWall(i)) return emptyList()
+    if (isNiche(i)) return listOf(i)
+    val moat = isMoat(i)
+    if (!isWall(i) && !moat) return emptyList()
     val seen = linkedSetOf(i); val queue = ArrayDeque(listOf(i))
     while (queue.isNotEmpty()) {
         val c = queue.removeFirst()
         for (dy in -1..1) for (dx in -1..1) {
             val x = c % W + dx; val y = c / W + dy
-            if (inside(x, y) && isWall(idx(x, y)) && seen.add(idx(x, y))) queue += idx(x, y)
+            if (inside(x, y) && (if (moat) isMoat(idx(x, y)) else isWall(idx(x, y))) && seen.add(idx(x, y))) queue += idx(x, y)
         }
     }
     return seen.toList()
@@ -148,7 +169,8 @@ fun Game.wallPartCost(p: WallPart): Pair<Int, Int> {
 }
 
 fun Game.wallPartProblem(i: Int, p: WallPart): String? {
-    if (!isWall(i)) return tr("Anbauten gehören an Mauern und Torhäuser.", "Fittings belong on walls and gatehouses.")
+    if (!isWall(i) && !isMoat(i) && !isNiche(i)) return tr("Anbauten gehören an Mauern und Torhäuser, in Gräben oder Nischen.", "Fittings belong on walls and gatehouses, in moats or niches.")
+    if (!partFits(i, p)) return tr("${p.label} passt hier nicht hin.", "${p.label} does not fit here.")
     if (wallPart(i) == p) return tr("Schon angebracht.", "Already fitted.")
     if (p.tower && BuildingType.entries[building[i]].engine == Engine.GATEHOUSE) return tr("Auf ein Torhaus passt kein Turm.", "No tower fits on a gatehouse.")
     p.requires?.let { if (!has(it)) return tr("Braucht Forschung: ${it.label}.", "Needs research: ${it.label}.") }
@@ -164,7 +186,7 @@ fun Game.mountWallPart(i: Int, p: WallPart): String? {
     basalt -= b; gold -= g
     val before = structureMax(i)
     wallParts[i] = p.ordinal + 1
-    structureHp[i] = (structureHp[i] + structureMax(i) - before).coerceIn(1f, structureMax(i))
+    if (building[i] >= 0) structureHp[i] = (structureHp[i] + structureMax(i) - before).coerceIn(1f, structureMax(i))
     wallCd[i] = 0f
     mapVersion++; buildEvents++
     return null
@@ -221,7 +243,7 @@ internal fun Game.manWall(c: Creature, dt: Float): Boolean {
         if (heroes.any { it.docked < 0 && dist(it.x, it.y, c.x, c.y) < 1f }) return false
         if (dist(c.x, c.y, x, y) < 0.35f) { c.posted = true; c.x = x; c.y = y; c.path = emptyList() }
         else {
-            if (c.path.isEmpty() || c.path.last() != i) c.path = bfsPath(tileOf(c.x, c.y), i).ifEmpty { listOf(i) }
+            if (c.path.isEmpty() || c.path.last() != i) c.path = bfsPath(tileOf(c.x, c.y), i, ferryFree(c)).ifEmpty { listOf(i) }
             if (moveAlong(c.path.first(), c.speed * 1.2f, dt, c.x, c.y) { nx, ny -> if (nx != c.x) c.facing = if (nx > c.x) 1f else -1f; c.x = nx; c.y = ny }) c.path = c.path.drop(1)
             return true
         }
@@ -275,12 +297,25 @@ internal fun Game.wallPartActs(i: Int, span: Float, mult: Float, fire: Boolean) 
             foes.forEach { blaming(Fatality.AUFGESPIESST) { hurtHero(it, 4f * mult, DamageType.STICH) } }
         }
         WallPart.BANNER -> for (c in creatures) if (c.posted && c.fighting && dist(c.x, c.y, x, y) <= 3f) c.hp = min(c.maxHp, c.hp + 1.5f * span)
-        WallPart.PECHNASE -> if (wallCd[i] <= 0f && manned(i)) {
+        WallPart.PECHNASE -> if (wallCd[i] <= 0f && (isNiche(i) || manned(i))) {
             val foes = heroes.filter { dist(it.x, it.y, x, y) <= 1.8f }.ifEmpty { return }
             wallCd[i] = 12f
             effects += Effect(EffectKind.SPELL, x, y, 0f, 0f, if (fire) 0xFFFF6020.toInt() else 0xFF3A2418.toInt(), 0.8f, 1.8f)
             foes.forEach { it.slow = max(it.slow, 3f); if (fire) it.burn = max(it.burn, 4f); blaming(Fatality.BRATHUHN) { hit(it, 16f * mult * (if (fire) 1.6f else 1f), DamageType.FEUER) } }
         }
+        WallPart.FALLBEIL -> if (wallCd[i] <= 0f) {
+            val h = heroes.filter { it.docked < 0 && dist(it.x, it.y, x, y) <= 1.4f }.minByOrNull { dist(it.x, it.y, x, y) } ?: return
+            wallCd[i] = 5f
+            effects += Effect(EffectKind.IMPACT, h.x, h.y, 0f, 0f, 0xFFD0D4DC.toInt(), 0.35f, 0.7f)
+            blaming(Fatality.KOPFLOS) { hit(h, 24f * mult, DamageType.HIEB) }
+        }
+        WallPart.PFEILSCHLITZ -> if (wallCd[i] <= 0f) {
+            val h = heroes.filter { dist(it.x, it.y, x, y) <= 4f }.minByOrNull { dist(it.x, it.y, x, y) } ?: return
+            wallCd[i] = 1.5f
+            effects += Effect(EffectKind.HIT, x, y, h.x, h.y, if (fire) 0xFFFF8030.toInt() else 0xFFE8DCC2.toInt(), 0.2f)
+            blaming(Fatality.NADELKISSEN) { hit(h, 8f * mult * (if (fire) 1.25f else 1f), if (fire) DamageType.FEUER else DamageType.STICH) }
+        }
+        WallPart.PFLOECKE, WallPart.KROKODIL -> {}
         WallPart.BALLISTENTURM -> if (wallCd[i] <= 0f && manned(i)) {
             val h = heroes.filter { dist(it.x, it.y, x, y) <= 7.5f }.maxByOrNull { it.hp } ?: return
             wallCd[i] = if (style == WallStyle.MECHANIK) 1.7f else 2.2f

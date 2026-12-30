@@ -64,7 +64,7 @@ object Warfront {
     private fun open(g: Game, i: Int) {
         when (g.tiles[i]) {
             Tile.WASSER -> g.tiles[i] = Tile.BRUECKE
-            Tile.ROCK, Tile.GOLD, Tile.CRYSTAL, Tile.NEUTRUM, Tile.GRENZE -> g.tiles[i] = Tile.FLOOR
+            Tile.ROCK, Tile.NISCHE, Tile.GOLD, Tile.CRYSTAL, Tile.NEUTRUM, Tile.GRENZE -> g.tiles[i] = Tile.FLOOR
             else -> {}
         }
         g.npcDug[i] = true

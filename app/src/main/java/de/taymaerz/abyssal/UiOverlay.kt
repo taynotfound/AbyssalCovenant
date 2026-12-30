@@ -339,7 +339,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         modeRect.set(dp(10f), bottom - h, w - dp(10f), bottom)
         pill(c, modeRect, Color.parseColor("#382F28"), Color.parseColor("#231D18"), Pal.BORDER_HI, dp(14f))
         val icon = when (val m = host.mode) {
-            Mode.Dig -> Icon.PICK
+            Mode.Dig, Mode.Niche -> Icon.PICK
             is Mode.Room -> roomIcon(m.type)
             is Mode.Build -> Icon.CANDLE
             is Mode.Trap -> Icon.TRAP
@@ -702,6 +702,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         de.taymaerz.abyssal.core.RoomType.ALTAR -> Icon.FUSION
         de.taymaerz.abyssal.core.RoomType.GLUTGARTEN -> Icon.CANDLE
         de.taymaerz.abyssal.core.RoomType.GRUFTMOOS -> Icon.MUSHROOM
+        de.taymaerz.abyssal.core.RoomType.HEILGARTEN -> Icon.HEART
         else -> Icon.MUSHROOM
     }
 }

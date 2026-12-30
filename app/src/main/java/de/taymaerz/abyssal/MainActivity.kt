@@ -931,6 +931,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         val g = game
         return when (val m = mode) {
             Mode.Dig -> tr("${g.digMark.count { it }} Felder markiert · ${g.imps.size} Wichtel graben", "${g.digMark.count { it }} tiles marked · ${g.imps.size} imps digging")
+            Mode.Niche -> tr("${g.nicheMark.count { it }} Nischen in Arbeit · danach mit der Hand antippen und bestücken", "${g.nicheMark.count { it }} niches in progress · then tap them with the hand to fit them out")
             is Mode.Room -> m.type?.let { t ->
                 val n = g.roomTiles(t)
                 "${t.basaltPerTile} Basalt" + (if (t.goldPerTile > 0) " + ${t.goldPerTile} Gold" else "") + tr(" je Feld · $n/$MIN_ROOM_TILES Felder", " per tile · $n/$MIN_ROOM_TILES tiles") + if (n >= MIN_ROOM_TILES) " ✓" else ""

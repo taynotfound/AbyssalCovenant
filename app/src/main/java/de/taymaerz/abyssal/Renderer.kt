@@ -11,6 +11,9 @@ import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
 import de.taymaerz.abyssal.core.wallPart
+import de.taymaerz.abyssal.core.afloat
+import de.taymaerz.abyssal.core.ferrySeats
+import de.taymaerz.abyssal.core.WallPart
 import de.taymaerz.abyssal.core.wallStyle
 import de.taymaerz.abyssal.core.Aspect
 import de.taymaerz.abyssal.core.Balance
@@ -257,6 +260,7 @@ class Renderer {
         each { x, y, i ->
             when (g.tiles[i]) {
                 Tile.ROCK, Tile.HARD, Tile.GOLD, Tile.CRYSTAL -> rockTile(g, x, y, i)
+                Tile.NISCHE -> nicheTile(g, x, y, i)
                 Tile.NEUTRUM -> neutrumTile(x, y)
                 Tile.TREPPE -> { floorTile(g, x, y, i); stairTile(x, y) }
                 Tile.WASSER -> waterTile(g, x, y, i)
@@ -341,6 +345,25 @@ class Renderer {
     }
 
     private fun put(gx: Int, gy: Int, c: Int) { if (gx in 0 until mw && gy in 0 until mh) pix[gy * mw + gx] = c }
+
+    /** Nische: Fels mit einer dunklen Höhlung, die sich zum nächsten Gang hin öffnet und mit Balken gestützt ist. */
+    private fun nicheTile(g: Game, x: Int, y: Int, i: Int) {
+        rockTile(g, x, y, i)
+        val down = open(g, x, y + 1); val up = open(g, x, y - 1); val left = open(g, x - 1, y); val right = open(g, x + 1, y)
+        var x0 = 3; var x1 = TP - 4; var y0 = 3; var y1 = TP - 4
+        when { down -> y1 = TP - 1; up -> y0 = 0; left -> x0 = 0; right -> x1 = TP - 1 }
+        val dark = col(0xFF17110F); val back = col(0xFF2A211C); val beam = col(0xFF7A5634); val beamLit = col(0xFF9A7046); val k = Sprites.PALETTE['k']!!
+        for (py in y0..y1) for (px in x0..x1) {
+            val side = (px == x0 && !(left && !down && !up)) || (px == x1 && !(right && !down && !up && !left))
+            val top = (py == y0 && !(up && !down)) || (py == y1 && !down)
+            put(x * TP + px, y * TP + py, when {
+                side || top -> if (py == y0 || px == x0) beamLit else beam
+                py <= y0 + 2 -> k
+                hash((x * TP + px) * 7 + y * TP + py, 21) % 9 == 0 -> back
+                else -> dark
+            })
+        }
+    }
 
     private fun rockTile(g: Game, x: Int, y: Int, i: Int) {
         val hard = g.tiles[i] == Tile.HARD
@@ -508,7 +531,7 @@ class Renderer {
     private fun biomeDecor(g: Game, x: Int, y: Int, i: Int) {
         val t = g.tiles[i]
         val floor = t == Tile.FLOOR
-        val rock = t == Tile.ROCK || t == Tile.HARD
+        val rock = t == Tile.ROCK || t == Tile.HARD || t == Tile.NISCHE
         if (!floor && !rock) return
         if (g.room[i] >= 0 || g.building[i] >= 0) return
         val bx = x * TP; val by = y * TP
@@ -626,7 +649,7 @@ class Renderer {
         RoomType.GRUFTMOOS, RoomType.WALDBEET -> Floor.MOSS
         RoomType.GRABGARTEN -> Floor.GRAVE
         RoomType.WURZELGRUBE, RoomType.KORNFELD, RoomType.WURZELGARTEN, RoomType.MAISFELD -> Floor.FURROWS
-        RoomType.STERNENHAIN, RoomType.KLEEANGER -> Floor.GRASS
+        RoomType.STERNENHAIN, RoomType.KLEEANGER, RoomType.HEILGARTEN -> Floor.GRASS
         RoomType.FROSTBEET -> Floor.ICE
         RoomType.SOMAHAIN -> Floor.MOSAIC
         RoomType.REISTERRASSE -> Floor.WATER
@@ -957,6 +980,7 @@ class Renderer {
                 de.taymaerz.abyssal.core.WallPart.STACHELN -> for (n in 0..4) { px(1 + n * 3, 13, 1, 4, 0xFFD0D4DC.toInt()); px(1 + n * 3, 17, 1, 1, 0xFFFFFFFF.toInt()) }
                 de.taymaerz.abyssal.core.WallPart.BANNER -> { px(7, -13, 1, 13, 0xFF6A4A2C.toInt()); val f = if (sin(time * 5f + x) > 0f) 1 else 0; box(8, -13, 6 + f, 6, g.faction.color); px(10, -11, 2, 2, g.faction.accent) }
                 de.taymaerz.abyssal.core.WallPart.PECHNASE -> { box(4, 5, 8, 5, st.dark); px(5, 10, 2, 2, 0xFF1A1210.toInt()); px(9, 10, 2, 2 + ((time * 2f).toInt() and 1), 0xFF1A1210.toInt()); px(5, 5, 6, 1, if (sin(time * 6f) > 0f) 0xFFFF9030.toInt() else 0xFF8A4020.toInt()) }
+                WallPart.FALLBEIL, WallPart.PFEILSCHLITZ -> { box(3, 3, 10, 10, st.dark); drawNichePart(c, x, y, part, time) }
                 else -> {}
             }
         }
@@ -964,6 +988,47 @@ class Renderer {
             for (n in 0..5) px(5, -3 + n * 4, 6, 1, 0xFFC89858.toInt())
             px(4, -4, 1, 25, 0xFF8A6236.toInt()); px(11, -4, 1, 25, 0xFF8A6236.toInt())
         }
+    }
+
+    /** Was in einer Nische oder Schießscharte steckt. */
+    private fun drawNichePart(c: Canvas, x: Int, y: Int, part: WallPart, time: Float) {
+        val ox = x.toFloat(); val oy = y.toFloat(); val k = Sprites.PALETTE['k']!!
+        fun px(dx: Int, dy: Int, w: Int, h: Int, col: Int) = dot(c, ox, oy, dx, dy, col, w, h)
+        val steel = 0xFFD0D4DC.toInt(); val iron = 0xFF8A90A0.toInt(); val wood = 0xFF8A6236.toInt(); val white = 0xFFFFFFFF.toInt()
+        when (part) {
+            WallPart.STACHELN -> { val out = if (((time * 0.7f + x * 0.3f) % 1f) < 0.4f) 2 else 0
+                for (n in 0..3) { px(4 + n * 2 + n / 2, 5, 1, 6 + out, iron); px(4 + n * 2 + n / 2, 10 + out, 1, 2, white) } }
+            WallPart.PECHNASE -> { px(4, 5, 8, 6, k); px(5, 5, 6, 5, 0xFF4A4650.toInt()); px(5, 5, 6, 1, if (sin(time * 6f) > 0f) 0xFFFF9030.toInt() else 0xFF2A1A14.toInt())
+                px(7, 10, 2, 2 + ((time * 2f).toInt() and 1), 0xFF1A1210.toInt()); px(3, 6, 1, 2, iron); px(12, 6, 1, 2, iron) }
+            WallPart.FALLBEIL -> { val drop = if (((time * 0.4f + y * 0.37f) % 1f) < 0.12f) 5 else 0
+                px(4, 3, 1, 11, wood); px(11, 3, 1, 11, wood); px(5, 4 + drop, 6, 3, iron); px(5, 7 + drop, 6, 1, steel); px(6, 8 + drop, 5, 1, steel); px(8, 9 + drop, 3, 1, white) }
+            WallPart.PFEILSCHLITZ -> { px(7, 4, 2, 8, k); px(5, 7, 6, 2, k); px(7, 7, 2, 1, steel); px(7, 8, 2, 1, 0xFFC04040.toInt())
+                // Zwei Augen blinzeln aus dem Dunkel
+                if ((time + x) % 4f > 0.3f) { px(6, 5, 1, 1, 0xFFFFE070.toInt()); px(9, 5, 1, 1, 0xFFFFE070.toInt()) } }
+            else -> {}
+        }
+    }
+
+    /** Pflöcke oder Krokodil im Graben, dazu die Erde, die schon drinliegt. */
+    private fun drawMoatWork(c: Canvas, g: Game, x: Int, y: Int, i: Int, time: Float) {
+        val ox = x.toFloat(); val oy = y.toFloat(); val k = Sprites.PALETTE['k']!!
+        fun px(dx: Int, dy: Int, w: Int, h: Int, col: Int) = dot(c, ox, oy, dx, dy, col, w, h)
+        when (g.wallPart(i)) {
+            WallPart.PFLOECKE -> for (n in 0..3) { val dy = if (n % 2 == 0) 6 else 8
+                px(1 + n * 4, dy, 3, 6, k); px(2 + n * 4, dy + 1, 1, 5, 0xFFB08850.toInt()); px(2 + n * 4, dy, 1, 1, 0xFFF0E0B0.toInt()); px(1 + n * 4, dy + 5, 3, 1, 0xFF9CD0F0.toInt()) }
+            WallPart.KROKODIL -> { val s = ((sin(time * 0.6f + i) + 1f) * 1.5f).toInt(); val open = (time + i) % 5f < 0.5f
+                val gr = 0xFF5A8A3A.toInt(); val hi = 0xFF86B850.toInt()
+                px(1 + s, 8, 12, 5, k); px(2 + s, 9, 10, 3, gr); px(2 + s, 9, 10, 1, hi)
+                px(3 + s, 7, 3, 3, k); px(4 + s, 8, 1, 1, 0xFFFFE070.toInt()); for (n in 0..2) px(7 + s + n * 2, 12, 1, 1, 0xFFFFFFFF.toInt())
+                if (open) { px(6 + s, 5, 7, 3, k); px(7 + s, 6, 5, 1, hi); px(7 + s, 7, 5, 1, 0xFFC05060.toInt()) } }
+            else -> {}
+        }
+        val full = 1f - g.structureHp[i] / g.structureMax(i).coerceAtLeast(1f)
+        if (full > 0.02f) {
+            val h = (full * 6f).toInt() + 1
+            for (n in 0..4) { val w = 2 + hash(i + n, 71) % 3; px(1 + n * 3, 15 - h + hash(i + n, 72) % 2, w, h, if (n % 2 == 0) 0xFF7A5C40.toInt() else 0xFF96724E.toInt()) }
+        }
+        if (g.fillMark[i]) { val b = if (sin(time * 5f) > 0f) 1 else 0; px(7, 1 + b, 2, 6, 0xFF8A6236.toInt()); px(6, 6 + b, 4, 3, 0xFFD0D4DC.toInt()); px(7, 9 + b, 2, 1, 0xFFD0D4DC.toInt()) }
     }
 
     /** Rammbock und Belagerungsturm, je Baustil anders; der Turm lässt beim Andocken seine Brücke fallen. */
@@ -1151,7 +1216,7 @@ class Renderer {
                 val at = berths.getOrNull(n * 2) ?: berths.getOrNull(n) ?: break
                 val sx = at % g.W; val sy = at / g.W
                 val bob = if (sin(time * 1.7f + n * 1.3f) > 0f) P else 0f
-                val name = when (ship) { ShipType.FISCHERBOOT -> "boot"; ShipType.HANDELSSCHIFF -> "schiff"; ShipType.GALEERE -> "galeere" }
+                val name = when (ship) { ShipType.FISCHERBOOT -> "boot"; ShipType.HANDELSSCHIFF -> "schiff"; ShipType.GALEERE -> "galeere"; ShipType.FAEHRE -> "kahn" }
                 unit(c, name, sx + 0.5f, sy + 0.8f + bob, sin(time * 0.2f + n) > 0f)
             }
         }
@@ -1294,12 +1359,14 @@ class Renderer {
         for (y in ty0..ty1) for (x in tx0..tx1) {
             val i = g.idx(x, y)
             if (g.trap[i] >= 0) drawTrap(c, x, y, TrapType.entries[g.trap[i]], g.trapUses[i] <= 0, time)
+            if (g.tiles[i] == Tile.NISCHE) g.wallPart(i)?.let { drawNichePart(c, x, y, it, time) }
         }
         for (y in ty0..ty1) for (x in tx0..tx1) {
             val i = g.idx(x, y)
             if (g.building[i] >= 0) {
                 drawBuilding(c, x + 0.5f, y + 0.55f, BuildingType.entries[g.building[i]], time + i)
                 if (g.wallStyleAt(i)) drawWallWork(c, g, x, y, i, time)
+                if (BuildingType.entries[g.building[i]].trampled) drawMoatWork(c, g, x, y, i, time)
                 // Ausbaustufe eines Wehrbaus: goldene Punkte über dem Bau.
                 val lv = g.engineLevel[i]
                 if (lv > 0) for (n in 0 until lv) { fill.color = Pal.GOLD; rect.set(snap(x + 0.32f + n * 0.14f), snap(y + 0.05f), snap(x + 0.32f + n * 0.14f) + 2 * P, snap(y + 0.05f) + 2 * P); c.drawRect(rect, fill) }
@@ -1310,7 +1377,7 @@ class Renderer {
         // Belagerungsspuren: Risse an beschädigten Bauten, Trümmer an zerstörten Stellen.
         for (y in ty0..ty1) for (x in tx0..tx1) {
             val i = g.idx(x, y)
-            if (g.building[i] >= 0 && g.structureHp[i] < g.structureMax(i) * 0.6f) {
+            if (g.building[i] >= 0 && !BuildingType.entries[g.building[i]].trampled && g.structureHp[i] < g.structureMax(i) * 0.6f) {
                 drawCracks(c, x, y, g.structureHp[i] < g.structureMax(i) * 0.3f)
             }
             if (g.building[i] < 0 && g.room[i] < 0 && g.structureLost[i]) {
@@ -1343,6 +1410,12 @@ class Renderer {
         for (cr in g.creatures) if (!cr.held && cr.state != CreatureState.EXPEDITION && !(cr.state == CreatureState.VERWUNDET && cr.injuredUntilMs > 0))
             // Wer die Mauer bemannt, steht oben auf dem Wehrgang.
             if (cr.posted) drawables += (cr.y + 0.6f) to { drawCreature(c, cr, cr.x, cr.y - (if (g.wallPart(cr.post)?.tower == true) 0.95f else 0.5f), 1f, time) }
+            else if (g.ferrySeats > 0 && g.afloat(cr)) drawables += cr.y to {
+                // Im Kahn: Die Bordwand verdeckt die Beine, das Ganze schaukelt.
+                val bob = if (sin(time * 2.2f + cr.id) > 0f) P else 0f
+                drawCreature(c, cr, cr.x, cr.y - 0.12f + bob, 1f, time)
+                unit(c, "kahn", cr.x, cr.y + 0.5f + bob, cr.facing < 0)
+            }
             else drawables += cr.y to { drawCreature(c, cr, cr.x, cr.y, 1f, time) }
         drawStable(c, g, time, drawables)
         // Söldner auf Raubzug: echte Truppen der Gilde, mit einer goldenen Münze über dem Kopf
@@ -2756,8 +2829,11 @@ class Renderer {
             if (!g.digMark[i]) continue
             val l = (i % g.W).toFloat(); val t = (i / g.W).toFloat()
             // Laufende Ameisen: Klammern wandern einen Pixel nach innen und zurück
-            val inset = if (on) 1 else 2
-            val col = if (on) gold else scale(gold, 0.75f)
+            // Nischen bekommen engere, grüne Klammern
+            val niche = g.nicheMark[i]
+            val tone = if (niche) Pal.FUNGUS else gold
+            val inset = (if (on) 1 else 2) + (if (niche) 3 else 0)
+            val col = if (on) tone else scale(tone, 0.75f)
             val e = 15 - inset; val len = 4
             val br = listOf(intArrayOf(inset, inset, inset, inset), intArrayOf(e - len + 1, inset, e, inset), intArrayOf(inset, e, inset, e - len + 1), intArrayOf(e - len + 1, e, e, e - len + 1))
             for (sh in 1 downTo 0) for (q in br) {

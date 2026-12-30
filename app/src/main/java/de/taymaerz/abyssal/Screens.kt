@@ -102,6 +102,14 @@ import de.taymaerz.abyssal.core.wallStyle
 import de.taymaerz.abyssal.core.wallRun
 import de.taymaerz.abyssal.core.wallPart
 import de.taymaerz.abyssal.core.wallPartCost
+import de.taymaerz.abyssal.core.isMoat
+import de.taymaerz.abyssal.core.isNiche
+import de.taymaerz.abyssal.core.partFits
+import de.taymaerz.abyssal.core.orderFill
+import de.taymaerz.abyssal.core.orderFillRun
+import de.taymaerz.abyssal.core.herbHealing
+import de.taymaerz.abyssal.core.herbRecovery
+import de.taymaerz.abyssal.core.ferrySeats
 import de.taymaerz.abyssal.core.mountWallPart
 import de.taymaerz.abyssal.core.mountWallRun
 import de.taymaerz.abyssal.core.siegeTowerName
@@ -365,6 +373,12 @@ class Screens(private val a: MainActivity) {
         val hl = g.objective?.hint == de.taymaerz.abyssal.core.Hint.DIG
         s.add(Ui.card(a, iconPreview(Icon.PICK), tr("Graben", "Dig"), tr("Wische über Fels, um Felder zu markieren – Wege sind immer drei Felder breit. Wichtel schlagen sie frei: +6 Basalt je Feld, ${String.format("%.1f", g.digSeconds())} s Arbeit.", "Swipe over rock to mark tiles – paths are always three tiles wide. Imps break them free: +6 basalt per tile, ${String.format("%.1f", g.digSeconds())} s of work."),
             state = stateChip(tr("${g.imps.size} Wichtel", "${g.imps.size} imps"), Pal.GOLD), highlighted = hl) { pick(Mode.Dig, tr("Wische über Fels. Nochmal wischen hebt die Markierung auf.", "Swipe over rock. Swipe again to clear the mark.")) })
+        s.add(Ui.card(a, iconPreview(Icon.PICK, Pal.FUNGUS, Pal.FUNGUS), tr("Nische aushöhlen", "Hollow out a niche"),
+            tr("Höhlt einen Felsblock nur zu einem Drittel aus. Er bleibt Wand, trägt aber eine Wandfalle: Stacheln, Fallbeil, Pfeilschlitz oder Pech – ein Wichtel darin bedient sie selbst.",
+                "Hollows out a block of rock by only a third. It stays a wall but holds a wall trap: spikes, drop blade, arrow slit or pitch – an imp inside works it by itself."),
+            state = g.tiles.count { it == de.taymaerz.abyssal.core.Tile.NISCHE }.takeIf { it > 0 }?.let { stateChip("×$it", Pal.GOLD) }) {
+            pick(Mode.Niche, tr("Tippe auf Fels direkt an einem Gang.", "Tap rock right next to a corridor."))
+        })
         s.add(Ui.card(a, impPreview(), tr("Grubenwichtel rufen", "Summon a pit imp"), tr("Mehr Wichtel graben, reparieren und forschen schneller.", "More imps dig, repair and research faster."),
             costs(gold = de.taymaerz.abyssal.core.Balance.IMP_COST_GOLD.toInt()), state = stateChip("${g.imps.size}/${de.taymaerz.abyssal.core.Balance.MAX_IMPS}", Pal.DIM)) {
             act(g.summonImp(), tr("Ein Wichtel kriecht aus dem Herzstein.", "An imp crawls out of the Heartstone."))
@@ -397,7 +411,7 @@ class Screens(private val a: MainActivity) {
                 n > 0 -> stateChip("$n/$MIN_ROOM_TILES", Pal.EMBER)
                 else -> null
             }
-            val desc = t.info + if (locked) tr("\nBraucht die Siedlungsstufe Halle (Forschung: Stollenbau).", "\nNeeds settlement tier Hall (research: Tunnelling).") else ""
+            val desc = t.info + (if (t == RoomType.HEILGARTEN && g.herbHealing() > 0f) tr("\nJetzt: +${"%.1f".format(g.herbHealing())} Leben je Sekunde, Genesung +${(g.herbRecovery() * 100).toInt()} %.", "\nNow: +${"%.1f".format(g.herbHealing())} health per second, recovery +${(g.herbRecovery() * 100).toInt()} %.") else "") + if (locked) tr("\nBraucht die Siedlungsstufe Halle (Forschung: Stollenbau).", "\nNeeds settlement tier Hall (research: Tunnelling).") else ""
             s.add(Ui.card(a, roomPreview(t), t.label, desc, costs(basalt = t.basaltPerTile, gold = t.goldPerTile), state, enabled = !locked, highlighted = t == objRoom) {
                 if (locked) a.toast(tr("Erst als Halle möglich – erforsche Stollenbau.", "Only possible as a Hall – research Tunnelling.")) else pick(Mode.Room(t), tr("Wische über freien Boden: ${t.label}.", "Swipe over open floor: ${t.label}."))
             })
@@ -437,6 +451,7 @@ class Screens(private val a: MainActivity) {
                     b == BuildingType.BRUECKE -> tr("Tippe auf tiefes Wasser neben festem Boden.", "Tap deep water next to solid ground.")
                     b == BuildingType.STRASSE -> tr("Tippe auf einen Gang oder eine Brücke.", "Tap a corridor or a bridge.")
                     b.needsWater -> tr("Tippe auf ein freies Gangfeld direkt am Wasser.", "Tap a free corridor tile right by the water.")
+                    b.trampled -> tr("Tippe auf den Anfang der Linie, dann auf das Ende.", "Tap the start of the line, then the end.")
                     else -> tr("Tippe auf ein freies Gangfeld.", "Tap a free corridor tile.")
                 })
             })
@@ -466,7 +481,9 @@ class Screens(private val a: MainActivity) {
 
     /** Ein Wehrbau: Stufe, Leben, Ausbau. */
     fun engine(i: Int) {
+        if (g.isNiche(i)) { niche(i); return }
         val b = g.building.getOrNull(i)?.takeIf { it >= 0 }?.let { BuildingType.entries[it] } ?: return
+        if (g.isMoat(i)) { moat(i); return }
         open(null) { s ->
             s.header(Icon.HAMMER, b.label, b.info)
             s.add(liveText({ tr("Stufe ${g.engineLevel[i] + 1} von ${de.taymaerz.abyssal.core.Defenses.MAX_LEVEL + 1} · Leben ${g.structureHp[i].toInt()}/${g.structureMax(i).toInt()}",
@@ -485,6 +502,35 @@ class Screens(private val a: MainActivity) {
         }
     }
 
+    /** Eine Felsnische: welche Wandfalle steckt drin? */
+    private fun niche(i: Int) {
+        open(null) { s ->
+            s.header(Icon.PICK, tr("Felsnische", "Rock Niche"), g.wallPart(i)?.label ?: tr("leer", "empty"))
+            if (!g.isNiche(i)) return@open
+            s.para(tr("Zu einem Drittel ausgehöhlt: Niemand kommt hindurch, aber die Falle darin trifft, wer davor steht. Der Wichtel drinnen braucht keine Hilfe. Leere Nischen gräbst du mit „Graben“ ganz frei.",
+                "Hollowed out by a third: nobody gets through, but the trap inside hits whoever stands before it. The imp inside needs no help. Dig empty niches out completely with “Dig”."), Pal.DIM, 12.5f)
+            fittings(s, i)
+        }
+    }
+
+    /** Ein Graben: Pflöcke, Krokodil oder zuschütten. */
+    private fun moat(i: Int) {
+        val b = BuildingType.entries[g.building[i]]
+        open(null) { s ->
+            s.header(Icon.SHIELD, b.label, b.info)
+            if (!g.isMoat(i)) { s.para(tr("Hier ist wieder fester Boden.", "Solid ground again."), Pal.DIM); return@open }
+            s.add(liveText({ tr("Tiefe ${(g.structureHp[i] / g.structureMax(i) * 100).toInt()} %", "Depth ${(g.structureHp[i] / g.structureMax(i) * 100).toInt()} %") }, 14f, Pal.GOLD))
+            s.para(tr("Jede Einheit kann Gräben zuschütten: Angreifer werfen beim Waten Schutt hinein, Belagerer doppelt so viel. Wichtel mit Werkstatt heben ihn wieder aus.",
+                "Any unit can fill in moats: attackers throw in rubble while wading, siege units twice as much. Imps with a workshop dig it out again."), Pal.DIM, 12.5f)
+            fittings(s, i)
+            s.section(tr("Zuschütten", "Fill In"))
+            s.para(tr("Drei freie Kreaturen schaufeln den Graben zu, sobald kein Feind da ist. Danach ist hier ein Gang.", "Three idle creatures shovel the moat full once no enemy is around. Afterwards this is a corridor."), Pal.DIM, 12f)
+            val run = g.wallRun(i).size
+            s.add(Ui.button(a, if (g.fillMark[i]) tr("Schütttrupp abziehen", "Call off the crew") else tr("Dieses Feld zuschütten", "Fill in this tile"), primary = false) { act(g.orderFill(i)); refresh() })
+            if (run > 1 && !g.fillMark[i]) s.add(Ui.button(a, tr("Ganzen Graben zuschütten ($run Felder)", "Fill in the whole moat ($run tiles)"), primary = false) { act(g.orderFillRun(i), tr("Schaufeln raus!", "Shovels out!")) }, 4f)
+        }
+    }
+
     /** Anbauten eines Mauerfelds und die Besatzung. */
     private fun wallParts(s: Sheet, i: Int) {
         val style = g.faction.wallStyle
@@ -493,18 +539,23 @@ class Screens(private val a: MainActivity) {
         s.add(Ui.card(a, iconPreview(Icon.FOLLOWERS, null, if (g.autoMan) Pal.GOOD else Pal.MUTED), tr("Mauern besetzen sich von selbst", "Walls man themselves"),
             tr("Naht ein Feind, steigen Fernkämpfer und ein Drittel der Nahkämpfer hinauf. Nahkämpfer unten erreichen sie nicht.", "When an enemy nears, ranged units and a third of the melee units climb up. Melee enemies below cannot reach them."),
             state = stateChip(if (g.autoMan) tr("an", "on") else tr("aus", "off"), if (g.autoMan) Pal.GOOD else Pal.MUTED, fill = g.autoMan)) { g.autoMan = !g.autoMan; refresh() })
+        fittings(s, i)
+    }
+
+    private fun fittings(s: Sheet, i: Int) {
+        val wall = !g.isNiche(i) && !g.isMoat(i)
         s.section(tr("Anbauten", "Fittings"))
         val run = g.wallRun(i).size
-        for (p in de.taymaerz.abyssal.core.WallPart.entries) {
+        for (p in de.taymaerz.abyssal.core.WallPart.entries.filter { g.partFits(i, it) }) {
             val on = g.wallPart(i) == p
             val locked = p.requires != null && !g.has(p.requires!!)
             val (cb, cg) = g.wallPartCost(p)
             s.add(Ui.card(a, iconPreview(if (p.tower) Icon.HAMMER else Icon.SHIELD, null, if (on) Pal.GOLD else Pal.TEXT), p.label,
-                p.info + (if (p.crew) tr("\nBraucht jemanden oben.", "\nNeeds someone up there.") else "") + (if (locked) tr("\nBraucht Forschung: ${p.requires!!.label}.", "\nNeeds research: ${p.requires!!.label}.") else ""),
+                p.info + (if (p.crew && wall) tr("\nBraucht jemanden oben.", "\nNeeds someone up there.") else "") + (if (locked) tr("\nBraucht Forschung: ${p.requires!!.label}.", "\nNeeds research: ${p.requires!!.label}.") else ""),
                 costs(basalt = cb, gold = cg), state = if (on) stateChip(tr("angebracht", "fitted"), Pal.GOLD, fill = true) else null, enabled = !locked && !on) {
                 act(g.mountWallPart(i, p), tr("${p.label} angebracht.", "${p.label} fitted."))
             })
-            if (!locked && !p.tower && run > 1) s.add(Ui.button(a, tr("${p.label}: ganze Mauer ($run Felder)", "${p.label}: whole wall ($run tiles)"), primary = false) {
+            if (!locked && !p.tower && run > 1) s.add(Ui.button(a, if (wall) tr("${p.label}: ganze Mauer ($run Felder)", "${p.label}: whole wall ($run tiles)") else tr("${p.label}: ganzer Graben ($run Felder)", "${p.label}: whole moat ($run tiles)"), primary = false) {
                 val (n, e) = g.mountWallRun(i, p)
                 act(e, tr("$n Felder ausgestattet.", "$n tiles fitted."))
             }, 2f)
@@ -533,6 +584,7 @@ class Screens(private val a: MainActivity) {
     }
 
     private fun trapGroup(t: TrapType) = when {
+        t.water -> 4
         t.legend -> 2
         t.castle -> 1
         t.faction == null || t.faction == g.faction -> 0
@@ -551,6 +603,7 @@ class Screens(private val a: MainActivity) {
                 when (group) {
                     1 -> s.section(tr("Burgfallen", "Castle Traps"))
                     2 -> s.section(tr("Sagenfallen", "Legendary Traps"))
+                    4 -> { s.section(tr("Wasserfallen", "Water Traps")); s.para(tr("Liegen im tiefen Wasser und greifen nach Helden am Ufer oder auf Brücken. Jeden Morgen sind sie wieder scharf.", "Lie in deep water and reach for heroes on the shore or on bridges. Every morning they are armed again."), Pal.DIM, 12f) }
                 }
             }
             foreignHeader(s, t.faction)
@@ -558,7 +611,7 @@ class Screens(private val a: MainActivity) {
             s.add(Ui.card(a, trapPreview(t), t.label, tr("${t.info} · ${t.uses} Ladungen", "${t.info} · ${t.uses} charges") + if (!g.has(t.requires)) tr("\nBraucht Forschung: ${t.requires.label}.", "\nNeeds research: ${t.requires.label}.") else "",
                 costs(basalt = t.basalt), enabled = !locked, highlighted = g.objectiveIndex == 11 && !locked) {
                 if (locked) a.toast(if (!workshop) tr("Baue zuerst eine Werkstatt ($MIN_ROOM_TILES Felder).", "Build a workshop first ($MIN_ROOM_TILES tiles).") else tr("Erst erforschen: ${t.requires.label}.", "Research first: ${t.requires.label}."))
-                else pick(Mode.Trap(t), tr("Tippe auf ein freies Gangfeld im Weg der Helden.", "Tap a free corridor tile in the heroes' path."))
+                else pick(Mode.Trap(t), if (t.water) tr("Tippe auf tiefes Wasser nahe dem Weg der Helden.", "Tap deep water near the heroes' path.") else tr("Tippe auf ein freies Gangfeld im Weg der Helden.", "Tap a free corridor tile in the heroes' path."))
             })
         }
     }
@@ -1696,11 +1749,11 @@ class Screens(private val a: MainActivity) {
 
     private fun shipyard(s: Sheet) {
         s.header(Icon.ANVIL, BuildingType.WERFT.label, tr("Hafen: ${g.shipCount}/${g.shipCap} Schiffe", "Harbour: ${g.shipCount}/${g.shipCap} ships"))
-        s.para(tr("Jede Werft fasst ${de.taymaerz.abyssal.core.Works.SHIPS_PER_YARD} Schiffe. Fischer und Händler arbeiten jeden Morgen, Galeeren beschießen Helden am Ufer.",
-            "Each shipyard holds ${de.taymaerz.abyssal.core.Works.SHIPS_PER_YARD} ships. Fishers and traders work every morning, galleys shoot heroes by the shore."), Pal.DIM, 12.5f)
+        s.para(tr("Jede Werft fasst ${de.taymaerz.abyssal.core.Works.SHIPS_PER_YARD} Schiffe. Fischer und Händler arbeiten jeden Morgen, Galeeren beschießen Helden am Ufer, Fährkähne setzen deine Einheiten über (${g.ferrySeats} Plätze).",
+            "Each shipyard holds ${de.taymaerz.abyssal.core.Works.SHIPS_PER_YARD} ships. Fishers and traders work every morning, galleys shoot heroes by the shore, ferry punts carry your units across (${g.ferrySeats} seats)."), Pal.DIM, 12.5f)
         for (t in de.taymaerz.abyssal.core.ShipType.entries) {
             val n = g.ships[t] ?: 0
-            s.add(Ui.card(a, iconPreview(if (t == de.taymaerz.abyssal.core.ShipType.GALEERE) Icon.SWORD else if (t == de.taymaerz.abyssal.core.ShipType.FISCHERBOOT) Icon.FOOD else Icon.GOLD), t.label, t.info,
+            s.add(Ui.card(a, iconPreview(if (t == de.taymaerz.abyssal.core.ShipType.GALEERE) Icon.SWORD else if (t == de.taymaerz.abyssal.core.ShipType.FISCHERBOOT) Icon.FOOD else if (t == de.taymaerz.abyssal.core.ShipType.FAEHRE) Icon.FOLLOWERS else Icon.GOLD), t.label, t.info,
                 costs(basalt = t.basalt, gold = t.gold), state = if (n > 0) stateChip("×$n", Pal.GOLD) else null, enabled = g.shipCount < g.shipCap) {
                 act(g.buildShip(t), tr("${t.label} läuft vom Stapel.", "${t.label} launched."))
             })

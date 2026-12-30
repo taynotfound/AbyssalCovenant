@@ -1121,6 +1121,20 @@ Einheiten nach `core/build/balance-points.md`.
   eine Stufe darunter.
 - Unterstützer sind dank Heilen die teuerste Rolle der Stufe 1.
 
+## Gelände: Nischen, Gräben, Wasser und Heilkräuter
+
+- **Nischen:** Bauen → Graben → „Nische aushöhlen“ schlägt einen Felsblock nur zu einem Drittel aus (ein Drittel der Zeit,
+  ein Drittel des Basalts). Er bleibt undurchlässig, trägt aber Stacheln, Pechnase, Fallbeil oder Pfeilschlitz – ohne
+  Besatzung. Fallbeil und Pfeilschlitz passen auch an Mauern.
+- **Gräben:** Wassergraben und Burggraben tragen Pflöcke (7 Schaden je Sekunde) oder ein Krokodil (26 Schaden alle 6 s).
+  Watende Angreifer schütten sie nach und nach zu, Belagerer doppelt so schnell; eigene Kreaturen tun es auf Befehl.
+- **Wasserfallen:** Krakenarm, Zitteraalbecken und Sirenenstrudel liegen im tiefen Wasser, wirken 1,7 Felder weit und
+  sind jeden Morgen wieder scharf.
+- **Fährkähne:** Ein Schiffsplatz der Werft für vier Kähne mit je einer Einheit. Kreaturen und Hauptheld nutzen sie auf
+  allen Seen mit eigener Werft von selbst; Angreifer nicht.
+- **Heilkräutergarten:** Raum ab 9 Feldern, heilt im Umkreis von 3 Feldern 2 + 0,15 je Feld (höchstens 8) Leben je
+  Sekunde; Verwundete genesen bis zu doppelt so schnell (27 Felder).
+
 ## Mauern, Anbauten und Belagerungsgerät
 
 - **Mauern besetzen sich selbst:** Ist ein Feind näher als 12 Felder, steigen Fernkämpfer und ein Drittel der Nahkämpfer

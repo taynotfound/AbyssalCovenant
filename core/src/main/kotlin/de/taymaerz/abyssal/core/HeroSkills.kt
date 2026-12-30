@@ -197,7 +197,7 @@ fun Game.commandHero(x: Float, y: Float): String? {
     } ?: return tr("Dort ist nur Fels.", "There is only rock.")
     val i = idx(goal.first, goal.second)
     val from = tileOf(c.x, c.y)
-    val path = bfsPath(from, i)
+    val path = bfsPath(from, i, ferryFree(c))
     if (path.isEmpty() && from != i) return tr("Dorthin führt kein Weg.", "No path leads there.")
     herald.order = i; herald.orderTarget = null; c.path = path
     return null

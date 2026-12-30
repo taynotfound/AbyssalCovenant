@@ -54,6 +54,7 @@ internal fun Game.updateEngines(dt: Float) {
     updateGarrison(span)
     // Wehrgang zuerst zurücksetzen – er gilt nur, solange die Kreatur an der Mauer steht.
     for (c in creatures) c.onWall = c.posted
+    updateNiches(span)
     if (building.none { it >= 0 && BuildingType.entries[it].engine != null }) return
     val braziers = ArrayList<Int>()
     for (i in building.indices) if (building[i] == BuildingType.FEUERBECKEN.ordinal) braziers += i
@@ -77,10 +78,11 @@ internal fun Game.updateEngines(dt: Float) {
         engineTimers[i] -= span
         when (e) {
             Engine.WALL, Engine.BRAZIER -> {}
-            Engine.MOAT -> for (h in heroes) if (tileOf(h.x, h.y) == i || dist(h.x, h.y, x, y) < 0.7f) {
+            Engine.MOAT -> {
+                val waders = heroes.filter { tileOf(it.x, it.y) == i || dist(it.x, it.y, x, y) < 0.7f }
                 // Waten: langsam und ohne Schlag.
-                h.slow = max(h.slow, 0.6f)
-                h.cooldown = max(h.cooldown, 0.35f)
+                for (h in waders) { h.slow = max(h.slow, 0.6f); h.cooldown = max(h.cooldown, 0.35f) }
+                moatActs(i, span, towerMult * lvl, waders)
             }
             Engine.GATEHOUSE -> if (engineTimers[i] <= 0f) {
                 val h = heroes.filter { dist(it.x, it.y, x, y) <= 3.5f }.minByOrNull { dist(it.x, it.y, x, y) } ?: continue
@@ -166,7 +168,7 @@ fun wallLine(x0: Int, y0: Int, x1: Int, y1: Int): List<Pair<Int, Int>> {
 
 /** Zieht eine Mauer als Linie: setzt [type] auf jedes freie Gangfeld dazwischen. Gibt die Zahl gesetzter Felder zurück. */
 fun Game.placeWallLine(x0: Int, y0: Int, x1: Int, y1: Int, type: BuildingType): Pair<Int, String?> {
-    if (type.engine != Engine.WALL && type.engine != Engine.MOAT) return 0 to tr("Als Linie gehen nur Mauern und Gräben.", "Only walls and moats can be drawn as a line.")
+    if (type.engine != Engine.WALL && !type.trampled) return 0 to tr("Als Linie gehen nur Mauern und Gräben.", "Only walls and moats can be drawn as a line.")
     var placed = 0
     var last: String? = null
     for ((x, y) in wallLine(x0, y0, x1, y1)) {

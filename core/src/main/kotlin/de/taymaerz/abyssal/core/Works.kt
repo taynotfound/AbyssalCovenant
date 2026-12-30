@@ -12,7 +12,8 @@ import kotlin.math.min
 enum class ShipType(private val labelRaw: String, private val infoRaw: String, val basalt: Int, val gold: Int) {
     FISCHERBOOT("Fischerboot|Fishing Boat", "Fängt jeden Morgen Fisch: +1 Nahrung je 3 Wasserfelder (höchstens 25).|Catches fish every morning: +1 food per 3 water tiles (at most 25).", 30, 20),
     HANDELSSCHIFF("Handelsschiff|Merchant Ship", "Fährt über die unterirdischen Seen: +30 Gold jeden Morgen.|Sails the underground lakes: +30 gold every morning.", 50, 80),
-    GALEERE("Galeere|Galley", "Beschießt Helden bis 3 Felder vom Ufer: 8 Schaden je Sekunde.|Shoots heroes up to 3 tiles from the shore: 8 damage per second.", 80, 100);
+    GALEERE("Galeere|Galley", "Beschießt Helden bis 3 Felder vom Ufer: 8 Schaden je Sekunde.|Shoots heroes up to 3 tiles from the shore: 8 damage per second.", 80, 100),
+    FAEHRE("Fährkähne|Ferry Punts", "Vier Kähne tragen je eine Einheit über den See der Werft. Kreaturen und Hauptheld steigen von selbst ein, wenn der Wasserweg kürzer ist|Four punts each carry one unit across the shipyard's lake. Creatures and your hero board by themselves whenever the water route is shorter", 40, 30);
 
     val label: String get() = bi(labelRaw)
     val info: String get() = bi(infoRaw)
@@ -78,6 +79,7 @@ internal fun Game.worksNewDay() {
     val traders = ships[ShipType.HANDELSSCHIFF] ?: 0
     if (boats > 0) food += boats * min(25, waterTiles / 3)
     if (traders > 0) gold += traders * 30f
+    terrainNewDay()
     guildNewDay()
 }
 

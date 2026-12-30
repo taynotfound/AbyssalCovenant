@@ -55,13 +55,15 @@ enum class Tile { HARD, ROCK, FLOOR, GATE, HEART, GOLD, CRYSTAL, NEUTRUM, TREPPE
     /** Grenzgestein im Niemandsland: weder zu graben noch zu durchschreiten. */
     GRENZE,
     /** Eine Brücke über tiefes Wasser: begehbar, Straßen dürfen darauf. */
-    BRUECKE }
+    BRUECKE,
+    /** Zu einem Drittel ausgehöhlter Fels: nicht begehbar, trägt aber eine Wandfalle (siehe [Terrain]). */
+    NISCHE }
 
 /** Was ein Wehrbau tut: Mauer, Torhaus, Speerschleuder, Steinwerfer, Graben, Pechkessel, Feuerbecken. */
 enum class Engine { WALL, GATEHOUSE, BALLISTA, CATAPULT, MOAT, PITCH, BRAZIER }
 
 /** Fels, den Wichtel graben können (auch Adern). */
-val Tile.diggable: Boolean get() = this == Tile.ROCK || this == Tile.GOLD || this == Tile.CRYSTAL
+val Tile.diggable: Boolean get() = this == Tile.ROCK || this == Tile.GOLD || this == Tile.CRYSTAL || this == Tile.NISCHE
 
 /**
  * Der Forschungsbaum: sieben Äste über sechs Ären. Die ersten drei Ären stehen sofort offen,
@@ -229,7 +231,8 @@ enum class RoomType(
     BREZNSTUBE("Breznstube|Pretzel Parlour", 0xFFC8A050.toInt(), "🥨", 3, 0, false, "Erzeugt Brezn (Nahrung)|Produces pretzels (food)", Faction.BAYERN),
     /** Brütet Reittiere des eigenen Volks (siehe [Mounts]). Am Ende, weil Spielstände die Reihenfolge speichern. */
     REITTIERHORT("Reittierhort|Mount Brood", 0xFFB8864A.toInt(), "🐎", 5, 4, false, "Brütet Reittiere, auf die Einheiten von selbst steigen|Breeds mounts that units ride by themselves"),
-    LECKERLIKUECHE("Leckerliküche|Treat Kitchen", 0xFFE0A070.toInt(), "🦴", 3, 0, false, "Erzeugt Leckerli (Nahrung)|Produces treats (food)", Faction.PFOTENREICH);
+    LECKERLIKUECHE("Leckerliküche|Treat Kitchen", 0xFFE0A070.toInt(), "🦴", 3, 0, false, "Erzeugt Leckerli (Nahrung)|Produces treats (food)", Faction.PFOTENREICH),
+    HEILGARTEN("Heilkräutergarten|Healing Herb Garden", 0xFF58B878.toInt(), "🌿", 4, 2, false, "Heilt Kreaturen im Umkreis von 3 Feldern, auch mitten im Kampf; Verwundete genesen bis zu doppelt so schnell|Heals creatures within 3 tiles, even mid-fight; the wounded recover up to twice as fast");
     val label: String get() = bi(labelRaw)
     val info: String get() = bi(infoRaw)
 }
@@ -387,7 +390,7 @@ enum class BuildingType(
     val label: String get() = bi(labelRaw)
     val info: String get() = bi(infoRaw)
     /** Helden schlagen nicht darauf ein (sie waten hindurch). */
-    val trampled: Boolean get() = engine == Engine.MOAT
+    val trampled: Boolean get() = engine == Engine.MOAT || this == BURGGRABEN
     /** Wird nicht als Bauwerk auf ein Feld gesetzt, sondern verändert das Feld (Brücke) oder legt sich darüber (Straße). */
     val overlay: Boolean get() = this == BRUECKE || this == STRASSE
     /** Offenes Feuer, das Pech entzündet: Feuerbecken (Wehr) und Feuerkorb (Burganlagen). */
@@ -460,9 +463,14 @@ enum class TrapType(
     FLUCHRUNE("Fluchrune|Curse Rune", "☠", 28, 4, Tech.NEBELKUNDE, "Lähmt 2 s, sperrt Heilung|Stuns 2 s, blocks healing", TrapEffect.SNARE, null, 1.3f),
     FEUERRUNE("Feuerrune|Fire Rune", "🔥", 34, 3, Tech.WURZELBUND, "Runenfeuer: Helden brennen 3 s, starker Schaden|Rune fire: heroes burn 3 s, heavy damage", TrapEffect.BURN, null, 1.8f),
     IRRLICHT("Irrlicht|Will-o'-the-Wisp", "✧", 26, 4, Tech.NEBELKUNDE, "Ein Licht lockt Helden 4 s in die Irre|A light lures heroes astray for 4 s", TrapEffect.MIST),
-    LEINENGEWIRR("Leinengewirr|Leash Tangle", "🐕", 28, 4, Tech.NEBELKUNDE, "Fünf Dackel, eine Leine: 2 s Stun, keine Heilung|Five dachshunds, one leash: 2 s stun, no healing", TrapEffect.SNARE, Faction.PFOTENREICH);
+    LEINENGEWIRR("Leinengewirr|Leash Tangle", "🐕", 28, 4, Tech.NEBELKUNDE, "Fünf Dackel, eine Leine: 2 s Stun, keine Heilung|Five dachshunds, one leash: 2 s stun, no healing", TrapEffect.SNARE, Faction.PFOTENREICH),
+    KRAKENARM("Krakenarm|Kraken Arm", "🐙", 32, 4, Tech.NEBELKUNDE, "Packt Helden am Ufer und hält sie 2 s fest, 5 Schaden, keine Heilung|Grabs heroes on the shore and holds them 2 s, 5 damage, no healing", TrapEffect.SNARE, null, 1.25f),
+    ZITTERAAL("Zitteraalbecken|Electric Eel Pool", "⚡", 28, 5, Tech.FALLENBAU, "Schlägt ans Ufer über: 12 Schaden, verlangsamt|Arcs to the shore: 12 damage, slows", TrapEffect.SPARK, null, 1.5f),
+    STRUDEL("Sirenenstrudel|Siren Whirlpool", "🌀", 34, 3, Tech.NEBELKUNDE, "Gesang aus der Tiefe: Helden irren 4 s umher|Song from the deep: heroes wander lost for 4 s", TrapEffect.MIST);
     /** Burgfalle oder Sagenfalle (für alle Fraktionen). */
-    val castle: Boolean get() = faction == null && ordinal >= FALLGRUBE.ordinal
+    val castle: Boolean get() = faction == null && !water && ordinal >= FALLGRUBE.ordinal
+    /** Liegt im tiefen Wasser und greift nach Helden am Ufer; füllt sich jeden Morgen von selbst. */
+    val water: Boolean get() = this == KRAKENARM || this == ZITTERAAL || this == STRUDEL
     val legend: Boolean get() = castle && ordinal >= FROSTRUNE.ordinal
     val label: String get() = bi(labelRaw)
     val info: String get() = bi(infoRaw)

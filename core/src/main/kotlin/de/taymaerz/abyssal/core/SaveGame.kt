@@ -38,8 +38,10 @@ object SaveGame {
         o.put("trap", JSONArray(g.trap.toList()))
         o.put("trapUses", JSONArray(g.trapUses.toList()))
         o.put("engineLevel", g.engineLevel.joinToString("") { it.toString() })
-        o.put("wallParts", g.wallParts.joinToString("") { it.toString() }); o.put("autoMan", g.autoMan)
+        o.put("wallParts", g.wallParts.joinToString("") { it.toString(36) }); o.put("autoMan", g.autoMan)
         o.put("digMark", g.digMark.joinToString("") { if (it) "1" else "0" })
+        fun marks(key: String, b: BooleanArray) { if (b.any { it }) o.put(key, b.joinToString("") { if (it) "1" else "0" }) }
+        marks("nicheMark", g.nicheMark); marks("fillMark", g.fillMark)
         o.put("gold", g.gold.toDouble()); o.put("basalt", g.basalt.toDouble()); o.put("food", g.food.toDouble())
         o.put("essence", g.essence.toDouble()); o.put("relics", g.relics); o.put("research", g.research.toDouble())
         o.put("techs", JSONArray(g.techs.map { it.name }))
@@ -202,7 +204,7 @@ object SaveGame {
         val lv = o.optString("engineLevel", "")
         if (lv.length == ow * oh) for (oi in lv.indices) { val i = target(oi); if (i >= 0) g.engineLevel[i] = lv[oi].digitToInt() }
         val wp = o.optString("wallParts", "")
-        if (wp.length == ow * oh) for (oi in wp.indices) { val i = target(oi); if (i >= 0) g.wallParts[i] = wp[oi].digitToInt() }
+        if (wp.length == ow * oh) for (oi in wp.indices) { val i = target(oi); if (i >= 0) g.wallParts[i] = wp[oi].digitToInt(36) }
         g.autoMan = o.optBoolean("autoMan", true)
         // Das Tor liegt, wo es im Stand liegt (ältere Stände: Mitte oben).
         (g.ox until g.ox + Game.TW).firstOrNull { g.tiles[g.idx(it, g.gateY)] == Tile.GATE }?.let { g.gateX = it }
@@ -214,6 +216,8 @@ object SaveGame {
             o.optJSONArray("npcs")?.let { a -> for (k in 0 until minOf(a.length(), g.npcs.size)) a.optJSONObject(k)?.let { g.npcs[k].readJson(g, it) } }
         }
         val dm = o.getString("digMark"); for (oi in dm.indices) { val i = target(oi); if (i >= 0) g.digMark[i] = dm[oi] == '1' }
+        fun marks(key: String, into: BooleanArray) { val s = o.optString(key, ""); if (s.length == ow * oh) for (oi in s.indices) { val i = target(oi); if (i >= 0) into[i] = s[oi] == '1' } }
+        marks("nicheMark", g.nicheMark); marks("fillMark", g.fillMark)
         // Bauten und Räume starten nach dem Laden unbeschädigt.
         for (i in g.structureHp.indices) g.structureHp[i] = when {
             g.building[i] >= 0 -> Balance.STRUCTURE_HP_BUILDING
