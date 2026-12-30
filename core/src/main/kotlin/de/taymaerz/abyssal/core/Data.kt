@@ -898,8 +898,8 @@ object Waves {
         return null
     }
 
-    /** Bosswellen: Bruder Aldric kommt in der letzten Welle und in langen Partien alle 25 Wellen. */
-    fun isBossWave(i: Int, n: Int): Boolean = i == n - 1 || (n > 25 && (i + 1) % 25 == 0)
+    /** Bosswellen: Bruder Aldric kommt in der letzten Welle, unterwegs führen seine Hauptleute ([Chief]) etwa jede zwölfte an. */
+    fun isBossWave(i: Int, n: Int): Boolean = i == n - 1 || (n >= 25 && ((i + 1) % 25 == 0 || (i + 1) % 25 == 13))
 
     /**
      * Die Wellen einer Partie. Klassisch und Normal: genau die erzählte Kampagne. Sonst werden sie aus dem Startwert

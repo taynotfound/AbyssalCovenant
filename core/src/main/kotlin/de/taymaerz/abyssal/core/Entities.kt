@@ -206,6 +206,8 @@ class Hero(val type: HeroType, override var x: Float, override var y: Float) : B
     var grudge: Grudge? = null
     /** Eigenart der besonderen Welle, mit der er gekommen ist. */
     var twist: WaveTwist? = null
+    /** Hauptmann einer Bosswelle; null bei Bruder Aldric selbst und allen anderen. */
+    var chief: Chief? = null
     internal var felled: String? = null
 }
 

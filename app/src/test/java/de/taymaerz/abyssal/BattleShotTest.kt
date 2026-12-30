@@ -90,4 +90,18 @@ class BattleShotTest {
         val said = c.lines.joinToString(" ") { it.s }; for (s in lines) assertTrue("$s fehlt in $said", s in said)
         for (i in c.lines.indices) for (j in i + 1 until c.lines.size) assertTrue("'${c.lines[i].s}' über '${c.lines[j].s}'", !android.graphics.RectF.intersects(c.lines[i].r, c.lines[j].r))
     }
+
+    /** Die fünf Hauptleute auf der Karte, mit Lebensleiste, und im Siege-Menü. */
+    @Test
+    fun chiefsHaveFaces() {
+        val old = ProxySelector.getDefault(); ProxySelector.setDefault(NoNet)
+        try {
+            val a = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup().get()
+            val g = Game(3).also { it.length = GameLength.MITTEL; it.chooseFaction(Faction.ORKS); it.waveIndex = 9 }; a.game = g; a.startTemplate = Game(3); a.titleView.visibility = View.GONE; a.gameView.paused = true
+            Chief.entries.forEachIndexed { i, b -> g.heroes += Hero(HeroType.ALDRIC, g.heartX - 1.9f + i % 5 * 1.2f, g.heartY - 3f + i % 2 * 0.8f).also { it.chief = b; it.hp *= 0.8f; it.enraged = i == 0 } }
+            g.creatures.clear(); a.gameView.focus(g.heartX + 0.5f, g.heartY - 2f)
+            fun shot(n: String) { ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS); val r = a.window.decorView; val m = Bitmap.createBitmap(r.width, r.height, Bitmap.Config.ARGB_8888); r.draw(Canvas(m)); r.draw(Canvas(m)); File("build/chief-$n.png").outputStream().use { m.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+            shot("karte"); a.screens.goals(); shot("ziele")
+        } finally { ProxySelector.setDefault(old) }
+    }
 }

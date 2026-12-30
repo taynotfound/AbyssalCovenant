@@ -1943,7 +1943,7 @@ class Renderer {
             alive[h] = true
             val s = seenHeroes[h]
             if (s == null) {
-                seenHeroes[h] = Seen(h.x, h.y, h.hp, name = heroSprite(h.type), facing = h.facing)
+                seenHeroes[h] = Seen(h.x, h.y, h.hp, name = h.chief?.sprite ?: heroSprite(h.type), facing = h.facing)
                 if (tracking) { poofs += Poof(h.x, h.y + 0.1f); onSound?.invoke("hero") }
             } else {
                 s.moving = abs(h.x - s.x) + abs(h.y - s.y) > 0.0005f
@@ -2879,7 +2879,7 @@ class Renderer {
             else { dot(c, lx, ly, 0, 0, 0xFF8A6236.toInt(), 24, 1); dot(c, lx, ly, 0, 4, 0xFF8A6236.toInt(), 24, 1); for (n in 0..5) dot(c, lx, ly, 1 + n * 4, 1, 0xFFC89858.toInt(), 1, 3) }
         }
         val big = h.type == HeroType.PALADIN || h.boss
-        val base = heroSprite(h.type)
+        val base = h.chief?.sprite ?: heroSprite(h.type)
         val seen = seenHeroes[h]
         val moving = (seen?.moving ?: false) && h.blind <= 0f && h.stun <= 0f
         val attacking = h.attackAnim > 0.06f

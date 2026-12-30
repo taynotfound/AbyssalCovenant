@@ -6,6 +6,7 @@ import de.taymaerz.abyssal.core.inAfterlife
 import de.taymaerz.abyssal.core.HeroSkill
 import de.taymaerz.abyssal.core.maxPower
 import de.taymaerz.abyssal.core.skillReady
+import de.taymaerz.abyssal.core.title
 import de.taymaerz.abyssal.core.tr
 import android.annotation.SuppressLint
 import android.content.Context
@@ -409,7 +410,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
             fill.color = Color.argb(255, 40, 10, 14); c.drawRect(inner, fill)
             fill.color = if (boss.enraged && sin(time * 10f) > 0f) Color.parseColor("#FF6A40") else Pal.DANGER
             c.drawRect(inner.left, inner.top, inner.left + inner.width() * (boss.hp / boss.maxHp).coerceIn(0f, 1f), inner.bottom, fill)
-            text(c, if (boss.enraged) tr("BRUDER ALDRIC · RACHESCHWUR", "BROTHER ALDRIC · VENGEANCE") else tr("BRUDER ALDRIC", "BROTHER ALDRIC"), w / 2, r.top + dp(12f), 10.5f, Pal.GOLD, bold = true, align = Paint.Align.CENTER)
+            text(c, boss.title.uppercase() + (if (boss.enraged) (if (boss.chief == null) tr(" · RACHESCHWUR", " · VENGEANCE") else tr(" · AUSSER SICH", " · FURIOUS")) else ""), w / 2, r.top + dp(12f), 10.5f, Pal.GOLD, bold = true, align = Paint.Align.CENTER)
         }
         hudBottom = h; newsTop = if (boss != null) h + dp(34f) else h
     }

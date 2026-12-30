@@ -42,9 +42,9 @@ class FinisherStage {
         const val LENGTH = 3.4f
         private const val VX = 58f
 
-        internal fun victimSprite(f: Finish): String = f.victimHero?.let { h -> f.victimBody?.let { bodySpriteName(it) } ?: heroSpriteName(h) }
+        internal fun victimSprite(f: Finish): String = f.victimHero?.let { h -> f.victimBody?.let { bodySpriteName(it) } ?: f.victimChief?.sprite ?: heroSpriteName(h) }
             ?: mercSpriteName(f.merc) ?: bodySpriteName(f.victimBody ?: Body.VORBOTE)
-        internal fun killerSprite(f: Finish): String? = f.killerHero?.let { h -> f.killerBody?.let { bodySpriteName(it) } ?: heroSpriteName(h) }
+        internal fun killerSprite(f: Finish): String? = f.killerHero?.let { h -> f.killerBody?.let { bodySpriteName(it) } ?: f.killerChief?.sprite ?: heroSpriteName(h) }
             ?: mercSpriteName(f.killerMerc) ?: f.killerBody?.let { bodySpriteName(it) }
     }
 

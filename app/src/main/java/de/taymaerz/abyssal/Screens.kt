@@ -201,6 +201,7 @@ import de.taymaerz.abyssal.core.Faction
 import de.taymaerz.abyssal.core.TrapType
 import de.taymaerz.abyssal.core.UnitUpgrades
 import de.taymaerz.abyssal.core.factionTrapOf
+import de.taymaerz.abyssal.core.chiefAt
 import de.taymaerz.abyssal.core.hatchable
 import de.taymaerz.abyssal.core.rosterOf
 import de.taymaerz.abyssal.core.story
@@ -3043,12 +3044,22 @@ class Screens(private val a: MainActivity) {
 
     /** Was über die nächsten Wellen bekannt ist: die heutige und die nächste besondere. */
     private fun forecastSection(s: Sheet) {
+        if (g.inAfterlife || g.versus) return
+        fun stage(who: de.taymaerz.abyssal.core.Hero) = PreviewView(a, animate = true) { c, w, h, time -> c.save(); c.scale(w, h); pr.drawHero(c, who, time); c.restore() }
+        fun chip(wave: Int): View { val now = wave == g.waveIndex
+            return stateChip(if (now) (if (g.waveActive) tr("jetzt", "now") else tr("als Nächstes", "up next")) else tr("Welle ${wave + 1}", "wave ${wave + 1}"), if (now) Pal.DANGER else Pal.GOLD, fill = now) }
+        (g.waveIndex until g.waveCount).firstOrNull { de.taymaerz.abyssal.core.Waves.isBossWave(it, g.waveCount) }?.let { i ->
+            val b = g.chiefAt(i)
+            s.section(tr("Nächster Anführer", "Next Leader"))
+            s.add(Ui.card(a, stage(de.taymaerz.abyssal.core.Hero(de.taymaerz.abyssal.core.HeroType.ALDRIC, 0.5f, 0.6f).also { it.chief = b }), b?.label ?: de.taymaerz.abyssal.core.HeroType.ALDRIC.label,
+                b?.let { it.hint + "\n" + it.entry } ?: tr("Der Letzte und Schlimmste. Sein Lichtstoß heilt die Helden um ihn und versengt deine Kreaturen.", "The last and the worst. His holy pulse heals the heroes around him and scorches your creatures."),
+                state = chip(i), sound = false, onClick = null))
+        }
         val next = (g.waveIndex until g.waveCount).firstOrNull { g.twistAt(it) != null } ?: return
-        val t = g.twistAt(next)!!; val away = next - g.waveIndex
+        val t = g.twistAt(next)!!
         s.section(tr("Nächste besondere Welle", "Next Special Wave"))
         val face = de.taymaerz.abyssal.core.Hero(g.waves[next].groupingBy { it }.eachCount().maxByOrNull { it.value }!!.key, 0.5f, 0.68f).also { it.twist = t }
-        s.add(Ui.card(a, PreviewView(a, animate = true) { c, w, h, time -> c.save(); c.scale(w, h); pr.drawHero(c, face, time); c.restore() }, t.label, t.hint + "\n" + t.story,
-            state = stateChip(if (away == 0) (if (g.waveActive) tr("jetzt", "now") else tr("als Nächstes", "up next")) else tr("Welle ${next + 1}", "wave ${next + 1}"), if (away == 0) Pal.DANGER else Pal.GOLD, fill = away == 0), sound = false, onClick = null))
+        s.add(Ui.card(a, stage(face), t.label, t.hint + "\n" + t.story, state = chip(next), sound = false, onClick = null))
     }
 
     /** Steckbriefe der Helden, die entkommen sind und wiederkommen. */

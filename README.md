@@ -684,6 +684,11 @@ vier verdeckten Karten (`Show`). Eigener Zufall (`charmRng`), in Partien gegen a
 Fackelzug, Eisheilige, Betriebsausflug, Goldtransport, Blutschwur, Siechenzug), aus dem Startwert bestimmt. Ankündigung am Morgen und unter
 Menü → Siege. Nicht in den ersten drei Wellen, nicht in Bosswellen, nicht klassisch, im PvP oder im Nachleben.
 
+## Hauptleute der Lichtwacht
+
+`core/Chiefs.kt`: Ab 25 Wellen führen Hauptleute die Wellen 13, 25, 38, 50 … an (Mutter Oberin, Kanonikus Bumm, Henker, Glöckner, Minnesänger),
+jeder mit eigener Fähigkeit und einem Ausbruch unter halbem Leben. Die letzte Welle gehört immer Bruder Aldric. Reihenfolge aus dem Startwert.
+
 ## Nachtragende Helden
 
 `core/Grudges.kt`: Ab der zweiten Welle entkommt ein tödlich getroffener Wellenheld mit 5 % (35 %, wenn er vorher jemanden niedergeschlagen hat)

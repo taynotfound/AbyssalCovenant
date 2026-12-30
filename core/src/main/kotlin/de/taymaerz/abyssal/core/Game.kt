@@ -2344,7 +2344,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                 h.hp = h.maxHp
                 applyTwist(h)
                 settleGrudge(h)
-                if (h.boss) cards.addLast(Card(tr("Bruder Aldric betritt den Berg", "Brother Aldric Enters the Mountain"), tr("Der Anführer der Lichtwacht selbst. Sein Lichtstoß heilt die Helden um ihn und versengt deine Kreaturen. Fällt er unter die Hälfte, schwört er Rache.", "The leader of the Lightwatch himself. His holy pulse heals the heroes around him and scorches your creatures. Below half health he swears vengeance."), CardKind.BAD, "👑"))
+                if (h.boss) bossEnters(h)
                 lichtwacht.recordSpawn(h.type)
                 heroes += h
                 maybeCarry(h)
@@ -2993,6 +2993,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             fallenHero(h, type, source)
             grudgeEnds(h, source)
             twistFall(h)
+            chiefFalls(h)
             witnessDeath(h)
             trinketFall(h, source)
             heroesSlain++
@@ -3201,7 +3202,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             val tile = tileOf(h.x, h.y)
             if (tile != h.lastTile) { h.lastTile = tile; triggerTrap(h, tile) }
             if (h !in heroes) continue
-            val speed = stats.speed * (h.gear?.speed ?: 1f) * (if (h.slow > 0) 0.5f else 1f) * (if (h.enraged) 1.3f else 1f) * (h.twist?.speed ?: 1f) * trinketPace(h) * h.mind.haste
+            val speed = stats.speed * (h.gear?.speed ?: 1f) * (if (h.slow > 0) 0.5f else 1f) * (if (h.enraged) 1.3f else 1f) * (h.twist?.speed ?: h.chief?.speed ?: 1f) * trinketPace(h) * h.mind.haste
             if (h.confused > 0f) {
                 if (h.wanderTarget < 0 || !walkable(h.wanderTarget)) {
                     val opts = neighbors(tile % W, tile / W).map { idx(it.first, it.second) }.filter { walkable(it) }
@@ -3349,6 +3350,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     // ---------- Bruder Aldric ----------
 
     private fun updateAldric(h: Hero, dt: Float) {
+        h.chief?.let { updateChief(h, it, dt); return }
         if (!h.enraged && h.hp < h.maxHp * 0.5f) {
             h.enraged = true
             effects += Effect(EffectKind.SPELL, h.x, h.y, 0f, 0f, 0xFFFFE080.toInt(), 0.9f, 2.5f)

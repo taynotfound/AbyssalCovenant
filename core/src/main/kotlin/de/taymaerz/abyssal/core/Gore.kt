@@ -86,6 +86,7 @@ class Finish(
     val cause: Fatality, val rank: Int, val name: String, val killer: String,
     val victimHero: HeroType?, val victimBody: Body?, val killerHero: HeroType?, val killerBody: Body?,
     val gore: Gore, val merc: String? = null, val killerMerc: String? = null,
+    val victimChief: Chief? = null, val killerChief: Chief? = null,
 )
 
 internal const val CORPSE_SECONDS = 90f
@@ -113,7 +114,7 @@ internal fun Game.fallenHero(h: Hero, type: DamageType, source: Creature?) {
     if (cause != Fatality.HIMMELFAHRT) stain(h.x, h.y, gore, 3)
     if (h.gear == null && h.look == null) {
         if (moodRng.nextInt(4) == 0) effects += Effect(EffectKind.TEXT, h.x, h.y - 1.7f, 0f, 0f, 0xFFF4EBD8.toInt(), 2.4f, 0f, "„${bi(Moods.LAST_WORDS.random(moodRng))}“")
-        else if (moodRng.nextInt(4) == 0) log("${h.type.label}: ${bi(Moods.OBITS.random(moodRng))}")
+        else if (moodRng.nextInt(4) == 0) log("${h.title}: ${bi(Moods.OBITS.random(moodRng))}")
     }
     val last = waveActive && !h.npc && echoes.isEmpty() && waveQueue.isEmpty() && stairQueue.isEmpty() && heroes.none { !it.npc }
     val rank = when {
@@ -122,7 +123,7 @@ internal fun Game.fallenHero(h: Hero, type: DamageType, source: Creature?) {
         else -> 0
     }
     if (h.gear == null || h.gear == SiegeGear.LEITER)
-        finish(Finish(cause, rank, h.look?.label ?: h.type.label, source?.let { if (it.isHerald) herald.name else it.mercName ?: it.displayLabel } ?: "", h.type, h.look, null, source?.body, gore, null, source?.mercName))
+        finish(Finish(cause, rank, h.look?.label ?: h.title, source?.let { if (it.isHerald) herald.name else it.mercName ?: it.displayLabel } ?: "", h.type, h.look, null, source?.body, gore, null, source?.mercName, h.chief))
 }
 
 internal fun Game.fallenCreature(c: Creature, type: DamageType, source: Hero?) {
@@ -130,8 +131,8 @@ internal fun Game.fallenCreature(c: Creature, type: DamageType, source: Hero?) {
     val gore = Gore.of(c.body)
     stain(c.x, c.y, gore, 3)
     if (!c.isHerald && c.mercName == null) return
-    finish(Finish(blame ?: Fatality.of(type), if (c.isHerald) 2 else 1, if (c.isHerald) herald.name else c.mercName!!, source?.let { it.look?.label ?: it.type.label } ?: "",
-        null, c.body, source?.type, source?.look, gore, c.mercName))
+    finish(Finish(blame ?: Fatality.of(type), if (c.isHerald) 2 else 1, if (c.isHerald) herald.name else c.mercName!!, source?.let { it.look?.label ?: it.title } ?: "",
+        null, c.body, source?.type, source?.look, gore, c.mercName, killerChief = source?.chief))
 }
 
 private fun Game.finish(f: Finish) {

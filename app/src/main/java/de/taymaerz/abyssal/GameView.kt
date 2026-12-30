@@ -9,6 +9,7 @@ import de.taymaerz.abyssal.core.commandHero
 import de.taymaerz.abyssal.core.trinketTraderHere
 import de.taymaerz.abyssal.core.trinketTraderSpot
 import de.taymaerz.abyssal.core.placeWallLine
+import de.taymaerz.abyssal.core.title
 import de.taymaerz.abyssal.core.tr
 import android.annotation.SuppressLint
 import android.content.Context
@@ -550,7 +551,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
         val hero = g.heroes.minByOrNull { g.dist(it.x, it.y, wx, wy) }
         if (hero != null && g.dist(hero.x, hero.y, wx, wy) < 0.7f) {
             hero.grudge?.let { host.toast(tr("${it.name} · Leben ${hero.hp.toInt()}/${hero.maxHp.toInt()} · gepanzert gegen ${it.hardened.label} · Schwäche: ${it.fears.label}", "${it.name} · Health ${hero.hp.toInt()}/${hero.maxHp.toInt()} · armoured against ${it.hardened.label} · weakness: ${it.fears.label}")); return }
-            host.toast(tr("${hero.type.label} · Leben ${hero.hp.toInt()}/${hero.maxHp.toInt()} · Rüstung ${hero.type.stats.armor.label}", "${hero.type.label} · Health ${hero.hp.toInt()}/${hero.maxHp.toInt()} · Armour ${hero.type.stats.armor.label}"))
+            host.toast(tr("${hero.title} · Leben ${hero.hp.toInt()}/${hero.maxHp.toInt()} · Rüstung ${hero.type.stats.armor.label}", "${hero.title} · Health ${hero.hp.toInt()}/${hero.maxHp.toInt()} · Armour ${hero.type.stats.armor.label}"))
             return
         }
         val wild = g.wilds.filter { it.alive }.minByOrNull { g.dist(it.x, it.y, wx, wy) }
