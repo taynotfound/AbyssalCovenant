@@ -1762,6 +1762,18 @@ class Renderer {
         listOf(".kkkkk.", "kWWWWk.", "kOOOOkk", "kOWOOkk", "kOOOOkk", "kOOOOk.", ".kkkk.."),
     )
 
+    /** Namensschilder der nachtragenden Helden, in voller Auflösung. */
+    fun drawGrudges(c: Canvas, g: Game, tile: Float, camX: Float, camY: Float, ox: Float, oy: Float) {
+        for (h in g.heroes) {
+            val name = h.grudge?.name ?: continue
+            sharpText.typeface = Pal.SANS_BOLD; sharpText.style = Paint.Style.FILL; sharpText.textSize = (tile * 0.24f * Pal.textScale).coerceIn(20f, 40f)
+            val w = sharpText.measureText(name) + tile * 0.16f; val x = h.x * tile - camX + ox; val y = (h.y + 0.62f) * tile - camY + oy; val lh = sharpText.textSize
+            if (x < -w || x > c.width + w || y < 0f || y > c.height + lh) continue
+            fill.color = 0xE0200A0C.toInt(); c.drawRect(x - w / 2, y, x + w / 2, y + lh * 1.3f, fill)
+            sharpText.color = 0xFFFFB8A0.toInt(); c.drawText(name, x, y + lh, sharpText)
+        }
+    }
+
     /** Sprechblasen in voller Auflösung; weit herausgezoomt bleiben nur die Gefühlszeichen. */
     fun drawSpeech(c: Canvas, g: Game, tile: Float, camX: Float, camY: Float, ox: Float, oy: Float) {
         if (!Settings.chatter || tile < 40f) return
@@ -2951,6 +2963,14 @@ class Renderer {
                     pixel(c, h.x + cos(aa) * 0.2f, oy - P + sin(aa) * 0.08f, Sprites.PALETTE['c']!!, 2)
                 }
             }
+        }
+        h.grudge?.let { gr ->
+            // Schräger Verband um den Kopf mit einem Fleck in der Farbe seiner Wunde, darüber je Groll-Stufe ein Zornzeichen
+            val top = Sprites.top(base)
+            for (n in 0..7) dot(c, ox, oy, 4 + n, top + 2 + n / 3, if (n % 3 == 1) 0xFFD8CDB4.toInt() else 0xFFF4EEDC.toInt(), 1, 2, flip)
+            dot(c, ox, oy, 7, top + 3, gr.hardened.color, 2, 2, flip)
+            for (n in 0 until gr.rank) { val px = h.x + (n - (gr.rank - 1) / 2f) * 6 * P; val py = oy - 7 * P - (if (((time * 5f).toInt() + n) % 2 == 0) P else 0f)
+                pixel(c, px - P, py - P, Pal.DANGER); pixel(c, px + P, py - P, Pal.DANGER); pixel(c, px, py, Pal.DANGER); pixel(c, px - P, py + P, Pal.DANGER); pixel(c, px + P, py + P, Pal.DANGER) }
         }
         if (h.hp < h.maxHp && !h.boss) bar(c, h.x, oy - 3 * P, if (big) 0.8f else 0.6f, h.hp / h.maxHp, Pal.DANGER)
     }

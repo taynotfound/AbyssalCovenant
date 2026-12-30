@@ -245,6 +245,10 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     /** Waffenschmiede, Ankleidekammer und Munition. */
     val armory = Armory()
     internal val moodRng = Random(seed * 17 + 3)
+    /** Helden, die entkommen sind und wiederkommen (siehe [Grudge]). */
+    val grudges = mutableListOf<Grudge>()
+    var grudgesSettled = 0; internal set
+    internal val grudgeRng = Random(seed * 97 + 41)
     internal val charmRng = Random(seed * 71 + 13)
     /** Woche der Sterndeuter, Treffer am Stück und die Bewertung der letzten Welle, siehe [Charm]. */
     var week: Week? = null; internal set
@@ -996,6 +1000,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
 
     private fun convertHero(h: Hero, by: Creature) {
         heroes.removeAll { it === h }
+        grudgeEnds(h, by)
         val body = roster().firstOrNull { it.stats.role == Role.FRONT } ?: Body.ROTZAHN
         val c = spawnCreature(body)
         c.x = h.x; c.y = h.y; c.hp = c.maxHp * 0.5f
@@ -2337,6 +2342,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                 val h = if (pvp != null && tiles[idx(stairX, stairY)] == Tile.TREPPE) Hero(waveQueue.removeAt(0), stairX + 0.5f, stairY + 0.5f) else Hero(waveQueue.removeAt(0), gateX + 0.5f, gateY + 0.5f)
                 h.maxHp = h.type.stats.hp * waveHpMult() * (if (bloodMoon) 1.25f else 1f) * (if (h.boss && sealBroken) 1.3f else 1f)
                 h.hp = h.maxHp
+                settleGrudge(h)
                 if (h.boss) cards.addLast(Card(tr("Bruder Aldric betritt den Berg", "Brother Aldric Enters the Mountain"), tr("Der Anführer der Lichtwacht selbst. Sein Lichtstoß heilt die Helden um ihn und versengt deine Kreaturen. Fällt er unter die Hälfte, schwört er Rache.", "The leader of the Lightwatch himself. His holy pulse heals the heroes around him and scorches your creatures. Below half health he swears vengeance."), CardKind.BAD, "👑"))
                 lichtwacht.recordSpawn(h.type)
                 heroes += h
@@ -2387,7 +2393,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             log(tr("Die Sturmglocke läutet: Blutrausch!", "The storm bell rings: berserk!"))
         }
         // Gebündelt: Frontkämpfer zuerst, Fernkämpfer und Heiler dahinter
-        waveQueue = swell(waves[waveIndex] + extra).sortedBy { if (it == HeroType.ALDRIC) 9 else it.stats.role.ordinal }.toMutableList()
+        waveQueue = (swell(waves[waveIndex] + extra) + grudgesDue()).sortedBy { if (it == HeroType.ALDRIC) 9 else it.stats.role.ordinal }.toMutableList()
         if (extra.isNotEmpty()) log(tr("Verstärkung: ${extra.joinToString { it.label }}", "Reinforcements: ${extra.joinToString { it.label }}"))
         spawnTimer = 0f
         siegeQueue.clear(); siegeQueue += siegeTrain(waveIndex, wallCount())
@@ -2963,7 +2969,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     internal fun hurtHero(h: Hero, amount: Float, type: DamageType) = damageHero(h, amount, type, null)
 
     private fun damageHero(h: Hero, amount: Float, type: DamageType, source: Creature?) {
-        val dmg = amount * DamageTable.factor(type, h.type.stats.armor) * biomeAt(h.x, h.y).damage(type) * trinketStrike(source, h)
+        val dmg = amount * DamageTable.factor(type, h.type.stats.armor) * biomeAt(h.x, h.y).damage(type) * trinketStrike(source, h) * grudgeFactor(h, type)
         if (dmg <= 0f) return
         h.hp -= dmg
         countHit(dmg, type, source)
@@ -2976,11 +2982,13 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         effects += Effect(EffectKind.TEXT, h.x + rng.nextFloat() * 0.4f - 0.2f, h.y - 0.4f, 0f, 0f, color, 0.7f, 0f, dmg.toInt().coerceAtLeast(1).toString())
         if (source != null && heroes.contains(h)) gainXp(source, dmg)
         if (source != null && h.hp > 0f) sideEffect(h, dmg, type)
+        if (h.hp <= 0f && heroes.contains(h) && escapes(h, type)) return
         if (h.hp <= 0f && heroes.contains(h)) {
             lichtwacht.recordDeath(tileOf(h.x, h.y))
             lichtwacht.recordProgress(h.type, progressOf(h))
             heroes.remove(h)
             fallenHero(h, type, source)
+            grudgeEnds(h, source)
             witnessDeath(h)
             trinketFall(h, source)
             heroesSlain++
@@ -3092,6 +3100,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             c.timer = Balance.WOUNDED_SECONDS
             c.path = emptyList()
             stats.lossEvents++
+            source?.felled = c.name
             mournFallen(c)
             fallenCreature(c, type, source)
             trinketFall(c, source)

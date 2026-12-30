@@ -678,6 +678,12 @@ oder betörend. Davon hängen ab: eine kurze, einmalige Wirkung je Angreifer, de
 `core/Charm.kt`: Alle drei Tage eine von 14 Wochen (`Week`), Glück und Moral je Angriff, Kombozähler und nach jeder Welle ein Rang F–SSS mit
 vier verdeckten Karten (`Show`). Eigener Zufall (`charmRng`), in Partien gegen andere aus. Letzte Worte und Nachrufe stehen in `Moods.kt`.
 
+## Nachtragende Helden
+
+`core/Grudges.kt`: Ab der zweiten Welle entkommt ein tödlich getroffener Wellenheld mit 5 % (35 %, wenn er vorher jemanden niedergeschlagen hat)
+und kommt zwei Wellen später zurück: Spitzname nach der Schadensart, +45 % Leben und +20 % Schaden je Stufe, −40 % gegen diese Schadensart,
++60 % gegen eine andere. Höchstens zwei gleichzeitig, höchstens drei Stufen, nicht im PvP und nicht im Nachleben. Steckbriefe: Menü → Siege.
+
 ## Etagen
 
 `core/Floors.kt`: Ein bis vier Etagen im Einzelspiel (`Game(floors = …)`). Alle liegen im selben Feldraster, getrennt durch 14 Reihen harten

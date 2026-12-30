@@ -3035,6 +3035,22 @@ class Screens(private val a: MainActivity) {
             path(Icon.BRAIN, de.taymaerz.abyssal.core.WinKind.TECHNOLOGY, "${Tech.entries.count { g.has(it) && g.techAvailable(it) }}/${Tech.entries.count { g.techAvailable(it) }}", tr("Erforschte Technologien: ${Tech.entries.count { g.has(it) && g.techAvailable(it) }} von ${Tech.entries.count { g.techAvailable(it) }}.", "Technologies researched: ${Tech.entries.count { g.has(it) && g.techAvailable(it) }} of ${Tech.entries.count { g.techAvailable(it) }}."))
             path(Icon.GOLD, de.taymaerz.abyssal.core.WinKind.ECONOMY, "${g.hoard.toInt()}/${de.taymaerz.abyssal.core.Balance.ECONOMY_GOAL.toInt()}", tr("Gold im Lager: ${g.hoard.toInt()} von ${de.taymaerz.abyssal.core.Balance.ECONOMY_GOAL.toInt()}.", "Gold in store: ${g.hoard.toInt()} of ${de.taymaerz.abyssal.core.Balance.ECONOMY_GOAL.toInt()}."))
             s.para(tr("Der erste Weg, der das Ziel erreicht, beendet den Lauf – auch mitten in einer Welle. Für den Wirtschaftssieg muss das Gold gleichzeitig im Lager liegen; Ausgegebenes zählt nicht. Schatzkammern schaffen den Platz dafür (Lager jetzt: ${g.storage.toInt()}).", "Whichever path reaches its goal first ends the run – even mid-wave. For the economy victory the gold must be in your stores at the same time; spent gold does not count. Treasuries make room for it (storage now: ${g.storage.toInt()})."), Pal.MUTED, 12f)
+            grudgeSection(s)
+        }
+    }
+
+    /** Steckbriefe der Helden, die entkommen sind und wiederkommen. */
+    private fun grudgeSection(s: Sheet) {
+        if (g.grudges.isEmpty() && g.grudgesSettled == 0) return
+        s.section(tr("Offene Rechnungen", "Open Debts"))
+        if (g.grudges.isEmpty()) s.para(tr("Keine. Beglichen: ${g.grudgesSettled}.", "None. Settled: ${g.grudgesSettled}."), Pal.DIM, 13f)
+        for (r in g.grudges) {
+            val here = g.heroes.any { it.grudge === r }
+            val face = de.taymaerz.abyssal.core.Hero(r.type, 0.5f, 0.62f).also { it.grudge = r }
+            s.add(Ui.card(a, PreviewView(a, animate = true) { c, w, h, t -> c.save(); c.scale(w, h); pr.drawHero(c, face, t); c.restore() }, r.name,
+                tr("${r.type.label}, Groll-Stufe ${r.rank}. Gepanzert gegen ${r.hardened.label}, Schwäche: ${r.fears.label}. Kopfgeld: ${r.bounty.toInt()} Gold.", "${r.type.label}, grudge level ${r.rank}. Armoured against ${r.hardened.label}, weakness: ${r.fears.label}. Bounty: ${r.bounty.toInt()} gold.") +
+                    (r.victim?.let { tr(" Hat $it niedergeschlagen.", " Struck down $it.") } ?: ""),
+                state = stateChip(if (here) tr("im Berg", "inside") else tr("Welle ${maxOf(r.returns, g.waveIndex) + 1}", "wave ${maxOf(r.returns, g.waveIndex) + 1}"), Pal.DANGER, fill = here), sound = false, onClick = null))
         }
     }
 

@@ -225,6 +225,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
         lowDst.set(ox, oy, ox + lw * px, oy + lh * px)
         canvas.drawBitmap(low!!, null, lowDst, blitPaint)
         renderer.drawTexts(canvas, g, tile, camX, camY, shx, shy)
+        renderer.drawGrudges(canvas, g, tile, camX, camY, shx, shy)
         renderer.drawSpeech(canvas, g, tile, camX, camY, shx, shy)
 
         drawNpcMarkers(canvas, g)
@@ -548,6 +549,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
         }
         val hero = g.heroes.minByOrNull { g.dist(it.x, it.y, wx, wy) }
         if (hero != null && g.dist(hero.x, hero.y, wx, wy) < 0.7f) {
+            hero.grudge?.let { host.toast(tr("${it.name} · Leben ${hero.hp.toInt()}/${hero.maxHp.toInt()} · gepanzert gegen ${it.hardened.label} · Schwäche: ${it.fears.label}", "${it.name} · Health ${hero.hp.toInt()}/${hero.maxHp.toInt()} · armoured against ${it.hardened.label} · weakness: ${it.fears.label}")); return }
             host.toast(tr("${hero.type.label} · Leben ${hero.hp.toInt()}/${hero.maxHp.toInt()} · Rüstung ${hero.type.stats.armor.label}", "${hero.type.label} · Health ${hero.hp.toInt()}/${hero.maxHp.toInt()} · Armour ${hero.type.stats.armor.label}"))
             return
         }

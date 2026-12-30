@@ -202,6 +202,9 @@ class Hero(val type: HeroType, override var x: Float, override var y: Float) : B
     /** Blutmond: zähere Helden. */
     var maxHp = type.stats.hp
     val boss: Boolean get() = type == HeroType.ALDRIC
+    /** Nachtragend: Er war schon einmal hier. Und wen er zuletzt niedergeschlagen hat. */
+    var grudge: Grudge? = null
+    internal var felled: String? = null
 }
 
 /** MOTIF: Bilder „s_<text>“ regnen auf den Umkreis (Zauber). */
