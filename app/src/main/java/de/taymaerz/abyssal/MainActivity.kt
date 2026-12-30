@@ -672,6 +672,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         return true
     }
     override fun openTrinkets() = screens.openTrinkets()
+    override fun openPuzzle() { if (Coop.guest) toast(tr("Der Stein redet nur mit dem Gastgeber.", "The stone only talks to the host.")) else screens.puzzle() }
     override fun openEngine(i: Int): Boolean { screens.engine(i); return true }
     override fun openRoom(r: de.taymaerz.abyssal.core.RoomType): Boolean {
         if (r == de.taymaerz.abyssal.core.RoomType.REITTIERHORT) { screens.openMounts(); return true }

@@ -1135,6 +1135,13 @@ Einheiten nach `core/build/balance-points.md`.
 - **Heilkräutergarten:** Raum ab 9 Feldern, heilt im Umkreis von 3 Feldern 2 + 0,15 je Feld (höchstens 8) Leben je
   Sekunde; Verwundete genesen bis zu doppelt so schnell (27 Felder).
 
+## Rätselstein
+
+Ab Tag 3 wächst an zwei von drei Tagen (nie, wenn der Artefaktehändler da ist) ein Rätselstein nahe dem Herzstein.
+Sechs Arten, alle aus einem Startwert erzeugt und immer lösbar: Neun Runen, Drei Kisten, Die Waage, Merk dir das,
+Die Frage, Grubba zählt. Preise: Gold (80 + 12 je Tag, höchstens 260), 40 Essenz, 30 Forschung, ein Artefakt oder ein
+Relikt. Verpatzt: −10 Nahrung, bis zu zwei Umstehende sind 12 s betrunken. Im Koop rät der Gastgeber.
+
 ## Großfallen
 
 Jede Fraktion hat eine eigene Großfalle (55 Basalt, Nebelkunde, Werkstatt, höchstens 4). Wichtel bauen sie in drei

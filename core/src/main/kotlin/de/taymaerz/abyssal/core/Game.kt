@@ -71,6 +71,14 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     /** Artefakte am Boden und das Angebot des fahrenden Händlers (leer: er ist nicht da). */
     val drops = mutableListOf<TrinketDrop>()
     val trinketOffers = mutableListOf<Trinket>()
+    /** Der Rätselstein des Tages, wie viele schon da waren und gelöst sind, und was der letzte dazu sagte. */
+    var puzzle: Puzzle? = null
+    var puzzlesSeen = 0
+        internal set
+    var puzzlesSolved = 0
+        internal set
+    var puzzleNote = ""
+        internal set
     /** Spiellänge und Schwierigkeit (bestimmen die Wellen; im Spielstand gesichert). */
     var length: GameLength = GameLength.KLASSISCH
         set(v) { field = v; wavesCache = null }
@@ -2433,6 +2441,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         worksNewDay()
         day++
         trinketNewDay()
+        puzzleNewDay()
         dayEvents++
         dayTime = 0f
         // Langsamer Aufbau: Jeden Tag reparieren die Anhänger ein Stück der Basis.

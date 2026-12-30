@@ -1548,6 +1548,7 @@ class Renderer {
         for (hero in g.heroes) drawables += hero.y to { if (hero.gear != null && hero.gear != de.taymaerz.abyssal.core.SiegeGear.LEITER) drawSiegeEngine(c, hero, time) else if (hero.hexed > 0f) drawHexed(c, hero, time) else if (hero.look != null) drawInvader(c, hero, time) else drawHero(c, hero, time) }
         for (w in g.wilds) if (w.alive) drawables += w.y to { drawWild(c, w, time) }
         for (d in g.drops) if (g.visible(d.x.toInt(), d.y.toInt())) drawables += d.y to { drawDrop(c, d, time) }
+        g.puzzle?.let { p -> drawables += (p.y + 0.9f) to { drawRiddleStone(c, p.x + 0.5f, p.y + 0.5f, time) } }
         if (g.trinketTraderHere) g.trinketTraderSpot().let { (x, y) -> drawables += y to { drawTrader(c, x, y, time) } }
         for (cp in corpses) drawables += cp.y to { drawCorpse(c, cp) }
         for (r in g.grandRuns) drawables += (r.y + 0.3f) to { drawGrandRun(c, r) }
@@ -2916,6 +2917,18 @@ class Renderer {
         unit(c, "haendler_art", x, y + 0.42f - (if (sin(time * 3f) > 0.4f) P else 0f), false)
         world?.trinketOffers?.forEachIndexed { k, t -> blit(c, Sprites.get(trinketSpriteName(t)), x - 0.58f + k * 0.3f, y + 0.28f, 0.6f) }
         if ((time * 0.7f) % 1f < 0.3f) bling(c, x + 0.35f, y - 0.35f, true)
+    }
+
+    /** Der Rätselstein: brummelt mit leuchtenden Augen vor sich hin, über ihm hüpft ein Fragezeichen. */
+    private fun drawRiddleStone(c: Canvas, x: Float, y: Float, time: Float) {
+        shadow(c, x, y + 0.45f, 0.9f)
+        val talk = (time * 0.4f) % 1f < 0.35f && sin(time * 14f) > 0f
+        blit(c, Sprites.get(if (talk) "raetselstein_a" else "raetselstein"), x - 0.7f, y - 0.85f, 1.4f)
+        val oy = y - 1.65f - (if (sin(time * 4f) > 0f) 2 * P else 0f); val ox = x - 2.5f * P
+        val k = Sprites.PALETTE['k']!!
+        val mark = listOf(0 to 1, 1 to 0, 2 to 0, 3 to 0, 4 to 1, 4 to 2, 3 to 3, 2 to 4, 2 to 6)
+        fill.color = k; for ((px, py) in mark) c.drawRect(snap(ox) + (px - 1) * P, snap(oy) + (py - 1) * P, snap(ox) + (px + 2) * P, snap(oy) + (py + 2) * P, fill)
+        fill.color = Pal.GOLD; for ((px, py) in mark) c.drawRect(snap(ox) + px * P, snap(oy) + py * P, snap(ox) + (px + 1) * P, snap(oy) + (py + 1) * P, fill)
     }
 
     private fun drawPoofs(c: Canvas) {

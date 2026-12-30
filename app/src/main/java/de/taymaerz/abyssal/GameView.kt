@@ -100,6 +100,8 @@ class GameView(context: Context, private val host: Host) : View(context) {
         fun openBuilding(b: BuildingType): Boolean = false
         /** Der Artefaktehändler wurde angetippt. */
         fun openTrinkets() {}
+        /** Der Rätselstein wurde angetippt. */
+        fun openPuzzle() {}
         /** Wehrbau auf Feld [i]: Stufe, Leben, Ausbau. */
         fun openEngine(i: Int): Boolean = false
         /** Öffnet das Menü eines Raums (Fusionsaltar → Fusion); false, wenn es keins hat. */
@@ -506,6 +508,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
                 return
             }
         }
+        g.puzzle?.let { p -> if (g.dist(p.x + 0.5f, p.y + 0.2f, wx, wy) < 0.8f) { host.openPuzzle(); return } }
         if (g.trinketTraderHere && g.trinketTraderSpot().let { (x, y) -> g.dist(x, y, wx, wy) < 0.75f }) { host.openTrinkets(); return }
         // Du steuerst den Helden: Jeder Tipp auf die Karte ist ein Befehl an ihn.
         if (!Coop.guest && !g.herald.auto && g.champion != null) {

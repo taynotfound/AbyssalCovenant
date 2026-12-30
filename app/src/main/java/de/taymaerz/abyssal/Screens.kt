@@ -106,6 +106,12 @@ import de.taymaerz.abyssal.core.isMoat
 import de.taymaerz.abyssal.core.isNiche
 import de.taymaerz.abyssal.core.grand
 import de.taymaerz.abyssal.core.grandCount
+import de.taymaerz.abyssal.core.Puzzle
+import de.taymaerz.abyssal.core.PuzzleKind
+import de.taymaerz.abyssal.core.PuzzlePrize
+import de.taymaerz.abyssal.core.PuzzleStep
+import de.taymaerz.abyssal.core.pressPuzzle
+import de.taymaerz.abyssal.core.prizeGold
 import de.taymaerz.abyssal.core.partFits
 import de.taymaerz.abyssal.core.orderFill
 import de.taymaerz.abyssal.core.orderFillRun
@@ -636,6 +642,90 @@ class Screens(private val a: MainActivity) {
     /** Tipp auf den Reittierhort: eigener Reiter im Kreaturen-Menü. */
     fun openMounts() { creatureTab = 3; creatures() }
     fun openWardrobe(b: Body? = null) { b?.let { dressing = it }; creatureTab = 6; creatures() }
+    // ---------- Rätselstein ----------
+
+    /** Runen von „Merk dir das“ sind verdeckt. */
+    private var runesHidden = false
+    private var puzzleHint: String? = null
+
+    fun puzzle() {
+        runesHidden = (g.puzzle?.state ?: 0) > 0; puzzleHint = null
+        open(null) { s ->
+            val p = g.puzzle
+            if (p == null) { // eben erledigt oder über Nacht versunken
+                s.header(Icon.EYE, tr("Rätselstein", "Riddle Stone"), null)
+                s.add(Ui.card(a, stonePreview(), tr("Der Stein ist fort", "The stone is gone"), g.puzzleNote.ifEmpty { tr("Er versank über Nacht.", "It sank overnight.") }, onClick = null))
+                s.para(tr("Bisher gelöst: ${g.puzzlesSolved} von ${g.puzzlesSeen}.", "Solved so far: ${g.puzzlesSolved} of ${g.puzzlesSeen}."), Pal.MUTED, 12.5f)
+                s.add(Ui.button(a, tr("Schließen", "Close")) { a.sheet?.close() })
+                return@open
+            }
+            s.header(Icon.EYE, p.kind.label, tr("Preis: ", "Prize: ") + (if (p.prize == PuzzlePrize.GOLD) "${g.prizeGold()} Gold" else p.prize.label) + tr(" · Versuche: ${p.tries}", " · Tries: ${p.tries}"))
+            s.add(Ui.card(a, stonePreview(), tr("Rätselstein", "Riddle Stone"), p.riddle?.ask ?: p.kind.rule, onClick = null))
+            puzzleHint?.let { s.para(it, Pal.EMBER, 13f) }
+            when (p.kind) {
+                PuzzleKind.LICHTER -> {
+                    s.para(tr("Noch ${p.moves} Züge.", "${p.moves} moves left."), if (p.moves <= 3) Pal.EMBER else Pal.DIM)
+                    for (row in 0..2) s.add(tileRow((0..2).map { col -> val n = row * 3 + col; val on = p.state shr n and 1 == 1
+                        runeTile(n % 4, on, tr("Rune ${n + 1}", "Rune ${n + 1}")) { pressStone(n) } }), 4f)
+                }
+                PuzzleKind.KISTEN -> p.chests.forEachIndexed { n, line ->
+                    s.add(Ui.card(a, iconPreview(Icon.LOCK), tr("Kiste ${n + 1}", "Chest ${n + 1}"), "„${line.text(n)}“") { pressStone(n) })
+                }
+                PuzzleKind.WAAGE -> {
+                    s.section(tr("Gesucht: ${p.goal} · Aufgelegt: ${p.weight}", "Wanted: ${p.goal} · On the scales: ${p.weight}"))
+                    for (row in 0..1) s.add(tileRow((0..2).map { col -> val n = row * 3 + col; val on = p.state shr n and 1 == 1
+                        Ui.button(a, "${p.values[n]}", primary = on) { pressStone(n) } }), 4f)
+                    s.add(Ui.button(a, tr("Wiegen", "Weigh")) { pressStone(Puzzle.WEIGH) }, 10f)
+                }
+                PuzzleKind.FOLGE -> if (!runesHidden) {
+                    s.add(tileRow(p.values.map { runeTile(it, true, null, null) }), 4f)
+                    s.add(Ui.button(a, tr("Hab ich", "Got it")) { runesHidden = true; refresh() }, 10f)
+                } else {
+                    s.para(tr("Getroffen: ${p.state} von ${p.values.size}.", "Matched: ${p.state} of ${p.values.size}."))
+                    s.add(tileRow((0..3).map { n -> runeTile(n, true, tr("Rune ${n + 1}", "Rune ${n + 1}")) { pressStone(n) } }), 4f)
+                }
+                PuzzleKind.SPHINX -> p.options.forEachIndexed { n, o -> s.add(Ui.button(a, p.riddle!!.answers[o], primary = false) { pressStone(n) }, 6f) }
+                PuzzleKind.REIHE -> {
+                    s.para(p.values.joinToString("   ") + "   ?", Pal.GOLD, 22f)
+                    s.add(tileRow(p.options.mapIndexed { n, o -> Ui.button(a, "$o", primary = false) { pressStone(n) } }), 4f)
+                }
+            }
+        }
+    }
+
+    private fun pressStone(n: Int) {
+        val p = g.puzzle ?: return
+        val step = g.pressPuzzle(n)
+        puzzleHint = null
+        when (step) {
+            PuzzleStep.WEITER -> Sfx.play(Sfx.S.TICK)
+            PuzzleStep.FALSCH -> { Sfx.play(Sfx.S.DENY); runesHidden = false; puzzleHint = tr("Daneben. Der Stein kichert. Noch ${p.tries} Versuch.", "Wrong. The stone giggles. ${p.tries} try left.") }
+            PuzzleStep.GELOEST -> Sfx.play(Sfx.S.FANFARE)
+            PuzzleStep.VERPATZT -> Sfx.play(Sfx.S.GOB3)
+        }
+        refresh()
+    }
+
+    private fun stonePreview() = PreviewView(a) { c, w, h, _ -> Px.halo(c, w / 2, h / 2, w * 0.5f, Renderer.withAlpha(Pal.GOLD, 60)); Px.sprite(c, Sprites.get("raetselstein"), w / 2, h / 2, w * 0.9f) }
+
+    private fun tileRow(views: List<View>) = LinearLayout(a).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+        views.forEach { addView(it, LinearLayout.LayoutParams(0, if (it is PreviewView) dp(64f) else ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(3f); rightMargin = dp(3f) }) }
+    }
+
+    /** Eine Runenplatte; jede Rune hat Form und Farbe, damit man sie auch ohne Farbsehen unterscheidet. */
+    private fun runeTile(rune: Int, on: Boolean, label: String?, onClick: (() -> Unit)? = null) = PreviewView(a) { c, w, h, _ ->
+        val p = Paint(); val u = kotlin.math.floor(minOf(w, h) / 11f)
+        val x0 = kotlin.math.floor((w - 5 * u) / 2); val y0 = kotlin.math.floor((h - 5 * u) / 2)
+        p.color = Color.parseColor("#0D0B09"); c.drawRect(0f, 0f, w, h, p)
+        p.color = if (on) Color.parseColor("#4A3E34") else Color.parseColor("#26201B"); c.drawRect(u / 2, u / 2, w - u / 2, h - u / 2, p)
+        p.color = if (on) RUNE_COLORS[rune] else Color.parseColor("#4E443B")
+        RUNES[rune].forEachIndexed { y, line -> line.forEachIndexed { x, ch -> if (ch == '#') c.drawRect(x0 + x * u, y0 + y * u, x0 + (x + 1) * u, y0 + (y + 1) * u, p) } }
+    }.apply {
+        contentDescription = label?.let { it + (if (on) tr(", leuchtet", ", lit") else tr(", dunkel", ", dark")) }
+        if (onClick != null) { Ui.pressFeedback(this); setOnClickListener { onClick() } }
+    }
+
     fun openTrinkets() { creatureTab = 5; creatures() }
 
     fun creatures() {
@@ -3191,3 +3281,6 @@ class Screens(private val a: MainActivity) {
         }
     }
 }
+
+private val RUNES = listOf(listOf("..#..", ".###.", "#.#.#", "..#..", "..#.."), listOf("#...#", "##.##", "#.#.#", "#...#", "#...#"), listOf(".###.", "#...#", "#.#.#", "#...#", ".###."), listOf("####.", "...#.", "..#..", ".#...", ".####"))
+private val RUNE_COLORS = intArrayOf(0xFFFFB347.toInt(), 0xFF5FC8F0.toInt(), 0xFF9AD05A.toInt(), 0xFFFF7AA8.toInt())

@@ -70,7 +70,7 @@ enum class Stat(private val raw: String, val best: Boolean = false) {
     AUSGEBRUETET("Ausgebrütet|Hatched"), FUSIONEN("Fusionen|Fusions"), ZAUBER("Zauber gewirkt|Spells cast"),
     GOLD("Gold eingenommen|Gold earned"), FORSCHUNG("Technologien|Technologies"),
     BEKEHRT("Helden bekehrt|Heroes converted"), SPIONE("Spione ausgesandt|Spies sent"),
-    SERIE("Beste Siegesserie|Best streak", true), TAGE("Tage|Days"), MINUTEN("Spielzeit (Minuten)|Play time (minutes)");
+    SERIE("Beste Siegesserie|Best streak", true), TAGE("Tage|Days"), MINUTEN("Spielzeit (Minuten)|Play time (minutes)"), RAETSEL("Rätsel gelöst|Riddles solved");
     val label: String get() = bi(raw)
 }
 
@@ -146,7 +146,9 @@ enum class Milestone(private val labelRaw: String, private val infoRaw: String, 
     ALLE_VOELKER("Jeder darf mal|Everyone Gets a Turn", "Beende Partien mit 15 verschiedenen Fraktionen.|Finish games with 15 different factions.", 15, { it.factionsPlayed.size }),
     STUFE_10("Zweistellig|Double Digits", "Erreiche Spielerlevel 10.|Reach player level 10.", 10, { it.level }),
     STUFE_30("Alter Hase|Old Hand", "Erreiche Spielerlevel 30.|Reach player level 30.", 30, { it.level }),
-    TAGWERK("Ein ganzer Arbeitstag|A Full Working Day", "Spiele insgesamt 8 Stunden.|Play for 8 hours in total.", 480, { it.total(Stat.MINUTEN) });
+    TAGWERK("Ein ganzer Arbeitstag|A Full Working Day", "Spiele insgesamt 8 Stunden.|Play for 8 hours in total.", 480, { it.total(Stat.MINUTEN) }),
+    RATEFUCHS("Ratefuchs|Riddle Fox", "Löse 10 Rätsel des Rätselsteins.|Solve 10 of the riddle stone's riddles.", 10, { it.total(Stat.RAETSEL) }),
+    STEINFLUESTERER("Steinflüsterer|Stone Whisperer", "Löse 100 Rätsel des Rätselsteins.|Solve 100 of the riddle stone's riddles.", 100, { it.total(Stat.RAETSEL) });
 
     val label: String get() = bi(labelRaw)
     val info: String get() = bi(infoRaw)
