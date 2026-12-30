@@ -12,6 +12,9 @@ import android.widget.TextView
 import de.taymaerz.abyssal.core.canSpin
 import de.taymaerz.abyssal.core.claimWonder
 import de.taymaerz.abyssal.core.spinWheel
+import de.taymaerz.abyssal.core.echoStrength
+import de.taymaerz.abyssal.core.inAfterlife
+import de.taymaerz.abyssal.core.meetWiderpart
 import de.taymaerz.abyssal.core.tone
 import de.taymaerz.abyssal.core.Alliance
 import de.taymaerz.abyssal.core.Tribute
@@ -2184,7 +2187,7 @@ class Screens(private val a: MainActivity) {
                 s.add(Ui.card(a, iconPreview(icon), title, desc, state = state, onClick = onClick))
             item(Icon.PLAY, tr("Fortsetzen", "Continue"), tr("Zurück in den Berg.", "Back into the mountain.")) { a.sheet?.close() }
             item(Icon.BOOK, tr("Handbuch", "Handbook"), tr("Alle Regeln zum Nachlesen.", "All the rules to look up.")) { handbook() }
-            item(Icon.BRAIN, tr("Siege", "Victories"), if (g.solo && g.winRule == WinRule.VERNICHTUNG) g.winRule.info else tr("Drei Wege zum Sieg: Wellen, Technologie, Wirtschaft.", "Three paths to victory: waves, technology, economy.")) { goals() }
+            item(Icon.BRAIN, tr("Siege", "Victories"), if (g.inAfterlife || g.solo && g.winRule == WinRule.VERNICHTUNG) g.winRule.info else tr("Drei Wege zum Sieg: Wellen, Technologie, Wirtschaft.", "Three paths to victory: waves, technology, economy.")) { goals() }
             item(Icon.SWORD, tr("Fraktion", "Faction"), g.faction.label + " · " + g.faction.system) { factionInfo() }
             item(
                 Icon.RELIC, tr("Markthalle", "Trade Hall"),
@@ -2928,12 +2931,28 @@ class Screens(private val a: MainActivity) {
     /** Die drei Siegwege mit Fortschritt. */
     fun goals() {
         open(null) { s ->
-            s.header(Icon.BRAIN, tr("Siege", "Victory Paths"), if (g.solo && g.winRule == WinRule.VERNICHTUNG) g.winRule.label else tr("Drei Wege, den Berg zu gewinnen", "Three ways to win the mountain"))
+            s.header(Icon.BRAIN, tr("Siege", "Victory Paths"), if (g.inAfterlife || g.solo && g.winRule == WinRule.VERNICHTUNG) g.winRule.label else tr("Drei Wege, den Berg zu gewinnen", "Three ways to win the mountain"))
             val waves = g.waveCount
             val chose = g.victory
             fun path(icon: Icon, kind: de.taymaerz.abyssal.core.WinKind, progress: String, extra: String) {
                 val won = chose && g.winKind == kind
                 s.add(Ui.card(a, iconPreview(icon), kind.label, kind.info + " " + extra, state = stateChip(progress, if (won) Pal.GOOD else Pal.GOLD), sound = false) {})
+            }
+            if (g.inAfterlife) {
+                val w = g.meetWiderpart()
+                if (w == null) { s.para(g.winRule.info, Pal.TEXT, 14f); return@open }
+                val name = de.taymaerz.abyssal.core.bi(w.name); val mine = (g.heartHp / g.heartMax * 100f).toInt()
+                s.para(g.winRule.info, Pal.DIM, 13f)
+                fun heartBar(v: () -> Float, color: Int) = s.add(Ui.column(a).apply { addView(liveBar(v, color, 10f), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(10f))) }, 4f)
+                s.section(tr("Dein Herzstein: $mine %", "Your Heartstone: $mine %")); heartBar({ g.heartHp / g.heartMax }, Pal.GOOD)
+                s.section("$name: ${kotlin.math.ceil(w.heart).toInt()} %"); heartBar({ w.heart / 100f }, Pal.VIOLET)
+                s.para(tr("${w.faction.label} · ${w.army.size} Kämpfer. Zuletzt hast du ${w.lastSent} Kopien geschickt und ${w.lastHurt} Herz genommen.", "${w.faction.label} · ${w.army.size} fighters. Last time you sent ${w.lastSent} copies and took ${w.lastHurt} heart."), Pal.TEXT, 13f)
+                val kinds = w.army.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(6)
+                for ((b, n) in kinds) s.add(Ui.card(a, bodyPreview(b), "$n × ${b.label}", tr("Kommt als Kopie zu dir.", "Comes to you as a copy."), onClick = null))
+                s.section(tr("Nächste Runde", "Next round"))
+                s.para(tr("Runde ${g.waveIndex + 1} von $waves, Kopien mit ${(g.echoStrength() * 100).toInt()} % Kraft. ${g.shades.size} Schatten deiner Gefallenen gehen in voller Stärke mit. Stehen nach der letzten Runde beide, gewinnt der heilere Herzstein.",
+                    "Round ${g.waveIndex + 1} of $waves, copies at ${(g.echoStrength() * 100).toInt()} % strength. ${g.shades.size} shades of your fallen go along at full strength. If both stand after the last round, the healthier Heartstone wins."), Pal.TEXT, 13f)
+                return@open
             }
             if (g.solo && g.winRule == WinRule.VERNICHTUNG) {
                 val left = g.foesLeft()
@@ -3288,15 +3307,16 @@ class Screens(private val a: MainActivity) {
                 s.para(if (together) tr("Verbündete Kulte dürfen stehen bleiben. Mindestens einen Herzstein musst du trotzdem zerschlagen.", "Allied cults may remain standing. You still have to shatter at least one Heartstone.")
                     else tr("Auch Verbündete müssen am Ende fallen.", "Allies must fall in the end, too."), Pal.DIM, 12f)
             }
-            s.section(tr("NPCs", "NPCs"))
+            if (rule == WinRule.NACHLEBEN) s.para(tr("Keine NPCs: Hier gibt es nur euch zwei.", "No NPCs: it is just the two of you."), Pal.DIM, 12f)
+            else { s.section(tr("NPCs", "NPCs"))
             for (k in (if (rule == WinRule.VERNICHTUNG) 1 else 0)..de.taymaerz.abyssal.core.PvpLayout.MAX_SOLO) s.add(Ui.button(a, (if (k == 0) tr("Keine", "None") else if (k == 1) tr("1 NPC", "1 NPC") else "$k NPCs") + (if (k == npcs) " ✓" else ""), primary = k == npcs) { npcs = k; refresh() }, 4f)
             s.para(tr("Jeder NPC herrscht in einem eigenen Neutrum direkt an deinem Gebiet, mit eigenem Herzstein, zufälliger Fraktion und einer Treppe, aus der zusätzliche Helden steigen. Er greift dich an, und du kannst ihn besiegen.",
-                "Each NPC rules a Neutrum right next to your territory, with its own Heartstone, a random faction and stairs that send extra heroes. It attacks you, and you can defeat it."), Pal.DIM, 12f)
+                "Each NPC rules a Neutrum right next to your territory, with its own Heartstone, a random faction and stairs that send extra heroes. It attacks you, and you can defeat it."), Pal.DIM, 12f) }
             s.add(buttons(
                 Ui.button(a, tr("Abbrechen", "Cancel"), primary = false) { a.sheet?.close() },
                 Ui.button(a, tr("Beginnen", "Begin")) {
                     a.prefs.edit().putString("newLength", len.name).putString("newDifficulty", diff.name).putInt("newNpcs", npcs).putString("newRule", rule.name).putBoolean("newAlliedVictory", together).apply()
-                    a.sheet?.close(); onStart(len, diff, npcs, rule, together)
+                    a.sheet?.close(); onStart(len, diff, if (rule == WinRule.NACHLEBEN) 0 else npcs, rule, together)
                 },
             ), 12f)
         }

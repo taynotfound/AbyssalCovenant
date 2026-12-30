@@ -111,7 +111,7 @@ internal fun Game.fallenHero(h: Hero, type: DamageType, source: Creature?) {
     corpses += Corpse(h.x, h.y, h.type, h.look, gore, cause, h.facing < 0, totalTime)
     if (corpses.size > MAX_CORPSES) corpses.removeAt(0)
     if (cause != Fatality.HIMMELFAHRT) stain(h.x, h.y, gore, 3)
-    val last = waveActive && !h.npc && waveQueue.isEmpty() && stairQueue.isEmpty() && heroes.none { !it.npc }
+    val last = waveActive && !h.npc && echoes.isEmpty() && waveQueue.isEmpty() && stairQueue.isEmpty() && heroes.none { !it.npc }
     val rank = when {
         h.boss -> 2
         h.type == HeroType.PALADIN || last || source?.isHerald == true || source?.mercName != null -> 1
@@ -122,6 +122,7 @@ internal fun Game.fallenHero(h: Hero, type: DamageType, source: Creature?) {
 }
 
 internal fun Game.fallenCreature(c: Creature, type: DamageType, source: Hero?) {
+    if (inAfterlife && c.fighting && !c.allied && shades.size < Afterlife.MAX_ARMY) shades += c.body
     val gore = Gore.of(c.body)
     stain(c.x, c.y, gore, 3)
     if (!c.isHerald && c.mercName == null) return

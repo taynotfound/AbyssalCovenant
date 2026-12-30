@@ -73,6 +73,7 @@ object SaveGame {
         o.put("mishap", g.mishapJson())
         o.put("wonders", g.wondersJson())
         o.put("armory", g.armory.toJson())
+        g.afterlifeJson()?.let { o.put("afterlife", it) }
         o.put("winRule", g.winRule.name); o.put("alliedVictory", g.alliedVictory)
         if (g.versus) { o.put("allySeats", JSONArray(g.allySeats.toList())); o.put("alliedBy", JSONArray(g.alliedBy.toList())); o.put("allyBroken", JSONObject().also { m -> for ((s, d) in g.allyBroken) m.put(s.toString(), d) }) }
         o.put("spellSpoils", JSONArray(g.spellSpoils.map { it.name })); o.put("quickSpells", JSONArray(g.quickSpells.map { it.name })); o.put("heartsBroken", g.heartsBroken)
@@ -332,6 +333,7 @@ object SaveGame {
         }
         fun names(key: String): List<String> = o.optJSONArray(key)?.let { a -> (0 until count(a)).map { a.getString(it) } } ?: emptyList()
         g.dream = o.optDouble("dream", 0.0).toFloat()
+        g.readAfterlife(o.optJSONObject("afterlife"))
         g.winRule = WinRule.entries.firstOrNull { it.name == o.optString("winRule") } ?: WinRule.KLASSISCH; g.alliedVictory = o.optBoolean("alliedVictory", true)
         for ((key, into) in listOf("allySeats" to g.allySeats, "alliedBy" to g.alliedBy)) o.optJSONArray(key)?.let { a -> for (k in 0 until a.length()) into += a.optInt(k, -1) }
         o.optJSONObject("allyBroken")?.let { m -> for (k in m.keys()) k.toIntOrNull()?.let { g.allyBroken[it] = m.optInt(k) } }

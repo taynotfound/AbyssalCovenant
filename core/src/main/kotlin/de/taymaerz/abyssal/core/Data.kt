@@ -957,7 +957,8 @@ enum class WinKind(private val labelRaw: String, private val infoRaw: String) {
     TECHNOLOGY("Technologie|Technology", "Erforsche alle Technologien.|Research every technology."),
     ECONOMY("Wirtschaft|Economy", "Horte Gold im Lager, bis der Berg reicher ist als die Oberwelt.|Hoard gold in your stores until the mountain is richer than the surface."),
     CONQUEST("Eroberung|Conquest", "Nimm im Mehrspieler ein Dorf ein: zerschlage seinen Herzstein.|Capture a village in multiplayer: shatter its Heartstone."),
-    ANNIHILATION("Vernichtung|Annihilation", "Zerschlage den Herzstein jedes NPCs.|Shatter the Heartstone of every NPC.");
+    ANNIHILATION("Vernichtung|Annihilation", "Zerschlage den Herzstein jedes NPCs.|Shatter the Heartstone of every NPC."),
+    AFTERLIFE("Nachleben|Afterlife", "Überlebe länger als dein Gegenüber.|Outlive your counterpart.");
     val label: String get() = bi(labelRaw)
     val info: String get() = bi(infoRaw)
 }

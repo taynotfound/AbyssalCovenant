@@ -1,5 +1,6 @@
 package de.taymaerz.abyssal
 
+import de.taymaerz.abyssal.core.inAfterlife
 import de.taymaerz.abyssal.core.HeroSkill
 import de.taymaerz.abyssal.core.maxPower
 import de.taymaerz.abyssal.core.skillReady
@@ -299,9 +300,16 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         val waveText = when {
             g.victory -> tr("Sieg!", "Victory!")
             g.gameOver -> tr("Gefallen", "Fallen")
+            g.waveActive && g.inAfterlife -> tr("${g.heroes.size + g.echoes.size} Kopien", "${g.heroes.size + g.echoes.size} copies")
             g.waveActive -> tr("${g.heroes.size + g.waveQueue.size + g.stairQueue.size} Helden", "${g.heroes.size + g.waveQueue.size + g.stairQueue.size} heroes")
             g.secondsToWave >= 0 -> fmt(g.secondsToWave)
             else -> tr("Ruhe", "Calm")
+        }
+        g.widerpart?.let { o ->
+            // Nachleben: das Herz des Gegenübers als Balken am unteren Rand des Feldes
+            val l = waveL + dp(6f); val t = y + row2 - dp(6f); val full = waveR - dp(6f) - l
+            fill.color = Color.parseColor("#1A0F22"); c.drawRect(l, t, l + full, t + dp(3f), fill)
+            fill.color = Pal.VIOLET; c.drawRect(l, t, l + full * o.heart / 100f, t + dp(3f), fill)
         }
         text(c, waveText, waveL + dp(27f), y + dp(21f), 12.5f, if (urgent) Color.WHITE else Pal.TEXT, bold = true)
         val hpCol = if (g.heartHp < 200f) Pal.DANGER else Pal.DIM

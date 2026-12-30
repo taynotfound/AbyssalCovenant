@@ -673,6 +673,13 @@ läuft als Gegner über (höchstens eine je Minute). Der Ausschank (`Pour`) hebt
 oder betörend. Davon hängen ab: eine kurze, einmalige Wirkung je Angreifer, dessen Sprüche und die Augen, die nachts aus dem Fels blinzeln
 (`Renderer.drawWatchers`).
 
+## Nachleben
+
+`core/Afterlife.kt`, Siegbedingung `WinRule.NACHLEBEN`: Statt der Lichtwacht gibt es ein Gegenüber (`Widerpart`). Jede Runde fallen Kopien
+aller Kämpfer beim anderen ein (`startExchange`), erst mit 35 % Kraft, dann mit mehr. Seine Seite wird berechnet (`echoHurt`), seine Kopien
+kommen wirklich durchs Tor. Grundgedanke nach dem Add-on [„Afterlife“ für Battle for Wesnoth](https://forums.wesnoth.org/viewtopic.php?p=627603)
+von Vasya N.; Code und Karten sind nicht übernommen. Eigene Zutat: Gefallene gehen als Schatten mit.
+
 ## Neutrale Gebäude
 
 `core/Wonders.kt`: Acht Bauten, die ab Tag 2 über Nacht auftauchen und zwei Tage bleiben. Wer zuletzt allein davorstand (`contest`), dem

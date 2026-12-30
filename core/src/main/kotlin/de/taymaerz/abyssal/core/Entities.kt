@@ -167,6 +167,8 @@ class Hero(val type: HeroType, override var x: Float, override var y: Float) : B
     var band = -1
     /** Eindringling eines Mitspielers: sieht aus wie diese Kreatur. */
     var look: Body? = null
+    /** Kopie aus dem Nachleben: durchscheinend. */
+    var echo = false
     /** Schadensfaktor (Eindringlinge tragen die Wucht ihrer Kreatur mit). */
     var atk = 1f
     var cooldown = 0.5f

@@ -1653,6 +1653,16 @@ class Renderer {
         if (invaderBodies.size > 48) invaderBodies.keys.retainAll { it.hp > 0f }
         val fake = invaderBodies.getOrPut(h) { Creature(-5000 - invaderBodies.size, body) }
         fake.x = h.x; fake.y = h.y
+        if (h.echo) {
+            // Kopie aus dem Nachleben: durchscheinend, zieht einen Schleier hinter sich her.
+            fill.color = Renderer.withAlpha(Pal.VIOLET, 90)
+            for (n in 0 until 3) { val u = (time * 0.7f + n * 0.33f + (h.x + h.y) * 0.1f) % 1f; val sx = snap(h.x + sin(u * 6f + n * 2f) * 0.25f); val sy = snap(h.y + 0.25f - u * 0.9f); c.drawRect(sx, sy, sx + 2 * P, sy + 2 * P, fill) }
+            val l = c.saveLayerAlpha(h.x - 1.2f, h.y - 1.6f, h.x + 1.2f, h.y + 0.8f, 165)
+            drawCreature(c, fake, h.x, h.y + sin(time * 3f + h.x) * 0.04f, 1f, time)
+            c.restoreToCount(l)
+            if (h.hp < h.maxHp) bar(c, h.x, h.y - 0.7f, 0.5f, h.hp / h.maxHp, Pal.VIOLET)
+            return
+        }
         fill.color = (Pal.DANGER and 0x00FFFFFF) or 0x80000000.toInt()
         rect.set(snap(h.x) - 6 * P, snap(h.y + 0.3f) - 2 * P, snap(h.x) + 6 * P, snap(h.y + 0.3f) + 2 * P)
         c.drawOval(rect, fill)

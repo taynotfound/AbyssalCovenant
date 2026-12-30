@@ -296,6 +296,11 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     var waveActive = false
     var waveQueue = mutableListOf<HeroType>()
     /** Trupps der Welle, die noch aus den Treppen der Neutren steigen: Nummer des Kults und Heldentyp. */
+    /** Nachleben: das Gegenüber, seine wartenden Kopien und die eigenen Gefallenen seit der letzten Runde. */
+    var widerpart: Widerpart? = null; internal set
+    val echoes = mutableListOf<Echo>()
+    val shades = mutableListOf<Body>()
+    internal val afterRng = kotlin.random.Random(seed xor 0xAF7EL)
     val stairQueue = mutableListOf<Pair<Int, HeroType>>()
     private var stairTimer = 0f
 
@@ -1982,6 +1987,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         heroes.clear()
         waveQueue.clear()
         stairQueue.clear()
+        if (inAfterlife && waveActive) { echoes.clear(); endExchange() }
         waveActive = false
         waveDoneToday = true
         fields.clear()
@@ -2294,8 +2300,10 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     }
 
     private fun updateDay(dt: Float) {
+        updateAfterlife(dt)
         if (waveActive) {
             spawnTimer -= dt
+            if (echoes.isNotEmpty() && spawnTimer <= 0f) { spawnTimer = 1.4f; releaseEcho() }
             if (waveQueue.isNotEmpty() && spawnTimer <= 0f) {
                 spawnTimer = 1.6f / waveFactor.coerceAtMost(2)
                 // Im PvP kommen die Wellen aus der Treppe am Herzstein, sonst durchs Tor.
@@ -2328,7 +2336,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                     }
                 }
             }
-            if (waveQueue.isEmpty() && stairQueue.isEmpty() && heroes.none { !it.npc }) finishWave()
+            if (waveQueue.isEmpty() && stairQueue.isEmpty() && echoes.isEmpty() && heroes.none { !it.npc }) finishWave()
             return
         }
         dayTime += dt
@@ -2339,6 +2347,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     }
 
     fun startWave() {
+        if (inAfterlife) { startExchange(); return }
         if (waveActive || waveIndex >= waveCount) return
         waveCallEvents++
         waveActive = true
@@ -2375,19 +2384,19 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         essence += 10f
         fear += 5f
         devotion += 4f
-        val report = lichtwacht.endWave()
+        val report = if (inAfterlife) endExchange() else lichtwacht.endWave()
         fields.clear()
-        val story = Waves.storyAfter(waveIndex, waveCount)?.let { Lore.afterWave[it] }
+        val story = (if (inAfterlife) null else Waves.storyAfter(waveIndex, waveCount))?.let { Lore.afterWave[it] }
         waveIndex++
         for (c in creatures.filter { it.fighting }) { c.mind.cheer = min(100f, c.mind.cheer + 8f); if (moodRng.nextInt(3) == 0) rejoice(c) }
         addRenown(2)
-        cards.addLast(Card(tr("Welle $waveIndex abgewehrt", "Wave $waveIndex repelled"), tr("+${loot.toInt()} Gold, +10 Essenz", "+${loot.toInt()} gold, +10 essence"), CardKind.GOOD, "🛡"))
-        if (waveIndex < waveCount) cards.addLast(Card(tr("Die Lichtwacht lernt", "The Lightwatch Learns"), report, CardKind.INFO, "🧠"))
+        cards.addLast(Card(if (inAfterlife) tr("Runde $waveIndex überstanden", "Round $waveIndex survived") else tr("Welle $waveIndex abgewehrt", "Wave $waveIndex repelled"), tr("+${loot.toInt()} Gold, +10 Essenz", "+${loot.toInt()} gold, +10 essence"), CardKind.GOOD, "🛡"))
+        if (waveIndex < waveCount) cards.addLast(if (inAfterlife) Card(tr("Nachricht von drüben", "News From Beyond"), report, CardKind.INFO, "👻") else Card(tr("Die Lichtwacht lernt", "The Lightwatch Learns"), report, CardKind.INFO, "🧠"))
         story?.let { (title, text) -> cards.addLast(Card(title, text, if (waveIndex >= waveCount) CardKind.MAJOR else CardKind.STORY)) }
         heartHp = min(heartMax, heartHp + 150f)
         addDream(30f)
-        if (waveIndex >= waveCount) win(WinKind.SURVIVE)
-        if (!victory) offerReward()
+        if (waveIndex >= waveCount) { if (inAfterlife) afterlifeVerdict() else win(WinKind.SURVIVE) }
+        if (!victory && !gameOver) offerReward()
         clampResources()
     }
 
@@ -2397,6 +2406,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     /** Prüft die beiden friedlichen Siegwege: alle Technologien oder Reichtum. */
     internal fun checkVictory() {
         if (victory || gameOver) return
+        if (inAfterlife) return
         if (winRule == WinRule.VERNICHTUNG && solo) { if (heartsBroken > 0 && foesLeft().isEmpty()) win(WinKind.ANNIHILATION); return }
         if (Tech.entries.all { it in techs || !techAvailable(it) }) win(WinKind.TECHNOLOGY)
         else if (hoard >= Balance.ECONOMY_GOAL) win(WinKind.ECONOMY)
@@ -2407,6 +2417,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (victory || gameOver) return
         // Im Mehrspieler entscheidet nur die Eroberung eines Dorfs.
         if (versus && kind != WinKind.CONQUEST) return
+        if (inAfterlife && kind != WinKind.AFTERLIFE) return
         if (winRule == WinRule.VERNICHTUNG && solo && kind != WinKind.ANNIHILATION) {
             if (kind == WinKind.SURVIVE) log(tr("Die Lichtwacht gibt auf. Jetzt fehlen nur noch die Herzsteine der anderen.", "The Lightwatch gives up. Only the other Heartstones remain."))
             return
@@ -2432,6 +2443,12 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                     "The enemy's Heartstone is shattered and its people bend the knee. The match is won – and Grubba has already started counting the treasury."),
                 "👑",
             )
+            WinKind.AFTERLIFE -> (widerpart?.let { bi(it.name) } ?: "").let { w -> Triple(
+                tr("Du hast länger gelebt", "You Outlived Them"),
+                tr("Drüben ist es still geworden. $w ist an deinen eigenen Leuten zerbrochen, und die Kopien stehen jetzt etwas ratlos herum. Grubba hat ihnen Besen gegeben.",
+                    "It has gone quiet over there. $w broke on your own people, and the copies are now standing around a little lost. Grubba has given them brooms."),
+                "👻",
+            ) }
             WinKind.ANNIHILATION -> Triple(
                 tr("Niemand mehr übrig", "No One Left"),
                 (npcs.filter { it.state == Npc.State.ALLY }.joinToString(" und ") { it.chief }).let { a ->

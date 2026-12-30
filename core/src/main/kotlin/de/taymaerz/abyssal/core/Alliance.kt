@@ -12,7 +12,8 @@ import kotlin.random.Random
 /** Woran eine Einzelspielpartie entschieden wird. */
 enum class WinRule(private val labelRaw: String, private val infoRaw: String) {
     KLASSISCH("Klassisch|Classic", "Überstehe alle Wellen, erforsche alles oder horte genug Gold.|Survive every wave, research everything or hoard enough gold."),
-    VERNICHTUNG("Alle Gegner vernichten|Annihilate all enemies", "Nur wer jeden Herzstein der NPCs zerschlägt, gewinnt. Wellen, Forschung und Gold entscheiden nichts.|Only shattering every NPC Heartstone wins. Waves, research and gold decide nothing.");
+    VERNICHTUNG("Alle Gegner vernichten|Annihilate all enemies", "Nur wer jeden Herzstein der NPCs zerschlägt, gewinnt. Wellen, Forschung und Gold entscheiden nichts.|Only shattering every NPC Heartstone wins. Waves, research and gold decide nothing."),
+    NACHLEBEN("Nachleben|Afterlife", "Statt der Lichtwacht hast du ein Gegenüber. In jeder Runde werden alle Kämpfer kopiert: deine Kopien fallen bei ihm ein, seine bei dir. Sie werden jede Runde stärker, und deine Gefallenen gehen als Schatten mit. Wer länger lebt, gewinnt.|Instead of the Lightwatch you have a counterpart. Each round every fighter is copied: your copies invade them, theirs invade you. They grow stronger every round, and your fallen go along as shades. Whoever lives longer wins.");
     val label: String get() = bi(labelRaw)
     val info: String get() = bi(infoRaw)
 }
