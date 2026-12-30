@@ -188,6 +188,13 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     /** Ausschank der Schenken, Schlucke aus Fässern vor der Treppe und die Uhren der Gefühle (siehe Moods.kt). */
     var pour = Pour.NORMAL
     var kegSips = 0
+    /** Siegbedingung im Einzelspiel und ob Verbündete dabei verschont werden dürfen ([Alliance]). */
+    var winRule = WinRule.KLASSISCH
+    var alliedVictory = true
+    /** Mehrspieler: wem du ein Bündnis anbietest, wer es dir anbietet und an welchem Tag eines zerbrach. */
+    val allySeats = mutableSetOf<Int>()
+    val alliedBy = mutableSetOf<Int>()
+    val allyBroken = HashMap<Int, Int>()
     /** Zauberbuch: Beute zerstörter Herzsteine, Leiste, Würfe je Zauber und wie viele Herzsteine du zerschlagen hast. */
     val spellSpoils = LinkedHashSet<Faction>()
     val quickSpells = mutableListOf<Spell>()
@@ -260,7 +267,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     fun stairNpcs(): List<Npc> {
         val l = pvp ?: return emptyList()
         val near = l.attached(l.seat).map { it.id }
-        return npcs.filter { it.home.id in near && npcLinked(it) }
+        return npcs.filter { it.home.id in near && it.state != Npc.State.ALLY && npcLinked(it) }
     }
     var spawnTimer = 0f
     var waveDoneToday = false
@@ -2095,7 +2102,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         }
     }
 
-    private fun clampResources() {
+    internal fun clampResources() {
         gold = gold.coerceIn(0f, storage)
         basalt = basalt.coerceIn(0f, storage)
         food = food.coerceIn(0f, storage)
@@ -2342,6 +2349,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     /** Prüft die beiden friedlichen Siegwege: alle Technologien oder Reichtum. */
     internal fun checkVictory() {
         if (victory || gameOver) return
+        if (winRule == WinRule.VERNICHTUNG && solo) { if (heartsBroken > 0 && foesLeft().isEmpty()) win(WinKind.ANNIHILATION); return }
         if (Tech.entries.all { it in techs || !techAvailable(it) }) win(WinKind.TECHNOLOGY)
         else if (hoard >= Balance.ECONOMY_GOAL) win(WinKind.ECONOMY)
     }
@@ -2351,6 +2359,10 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (victory || gameOver) return
         // Im Mehrspieler entscheidet nur die Eroberung eines Dorfs.
         if (versus && kind != WinKind.CONQUEST) return
+        if (winRule == WinRule.VERNICHTUNG && solo && kind != WinKind.ANNIHILATION) {
+            if (kind == WinKind.SURVIVE) log(tr("Die Lichtwacht gibt auf. Jetzt fehlen nur noch die Herzsteine der anderen.", "The Lightwatch gives up. Only the other Heartstones remain."))
+            return
+        }
         victory = true
         winKind = kind
         val (title, text, icon) = when (kind) {
@@ -2371,6 +2383,13 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                 tr("Der Herzstein des Gegners ist zerschlagen, sein Volk beugt das Knie. Die Partie ist gewonnen – und Grubba hat schon angefangen, die Schatzkammer zu zählen.",
                     "The enemy's Heartstone is shattered and its people bend the knee. The match is won – and Grubba has already started counting the treasury."),
                 "👑",
+            )
+            WinKind.ANNIHILATION -> Triple(
+                tr("Niemand mehr übrig", "No One Left"),
+                (npcs.filter { it.state == Npc.State.ALLY }.joinToString(" und ") { it.chief }).let { a ->
+                    tr("Der letzte feindliche Herzstein ist zersplittert. Im Berg brennt nur noch dein Licht${if (a.isEmpty()) "" else " – und das deiner Verbündeten: $a"}. Grubba fragt, wen man jetzt anschreit.",
+                        "The last enemy Heartstone lies in splinters. Only your light still burns in the mountain${if (a.isEmpty()) "" else " – and that of your allies: ${a.replace(" und ", " and ")}"}. Grubba asks whom to shout at now.") },
+                "🔥",
             )
             WinKind.ECONOMY -> Triple(
                 tr("Reicher als die Oberwelt", "Richer Than the Surface"),

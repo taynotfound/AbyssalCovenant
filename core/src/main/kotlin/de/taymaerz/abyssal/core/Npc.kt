@@ -45,6 +45,10 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1, val index: I
         NEUTRAL,
         /** PvP: Ein Mitspieler hat den Kult besiegt; was daraus wurde, steht in [foreignKind] und [foreignOwner]. */
         FOREIGN,
+        /** Waffenruhe im Einzelspiel: lebt unter eigenem Herzstein, greift dich aber nicht an (siehe [Alliance]). */
+        TRUCE,
+        /** Verbündeter im Einzelspiel: hilft bei jeder Welle und schlägt gegen deine Feinde. */
+        ALLY,
     }
 
     // ---------- PvP: ein Kult für alle ----------
@@ -118,6 +122,12 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1, val index: I
     var loyalty = 100
     /** Tag des letzten Geschenks (eins pro Tag). */
     var giftDay = -1
+    /** Was er von dir hält (−100 … 100); null, bis jemand fragt ([regardOf]). */
+    var regard: Int? = null
+    /** Tag, an dem du ihm den Krieg erklärt hast: Angreifen erst danach. */
+    var pactDay = -1
+    /** Hat schon einmal um Frieden gebeten. */
+    var pleaded = false
     /** Seine Wachen in der Halle (echte Figuren, siehe [Warfront]). */
     val guards = mutableListOf<Guard>()
     var guardTimer = 0f
@@ -184,6 +194,7 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1, val index: I
             }
             // Der Marionettenkönig baut sein Land weiter aus und hält die Treppe.
             State.PUPPET -> { dig(g, dt) { digNext(g) }; shoot(g, dt) }
+            State.TRUCE, State.ALLY -> dig(g, dt) { digNext(g) }
             // Was dir gehört, gräbt das alte Kultvolk für dich – ebenso schnell, nur wo du markierst.
             State.ANNEXED, State.YOURS, State.RUINS -> dig(g, dt) { digMarked(g) }
             // Marionette eines Mitspielers: dir feindlich, schickt seltener Trupps
@@ -249,6 +260,7 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1, val index: I
                 }
             }
             State.VACANT -> tryClaim(g)
+            State.TRUCE, State.ALLY -> g.allianceDay(this)
             else -> {}
         }
     }
@@ -451,12 +463,12 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1, val index: I
 
     /** Verbündete eines Marionettenstaats zur Welle; sie ziehen nach der Welle wieder ab. */
     internal fun sendAllies(g: Game) {
-        if (state != State.PUPPET) return
+        val treue = when (state) { State.PUPPET -> loyalty; State.ALLY -> g.regardOf(this); else -> return }
         val body = rosterOf(faction).firstOrNull { it.tier == 1 } ?: rosterOf(faction).first()
-        if (loyalty <= 0) return
+        if (treue <= 0) return
         val full = 1 + (strength / 4f).toInt().coerceAtMost(3) + if (style == Style.HEERSCHAR) 2 else 0
         // Halbherzige Verbündete schicken weniger.
-        val n = if (loyalty >= 50) full else (full + 1) / 2
+        val n = if (treue >= 50) full else (full + 1) / 2
         repeat(n) {
             val c = g.spawnCreature(body)
             c.allied = true
@@ -511,7 +523,7 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1, val index: I
     internal fun toJson(): JSONObject = JSONObject().apply {
         put("state", state.name); put("heart", heartHp.toDouble()); put("strength", strength.toDouble()); put("garrison", garrison)
         put("dug", dug); put("attack", attackTimer.toDouble()); put("raids", raids); put("assaultDay", assaultDay); put("giftDay", giftDay)
-        put("loyalty", loyalty); put("hall", hallDone); put("towers", JSONArray(towers))
+        put("loyalty", loyalty); regard?.let { put("regard", it) }; put("pactDay", pactDay); put("pleaded", pleaded); put("hall", hallDone); put("towers", JSONArray(towers))
         style?.let { put("style", it.name) }; ruler?.let { put("ruler", it) }; founder?.let { put("founder", it.name) }
     }
 
@@ -523,6 +535,7 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1, val index: I
         dug = o.optInt("dug"); attackTimer = o.optDouble("attack", ATTACK_EVERY.toDouble()).toFloat(); raids = o.optInt("raids")
         assaultDay = o.optInt("assaultDay", -1); giftDay = o.optInt("giftDay", -1); loyalty = o.optInt("loyalty", 100).coerceIn(-100, 100)
         hallDone = o.optBoolean("hall")
+        regard = if (o.has("regard")) o.optInt("regard").coerceIn(-100, 100) else null; pactDay = o.optInt("pactDay", -1); pleaded = o.optBoolean("pleaded")
         style = Style.entries.firstOrNull { it.name == o.optString("style") }
         founder = Founder.entries.firstOrNull { it.name == o.optString("founder") }
         ruler = o.optString("ruler").ifEmpty { null }
@@ -638,6 +651,7 @@ fun Game.assaultNpc(team: List<Creature>, nowMs: Long, n: Npc? = npc): String? {
     if (!n.hostile) return tr("${n.name} ist kein Feind mehr.", "${n.name} is no longer an enemy.")
     if (team.isEmpty() || team.size > 5) return tr("Ein Angriff braucht 1 bis 5 Kreaturen.", "An assault needs 1 to 5 creatures.")
     if (team.any { !it.available }) return tr("Nicht alle Kreaturen sind verfügbar.", "Not all creatures are available.")
+    if (n.pactDay == day) return tr("Bis heute Nacht gilt der alte Pakt noch.", "The old pact still holds until tonight.")
     if (n.assaultDay == day) return tr("Heute wurde schon angegriffen.", "An assault was already made today.")
     n.assaultDay = day
     val r = Random(day * 104729L + n.dug + team.sumOf { it.id })
@@ -653,6 +667,7 @@ fun Game.assaultNpc(team: List<Creature>, nowMs: Long, n: Npc? = npc): String? {
             cards.addLast(Card(tr("Angriff über die Treppe", "Assault via the stairs"),
                 tr("Deine Kreaturen brechen in die Halle ein und schlagen auf den Herzstein: −${dmg.toInt()} (noch ${n.heartHp.toInt()}).",
                     "Your creatures break into the hall and strike the Heartstone: −${dmg.toInt()} (${n.heartHp.toInt()} left)."), CardKind.GOOD, "⚔"))
+            maybePlead(n)
         }
     } else {
         n.strength += 1f

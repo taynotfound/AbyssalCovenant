@@ -390,6 +390,8 @@ class GameView(context: Context, private val host: Host) : View(context) {
         return when (n.state) {
             de.taymaerz.abyssal.core.Npc.State.HOSTILE -> tr("${n.name}: feindlich, $hp. Angreifen im Zellen-Menü.", "${n.name}: hostile, $hp. Attack in the cells menu.")
             de.taymaerz.abyssal.core.Npc.State.PUPPET -> tr("${n.name}: dein Marionettenstaat unter ${n.ruler}, Treue ${n.loyalty} %.", "${n.name}: your puppet state under ${n.ruler}, loyalty ${n.loyalty} %.")
+            de.taymaerz.abyssal.core.Npc.State.TRUCE -> tr("${n.name}: Waffenruhe. Diplomatie im Zellen-Menü.", "${n.name}: truce. Diplomacy in the cells menu.")
+            de.taymaerz.abyssal.core.Npc.State.ALLY -> tr("${n.name}: dein Verbündeter.", "${n.name}: your ally.")
             else -> tr("${n.name}. Mehr im Zellen-Menü.", "${n.name}. More in the cells menu.")
         }
     }
@@ -405,7 +407,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
         for (n in g.npcs) {
             if (n.yours) continue
             val sx = (n.heartX + 0.5f) * tile - camX; val sy = (n.heartY + 0.5f) * tile - camY
-            val color = Renderer.ownerColor(if (n.state == de.taymaerz.abyssal.core.Npc.State.PUPPET) g.pvp!!.seat else Game.OWNER_NEUTRUM)
+            val color = if (n.state == de.taymaerz.abyssal.core.Npc.State.ALLY) Pal.GOOD else Renderer.ownerColor(if (n.state == de.taymaerz.abyssal.core.Npc.State.PUPPET) g.pvp!!.seat else Game.OWNER_NEUTRUM)
             if (sx in 0f..width.toFloat() && sy in top - 26 * d..bottom + 26 * d) {
                 mk.textAlign = Paint.Align.CENTER; mk.textSize = 12f * d; mk.typeface = Pal.SANS_BOLD
                 val label = n.name

@@ -2792,7 +2792,7 @@ class Renderer {
         } }
         drawNoMansLand(c, g, time)
         for (it in g.npcs) if (g.tiles[g.idx(it.heartX, it.heartY)] == de.taymaerz.abyssal.core.Tile.HEART) {
-            drawHeartAt(c, time, it.heartX, it.heartY, (it.heartHp / de.taymaerz.abyssal.core.Npc.HEART_HP).coerceIn(0f, 1f), if (it.state == de.taymaerz.abyssal.core.Npc.State.PUPPET) "" else "#cool")
+            drawHeartAt(c, time, it.heartX, it.heartY, (it.heartHp / de.taymaerz.abyssal.core.Npc.HEART_HP).coerceIn(0f, 1f), if (it.state == de.taymaerz.abyssal.core.Npc.State.PUPPET || it.state == de.taymaerz.abyssal.core.Npc.State.ALLY) "" else "#cool")
         }
     }
 

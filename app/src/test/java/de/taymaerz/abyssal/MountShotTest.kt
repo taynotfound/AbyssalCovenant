@@ -166,6 +166,29 @@ class MountShotTest {
         v.draw(Canvas(b)); v.focus(10f, 11f); v.draw(Canvas(b)); save(b, "zauber_feld.png")
     }
 
+    /** Neues Spiel mit Siegbedingung, Diplomatie mit Kulten und die Siegübersicht. */
+    @Test
+    fun alliancesAndVictoryRule() {
+        val a = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        de.taymaerz.abyssal.core.Lang.english = false
+        val g = Game(21, soloNpcs = 2).apply { chooseFaction(Faction.BUND); if (champion == null) spawnChampion(); cards.clear(); gold = 500f; winRule = de.taymaerz.abyssal.core.WinRule.VERNICHTUNG }
+        g.npcs[0].regard = 80; g.npcs[0].state = de.taymaerz.abyssal.core.Npc.State.ALLY; g.npcs[1].regard = 12
+        a.game = g; a.enterGame(); org.robolectric.shadows.ShadowLooper.idleMainLooper(); a.gameView.paused = true
+        val root = a.window.decorView
+        fun shot(n: String) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); val i = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888); root.draw(Canvas(i)); save(i, n) }
+        a.screens.goals(); shot("siegwege.png")
+        a.prefs.edit().putString("newRule", "VERNICHTUNG").apply()
+        a.screens.newGameSetup { _, _, _, _, _ -> }; scrollTo(a, "SIEGBEDINGUNG"); shot("neues_spiel.png")
+        a.screens.cells(); scrollTo(a, "NEUTRUM 1 VON 2"); shot("diplomatie.png")
+    }
+
+    private fun scrollTo(a: MainActivity, text: String) {
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        var v: View? = find(a.window.decorView, text) ?: error("$text fehlt"); val at = IntArray(2); v!!.getLocationInWindow(at)
+        while (v != null && v !is android.widget.ScrollView) v = v.parent as? View
+        (v as? android.widget.ScrollView)?.let { val s = IntArray(2); it.getLocationInWindow(s); it.scrollTo(0, at[1] - s[1] + it.scrollY - 20) }
+    }
+
     private fun find(v: View, text: String): View? {
         if (v is android.widget.TextView && v.text.toString().trim() == text) return v
         if (v is android.view.ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i), text)?.let { return it }

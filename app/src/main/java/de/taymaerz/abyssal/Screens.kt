@@ -9,6 +9,21 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
+import de.taymaerz.abyssal.core.Alliance
+import de.taymaerz.abyssal.core.Tribute
+import de.taymaerz.abyssal.core.WinRule
+import de.taymaerz.abyssal.core.allied
+import de.taymaerz.abyssal.core.foesLeft
+import de.taymaerz.abyssal.core.grudgeOf
+import de.taymaerz.abyssal.core.payTribute
+import de.taymaerz.abyssal.core.regardOf
+import de.taymaerz.abyssal.core.sendTribute
+import de.taymaerz.abyssal.core.setAlly
+import de.taymaerz.abyssal.core.setStance
+import de.taymaerz.abyssal.core.stanceProblem
+import de.taymaerz.abyssal.core.standing
+import de.taymaerz.abyssal.core.tributeFee
+import de.taymaerz.abyssal.core.tributeRegard
 import de.taymaerz.abyssal.core.Spell
 import de.taymaerz.abyssal.core.pinSpell
 import de.taymaerz.abyssal.core.spellBlock
@@ -1245,7 +1260,7 @@ class Screens(private val a: MainActivity) {
             }, 4f)
             rivalSection(s, team)
             frontSection(s, team)
-            for (n in g.npcs) npcSection(s, team, n)
+            for (n in g.npcs) { npcSection(s, team, n); diplomacy(s, n) }
             noMansSection(s, team)
         }
     }
@@ -1327,14 +1342,49 @@ class Screens(private val a: MainActivity) {
             }, 4f)
         }
         for (p in others.second) {
-            s.add(Ui.card(a, iconPreview(Icon.FOLLOWERS, null, Pal.GOLD), p.name,
-                tr("Mitspieler · Herzstein ${p.heart} · Ruhm ${p.renown}", "Player · Heartstone ${p.heart} · renown ${p.renown}"),
-                state = stateChip(tr("Mensch", "human"), Pal.GOLD)) {})
+            val pact = g.allied(p.seat); val mine = p.seat in g.allySeats; val theirs = p.seat in g.alliedBy
+            s.add(Ui.card(a, iconPreview(if (pact) Icon.HEART else Icon.FOLLOWERS, null, if (pact) Pal.GOOD else Pal.GOLD), p.name,
+                tr("Mitspieler · Herzstein ${p.heart} · Ruhm ${p.renown}", "Player · Heartstone ${p.heart} · renown ${p.renown}") +
+                    (if (pact) tr("\nIhr gewinnt gemeinsam, sobald einer von euch ein Dorf einnimmt.", "\nYou win together as soon as either of you takes a village.") else if (theirs) tr("\nBietet dir ein Bündnis an.", "\nOffers you an alliance.") else if (mine) tr("\nDein Bündnisangebot steht.", "\nYour offer of alliance stands.") else ""),
+                state = stateChip(if (pact) tr("Verbündet", "ally") else tr("Mensch", "human"), if (pact) Pal.GOOD else Pal.GOLD)) {})
+            s.add(buttons(
+                Ui.button(a, if (pact) tr("Bündnis kündigen", "End alliance") else if (mine) tr("Angebot zurückziehen", "Withdraw offer") else if (theirs) tr("Bündnis annehmen", "Accept alliance") else tr("Bündnis anbieten", "Offer alliance"), primary = theirs && !mine) {
+                    act(g.setAlly(p.seat, !mine), if (mine) tr("Zurückgenommen.", "Withdrawn.") else if (theirs) tr("Ihr seid verbündet.", "You are allied.") else tr("Das Angebot ist unterwegs.", "The offer is on its way."))
+                },
+                Ui.button(a, tr("Tribut: ${Alliance.TRIBUTE} Gold", "Tribute: ${Alliance.TRIBUTE} gold"), primary = false, enabled = g.gold >= Alliance.TRIBUTE) { act(g.sendTribute(p.seat, Tribute.GOLD), tr("Der Tribut ist unterwegs.", "The tribute is on its way.")) },
+            ), 4f)
+            if (pact) continue
             s.add(Ui.button(a, tr("Feldzug gegen ${p.name}", "Campaign against ${p.name}"), enabled = team.isNotEmpty()) {
                 act(launch(g.marchOnPeer(team, p.seat)), tr("Der Feldzug bricht auf.", "The campaign sets out."), close = true)
                 exTeam.clear()
             }, 4f)
         }
+    }
+
+    /** Diplomatie mit einem Kult: Ansehen, Tribut und Haltung (nur im Einzelspiel, solange sein Herzstein steht). */
+    private fun diplomacy(s: Sheet, n: de.taymaerz.abyssal.core.Npc) {
+        if (!g.solo || !n.standing) return
+        val reg = g.regardOf(n)
+        s.para(tr("Ansehen $reg von 100 · Waffenruhe ab ${Alliance.TRUCE_AT}, Bündnis ab ${Alliance.ALLY_AT}", "Regard $reg of 100 · truce from ${Alliance.TRUCE_AT}, alliance from ${Alliance.ALLY_AT}") +
+            (g.grudgeOf(n)?.let { tr("\nErzfeind: ${it.name}. Fällt dessen Herzstein durch dich, steigt dein Ansehen um 40.", "\nNemesis: ${it.name}. If you shatter that Heartstone, your regard rises by 40.") } ?: ""),
+            if (reg >= Alliance.ALLY_AT) Pal.GOOD else if (reg >= Alliance.TRUCE_AT) Pal.GOLD else Pal.DIM, 12.5f)
+        s.add(buttons(*Tribute.entries.map { t ->
+            Ui.button(a, "${Alliance.TRIBUTE} ${t.label}\n+${g.tributeRegard(t)}", primary = false, enabled = n.giftDay != g.day) { act(g.payTribute(n, t), tr("Der Tribut kommt an.", "The tribute arrives.")) }
+        }.toTypedArray()), 4f)
+        s.para(tr("Tribut einmal am Tag. ${(g.tributeFee * 100).toInt()} % gehen unterwegs verloren", "Tribute once a day. ${(g.tributeFee * 100).toInt()} % is lost on the way") +
+            (if (g.tributeFee > Alliance.FEE_MARKET) tr(", mit einem Markt nur ${(Alliance.FEE_MARKET * 100).toInt()} %.", ", only ${(Alliance.FEE_MARKET * 100).toInt()} % with a market.") else "."), Pal.MUTED, 12f)
+        val hostile = de.taymaerz.abyssal.core.Npc.State.HOSTILE; val truce = de.taymaerz.abyssal.core.Npc.State.TRUCE; val ally = de.taymaerz.abyssal.core.Npc.State.ALLY
+        fun offer(to: de.taymaerz.abyssal.core.Npc.State, label: String, done: String) {
+            val why = g.stanceProblem(n, to)
+            s.add(Ui.button(a, label, enabled = why == null) { act(g.setStance(n, to), done) }, 4f)
+            if (why != null) s.para(why, Pal.MUTED, 12f)
+        }
+        if (n.state == hostile) offer(truce, tr("Waffenruhe anbieten", "Offer a truce"), tr("Die Waffen ruhen.", "Arms are laid down."))
+        if (n.state == truce) offer(ally, tr("Bündnis schließen", "Seal an alliance"), tr("Ihr seid verbündet.", "You are allied."))
+        if (n.state != hostile) s.add(Ui.button(a, tr("Krieg erklären", "Declare war"), primary = false) {
+            confirm(tr("Krieg erklären?", "Declare war?"), tr("Du brichst den Pakt mit ${n.name}. Dein Ansehen sinkt bei allen Kulten, angreifen kannst du erst morgen.", "You break the pact with ${n.name}. Your regard drops with every cult, and you can only attack tomorrow."),
+                tr("Krieg", "War")) { act(g.setStance(n, hostile), tr("Der Krieg ist erklärt.", "War is declared.")) }
+        }, 4f)
     }
 
     /** Ein Kult im Neutrum: Lage, Angriff über die Treppe und die Wahl nach dem Sieg. */
@@ -1384,6 +1434,14 @@ class Screens(private val a: MainActivity) {
                         exTeam.clear()
                     }, 4f)
                 }
+            }
+            de.taymaerz.abyssal.core.Npc.State.TRUCE, de.taymaerz.abyssal.core.Npc.State.ALLY -> {
+                val ally = n.state == de.taymaerz.abyssal.core.Npc.State.ALLY
+                s.add(Ui.card(a, iconPreview(Icon.HEART, null, if (ally) Pal.GOOD else Pal.GOLD), n.name,
+                    (if (ally) tr("Schickt zu jeder Welle Helfer, hält die Lichtwacht aus seiner Treppe fern und schlägt täglich gegen eure Feinde.", "Sends helpers for every wave, keeps the Lightwatch out of its stairs and strikes your enemies daily.")
+                    else tr("Greift dich nicht an, hilft dir aber auch nicht.", "Does not attack you, but does not help either.")) +
+                        tr("\nHerzstein ${n.heartHp.toInt()} · Stärke ${n.strength.toInt()}", "\nHeartstone ${n.heartHp.toInt()} · strength ${n.strength.toInt()}"),
+                    state = stateChip(if (ally) tr("Verbündet", "ally") else tr("Waffenruhe", "truce"), if (ally) Pal.GOOD else Pal.GOLD)) {})
             }
             de.taymaerz.abyssal.core.Npc.State.DEFEATED -> {
                 s.para(tr("Sein Herzstein ist zerstört. Was geschieht mit ${n.name}?", "Its Heartstone is destroyed. What becomes of ${n.name}?"), Pal.GOLD, 14f)
@@ -1943,7 +2001,7 @@ class Screens(private val a: MainActivity) {
                 s.add(Ui.card(a, iconPreview(icon), title, desc, state = state, onClick = onClick))
             item(Icon.PLAY, tr("Fortsetzen", "Continue"), tr("Zurück in den Berg.", "Back into the mountain.")) { a.sheet?.close() }
             item(Icon.BOOK, tr("Handbuch", "Handbook"), tr("Alle Regeln zum Nachlesen.", "All the rules to look up.")) { handbook() }
-            item(Icon.BRAIN, tr("Siege", "Victories"), tr("Drei Wege zum Sieg: Wellen, Technologie, Wirtschaft.", "Three paths to victory: waves, technology, economy.")) { goals() }
+            item(Icon.BRAIN, tr("Siege", "Victories"), if (g.solo && g.winRule == WinRule.VERNICHTUNG) g.winRule.info else tr("Drei Wege zum Sieg: Wellen, Technologie, Wirtschaft.", "Three paths to victory: waves, technology, economy.")) { goals() }
             item(Icon.SWORD, tr("Fraktion", "Faction"), g.faction.label + " · " + g.faction.system) { factionInfo() }
             item(
                 Icon.RELIC, tr("Markthalle", "Trade Hall"),
@@ -1977,7 +2035,7 @@ class Screens(private val a: MainActivity) {
             item(Icon.CANDLE, tr("Tipps wiederholen", "Repeat tips"), tr("Grubba erklärt alles noch einmal.", "Grubba explains everything again.")) { a.resetTips(); a.sheet?.close(); a.toast(tr("Grubba erzählt wieder.", "Grubba is talking again.")) }
             item(Icon.MOON, tr("Titelbildschirm", "Title screen"), tr("Das Spiel wird gespeichert.", "The game is saved.")) { a.sheet?.close(); a.showTitle() }
             item(Icon.SKULL, tr("Neues Spiel", "New game"), tr("Beginnt einen neuen Bund. Der jetzige geht verloren.", "Starts a new Covenant. The current one is lost.")) {
-                confirm(tr("Neues Spiel beginnen?", "Start a new game?"), tr("Dein bisheriger Bund geht dabei verloren.", "Your current Covenant will be lost."), tr("Neu beginnen", "Start over")) { newGameSetup { l, d, n -> a.startNewGame(l, d, n) } }
+                confirm(tr("Neues Spiel beginnen?", "Start a new game?"), tr("Dein bisheriger Bund geht dabei verloren.", "Your current Covenant will be lost."), tr("Neu beginnen", "Start over")) { newGameSetup(a::startNewGame) }
             }
         }
     }
@@ -2686,12 +2744,21 @@ class Screens(private val a: MainActivity) {
     /** Die drei Siegwege mit Fortschritt. */
     fun goals() {
         open(null) { s ->
-            s.header(Icon.BRAIN, tr("Siege", "Victory Paths"), tr("Drei Wege, den Berg zu gewinnen", "Three ways to win the mountain"))
+            s.header(Icon.BRAIN, tr("Siege", "Victory Paths"), if (g.solo && g.winRule == WinRule.VERNICHTUNG) g.winRule.label else tr("Drei Wege, den Berg zu gewinnen", "Three ways to win the mountain"))
             val waves = g.waveCount
             val chose = g.victory
             fun path(icon: Icon, kind: de.taymaerz.abyssal.core.WinKind, progress: String, extra: String) {
                 val won = chose && g.winKind == kind
                 s.add(Ui.card(a, iconPreview(icon), kind.label, kind.info + " " + extra, state = stateChip(progress, if (won) Pal.GOOD else Pal.GOLD), sound = false) {})
+            }
+            if (g.solo && g.winRule == WinRule.VERNICHTUNG) {
+                val left = g.foesLeft()
+                path(Icon.SKULL, de.taymaerz.abyssal.core.WinKind.ANNIHILATION, "${g.npcs.size - left.size}/${g.npcs.size}",
+                    if (left.isEmpty()) tr("Es fehlt nur noch ein zerschlagener Herzstein: Mit lauter Verbündeten gibt es nichts zu gewinnen.", "Only a shattered Heartstone is missing: with nothing but allies there is nothing to win.")
+                    else tr("Noch zu besiegen: ${left.joinToString { it.name }}.", "Still to defeat: ${left.joinToString { it.name }}."))
+                s.para((if (g.alliedVictory) tr("Verbündeter Sieg ist an: Verbündete Kulte dürfen stehen bleiben.", "Allied victory is on: allied cults may remain standing.") else tr("Verbündeter Sieg ist aus: Auch Verbündete müssen fallen.", "Allied victory is off: allies must fall, too.")) +
+                    tr(" Wellen, Forschung und Gold beenden die Partie nicht.", " Waves, research and gold do not end the match."), Pal.MUTED, 12.5f)
+                return@open
             }
             path(Icon.SHIELD, de.taymaerz.abyssal.core.WinKind.SURVIVE, "${g.waveIndex}/$waves", tr("Abgewehrte Wellen: ${g.waveIndex} von $waves.", "Waves repelled: ${g.waveIndex} of $waves."))
             path(Icon.BRAIN, de.taymaerz.abyssal.core.WinKind.TECHNOLOGY, "${Tech.entries.count { g.has(it) && g.techAvailable(it) }}/${Tech.entries.count { g.techAvailable(it) }}", tr("Erforschte Technologien: ${Tech.entries.count { g.has(it) && g.techAvailable(it) }} von ${Tech.entries.count { g.techAvailable(it) }}.", "Technologies researched: ${Tech.entries.count { g.has(it) && g.techAvailable(it) }} of ${Tech.entries.count { g.techAvailable(it) }}."))
@@ -3010,11 +3077,13 @@ class Screens(private val a: MainActivity) {
     }
 
     /** Neues Spiel: Spiellänge, Schwierigkeit und Zahl der NPCs wählen (gemerkt für das nächste Mal). */
-    fun newGameSetup(onStart: (de.taymaerz.abyssal.core.GameLength, de.taymaerz.abyssal.core.Difficulty, Int) -> Unit) {
+    fun newGameSetup(onStart: (de.taymaerz.abyssal.core.GameLength, de.taymaerz.abyssal.core.Difficulty, Int, WinRule, Boolean) -> Unit) {
         val lengths = de.taymaerz.abyssal.core.GameLength.entries
         val diffs = de.taymaerz.abyssal.core.Difficulty.entries
         var len = lengths.firstOrNull { it.name == a.prefs.getString("newLength", null) } ?: de.taymaerz.abyssal.core.GameLength.KURZ
         var diff = diffs.firstOrNull { it.name == a.prefs.getString("newDifficulty", null) } ?: de.taymaerz.abyssal.core.Difficulty.NORMAL
+        var rule = WinRule.entries.firstOrNull { it.name == a.prefs.getString("newRule", null) } ?: WinRule.KLASSISCH
+        var together = a.prefs.getBoolean("newAlliedVictory", true)
         var npcs = a.prefs.getInt("newNpcs", 2).coerceIn(0, de.taymaerz.abyssal.core.PvpLayout.MAX_SOLO)
         open(null) { s ->
             s.header(Icon.SWORD, tr("Neues Spiel", "New Game"), tr("Wie lange und wie hart?", "How long and how hard?"))
@@ -3025,15 +3094,23 @@ class Screens(private val a: MainActivity) {
             s.section(tr("Schwierigkeit", "Difficulty"))
             for (d in diffs) s.add(Ui.button(a, d.label + (if (d == diff) " ✓" else ""), primary = d == diff) { diff = d; refresh() }, 4f)
             s.para(tr("Bestimmt Zahl, Zähigkeit und Wachstum der Helden je Welle.", "Sets the number, toughness and growth of heroes per wave."), Pal.DIM, 12f)
+            s.section(tr("Siegbedingung", "Victory condition"))
+            for (w in WinRule.entries) s.add(Ui.button(a, w.label + (if (w == rule) " ✓" else ""), primary = w == rule) { rule = w; if (w == WinRule.VERNICHTUNG && npcs == 0) npcs = 1; refresh() }, 4f)
+            s.para(rule.info, Pal.DIM, 12f)
+            if (rule == WinRule.VERNICHTUNG) {
+                s.add(Ui.segmented(a, listOf(tr("Verbündeter Sieg", "Allied victory"), tr("Nur einer bleibt", "Only one remains")), if (together) 0 else 1) { together = it == 0; refresh() }, 4f)
+                s.para(if (together) tr("Verbündete Kulte dürfen stehen bleiben. Mindestens einen Herzstein musst du trotzdem zerschlagen.", "Allied cults may remain standing. You still have to shatter at least one Heartstone.")
+                    else tr("Auch Verbündete müssen am Ende fallen.", "Allies must fall in the end, too."), Pal.DIM, 12f)
+            }
             s.section(tr("NPCs", "NPCs"))
-            for (k in 0..de.taymaerz.abyssal.core.PvpLayout.MAX_SOLO) s.add(Ui.button(a, (if (k == 0) tr("Keine", "None") else if (k == 1) tr("1 NPC", "1 NPC") else "$k NPCs") + (if (k == npcs) " ✓" else ""), primary = k == npcs) { npcs = k; refresh() }, 4f)
+            for (k in (if (rule == WinRule.VERNICHTUNG) 1 else 0)..de.taymaerz.abyssal.core.PvpLayout.MAX_SOLO) s.add(Ui.button(a, (if (k == 0) tr("Keine", "None") else if (k == 1) tr("1 NPC", "1 NPC") else "$k NPCs") + (if (k == npcs) " ✓" else ""), primary = k == npcs) { npcs = k; refresh() }, 4f)
             s.para(tr("Jeder NPC herrscht in einem eigenen Neutrum direkt an deinem Gebiet, mit eigenem Herzstein, zufälliger Fraktion und einer Treppe, aus der zusätzliche Helden steigen. Er greift dich an, und du kannst ihn besiegen.",
                 "Each NPC rules a Neutrum right next to your territory, with its own Heartstone, a random faction and stairs that send extra heroes. It attacks you, and you can defeat it."), Pal.DIM, 12f)
             s.add(buttons(
                 Ui.button(a, tr("Abbrechen", "Cancel"), primary = false) { a.sheet?.close() },
                 Ui.button(a, tr("Beginnen", "Begin")) {
-                    a.prefs.edit().putString("newLength", len.name).putString("newDifficulty", diff.name).putInt("newNpcs", npcs).apply()
-                    a.sheet?.close(); onStart(len, diff, npcs)
+                    a.prefs.edit().putString("newLength", len.name).putString("newDifficulty", diff.name).putInt("newNpcs", npcs).putString("newRule", rule.name).putBoolean("newAlliedVictory", together).apply()
+                    a.sheet?.close(); onStart(len, diff, npcs, rule, together)
                 },
             ), 12f)
         }

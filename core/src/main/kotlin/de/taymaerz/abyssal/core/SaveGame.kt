@@ -68,6 +68,8 @@ object SaveGame {
         g.sortie?.let { r -> o.put("sortie", JSONArray(r.members.map { it.id })) }
         o.put("trinkets", g.trinketsJson())
         o.put("armory", g.armory.toJson())
+        o.put("winRule", g.winRule.name); o.put("alliedVictory", g.alliedVictory)
+        if (g.versus) { o.put("allySeats", JSONArray(g.allySeats.toList())); o.put("alliedBy", JSONArray(g.alliedBy.toList())); o.put("allyBroken", JSONObject().also { m -> for ((s, d) in g.allyBroken) m.put(s.toString(), d) }) }
         o.put("spellSpoils", JSONArray(g.spellSpoils.map { it.name })); o.put("quickSpells", JSONArray(g.quickSpells.map { it.name })); o.put("heartsBroken", g.heartsBroken)
         o.put("spellCasts", JSONObject().also { m -> for ((s, n) in g.spellCasts) m.put(s.name, n) })
         o.put("creatures", JSONArray(g.creatures.filter { !it.allied }.map { c ->
@@ -323,6 +325,9 @@ object SaveGame {
         }
         fun names(key: String): List<String> = o.optJSONArray(key)?.let { a -> (0 until count(a)).map { a.getString(it) } } ?: emptyList()
         g.dream = o.optDouble("dream", 0.0).toFloat()
+        g.winRule = WinRule.entries.firstOrNull { it.name == o.optString("winRule") } ?: WinRule.KLASSISCH; g.alliedVictory = o.optBoolean("alliedVictory", true)
+        for ((key, into) in listOf("allySeats" to g.allySeats, "alliedBy" to g.alliedBy)) o.optJSONArray(key)?.let { a -> for (k in 0 until a.length()) into += a.optInt(k, -1) }
+        o.optJSONObject("allyBroken")?.let { m -> for (k in m.keys()) k.toIntOrNull()?.let { g.allyBroken[it] = m.optInt(k) } }
         names("spellSpoils").forEach { n -> Faction.entries.firstOrNull { it.name == n }?.let { g.spellSpoils += it } }
         g.quickSpells += names("quickSpells").mapNotNull { Spell.byName(it) }; g.heartsBroken = o.optInt("heartsBroken")
         o.optJSONObject("spellCasts")?.let { m -> for (s in Spell.entries) m.optInt(s.name, 0).let { if (it > 0) g.spellCasts[s] = it } }

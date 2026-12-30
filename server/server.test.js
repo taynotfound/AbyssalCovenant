@@ -254,6 +254,10 @@ test('PvP: Lobby, Start, Gebiete austauschen', () => withServer(async (call) => 
   assert.equal(hi.fallenTo, 1);
   assert.equal(hi.conquered, -1);
   assert.equal(hi.acts[1].kills, 5);
+  assert.deepEqual(hi.ally, [], 'ohne Bündnis leer');
+  [, v] = await call('POST', `/pvp/${host.code}/state`, { token: mia.token, info: { ally: [0, 0, 9, 'x'], acts: [{ id: 1, to: 0, kind: 'tribute', name: 'GOLD', kills: 9999 }] } });
+  assert.deepEqual(v.players[1].info.ally, [0], 'Bündnisse: nur gültige Sitze, je einmal');
+  assert.equal(v.players[1].info.acts[0].kills, 500, 'Tribut ist gedeckelt');
   assert.equal(hi.npc, null, 'ohne Kult kein Kult-Datensatz');
   // Der gemeinsame Kult: Zustand nur aus der Liste, Namen gekürzt, Herkunft im Sitzbereich
   [, v] = await call('POST', `/pvp/${host.code}/state`, { token: host.token, info: {

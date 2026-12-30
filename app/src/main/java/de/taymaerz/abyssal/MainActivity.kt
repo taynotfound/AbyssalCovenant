@@ -18,6 +18,7 @@ import de.taymaerz.abyssal.core.Card
 import de.taymaerz.abyssal.core.CardKind
 import de.taymaerz.abyssal.core.Game
 import de.taymaerz.abyssal.core.GameLength
+import de.taymaerz.abyssal.core.WinRule
 import de.taymaerz.abyssal.core.Difficulty
 import de.taymaerz.abyssal.core.adoptHero
 import de.taymaerz.abyssal.core.bringLabCreatures
@@ -410,11 +411,11 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     /** Die unberührte Karte eines Spiels, zum Vergleich für Grubbas Hinweise. */
     private fun templateOf(g: Game) = Game(g.layoutSeed, soloNpcs = g.pvp?.takeIf { g.solo }?.soloNpcs ?: 0)
 
-    fun startNewGame(length: GameLength = GameLength.KURZ, difficulty: Difficulty = Difficulty.NORMAL, npcs: Int = 0) {
+    fun startNewGame(length: GameLength = GameLength.KURZ, difficulty: Difficulty = Difficulty.NORMAL, npcs: Int = 0, rule: WinRule = WinRule.KLASSISCH, alliedVictory: Boolean = true) {
         if (Coop.active) leaveCoop()
         if (Pvp.active) leavePvp()
         foreignGame = false
-        game = Game(soloNpcs = npcs).also { it.length = length; it.difficulty = difficulty }
+        game = Game(soloNpcs = npcs).also { it.length = length; it.difficulty = difficulty; it.winRule = rule; it.alliedVictory = alliedVictory }
         screens.chosenHero()?.let { game.adoptHero(it) }
         game.applySkills(Profiles.active)
         syncDesigns()

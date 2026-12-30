@@ -637,6 +637,13 @@ Jedes Volk hat eine Paradeformation (`Formation.signature`). Auf „Auto“ wäh
 haben nur 5 bis 8 Speere je Welle und wechseln dann in den Nahkampf; acht Frontkämpfer werfen im Anlauf ein bis zwei.
 Belagerungselefant und Elefantenreiter trampeln Helden nieder und laufen unter 25 % Leben fünf Sekunden Amok.
 
+## Bündnisse und Siegbedingung
+
+`Alliance.kt`: Kulte im Einzelspiel haben `Npc.regard` (−100 … 100), einen Erzfeind (`grudgeOf`) und die Zustände `TRUCE` und `ALLY`.
+`setStance` ändert die Haltung, `payTribute` hebt das Ansehen, `allianceDay` läuft täglich. Zwischen Mitspielern gilt ein Bündnis, sobald
+beide es wollen (`allySeats`/`alliedBy`, reist als `ally` in der Info mit); Tribute sind Taten der Art `tribute`. **Der Server muss dafür
+auf demselben Stand sein**, ältere Fassungen verwerfen beides. `WinRule.VERNICHTUNG` schaltet die anderen Siegwege ab.
+
 ## Zauberbuch
 
 `Spells.kt`: 99 Zauber als Datenliste – zwölf für alle, drei je Volk (Kreis 1–3). Jeder besteht aus Wirkungen (`SpellAct`), daraus

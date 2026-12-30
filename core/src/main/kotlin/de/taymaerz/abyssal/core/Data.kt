@@ -884,12 +884,13 @@ enum class Difficulty(private val labelRaw: String, val heroes: Float, val hp: F
     val label: String get() = bi(labelRaw)
 }
 
-/** Die drei Wege, das Spiel zu gewinnen. */
+/** Die Wege, das Spiel zu gewinnen. */
 enum class WinKind(private val labelRaw: String, private val infoRaw: String) {
     SURVIVE("Überleben|Survival", "Wehre alle Wellen der Lichtwacht ab.|Repel every wave of the Lightwatch."),
     TECHNOLOGY("Technologie|Technology", "Erforsche alle Technologien.|Research every technology."),
     ECONOMY("Wirtschaft|Economy", "Horte Gold im Lager, bis der Berg reicher ist als die Oberwelt.|Hoard gold in your stores until the mountain is richer than the surface."),
-    CONQUEST("Eroberung|Conquest", "Nimm im Mehrspieler ein Dorf ein: zerschlage seinen Herzstein.|Capture a village in multiplayer: shatter its Heartstone.");
+    CONQUEST("Eroberung|Conquest", "Nimm im Mehrspieler ein Dorf ein: zerschlage seinen Herzstein.|Capture a village in multiplayer: shatter its Heartstone."),
+    ANNIHILATION("Vernichtung|Annihilation", "Zerschlage den Herzstein jedes NPCs.|Shatter the Heartstone of every NPC.");
     val label: String get() = bi(labelRaw)
     val info: String get() = bi(infoRaw)
 }

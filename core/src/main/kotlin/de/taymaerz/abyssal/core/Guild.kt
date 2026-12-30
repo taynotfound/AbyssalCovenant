@@ -225,7 +225,7 @@ fun Game.hireHero(): String? {
 /** Feindliche Helden, die man abwerben könnte. */
 fun Game.poachTargets(): List<PoachTarget> = buildList {
     for (n in npcs) {
-        if (!n.yours && n.state != Npc.State.VACANT) {
+        if (!n.yours && n.state != Npc.State.VACANT && n.state != Npc.State.ALLY) {
             val name = n.ruler ?: tr("Kultmeister der ${n.faction.label}", "Cult master of the ${n.faction.label}")
             add(PoachTarget(if (n.index == 0) "npc" else "npc:${n.index}", name, n.name.ifBlank { tr("Kult im Neutrum", "Cult in the Neutrum") }, (n.strength * 12f).toInt() + n.garrison * 3,
                 1 + (if (n.strength >= 4f) 1 else 0) + (if (n.strength >= 8f) 1 else 0)))
@@ -234,7 +234,7 @@ fun Game.poachTargets(): List<PoachTarget> = buildList {
     if (rival.active) add(PoachTarget("rival", tr("Heerführer von ${rival.name}", "Warlord of ${rival.name}"), rival.name,
         rival.renown * 4 + rival.strength.toInt(), rivalGuildTier))
     // Im PvP: die Söldnerhelden der Mitspieler.
-    for (p in livePeers) for (m in p.mercs) add(PoachTarget("seat:${p.seat}:$m", m, p.name, p.popularity, p.guildTier.coerceAtLeast(1)))
+    for (p in livePeers) if (allyShield(p.seat) == null) for (m in p.mercs) add(PoachTarget("seat:${p.seat}:$m", m, p.name, p.popularity, p.guildTier.coerceAtLeast(1)))
 }.filter { it.key !in guild.poached }
 
 private val Game.rivalGuildTier: Int get() = 1 + (if (rival.strength >= 40f) 1 else 0) + (if (rival.strength >= 80f) 1 else 0)

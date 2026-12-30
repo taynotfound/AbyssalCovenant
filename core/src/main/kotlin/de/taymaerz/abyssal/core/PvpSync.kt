@@ -27,6 +27,8 @@ class PvpAct(val id: Int, val to: Int, val kind: String, val name: String = "", 
         const val INVADE = "invade"
         /** Antwort des Verteidigers: [kills] Überlebende des Heers kehren heim. */
         const val INVADE_DONE = "invres"
+        /** Tribut: [name] ist die Ware, [kills] die Menge, die ankommt. */
+        const val TRIBUTE = "tribute"
         fun read(o: JSONObject) = PvpAct(o.optInt("id"), o.optInt("to", -1), o.optString("kind"), o.optString("name"), o.optBoolean("building"), o.optInt("kills"))
     }
 }
@@ -45,6 +47,7 @@ fun Game.pvpInfo(): JSONObject = JSONObject().apply {
     put("pop", herald.popularity); put("guild", guild.tier); put("rep", reputation)
     put("mercs", JSONArray(creatures.filter { it.mercName != null }.take(12).map { it.mercName }))
     put("acts", JSONArray(pvpOutbox.takeLast(PvpSync.OUTBOX).map { it.toJson() }))
+    put("ally", JSONArray(allySeats.sorted()))
     put("fallenTo", fallenTo); put("conquered", conquered)
     // Der erste Kult steht wie bisher unter „npc“, alle weiteren mit ihrer Nummer unter „npcs“.
     npcShare()?.let { put("npc", it) }
@@ -62,6 +65,7 @@ fun Game.readPeer(seat: Int, name: String, left: Boolean, info: JSONObject?) {
     info?.optJSONArray("npcs")?.let { a ->
         for (k in 0 until min(a.length(), npcs.size)) a.optJSONObject(k)?.let { o -> npcs.getOrNull(o.optInt("k", -1))?.takeIf { it.index > 0 }?.let { readNpcShare(seat, name, o, it) } }
     }
+    info?.let { o -> readAllies(seat, name, o.optJSONArray("ally")?.let { a -> (0 until a.length()).any { a.optInt(it, -1) == me } } == true) }
     info?.let { readConquest(seat, name, it.optInt("fallenTo", -1), it.optInt("conquered", -1)) }
     val acts = info?.optJSONArray("acts") ?: return
     for (k in 0 until acts.length()) {
@@ -83,6 +87,7 @@ private fun Game.applyAct(from: Int, who: String, act: PvpAct) {
                 tr("${act.name} hat ein besseres Angebot von $who angenommen. $who ist beliebter als ${herald.name}.",
                     "${act.name} accepted a better offer from $who. $who is more popular than ${herald.name}."), CardKind.BAD, "💰"))
         }
+        PvpAct.TRIBUTE -> receiveTribute(who, act)
         PvpAct.INVADE -> receiveInvasion(from, who, act)
         PvpAct.INVADE_DONE -> invasionReturned(from, act.kills)
         PvpAct.RAID -> {

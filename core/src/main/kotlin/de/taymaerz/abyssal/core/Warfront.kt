@@ -197,12 +197,15 @@ internal fun Game.readConquest(seat: Int, who: String, peerFallenTo: Int, peerCo
     val me = pvp?.seat ?: return
     when {
         peerFallenTo == me -> { conquered = seat; matchWinner = me; win(WinKind.CONQUEST) }
+        // Verbündeter Sieg: Nimmt ein Verbündeter ein Dorf ein, gewinnst du mit.
+        peerConquered >= 0 && peerConquered != me && allied(seat) -> { matchWinner = seat; win(WinKind.CONQUEST) }
         peerConquered >= 0 && peerConquered != me -> {
             gameOver = true
             matchWinner = seat
             cards.addLast(Card(tr("Die Partie ist entschieden", "The Match Is Decided"),
                 tr("$who hat das Dorf von ${peerName(peerConquered)} eingenommen und gewinnt.", "$who has taken the village of ${peerName(peerConquered)} and wins."), CardKind.MAJOR, "👑"))
         }
+        peerFallenTo >= 0 && allied(peerFallenTo) -> { matchWinner = peerFallenTo; win(WinKind.CONQUEST) }
         peerFallenTo >= 0 -> {
             // Ein KI-Dorf hat einen Mitspieler eingenommen: die KI gewinnt.
             gameOver = true
@@ -260,6 +263,7 @@ internal fun Game.finishInvasion(r: Raid, survivors: Int) {
 fun Game.marchOnPeer(team: List<Creature>, seat: Int): String? {
     val p = peers[seat] ?: return tr("Diesen Mitspieler gibt es nicht.", "There is no such player.")
     if (p.left) return tr("${p.name} hat die Partie verlassen.", "${p.name} has left the match.")
+    allyShield(seat)?.let { return it }
     if (sortie != null) return tr("Ein Feldzug ist schon unterwegs.", "A campaign is already under way.")
     if (team.isEmpty() || team.size > Warfront.SORTIE_MAX) return tr("Ein Feldzug braucht 1 bis ${Warfront.SORTIE_MAX} Kreaturen.", "A campaign needs 1 to ${Warfront.SORTIE_MAX} creatures.")
     if (team.any { !it.available }) return tr("Nicht alle Kreaturen sind verfügbar.", "Not all creatures are available.")
@@ -355,7 +359,7 @@ internal fun Game.strikeNpcHeart(n: Npc, amount: Float, by: Creature?): Float {
     n.heartHp -= dmg
     n.dealt += dmg
     if (by != null) effects += Effect(EffectKind.HIT, by.x, by.y, n.heartX + 0.5f, n.heartY + 0.5f, 0xFFB060FF.toInt(), 0.2f)
-    if (n.heartHp <= 0f) defeatNpc(n)
+    if (n.heartHp <= 0f) defeatNpc(n) else maybePlead(n)
     return dmg
 }
 
@@ -368,6 +372,7 @@ internal fun Game.defeatNpc(n: Npc? = npc) {
     heroes.removeAll { it.npc && it.band == n.band }
     gainRenown(5)
     shatterHeart(n.faction)
+    regardAfterFall(n)
     if (n.village) {
         for (y in n.heartY - 1..n.heartY + 1) for (x in n.heartX - 1..n.heartX + 1) tiles[idx(x, y)] = Tile.FLOOR
         mapVersion++
@@ -379,6 +384,7 @@ internal fun Game.defeatNpc(n: Npc? = npc) {
     cards.addLast(Card(tr("Der Herzstein des Kults ist zerstört!", "The cult's Heartstone is destroyed!"),
         tr("${n.name} liegt am Boden. Entscheide über sein Schicksal: Marionettenstaat, Vernichtung oder Übernahme.",
             "${n.name} lies broken. Decide its fate: puppet state, annihilation or annexation."), CardKind.GOOD, "👑"))
+    checkVictory()
 }
 
 // ---------------------------------------------------------------------
@@ -389,6 +395,7 @@ internal fun Game.defeatNpc(n: Npc? = npc) {
 fun Game.sortieProblem(team: List<Creature>, n: Npc? = npc): String? {
     if (n == null) return tr("Hier gibt es keinen feindlichen Kult.", "There is no hostile cult here.")
     if (!n.hostile) return tr("${n.name} ist kein Feind mehr.", "${n.name} is no longer an enemy.")
+    if (n.pactDay == day) return tr("Bis heute Nacht gilt der alte Pakt noch.", "The old pact still holds until tonight.")
     if (sortie != null) return tr("Ein Feldzug ist schon unterwegs.", "A campaign is already under way.")
     if (!npcLinked(n)) return tr("Kein Stollen führt dorthin.", "No tunnel leads there.")
     if (team.isEmpty() || team.size > Warfront.SORTIE_MAX) return tr("Ein Feldzug braucht 1 bis ${Warfront.SORTIE_MAX} Kreaturen.", "A campaign needs 1 to ${Warfront.SORTIE_MAX} creatures.")

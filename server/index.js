@@ -848,9 +848,9 @@ function pvpState(m, body) {
     const mercs = Array.isArray(i.mercs) ? i.mercs.slice(0, 12).map((m) => str(m, 40)).filter((m) => m.length > 0) : [];
     // Wer dieses Dorf eingenommen hat und welches es eingenommen hat (-1: keins)
     const seatOf = (v) => (Number.isInteger(v) && v >= 0 && v < PVP_MAX_PLAYERS ? v : -1);
-    const kinds = new Set(['poach', 'raid', 'invade', 'invres']);
+    const kinds = new Set(['poach', 'raid', 'invade', 'invres', 'tribute']);
     const acts = Array.isArray(i.acts) ? i.acts.slice(-20).filter((a) => a && kinds.has(a.kind)).map((a) => ({
-      id: n(a.id), to: Math.min(PVP_MAX_PLAYERS - 1, n(a.to)), kind: a.kind, name: str(a.name, a.kind === 'invade' ? 500 : 40), building: !!a.building, kills: Math.min(a.kind === 'invres' ? 9 : 5, n(a.kills)),
+      id: n(a.id), to: Math.min(PVP_MAX_PLAYERS - 1, n(a.to)), kind: a.kind, name: str(a.name, a.kind === 'invade' ? 500 : 40), building: !!a.building, kills: Math.min(a.kind === 'tribute' ? 500 : a.kind === 'invres' ? 9 : 5, n(a.kills)),
     })) : [];
     // Der gemeinsame Kult im Neutrum: Fassung, Zustand, Herrscher, Spielstil, Gründer, angerichteter Schaden
     const npcStates = new Set(['DEFEATED', 'ANNEXED', 'PUPPET', 'RUINS', 'YOURS', 'VACANT', 'NEUTRAL']);
@@ -871,6 +871,7 @@ function pvpState(m, body) {
     const npcs = Array.isArray(i.npcs) ? i.npcs.slice(0, 5).filter((c) => c && typeof c === 'object' && n(c.k) >= 1 && n(c.k) <= 5).map((c) => ({ k: n(c.k), ...cult(c) })) : [];
     p.info = {
       day: n(i.day), wave: n(i.wave), heart: n(i.heart), renown: n(i.renown), over: !!i.over,
+      ally: Array.isArray(i.ally) ? [...new Set(i.ally.slice(0, PVP_MAX_PLAYERS).map(seatOf))].filter((s) => s >= 0) : [],
       fallenTo: seatOf(i.fallenTo), conquered: seatOf(i.conquered),
       pop: n(i.pop), guild: Math.min(3, n(i.guild)), rep: Math.min(100, n(i.rep)), mercs, acts: acceptActs(p, acts), npc, npcs,
     };

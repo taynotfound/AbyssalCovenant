@@ -2,6 +2,7 @@ package de.taymaerz.abyssal
 
 import android.os.Handler
 import android.os.Looper
+import de.taymaerz.abyssal.core.allied
 import de.taymaerz.abyssal.core.Game
 import de.taymaerz.abyssal.core.PvpLayout
 import de.taymaerz.abyssal.core.pvpInfo
@@ -169,9 +170,10 @@ object Pvp {
         val l = g.pvp ?: return
         reported = true
         val me = l.seat
-        val winner = if (g.victory) me else g.matchWinner
+        // Beim verbündeten Sieg steht der Eroberer vorn, seine Verbündeten gleich dahinter.
+        val winner = if (g.matchWinner >= 0) g.matchWinner else if (g.victory) me else -1
         val renown = (0 until l.players).associateWith { s -> if (s == me) g.renown else players.firstOrNull { it.seat == s }?.renown ?: 0 }
-        val rest = (0 until l.players).filter { it != winner }.sortedByDescending { renown[it] ?: 0 }
+        val rest = (0 until l.players).filter { it != winner }.sortedWith(compareByDescending<Int> { g.victory && (it == me || g.allied(it)) }.thenByDescending { renown[it] ?: 0 })
         val order = if (winner >= 0) listOf(winner) + rest else rest
         val s = server; val c = code; val t = token
         bg { runCatching { Online.request(s, "POST", "/pvp/$c/result", JSONObject().put("token", t).put("order", org.json.JSONArray(order))) } }

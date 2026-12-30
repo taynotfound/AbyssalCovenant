@@ -95,7 +95,7 @@ object Raids {
 
 /** Wohin der Raubzug geht und wie stark das Ziel ist; im PvP bevorzugt ein menschlicher Mitspieler (Sitz, sonst -1). */
 internal fun Game.raidTarget(seat: Int = -2): Triple<String, Float, Int> {
-    val peer = if (seat >= 0) peers[seat] else if (seat == -2) livePeers.randomOrNull(rng) else null
+    val peer = if (seat >= 0) peers[seat] else if (seat == -2) livePeers.filter { allyShield(it.seat) == null }.randomOrNull(rng) else null
     if (peer != null && !peer.left) return Triple(peer.name, 20f + peer.renown * 4f + peer.guildTier * 10f, peer.seat)
     npcs.firstOrNull { it.hostile }?.let { return Triple(it.name.ifBlank { tr("der Kult im Neutrum", "the cult in the Neutrum") }, it.strength * 8f + it.garrison * 5f, -1) }
     if (rival.active) return Triple(rival.name, rival.strength, -1)
