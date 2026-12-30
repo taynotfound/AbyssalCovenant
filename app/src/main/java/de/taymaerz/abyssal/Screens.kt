@@ -9,6 +9,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
+import de.taymaerz.abyssal.core.canSpin
+import de.taymaerz.abyssal.core.claimWonder
+import de.taymaerz.abyssal.core.spinWheel
 import de.taymaerz.abyssal.core.tone
 import de.taymaerz.abyssal.core.Alliance
 import de.taymaerz.abyssal.core.Tribute
@@ -643,6 +646,31 @@ class Screens(private val a: MainActivity) {
     /** Tipp auf den Reittierhort: eigener Reiter im Kreaturen-Menü. */
     fun openMounts() { creatureTab = 3; creatures() }
     fun openWardrobe(b: Body? = null) { b?.let { dressing = it }; creatureTab = 6; creatures() }
+    // ---------- Neutrale Gebäude ----------
+
+    private var wheelNote: String? = null
+
+    fun wonder(w: de.taymaerz.abyssal.core.Wonder) {
+        wheelNote = null
+        open(null) { s ->
+            val here = w in g.wonders; val left = w.until - g.day
+            s.header(Icon.MAP, w.kind.label, if (!here) tr("Schon weitergezogen", "Already moved on") else if (left <= 1) tr("Zieht heute Nacht weiter", "Moves on tonight") else tr("Bleibt noch $left Tage", "Stays $left more days"))
+            val (label, color) = when (w.holder) {
+                de.taymaerz.abyssal.core.Holder.DU -> tr("Dient dir", "Serves you") to Pal.GOOD
+                de.taymaerz.abyssal.core.Holder.FEIND -> tr("Dient dem Feind", "Serves the enemy") to Pal.DANGER
+                else -> tr("Herrenlos", "Unclaimed") to Pal.MUTED
+            }
+            s.add(Ui.card(a, PreviewView(a) { c, cw, ch, t -> Px.halo(c, cw / 2, ch / 2, cw * 0.5f, Renderer.withAlpha(color, 60)); Px.sprite(c, Sprites.get("w_" + w.kind.name.lowercase() + (if ((t * 1.6f).toInt() % 2 == 0) "_a" else "")), cw / 2, ch / 2, cw * 0.95f) }, label, w.kind.info, state = stateChip(label, color), onClick = null))
+            s.para(tr("Es dient, wer zuletzt allein davorstand. Ziehen alle ab, bleibt es dabei.", "It serves whoever last stood before it alone. If everyone leaves, it stays that way."), Pal.DIM, 13f)
+            if (here && w.holder != de.taymaerz.abyssal.core.Holder.DU) s.add(Ui.button(a, tr("Drei Leute hinschicken", "Send three people")) {
+                val e = g.claimWonder(w)
+                if (e != null) { Sfx.play(Sfx.S.DENY); a.toast(e) } else { Sfx.play(Sfx.S.HORN); a.sheet?.close(); a.toast(tr("Sie sind unterwegs.", "They are on their way.")) }
+            }, 10f)
+            if (g.canSpin(w)) s.add(Ui.button(a, tr("Am Rad drehen", "Spin the wheel")) { wheelNote = g.spinWheel(w); Sfx.play(Sfx.S.STREAK); refresh() }, 10f)
+            else if (here && w.kind == de.taymaerz.abyssal.core.WonderKind.GLUECKSRAD && w.holder == de.taymaerz.abyssal.core.Holder.DU) s.para(wheelNote ?: tr("Heute schon gedreht. Morgen wieder.", "Already spun today. Again tomorrow."), Pal.GOLD, 15f)
+        }
+    }
+
     // ---------- Rätselstein ----------
 
     /** Runen von „Merk dir das“ sind verdeckt. */

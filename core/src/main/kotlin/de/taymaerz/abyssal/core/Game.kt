@@ -73,6 +73,10 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     val trinketOffers = mutableListOf<Trinket>()
     /** Der Rätselstein des Tages, wie viele schon da waren und gelöst sind, und was der letzte dazu sagte. */
     var puzzle: Puzzle? = null
+    /** Neutrale Gebäude auf Zeit (siehe [WonderKind]). */
+    val wonders = mutableListOf<Wonder>()
+    var wondersSeen = 0
+    internal var lastWonder = -1
     /** Zwischenfälle (siehe [Mishap]): die Figur auf der Karte, Rest des Wichtelstreiks, noch nicht gemeldete Ereignisse. */
     var caper: Caper? = null
     var strike = 0f
@@ -234,6 +238,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     val armory = Armory()
     internal val moodRng = Random(seed * 17 + 3)
     internal val mishapRng = Random(seed * 43 + 11)
+    internal val wonderRng = Random(seed * 53 + 29)
     internal var moodTimer = 0f
     internal var chatTimer = 10f
     internal var loveTimer = 0f
@@ -1853,6 +1858,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         updateCreatures(dt)
         updateMoods(dt)
         updateMishaps(dt)
+        updateWonders(dt)
         updateArmory(dt)
         updateReply(dt)
         legendaryPassives(dt)
@@ -2455,6 +2461,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         day++
         trinketNewDay()
         puzzleNewDay()
+        wondersNewDay()
         dayEvents++
         dayTime = 0f
         // Langsamer Aufbau: Jeden Tag reparieren die Anhänger ein Stück der Basis.
@@ -2750,6 +2757,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (c.attackAnim > 0) c.attackAnim -= dt
         boardOrWait(c)
         if (c.isHerald && followOrders(c, dt)) return
+        if (wonderErrand(c, dt)) return
         if (heroes.isEmpty()) { if (fillErrand(c, dt) || gearErrand(c, dt)) return } else c.errand = null
         if (c.post >= 0 && manWall(c, dt)) return
         if (heroes.isNotEmpty()) trample(c, dt)
@@ -2850,7 +2858,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     internal fun hitMight(c: Creature): Float {
         val ember = if (faction.systemKind == FactionSystem.EMBER) 1f + factionMeter * 0.0025f else 1f
         return (if (fanatic) 1.2f else 1f) * (1f + mods.creatureDamage + (if (hasBoon(Boon.BLUTDURST)) 0.15f else 0f)) *
-            (if (c.frenzy > 0) 1.3f else 1f) * ember * packBonus(c) * cryBonus(c, 1.3f) * battalionMight(c) * dutyMight(c) * aquaticMight(c) * moodMight(c)
+            (if (c.frenzy > 0) 1.3f else 1f) * ember * packBonus(c) * cryBonus(c, 1.3f) * battalionMight(c) * dutyMight(c) * aquaticMight(c) * moodMight(c) * wonderMight()
     }
 
     /** Kriegsruf des Helden: Faktor [f] für alle Kreaturen in seiner Nähe. */
@@ -3112,7 +3120,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             if (h.blind > 0) { h.blind -= dt; continue }
             val stats = h.type.stats
             if (h.boss) { updateAldric(h, dt); if (h !in heroes) continue }
-            val atk = stats.attack * h.atk * (if (h.enraged) 1.5f else 1f) * (if (h.hexed > 0f) 0.1f else 1f)
+            val atk = stats.attack * h.atk * wonderFoeMight() * (if (h.enraged) 1.5f else 1f) * (if (h.hexed > 0f) 0.1f else 1f)
             val cd = stats.cooldown * (if (h.enraged) 0.7f else 1f)
             if (h.type.healPerSec > 0f && h.healBlock <= 0f) {
                 heroes.filter { dist(it.x, it.y, h.x, h.y) < 3f }.minByOrNull { it.hp / it.maxHp }

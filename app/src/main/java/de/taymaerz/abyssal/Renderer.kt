@@ -1583,6 +1583,7 @@ class Renderer {
         g.puzzle?.let { p -> drawables += (p.y + 0.9f) to { drawRiddleStone(c, p.x + 0.5f, p.y + 0.5f, time) } }
         if (g.trinketTraderHere) g.trinketTraderSpot().let { (x, y) -> drawables += y to { drawTrader(c, x, y, time) } }
         for (cp in corpses) drawables += cp.y to { drawCorpse(c, cp) }
+        for (w in g.wonders) if (g.visible(w.x, w.y)) drawables += (w.y + 0.85f) to { drawWonder(c, w, time) }
         g.caper?.let { m -> drawables += (m.y + 0.1f) to { drawCaper(c, m, time) } }
         if (g.strike > 0f) for ((n, imp) in g.imps.withIndex()) if (n % 2 == 0 && !imp.held) drawables += (imp.y + 0.05f) to { blit(c, Sprites.get("ms_schild"), imp.x - 0.1f, imp.y - 0.75f - (if (sin(time * 7f + n) > 0f) 2 * P else 0f), 0.8f) }
         for (r in g.grandRuns) drawables += (r.y + 0.3f) to { drawGrandRun(c, r) }
@@ -2965,6 +2966,19 @@ class Renderer {
         val mark = listOf(0 to 1, 1 to 0, 2 to 0, 3 to 0, 4 to 1, 4 to 2, 3 to 3, 2 to 4, 2 to 6)
         fill.color = k; for ((px, py) in mark) c.drawRect(snap(ox) + (px - 1) * P, snap(oy) + (py - 1) * P, snap(ox) + (px + 2) * P, snap(oy) + (py + 2) * P, fill)
         fill.color = Pal.GOLD; for ((px, py) in mark) c.drawRect(snap(ox) + px * P, snap(oy) + py * P, snap(ox) + (px + 1) * P, snap(oy) + (py + 1) * P, fill)
+    }
+
+    /** Neutrales Gebäude mit der Fahne dessen, dem es gerade dient: grau, grün oder rot. */
+    internal fun drawWonder(c: Canvas, w: de.taymaerz.abyssal.core.Wonder, time: Float) {
+        shadow(c, w.cx, w.cy + 0.42f, 0.7f)
+        val busy = w.since < 0.6f; val calm = (time * (if (w.kind == de.taymaerz.abyssal.core.WonderKind.KRIEGSTROMMEL && w.holder != de.taymaerz.abyssal.core.Holder.NIEMAND) 5f else 1.6f)).toInt() % 2 == 0
+        blit(c, Sprites.get("w_" + w.kind.name.lowercase() + (if (busy || calm) "_a" else "")), w.cx - 12 * P, w.cy + 0.5f - 24 * P)
+        val col = when (w.holder) { de.taymaerz.abyssal.core.Holder.DU -> Pal.GOOD; de.taymaerz.abyssal.core.Holder.FEIND -> Pal.DANGER; else -> Sprites.PALETTE['M']!! }
+        val fx = snap(w.cx + 11 * P); val fy = snap(w.cy + 0.45f)
+        fill.color = Sprites.PALETTE['k']!!; c.drawRect(fx - P, fy - 14 * P, fx + 2 * P, fy, fill); c.drawRect(fx, fy - 14 * P, fx + 8 * P, fy - 7 * P, fill)
+        fill.color = Sprites.PALETTE['T']!!; c.drawRect(fx, fy - 13 * P, fx + P, fy, fill)
+        val wave = if (sin(time * 5f) > 0f) P else 0f
+        fill.color = col; c.drawRect(fx + P, fy - 13 * P, fx + 4 * P, fy - 8 * P, fill); c.drawRect(fx + 4 * P, fy - 13 * P + wave, fx + 7 * P, fy - 9 * P + wave, fill)
     }
 
     /** Die Figur eines Zwischenfalls: rennt, hüpft, fliegt oder rollt. */

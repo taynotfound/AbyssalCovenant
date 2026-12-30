@@ -103,6 +103,8 @@ class GameView(context: Context, private val host: Host) : View(context) {
         fun openTrinkets() {}
         /** Der Rätselstein wurde angetippt. */
         fun openPuzzle() {}
+        /** Ein neutrales Gebäude wurde angetippt. */
+        fun openWonder(w: de.taymaerz.abyssal.core.Wonder) {}
         /** Wehrbau auf Feld [i]: Stufe, Leben, Ausbau. */
         fun openEngine(i: Int): Boolean = false
         /** Öffnet das Menü eines Raums (Fusionsaltar → Fusion); false, wenn es keins hat. */
@@ -510,6 +512,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
             }
         }
         if (!Coop.guest) g.tapMishap(wx, wy)?.let { host.toast(it); buzz(HapticFeedbackConstants.LONG_PRESS); Sfx.play(Sfx.S.SLAP); return }
+        g.wonders.minByOrNull { g.dist(it.cx, it.cy, wx, wy) }?.let { w -> if (g.dist(w.cx, w.cy - 0.3f, wx, wy) < 0.9f && !nearUnit(wx, wy)) { host.openWonder(w); return } }
         g.puzzle?.let { p -> if (g.dist(p.x + 0.5f, p.y + 0.2f, wx, wy) < 0.8f) { host.openPuzzle(); return } }
         if (g.trinketTraderHere && g.trinketTraderSpot().let { (x, y) -> g.dist(x, y, wx, wy) < 0.75f }) { host.openTrinkets(); return }
         // Du steuerst den Helden: Jeder Tipp auf die Karte ist ein Befehl an ihn.

@@ -25,6 +25,8 @@ class Mind {
     internal var tasted = false
     /** Umgerannt, geniest oder blind: Eine Einheit tut so lange nichts. */
     var dizzy = 0f
+    /** Unterwegs, ein neutrales Gebäude zu besetzen: dessen Feld, sonst −1. */
+    internal var claim = -1
     /** Ein Frosch sitzt im Gesicht. */
     var frog = 0f
     /** Ein Held hat den Eindruck deines Volks ([Tone]) schon hinter sich. */

@@ -673,6 +673,11 @@ läuft als Gegner über (höchstens eine je Minute). Der Ausschank (`Pour`) hebt
 oder betörend. Davon hängen ab: eine kurze, einmalige Wirkung je Angreifer, dessen Sprüche und die Augen, die nachts aus dem Fels blinzeln
 (`Renderer.drawWatchers`).
 
+## Neutrale Gebäude
+
+`core/Wonders.kt`: Acht Bauten, die ab Tag 2 über Nacht auftauchen und zwei Tage bleiben. Wer zuletzt allein davorstand (`contest`), dem
+dienen sie; jeder hat eine Wirkung für dich und eine für die Angreifer. `claimWonder` schickt drei Leute hin. Bilder: `FactionArtWonder.kt` (24×24).
+
 ## Zwischenfälle
 
 `core/Mishaps.kt`: Nach vier Minuten und dann alle vier bis acht passiert eine von acht Albernheiten (Ziege, Frosch, Elster, Käse, Sau, Pfeffer, Plumpsklo,
