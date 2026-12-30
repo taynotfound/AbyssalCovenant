@@ -28,7 +28,7 @@ class Guild {
         /** Der Tresor der Gilde: so viel mehr Lager je Stufe (sonst wären ihre Preise unerreichbar). */
         const val VAULT_PER_TIER = 1500f
         const val POACH_GOLD = 1500
-        const val HERO_GOLD = 3000
+        const val HERO_GOLD = 1800
         /** Ab diesem Ruf gilt er als hoch (zum Abwerben). */
         const val HIGH_REPUTATION = 50
         const val RAID_SECONDS = 120f

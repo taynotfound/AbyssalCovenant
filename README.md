@@ -1076,7 +1076,7 @@ Schatzkammer, Tempel, Brutkammer) und gibt Tageswerte aus. Eine Partie hat 8 Wel
 | Ausbau zur Prunkvollen Gilde | 1500 Gold | 1000 Gold |
 | Beute | 25 % des Marktwerts, 30/70 | 60 %, halbe-halbe, ein Bauwerk samt Vorräten ×4 |
 | ein typischer Raubzug bringt dir | 7 Gold | 106 Gold (und 105 in die Gildenkasse) |
-| Held anheuern / abwerben | 4000 / 2000 Gold | 3000 / 1500 Gold |
+| Held anheuern / abwerben | 4000 / 2000 Gold | 1800 / 1500 Gold |
 
 ### Balancepunkte (BP)
 
