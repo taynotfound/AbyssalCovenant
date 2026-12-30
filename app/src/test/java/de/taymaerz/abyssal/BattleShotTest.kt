@@ -1,0 +1,66 @@
+package de.taymaerz.abyssal
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import de.taymaerz.abyssal.core.*
+import java.io.File
+import java.net.ProxySelector
+import java.util.concurrent.TimeUnit
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "de-w411dp-h891dp-xxhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class BattleShotTest {
+    @Test
+    fun bigFight() {
+        val old = ProxySelector.getDefault(); ProxySelector.setDefault(NoNet)
+        try {
+            val a = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup().get()
+            val g = Game(3).also { it.chooseFaction(Faction.ORKS) }; a.game = g; a.startTemplate = Game(3); a.titleView.visibility = View.GONE; a.gameView.paused = true
+            repeat(12) { i -> g.spawnCreature(rosterOf(Faction.ORKS)[i % 6]).also { it.x = g.heartX - 1.5f + i % 5; it.y = g.heartY - 2f + i / 5 * 0.6f } }
+            g.waveIndex = 5; g.startWave(); g.update(0.1f, 0L)
+            var n = 0; var t = 0
+            while (n < 3 && t++ < 4000 && !g.gameOver) {
+                g.heroes.forEachIndexed { i, h -> if (t == 30) { h.x = g.heartX - 1.5f + i % 5; h.y = g.heartY - 3.2f - i / 5 * 0.5f } }
+                g.heartHp = g.heartMax; g.update(0.05f, t * 50L); g.cards.clear()
+                if (t > 30 && g.effects.count { it.kind == EffectKind.TEXT } >= 5 && t % 12 == 0) {
+                    a.gameView.focus(g.heartX + 0.5f, g.heartY - 2f); ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS)
+                    val r = a.window.decorView; val m = Bitmap.createBitmap(r.width, r.height, Bitmap.Config.ARGB_8888); r.draw(Canvas(m)); r.draw(Canvas(m))
+                    File("build/battle-${n++}.png").outputStream().use { m.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                }
+            }
+        } finally { ProxySelector.setDefault(old) }
+    }
+
+    /** Viele Zahlen und Rufe auf einem Fleck: keine liegt über einer anderen, nichts ragt aus dem Bild, kein Text springt umher. */
+    @Test
+    fun worldTextsKeepApart() {
+        val g = Game(3); val r = Renderer(); val tile = 96f; val bmp = Bitmap.createBitmap(1080, 1600, Bitmap.Config.ARGB_8888)
+        fun text(x: Float, y: Float, s: String, ttl: Float = 0.7f) { g.effects += Effect(EffectKind.TEXT, x, y, 0f, 0f, 0xFFFFFFFF.toInt(), ttl, 0f, s) }
+        val last = HashMap<String, Float>()
+        for (step in 0 until 24) {
+            if (step < 8) { text(5f + step % 3 * 0.1f, 9f, "${7 + step * 13}"); if (step % 3 == 0) text(5f, 8.4f, "Hoppla. Kopf ab. $step", 1.4f) }
+            if (step == 2) { text(0.2f, 5f, "Gemetzel ×7  +40", 1.6f); text(11.1f, 5f, "Bekehrter Schildritter!", 1.6f) }
+            val c = DrawnTextTest.Reader(bmp); r.drawTexts(c, g, tile, 0f, 0f, 0f, 0f)
+            val l = c.lines.distinctBy { it.s }
+            for (k in l) {
+                assertTrue("${k.s} ragt hinaus: ${k.r}", k.r.left >= -tile * 0.1f && k.r.right <= 1080 + tile * 0.1f)
+                last[k.s]?.let { assertTrue("${k.s} springt", kotlin.math.abs(it - k.r.centerX()) < 12f) }; last[k.s] = k.r.centerX()
+            }
+            for (i in l.indices) for (j in i + 1 until l.size) {
+                val a = l[i].r; val b = l[j].r; val w = minOf(a.right, b.right) - maxOf(a.left, b.left); val h = minOf(a.bottom, b.bottom) - maxOf(a.top, b.top)
+                assertTrue("Schritt $step: '${l[i].s}' über '${l[j].s}'", w <= 0 || h <= 0 || w * h < 0.3f * minOf(a.width() * a.height(), b.width() * b.height()))
+            }
+            if (step == 7) assertTrue("alle da: ${l.map { it.s }}", l.size >= 12)
+            for (e in g.effects) e.ttl -= 0.05f; g.effects.removeAll { it.ttl <= 0f }
+        }
+    }
+}

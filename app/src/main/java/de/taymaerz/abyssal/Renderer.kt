@@ -1777,7 +1777,7 @@ class Renderer {
     /** Sprechblasen in voller Auflösung; weit herausgezoomt bleiben nur die Gefühlszeichen. */
     fun drawSpeech(c: Canvas, g: Game, tile: Float, camX: Float, camY: Float, ox: Float, oy: Float) {
         if (!Settings.chatter || tile < 40f) return
-        var left = 5
+        var left = 5; val taken = ArrayList<android.graphics.RectF>()
         fun bubble(x: Float, y: Float, line: String, hostile: Boolean, up: Boolean) {
             if (left <= 0) return
             val u = (tile / TP).coerceAtLeast(2f)
@@ -1791,7 +1791,10 @@ class Renderer {
             val tipX = x * tile - camX + ox; val tipY = (y - (if (up) 1.35f else 1.0f)) * tile - camY + oy
             if (tipX < -tile || tipY < -tile || tipX > c.width + tile || tipY > c.height + tile) return
             left--
-            val l = (tipX - bw / 2).coerceIn(2 * u, (c.width - bw - 2 * u).coerceAtLeast(2 * u)); val t = tipY - bh - 3 * u
+            val l = (tipX - bw / 2).coerceIn(2 * u, (c.width - bw - 2 * u).coerceAtLeast(2 * u)); var t = tipY - bh - 3 * u
+            // Reden mehrere auf einem Fleck, rückt die nächste Blase über die vorige.
+            repeat(5) { taken.firstOrNull { it.left < l + bw && it.right > l && it.top < t + bh + u && it.bottom + u > t }?.let { t = it.top - bh - 2 * u } }
+            taken += android.graphics.RectF(l, t, l + bw, t + bh)
             fill.color = Pal.OUTLINE
             c.drawRect(l + u, t, l + bw - u, t + bh, fill); c.drawRect(l, t + u, l + bw, t + bh - u, fill); c.drawRect(tipX - 2 * u, t + bh, tipX + 2 * u, t + bh + 2 * u, fill)
             fill.color = if (hostile) 0xFFF4D8C8.toInt() else 0xFFF6EED8.toInt()
@@ -3386,16 +3389,45 @@ class Renderer {
     }
 
     /** Schwebende Zahlen in voller Auflösung (Bildschirmkoordinaten). */
+    /** Platz eines schwebenden Texts: beim ersten Zeichnen gesucht und dann behalten, damit nichts springt. Maße in Kacheln. */
+    private class TextSpot(val dx: Float, val dy: Float, val w: Float, val h: Float, val size: Float)
+    private val textSpots = java.util.IdentityHashMap<Effect, TextSpot>()
+    private var spotScale = 1f
+
+    /** Schadenszahlen wachsen mit dem Treffer, Gewinne und Rufe haben ihre feste Größe. */
+    private fun textSize(s: String): Float { val n = s.toIntOrNull(); return if (n == null || s[0] == '+') (if (s[0] == '+') 0.42f else 0.38f) else (0.34f + n * 0.004f).coerceAtMost(0.62f) }
+    private fun rise(e: Effect) = (1f - e.ttl / e.maxTtl) * 0.6f
+
+    private fun spotFor(e: Effect, tile: Float): TextSpot = textSpots.getOrPut(e) {
+        val size = textSize(e.text) * Pal.textScale; sharpText.textSize = tile * size
+        val w = sharpText.measureText(e.text) / tile + 0.08f; val h = size * 0.86f
+        fun free(dx: Float, dy: Float) = textSpots.none { (o, s) ->
+            abs(o.x + s.dx - e.x - dx) < (s.w + w) / 2 && abs(o.y - rise(o) + s.dy - s.h / 2 - (e.y - rise(e) + dy - h / 2)) < (s.h + h) / 2 }
+        var spot: TextSpot? = null
+        // Zahlen weichen erst zur Seite aus, Rufe nach oben; jede Reihe höher ist weiter weg vom Geschehen.
+        val step = if (w < 1f) w else 0f
+        search@ for (row in 0..7) for (side in if (step > 0f) floatArrayOf(0f, step, -step) else floatArrayOf(0f)) if (free(side, -row * h)) { spot = TextSpot(side, -row * h, w, h, size); break@search }
+        spot ?: TextSpot(0f, -8 * h, w, h, size)
+    }
+
     fun drawTexts(c: Canvas, g: Game, tile: Float, camX: Float, camY: Float, ox: Float, oy: Float) {
         val px = tile / TP
+        // Neue Schriftgröße: alle Plätze neu suchen. Verklungenes gibt seinen Platz frei.
+        if (spotScale != Pal.textScale) { textSpots.clear(); spotScale = Pal.textScale }
+        if (textSpots.isNotEmpty()) { val alive = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Effect, Boolean>()); alive.addAll(g.effects); textSpots.keys.retainAll(alive) }
+        sharpText.typeface = Pal.SANS_BOLD
         for (e in g.effects) {
-            if (e.kind != EffectKind.TEXT) continue
-            val k = 1f - e.ttl / e.maxTtl
-            val a = (255 * (e.ttl / e.maxTtl)).toInt().coerceIn(0, 255)
-            // Auf das Kunstpixelraster gerundet, damit die Zahlen mit der Welt „einrasten“
-            val sx = floor((e.x * tile - camX) / px) * px + ox; val sy = floor(((e.y - k * 0.6f) * tile - camY) / px) * px + oy
-            sharpText.typeface = Pal.SANS_BOLD
-            sharpText.textSize = tile * (if (e.text.startsWith("+")) 0.42f else 0.38f) * Pal.textScale
+            if (e.kind != EffectKind.TEXT || e.text.isEmpty()) continue
+            val s = spotFor(e, tile); val left = e.ttl / e.maxTtl
+            // Bis zur Hälfte voll sichtbar, dann verblassen
+            val a = (510 * left).toInt().coerceIn(0, 255)
+            val half = s.w * tile / 2; val cx = (e.x + s.dx) * tile - camX; val cy = (e.y + s.dy - rise(e)) * tile - camY
+            if (cx < -tile || cx > c.width + tile || cy < -tile || cy > c.height + tile) continue
+            // Auf das Kunstpixelraster gerundet, damit die Zahlen mit der Welt „einrasten“; lange Rufe am Rand rücken ins Bild
+            val sx = floor((if (half * 2 < c.width) cx.coerceIn(half, c.width - half) else c.width / 2f) / px) * px + ox; val sy = floor(cy / px) * px + oy
+            // Treffer springen kurz auf
+            sharpText.textSize = tile * s.size * (if (s.w < 1f) 1f + 0.35f * ((left - 0.88f) / 0.12f).coerceIn(0f, 1f) else 1f)
+            if (sharpText.textSize * s.w / s.size > c.width) sharpText.textSize = c.width * s.size / s.w
             sharpText.style = Paint.Style.STROKE; sharpText.strokeWidth = px * 1.6f; sharpText.color = withAlpha(Pal.OUTLINE, a)
             c.drawText(e.text, sx, sy, sharpText)
             sharpText.style = Paint.Style.FILL; sharpText.color = withAlpha(e.color, a)

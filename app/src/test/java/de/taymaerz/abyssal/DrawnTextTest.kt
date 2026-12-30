@@ -22,7 +22,7 @@ import org.robolectric.shadows.ShadowLooper
 @Config(sdk = [35], qualifiers = "w360dp-h740dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DrawnTextTest {
-    private class Reader(bmp: Bitmap) : Canvas(bmp) {
+    class Reader(bmp: Bitmap) : Canvas(bmp) {
         class Line(val s: String, val r: RectF)
         val lines = ArrayList<Line>(); val covered = ArrayList<String>(); private val m = android.graphics.Matrix()
         private fun note(s: String, x: Float, y: Float, p: Paint) {
