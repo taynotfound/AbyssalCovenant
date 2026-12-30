@@ -21,6 +21,8 @@ import de.taymaerz.abyssal.core.RoomType
 import de.taymaerz.abyssal.core.Spell
 import de.taymaerz.abyssal.core.castSpell
 import de.taymaerz.abyssal.core.markNiche
+import de.taymaerz.abyssal.core.grand
+import de.taymaerz.abyssal.core.springGrand
 import de.taymaerz.abyssal.core.wallPart
 import de.taymaerz.abyssal.core.TrapType
 import kotlin.math.abs
@@ -496,6 +498,14 @@ class GameView(context: Context, private val host: Host) : View(context) {
 
     private fun handTap(wx: Float, wy: Float, tx: Int, ty: Int) {
         val g = host.game
+        // Scharfe Großfalle, Feind im Haus: Ein Tipp löst sie aus, egal wer gerade daneben steht.
+        if (g.heroes.isNotEmpty() && g.inside(tx, ty)) g.idx(tx, ty).let { i ->
+            if (g.own(tx, ty) && g.trap[i] >= 0 && g.trapUses[i] > 0 && TrapType.entries[g.trap[i]].grand != null) {
+                val e = g.springGrand(i)
+                if (e != null) error(e) else { Coop.send(Coop.grand(tx, ty)); buzz(HapticFeedbackConstants.LONG_PRESS); Sfx.play(Sfx.S.BUILD) }
+                return
+            }
+        }
         if (g.trinketTraderHere && g.trinketTraderSpot().let { (x, y) -> g.dist(x, y, wx, wy) < 0.75f }) { host.openTrinkets(); return }
         // Du steuerst den Helden: Jeder Tipp auf die Karte ist ein Befehl an ihn.
         if (!Coop.guest && !g.herald.auto && g.champion != null) {
@@ -545,6 +555,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
             }
             g.building[i] >= 0 -> BuildingType.entries[g.building[i]].let { if ((it.engine != null || it.trampled) && host.openEngine(i)) return; if (!host.openBuilding(it)) host.toast("${it.label}: ${it.info}") }
             g.tiles[i] == de.taymaerz.abyssal.core.Tile.NISCHE -> host.openEngine(i)
+            g.trap[i] >= 0 && TrapType.entries[g.trap[i]].grand != null -> g.springGrand(i)?.let { host.toast(it) }
             g.trap[i] >= 0 -> host.toast(TrapType.entries[g.trap[i]].let { tr("${it.label}: ${it.info} · Ladungen ${g.trapUses[i]}", "${it.label}: ${it.info} · Charges ${g.trapUses[i]}") })
             g.tiles[i] == de.taymaerz.abyssal.core.Tile.HEART -> host.toast(tr("Der Herzstein: ${g.heartHp.toInt()} Leben. Fällt er, ist alles verloren. Basis: ${g.baseLives} Aufbauten übrig, Integrität ${g.baseIntegrity.toInt()} %.", "The Heartstone: ${g.heartHp.toInt()} health. If it falls, all is lost. Base: ${g.baseLives} rebuilds left, integrity ${g.baseIntegrity.toInt()} %."))
             g.tiles[i] == de.taymaerz.abyssal.core.Tile.TREPPE -> host.toast(tr("Die Treppe. Hier steigen die Wellen herauf. Sie ist unzerstörbar.", "The stairs. The waves climb up here. They are indestructible."))

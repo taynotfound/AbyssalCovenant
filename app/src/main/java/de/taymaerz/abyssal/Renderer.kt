@@ -12,6 +12,11 @@ import android.graphics.Rect
 import android.graphics.RectF
 import de.taymaerz.abyssal.core.wallPart
 import de.taymaerz.abyssal.core.afloat
+import de.taymaerz.abyssal.core.grand
+import de.taymaerz.abyssal.core.grandStage
+import de.taymaerz.abyssal.core.GrandKind
+import de.taymaerz.abyssal.core.GrandRun
+import de.taymaerz.abyssal.core.GrandTraps
 import de.taymaerz.abyssal.core.ferrySeats
 import de.taymaerz.abyssal.core.WallPart
 import de.taymaerz.abyssal.core.wallStyle
@@ -907,7 +912,7 @@ class Renderer {
     // =====================================================================
 
     /** Eine Falle als Vorschau im Baumenü, auf Feld (0, 0). */
-    fun drawTrapPreview(c: Canvas, t: TrapType, time: Float) = drawTrap(c, 0, 0, t, false, time)
+    fun drawTrapPreview(c: Canvas, t: TrapType, time: Float) = if (t.grand != null) drawGrand(c, 0, 0, t, GrandTraps.STAGES, t.faction!!.wallStyle, time) else drawTrap(c, 0, 0, t, false, time)
 
     private fun drawTrap(c: Canvas, x: Int, y: Int, t: TrapType, broken: Boolean, time: Float) {
         val i = y * Game.TW + x
@@ -922,6 +927,7 @@ class Renderer {
             TrapEffect.SNARE -> sin(time * 3f + i) > 0.5f
             TrapEffect.PITCH -> sin(time * 2f + i) > 0.4f
             TrapEffect.FROST -> sin(time * 2.5f + i) > 0.5f
+            TrapEffect.GRAND -> false
         }
         val own = "t_" + t.name.lowercase()
         // Jede Fraktionsfalle hat ihr eigenes Bild; die allgemeinen nutzen eines von sechs Bildern je Wirkung.
@@ -934,12 +940,110 @@ class Renderer {
             TrapEffect.SNARE -> if (active) "ketten#cool" else "ketten"
             TrapEffect.PITCH -> if (active) "nebel#cool" else "nebel"
             TrapEffect.FROST -> if (active) "funken#cool" else "nebel#cool"
+            TrapEffect.GRAND -> "spiess2"
         }
         blit(c, Sprites.get(name), x.toFloat(), y.toFloat(), paint = if (broken) dimPaint else bmpPaint)
         if (broken) {
             val red = Pal.DANGER; val k = Sprites.PALETTE['k']!!
             for (n in 4..11) { dot(c, x.toFloat(), y.toFloat(), n, n + 1, k); dot(c, x.toFloat(), y.toFloat(), 15 - n, n + 1, k) }
             for (n in 4..11) { dot(c, x.toFloat(), y.toFloat(), n, n, red); dot(c, x.toFloat(), y.toFloat(), 15 - n, n, red) }
+        }
+    }
+
+    /**
+     * Großfalle in Ruhe: Rahmen im Baustil der Fraktion, darin das Leitbild. Im Aufbau wächst sie über drei Stufen:
+     * Baustelle, Gerüst, fast fertig.
+     */
+    private fun drawGrand(c: Canvas, x: Int, y: Int, t: TrapType, stage: Int, st: de.taymaerz.abyssal.core.WallStyle, time: Float) {
+        val ox = x.toFloat(); val oy = y.toFloat(); val k = Sprites.PALETTE['k']!!
+        fun px(dx: Int, dy: Int, w: Int, h: Int, col: Int) = dot(c, ox, oy, dx, dy, col, w, h)
+        val name = "t_" + t.name.lowercase()
+        // Grundplatte
+        px(-1, 13, 18, 4, k); px(0, 14, 16, 2, st.dark); for (n in 0..3) px(n * 4, 14, 3, 1, st.color)
+        if (stage <= 0) { // Baustelle: Bretter und Schutt
+            px(2, 10, 9, 2, st.color); px(4, 8, 8, 2, st.dark); px(11, 11, 3, 2, st.accent); return
+        }
+        val full = stage >= GrandTraps.STAGES
+        when (t.grand!!.kind) {
+            GrandKind.STURZ, GrandKind.PENDEL -> { // Galgen
+                px(-1, -5, 3, 20, k); px(0, -4, 1, 18, st.color); px(14, -5, 3, 20, k); px(15, -4, 1, 18, st.color)
+                if (stage >= 2) { px(-1, -7, 18, 3, k); px(0, -6, 16, 1, st.accent) }
+            }
+            GrandKind.ROLLE -> { px(-1, 8, 3, 7, k); px(0, 9, 1, 5, st.color); px(14, 8, 3, 7, k); px(15, 9, 1, 5, st.color) }
+            else -> { px(-1, 10, 3, 5, k); px(0, 11, 1, 3, st.accent); px(14, 10, 3, 5, k); px(15, 11, 1, 3, st.accent) }
+        }
+        if (stage == 1) { px(4, 9, 8, 1, st.color); px(5, 11, 6, 1, st.dark); return }
+        val up = if (t.grand!!.kind == GrandKind.STURZ) -2 else if (t.grand!!.kind == GrandKind.PENDEL) -1 else -1
+        // Fertig wippt sie ungeduldig; unfertig steht sie blass im Gerüst.
+        val bob = if (full && sin(time * 2.6f + x * 1.7f + y) > 0.6f) 1 else 0
+        blit(c, Sprites.get(name), ox, oy + (up - bob) * P, paint = if (full) bmpPaint else dimPaint)
+        if (!full) { px(1, 3, 1, 11, st.accent); px(14, 3, 1, 11, st.accent); px(1, 8, 14, 1, st.accent) }
+    }
+
+    /** Eine Großfalle in Bewegung. */
+    private fun drawGrandRun(c: Canvas, r: GrandRun) {
+        val bmp = Sprites.get("t_" + r.type.name.lowercase())
+        val col = r.plan.damage.color
+        fun at(x: Float, y: Float, s: Float, turn: Int = 0, alpha: Int = 255) {
+            c.save()
+            if (turn != 0) c.rotate(turn * 90f, x, y)
+            blit(c, bmp, x - 0.5f * s, y - 0.5f * s, s, alpha = alpha)
+            c.restore()
+        }
+        when (r.plan.kind) {
+            GrandKind.ROLLE -> {
+                shadow(c, r.x, r.y + 0.55f, 0.8f)
+                for (n in 1..3) { fill.color = col; fill.alpha = 150 - n * 40; val d = n * 0.45f; c.drawRect(r.x - r.dx * d - 2 * P, r.y - r.dy * d + 0.4f - (n % 2) * 3 * P, r.x - r.dx * d + 2 * P, r.y - r.dy * d + 0.4f + 2 * P, fill); fill.alpha = 255 }
+                // Hüpft über die Fugen
+                at(r.x, r.y - kotlin.math.abs(sin(r.t * 9f)) * 0.15f, 1.75f, (r.t * 7f).toInt() * (if (r.dx < 0) -1 else 1))
+            }
+            GrandKind.PENDEL -> {
+                val a = sin(r.t * PI.toFloat() / 0.75f) * 1.15f
+                val hx = r.x0; val hy = r.y0 - 1.7f; val bx = hx + sin(a) * 2f; val by = hy + kotlin.math.cos(a) * 1.75f
+                fill.color = Sprites.PALETTE['k']!!
+                for (n in 0..14) { val f = n / 14f; val lx = snap(hx + (bx - hx) * f); val ly = snap(hy + (by - hy) * f); c.drawRect(lx - P, ly - P, lx + P, ly + P, fill) }
+                shadow(c, bx, r.y0 + 0.5f, 0.7f); at(bx, by, 1.6f)
+            }
+            GrandKind.STURZ -> {
+                val f = (r.t / 0.45f).coerceAtMost(1f)
+                shadow(c, r.x, r.y + 0.5f, 0.3f + f * 0.9f)
+                at(r.x, r.y - 0.4f - (1f - f * f) * 4f + (if (r.t in 0.45f..0.6f) 0.1f else 0f), 2.4f, alpha = if (r.t > 1.3f) ((1.6f - r.t) / 0.3f * 255).toInt().coerceIn(0, 255) else 255)
+            }
+            GrandKind.AUSBRUCH -> {
+                at(r.x, r.y - 0.35f - kotlin.math.abs(sin(r.t * 6f)) * 0.2f, 1.7f)
+                for (n in 0..13) {
+                    val u = (r.t * 1.3f + n * 0.157f) % 1f; val ang = n * 2.4f; val d = u * 2.1f
+                    val sx = snap(r.x + kotlin.math.cos(ang) * d); val sy = snap(r.y + sin(ang) * d * 0.7f - sin(u * PI.toFloat()) * 1.5f)
+                    fill.color = if (n % 3 == 0) Color.WHITE else if (n % 3 == 1) col else scale(col, 0.7f)
+                    val z = (if (n % 2 == 0) 3 else 2) * P; c.drawRect(sx, sy, sx + z, sy + z, fill)
+                }
+            }
+            GrandKind.MEUTE -> for (n in 0..6) {
+                val ang = r.t * (1.6f + n * 0.13f) + n * 0.9f; val d = (r.t * 2f).coerceAtMost(1f) * (1.4f + (n % 3) * 1.1f)
+                val hop = kotlin.math.abs(sin(r.t * 11f + n)) * 0.22f
+                val mx = r.x + kotlin.math.cos(ang) * d; val my = r.y + sin(ang) * d * 0.75f
+                shadow(c, mx, my + 0.3f, 0.35f); at(mx, my - hop, 0.9f)
+            }
+            GrandKind.FLUT -> {
+                at(r.x, r.y - 0.5f - (if (r.t < 0.25f) r.t * 3f else 0.75f * (1f - ((r.t - 0.25f) / 0.6f).coerceAtMost(1f))), 2f)
+                val u = (r.t / 0.7f).coerceAtMost(1f) * 3f
+                for (n in 0..23) { val ang = n * 0.2618f; val sx = snap(r.x + kotlin.math.cos(ang) * u); val sy = snap(r.y + sin(ang) * u * 0.8f)
+                    fill.color = if (n % 2 == 0) col else Color.WHITE; fill.alpha = ((1f - r.t / 1.4f) * 255).toInt().coerceIn(0, 255); c.drawRect(sx - 2 * P, sy - 2 * P, sx + 2 * P, sy + 2 * P, fill); fill.alpha = 255 }
+            }
+            GrandKind.KOEDER -> {
+                val snap = r.t >= 2f
+                if (!snap) for (n in 0..11) { // Funken strömen zum Köder
+                    val u = 1f - (r.t * 0.8f + n * 0.083f) % 1f; val ang = n * 0.5236f + r.t; val sx = snap(r.x + kotlin.math.cos(ang) * u * 3.2f); val sy = snap(r.y + sin(ang) * u * 2.6f)
+                    fill.color = if (n % 2 == 0) Pal.GOLD else col; c.drawRect(sx, sy, sx + 2 * P, sy + 2 * P, fill)
+                }
+                at(r.x, r.y - 0.2f, if (snap) 2.3f else 1.2f + (if (sin(r.t * 10f) > 0f) 0.1f else 0f))
+                if (snap) { // Zähne
+                    val open = ((r.t - 2f) / 0.2f).coerceAtMost(1f); val k = Sprites.PALETTE['k']!!
+                    for (n in -4..4) { val tx = snap(r.x + n * 0.25f); val gap = 1.3f - open * 0.85f
+                        fill.color = k; c.drawRect(tx - 2 * P, r.y - gap - 5 * P, tx + 2 * P, r.y - gap + P, fill); c.drawRect(tx - 2 * P, r.y + gap - P, tx + 2 * P, r.y + gap + 5 * P, fill)
+                        fill.color = 0xFFE8E4D8.toInt(); c.drawRect(tx - P, r.y - gap - 4 * P, tx + P, r.y - gap, fill); c.drawRect(tx - P, r.y + gap, tx + P, r.y + gap + 4 * P, fill) }
+                }
+            }
         }
     }
 
@@ -1358,7 +1462,10 @@ class Renderer {
         drawGate(c, g)
         for (y in ty0..ty1) for (x in tx0..tx1) {
             val i = g.idx(x, y)
-            if (g.trap[i] >= 0) drawTrap(c, x, y, TrapType.entries[g.trap[i]], g.trapUses[i] <= 0, time)
+            if (g.trap[i] >= 0) TrapType.entries[g.trap[i]].let { t ->
+                if (t.grand == null) drawTrap(c, x, y, t, g.trapUses[i] <= 0, time)
+                else if (g.grandRuns.none { it.x0.toInt() == x && it.y0.toInt() == y }) drawGrand(c, x, y, t, g.grandStage(i), t.faction!!.wallStyle, time)
+            }
             if (g.tiles[i] == Tile.NISCHE) g.wallPart(i)?.let { drawNichePart(c, x, y, it, time) }
         }
         for (y in ty0..ty1) for (x in tx0..tx1) {
@@ -1443,6 +1550,7 @@ class Renderer {
         for (d in g.drops) if (g.visible(d.x.toInt(), d.y.toInt())) drawables += d.y to { drawDrop(c, d, time) }
         if (g.trinketTraderHere) g.trinketTraderSpot().let { (x, y) -> drawables += y to { drawTrader(c, x, y, time) } }
         for (cp in corpses) drawables += cp.y to { drawCorpse(c, cp) }
+        for (r in g.grandRuns) drawables += (r.y + 0.3f) to { drawGrandRun(c, r) }
         drawables.sortBy { it.first }
         drawables.forEach { it.second() }
         bmpPaint.colorFilter = null

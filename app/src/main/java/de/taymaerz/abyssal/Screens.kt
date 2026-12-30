@@ -104,6 +104,8 @@ import de.taymaerz.abyssal.core.wallPart
 import de.taymaerz.abyssal.core.wallPartCost
 import de.taymaerz.abyssal.core.isMoat
 import de.taymaerz.abyssal.core.isNiche
+import de.taymaerz.abyssal.core.grand
+import de.taymaerz.abyssal.core.grandCount
 import de.taymaerz.abyssal.core.partFits
 import de.taymaerz.abyssal.core.orderFill
 import de.taymaerz.abyssal.core.orderFillRun
@@ -584,11 +586,12 @@ class Screens(private val a: MainActivity) {
     }
 
     private fun trapGroup(t: TrapType) = when {
-        t.water -> 4
-        t.legend -> 2
-        t.castle -> 1
+        t.water -> 5
+        t.legend -> 3
+        t.castle -> 2
+        t.grand != null && t.faction == g.faction -> 1
         t.faction == null || t.faction == g.faction -> 0
-        else -> 3
+        else -> 4
     }
 
     private fun buildTraps(s: Sheet) {
@@ -601,14 +604,22 @@ class Screens(private val a: MainActivity) {
             if (trapGroup(t) != group) {
                 group = trapGroup(t)
                 when (group) {
-                    1 -> s.section(tr("Burgfallen", "Castle Traps"))
-                    2 -> s.section(tr("Sagenfallen", "Legendary Traps"))
-                    4 -> { s.section(tr("Wasserfallen", "Water Traps")); s.para(tr("Liegen im tiefen Wasser und greifen nach Helden am Ufer oder auf Brücken. Jeden Morgen sind sie wieder scharf.", "Lie in deep water and reach for heroes on the shore or on bridges. Every morning they are armed again."), Pal.DIM, 12f) }
+                    1 -> {
+                        s.section(tr("Großfalle", "Grand Trap"))
+                        s.para(tr("Wichtel mit Werkstatt bauen sie in drei Schritten auf, auch nach jedem Auslösen neu. Tippe sie an, wenn Helden darin stehen. Eine feindliche Heilerin in der Nähe entschärft sie in ${de.taymaerz.abyssal.core.GrandTraps.SPOT_SECONDS.toInt()} Sekunden. Höchstens ${de.taymaerz.abyssal.core.GrandTraps.MAX}, jetzt ${g.grandCount()}.",
+                            "Imps with a workshop assemble it in three steps, again after every use. Tap it when heroes stand inside. An enemy healer nearby disarms it in ${de.taymaerz.abyssal.core.GrandTraps.SPOT_SECONDS.toInt()} seconds. At most ${de.taymaerz.abyssal.core.GrandTraps.MAX}, now ${g.grandCount()}."), Pal.DIM, 12f)
+                        s.add(Ui.card(a, iconPreview(Icon.TRAP, null, if (g.grandAuto) Pal.GOOD else Pal.MUTED), tr("Von selbst auslösen", "Spring by themselves"),
+                            tr("Ab drei Helden in der Falle, wenn alle verbliebenen darin stehen, oder unter einem Anführer.", "From three heroes inside, when all that remain stand in it, or under a leader."),
+                            state = stateChip(if (g.grandAuto) tr("an", "on") else tr("aus", "off"), if (g.grandAuto) Pal.GOOD else Pal.MUTED, fill = g.grandAuto)) { g.grandAuto = !g.grandAuto; refresh() })
+                    }
+                    2 -> s.section(tr("Burgfallen", "Castle Traps"))
+                    3 -> s.section(tr("Sagenfallen", "Legendary Traps"))
+                    5 -> { s.section(tr("Wasserfallen", "Water Traps")); s.para(tr("Liegen im tiefen Wasser und greifen nach Helden am Ufer oder auf Brücken. Jeden Morgen sind sie wieder scharf.", "Lie in deep water and reach for heroes on the shore or on bridges. Every morning they are armed again."), Pal.DIM, 12f) }
                 }
             }
             foreignHeader(s, t.faction)
             val locked = !g.has(t.requires) || !workshop
-            s.add(Ui.card(a, trapPreview(t), t.label, tr("${t.info} · ${t.uses} Ladungen", "${t.info} · ${t.uses} charges") + if (!g.has(t.requires)) tr("\nBraucht Forschung: ${t.requires.label}.", "\nNeeds research: ${t.requires.label}.") else "",
+            s.add(Ui.card(a, trapPreview(t), t.label, (t.grand?.let { p -> "${t.info}.\n${p.kind.label} (${p.damage.label}): ${p.kind.info}." } ?: tr("${t.info} · ${t.uses} Ladungen", "${t.info} · ${t.uses} charges")) + if (!g.has(t.requires)) tr("\nBraucht Forschung: ${t.requires.label}.", "\nNeeds research: ${t.requires.label}.") else "",
                 costs(basalt = t.basalt), enabled = !locked, highlighted = g.objectiveIndex == 11 && !locked) {
                 if (locked) a.toast(if (!workshop) tr("Baue zuerst eine Werkstatt ($MIN_ROOM_TILES Felder).", "Build a workshop first ($MIN_ROOM_TILES tiles).") else tr("Erst erforschen: ${t.requires.label}.", "Research first: ${t.requires.label}."))
                 else pick(Mode.Trap(t), if (t.water) tr("Tippe auf tiefes Wasser nahe dem Weg der Helden.", "Tap deep water near the heroes' path.") else tr("Tippe auf ein freies Gangfeld im Weg der Helden.", "Tap a free corridor tile in the heroes' path."))

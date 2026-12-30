@@ -38,7 +38,7 @@ object SaveGame {
         o.put("trap", JSONArray(g.trap.toList()))
         o.put("trapUses", JSONArray(g.trapUses.toList()))
         o.put("engineLevel", g.engineLevel.joinToString("") { it.toString() })
-        o.put("wallParts", g.wallParts.joinToString("") { it.toString(36) }); o.put("autoMan", g.autoMan)
+        o.put("wallParts", g.wallParts.joinToString("") { it.toString(36) }); o.put("autoMan", g.autoMan); o.put("grandAuto", g.grandAuto)
         o.put("digMark", g.digMark.joinToString("") { if (it) "1" else "0" })
         fun marks(key: String, b: BooleanArray) { if (b.any { it }) o.put(key, b.joinToString("") { if (it) "1" else "0" }) }
         marks("nicheMark", g.nicheMark); marks("fillMark", g.fillMark)
@@ -205,7 +205,7 @@ object SaveGame {
         if (lv.length == ow * oh) for (oi in lv.indices) { val i = target(oi); if (i >= 0) g.engineLevel[i] = lv[oi].digitToInt() }
         val wp = o.optString("wallParts", "")
         if (wp.length == ow * oh) for (oi in wp.indices) { val i = target(oi); if (i >= 0) g.wallParts[i] = wp[oi].digitToInt(36) }
-        g.autoMan = o.optBoolean("autoMan", true)
+        g.autoMan = o.optBoolean("autoMan", true); g.grandAuto = o.optBoolean("grandAuto", true)
         // Das Tor liegt, wo es im Stand liegt (ältere Stände: Mitte oben).
         (g.ox until g.ox + Game.TW).firstOrNull { g.tiles[g.idx(it, g.gateY)] == Tile.GATE }?.let { g.gateX = it }
         g.layoutSeed = o.optLong("layoutSeed", g.layoutSeed)

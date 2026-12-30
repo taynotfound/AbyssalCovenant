@@ -119,6 +119,11 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     val digMark = BooleanArray(W * H)
     /** Markierte Felder, die nur zu einem Drittel ausgehöhlt werden (immer zusammen mit [digMark]). */
     val nicheMark = BooleanArray(W * H)
+    /** Laufende Großfallen, wie weit Heilerinnen beim Entschärfen sind, und ob sie von selbst auslösen. */
+    val grandRuns = ArrayList<GrandRun>()
+    internal val grandSniff = HashMap<Int, Float>()
+    internal var grandTimer = 0f
+    var grandAuto = true
     /** Grabenfelder, die der eigene Schütttrupp auffüllen soll, und wer gerade schaufelt. */
     val fillMark = BooleanArray(W * H)
     internal val fillCrew = HashMap<Int, Int>()
@@ -1235,10 +1240,11 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (!roomWorks(RoomType.WERKSTATT)) return tr("Braucht eine Werkstatt (mind. $MIN_ROOM_TILES Felder).", "Needs a workshop (at least $MIN_ROOM_TILES tiles).")
         if (type.water) { if (tiles[i] != Tile.WASSER || trap[i] >= 0) return tr("Diese Falle gehört in tiefes Wasser.", "This trap belongs in deep water.") }
         else if (tiles[i] != Tile.FLOOR || room[i] >= 0 || building[i] >= 0 || trap[i] >= 0) return tr("Braucht ein freies Gangfeld.", "Needs a free corridor tile.")
+        if (type.grand != null && grandCount() >= GrandTraps.MAX) return tr("Mehr als ${GrandTraps.MAX} Großfallen behalten selbst Wichtel nicht im Blick.", "Not even imps can keep track of more than ${GrandTraps.MAX} grand traps.")
         if (basalt < type.basalt) return tr("Nicht genug Basalt.", "Not enough basalt.")
         basalt -= type.basalt
         trap[i] = type.ordinal
-        trapUses[i] = type.uses
+        trapUses[i] = if (type.grand != null) 1 - GrandTraps.STAGES else type.uses
         mapVersion++
         trapEvents++
         return null
@@ -1844,6 +1850,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         updateHeroes(dt)
         updateTowers(dt)
         updateEngines(dt)
+        updateGrandTraps(dt)
         updateWells(dt)
     }
 
@@ -1922,7 +1929,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (basalt < Balance.REPAIR_COST) return false
         if (!roomWorks(RoomType.WERKSTATT)) return false
         basalt -= Balance.REPAIR_COST
-        if (trap[i] >= 0 && trapUses[i] <= 0) trapUses[i] = TrapType.entries[trap[i]].uses
+        if (trap[i] >= 0 && trapUses[i] <= 0) TrapType.entries[trap[i]].let { if (it.grand != null) trapUses[i]++ else trapUses[i] = it.uses }
         if (building[i] >= 0) {
             structureHp[i] = structureMax(i)
             log(tr("${BuildingType.entries[building[i]].label} ausgebessert.", "${BuildingType.entries[building[i]].label} repaired."))
@@ -3180,6 +3187,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     internal fun triggerTrap(h: Hero, i: Int) {
         if (trap[i] < 0 || trapUses[i] <= 0) return
         val t = TrapType.entries[trap[i]]
+        if (t.grand != null) return
         trapUses[i]--
         if (trapUses[i] <= 0) mapVersion++
         effects += Effect(EffectKind.SPELL, i % W + 0.5f, i / W + 0.5f, 0f, 0f, 0xFFFFA040.toInt(), 0.4f, 0.7f)
@@ -3201,6 +3209,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                     damageHero(h, 12f * m, DamageType.FEUER, null)
                 } else damageHero(h, 2f * m, DamageType.HIEB, null)
             }
+            TrapEffect.GRAND -> {}
             TrapEffect.FROST -> { h.stun = max(h.stun, 1f); h.slow = max(h.slow, 4f); damageHero(h, 8f * m, DamageType.FROST, null) }
         } }
     }
@@ -3214,7 +3223,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         return false
     }
 
-    private val trapMult: Float get() = (if (hasBoon(Boon.DORNEN)) 1.5f else 1f) * (1f + mods.trap)
+    internal val trapMult: Float get() = (if (hasBoon(Boon.DORNEN)) 1.5f else 1f) * (1f + mods.trap)
 
     private var towerTimer = 0f
     private fun updateTowers(dt: Float) {

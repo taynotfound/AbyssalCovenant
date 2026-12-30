@@ -410,7 +410,9 @@ val Body.goldValue: Int get() = when (tier) { 1 -> 40; 2 -> 100; 3 -> 220; else 
  * Die Wirkung einer Falle. Alle Fraktions-Fallen nutzen eine der ersten sechs Wirkungen;
  * PITCH (Pechgraben: brennt neben Feuerkorb oder Feuerbecken) und FROST gehören zu den Burg- und Sagenfallen.
  */
-enum class TrapEffect { SPIKES, SPARK, MIST, CHAIN, BURN, SNARE, PITCH, FROST }
+enum class TrapEffect { SPIKES, SPARK, MIST, CHAIN, BURN, SNARE, PITCH, FROST,
+    /** Großfalle: eigener Ablauf, löst nicht beim Betreten aus. */
+    GRAND }
 
 enum class TrapType(
     private val labelRaw: String, val icon: String, val basalt: Int, val uses: Int, val requires: Tech,
@@ -466,7 +468,38 @@ enum class TrapType(
     LEINENGEWIRR("Leinengewirr|Leash Tangle", "🐕", 28, 4, Tech.NEBELKUNDE, "Fünf Dackel, eine Leine: 2 s Stun, keine Heilung|Five dachshunds, one leash: 2 s stun, no healing", TrapEffect.SNARE, Faction.PFOTENREICH),
     KRAKENARM("Krakenarm|Kraken Arm", "🐙", 32, 4, Tech.NEBELKUNDE, "Packt Helden am Ufer und hält sie 2 s fest, 5 Schaden, keine Heilung|Grabs heroes on the shore and holds them 2 s, 5 damage, no healing", TrapEffect.SNARE, null, 1.25f),
     ZITTERAAL("Zitteraalbecken|Electric Eel Pool", "⚡", 28, 5, Tech.FALLENBAU, "Schlägt ans Ufer über: 12 Schaden, verlangsamt|Arcs to the shore: 12 damage, slows", TrapEffect.SPARK, null, 1.5f),
-    STRUDEL("Sirenenstrudel|Siren Whirlpool", "🌀", 34, 3, Tech.NEBELKUNDE, "Gesang aus der Tiefe: Helden irren 4 s umher|Song from the deep: heroes wander lost for 4 s", TrapEffect.MIST);
+    STRUDEL("Sirenenstrudel|Siren Whirlpool", "🌀", 34, 3, Tech.NEBELKUNDE, "Gesang aus der Tiefe: Helden irren 4 s umher|Song from the deep: heroes wander lost for 4 s", TrapEffect.MIST),
+
+    // ---------- Großfallen: je Fraktion eine (siehe [GrandTraps]) ----------
+    RIESENBOVIST("Riesenbovist|Giant Puffball", "🍄", 55, 1, Tech.NEBELKUNDE, "Rollt los, platzt und stinkt|Rolls off, bursts and stinks", TrapEffect.GRAND, Faction.BUND),
+    SCHLACKENSCHLUND("Schlackenschlund|Slag Maw", "🌋", 55, 1, Tech.NEBELKUNDE, "Der Boden rülpst flüssige Schlacke|The floor belches molten slag", TrapEffect.GRAND, Faction.ASCHE),
+    FLUESTERSARG("Flüsternder Sarg|Whispering Coffin", "⚰", 55, 1, Tech.NEBELKUNDE, "Er kennt deinen Namen. Und er hat noch Platz|It knows your name. And it has room", TrapEffect.GRAND, Faction.GRAB),
+    SCHAEDELWALZE("Schädelwalze|Skull Roller", "💀", 55, 1, Tech.NEBELKUNDE, "Ein Riese verlor den Kopf, ihr verliert die Form|A giant lost its head, you lose your shape", TrapEffect.GRAND, Faction.UNTOTE),
+    KLEINGEDRUCKTES("Das Kleingedruckte|The Fine Print", "📜", 55, 1, Tech.NEBELKUNDE, "Wer liest, hat schon unterschrieben|Whoever reads it has already signed", TrapEffect.GRAND, Faction.DAEMONEN),
+    DICKER_BROCKEN("Dicker Brocken|Big Lump", "🪨", 55, 1, Tech.NEBELKUNDE, "Oben Stein, unten Held, dann nur noch Stein|Rock above, hero below, then just rock", TrapEffect.GRAND, Faction.ORKS),
+    GEWEIHTE_GLOCKE("Geweihte Glocke|Hallowed Bell", "🔔", 55, 1, Tech.NEBELKUNDE, "Wem die Stunde schlägt, dem schlägt sie auf den Kopf|For whom the bell falls", TrapEffect.GRAND, Faction.MENSCHEN),
+    PEITSCHENWEIDE("Peitschenweide|Whipping Willow", "🌳", 55, 1, Tech.NEBELKUNDE, "Sehr alter Baum, sehr kurze Geduld|Very old tree, very short patience", TrapEffect.GRAND, Faction.ELFEN),
+    SCHNEEBALL("Thorsteins Schneeball|Thorstein's Snowball", "⛄", 55, 1, Tech.NEBELKUNDE, "Fing klein an. Alle lachten. Niemand lacht mehr|Started small. Everyone laughed. Nobody laughs now", TrapEffect.GRAND, Faction.NORDEN),
+    TEMPELKOBRAS("Korb voller Kobras|Basket of Cobras", "🐍", 55, 1, Tech.NEBELKUNDE, "Der Flötist hat heute frei|The flute player has the day off", TrapEffect.GRAND, Faction.INDIEN),
+    BAMBUSSCHWINGE("Bambusschwinge|Bamboo Swing", "🎋", 55, 1, Tech.NEBELKUNDE, "Gespannter Bambus mit angespitzter Meinung|Bent bamboo with a pointed opinion", TrapEffect.GRAND, Faction.VIETNAM),
+    HUETTENTRITT("Hüttentritt|Hut Stomp", "🛖", 55, 1, Tech.NEBELKUNDE, "Die Hütte auf Hühnerbeinen setzt sich kurz hin|The hut on chicken legs sits down for a moment", TrapEffect.GRAND, Faction.SLAWEN),
+    DARUMAWALZE("Darumawalze|Daruma Roller", "🎎", 55, 1, Tech.NEBELKUNDE, "Siebenmal fallen, achtmal aufstehen – ihr nicht|Falls seven times, rises eight – you do not", TrapEffect.GRAND, Faction.JAPAN),
+    OFFENER_OFEN("Offener Backofen|Open Oven", "🔥", 55, 1, Tech.NEBELKUNDE, "Es riecht nach Lebkuchen. Gleich nach Held|Smells of gingerbread. Soon of hero", TrapEffect.GRAND, Faction.MAERCHEN),
+    GOLDTOPF("Topf voller Gold|Pot of Gold", "🍀", 55, 1, Tech.NEBELKUNDE, "Am Ende des Regenbogens steht das Kleeblatt mit dem Knüppel|At the end of the rainbow waits a grudge", TrapEffect.GRAND, Faction.IRLAND),
+    UNTERMIETER("Der Untermieter|The Subtenant", "🐙", 55, 1, Tech.NEBELKUNDE, "Er wohnte vor dem Stein hier und zahlt nie|It lived here before the stone and never pays", TrapEffect.GRAND, Faction.LOVECRAFT),
+    RIESENMAUSEFALLE("Riesenmausefalle|Giant Mousetrap", "🧀", 55, 1, Tech.NEBELKUNDE, "Der Käse ist echt. Das Holzbrett auch|The cheese is real. So is the board", TrapEffect.GRAND, Faction.GNOME),
+    HERRENLOSE_LORE("Herrenlose Lore|Runaway Minecart", "⛏", 55, 1, Tech.NEBELKUNDE, "Bremse bestellt, Lieferung nächste Woche|Brakes ordered, delivery next week", TrapEffect.GRAND, Faction.ZWERGE),
+    NESTLING("Schlafender Nestling|Sleeping Hatchling", "🐉", 55, 1, Tech.NEBELKUNDE, "Bitte nicht wecken. Zu spät|Please do not wake. Too late", TrapEffect.GRAND, Faction.DRACHEN),
+    STAMPEDE("Durchgehende Herde|Stampede", "🐗", 55, 1, Tech.NEBELKUNDE, "Die Verwandtschaft kommt zu Besuch, und zwar rennend|The relatives are visiting, at a run", TrapEffect.GRAND, Faction.TIERMENSCHEN),
+    WIRD_SCHON_HALTEN("Wird schon halten|It'll Hold", "⚡", 55, 1, Tech.NEBELKUNDE, "Hielt genau bis jetzt|Held exactly until now", TrapEffect.GRAND, Faction.GREMLINS),
+    DACHSCHMUCK("Lockerer Dachschmuck|Loose Roof Ornament", "🗿", 55, 1, Tech.NEBELKUNDE, "Er saß dort vierhundert Jahre. Jetzt sitzt er auf dir|Sat up there four hundred years. Now it sits on you", TrapEffect.GRAND, Faction.GARGOYLE),
+    FAUST_VON_UNTEN("Faust von unten|Fist from Below", "✊", 55, 1, Tech.NEBELKUNDE, "Der Boden grüßt per Handschlag|The floor says hello", TrapEffect.GRAND, Faction.GOLEMS),
+    RIESENEI("Das Riesenei|The Giant Egg", "🥚", 55, 1, Tech.NEBELKUNDE, "Mutter war nicht froh darüber|Mother was not happy about it", TrapEffect.GRAND, Faction.HUEHNER),
+    GROSSER_ABWURF("Großer Abwurf|The Great Drop", "🐦", 55, 1, Tech.NEBELKUNDE, "Dreihundert Tauben, ein gemeinsames Mittagessen|Three hundred pigeons, one shared lunch", TrapEffect.GRAND, Faction.TAUBEN),
+    BRIEF_VOM_EX("Brief vom Ex|Letter from the Ex", "💌", 55, 1, Tech.NEBELKUNDE, "Man weiß es besser und öffnet ihn trotzdem|You know better and open it anyway", TrapEffect.GRAND, Faction.LIEBESWESEN),
+    SONNENSTEIN("Rollender Sonnenstein|Rolling Sun Stone", "🌞", 55, 1, Tech.NEBELKUNDE, "Der Kalender sagt: Heute ist es so weit|The calendar says: today is the day", TrapEffect.GRAND, Faction.LATEINAMERIKA),
+    ANSTICH("O’zapft is|The Tapping", "🍺", 55, 1, Tech.NEBELKUNDE, "Zweitausend Liter, ein Schlag, keine Haltung mehr|Two thousand litres, one blow, no dignity left", TrapEffect.GRAND, Faction.BAYERN),
+    HOL_DAS_STOECKCHEN("Hol das Stöckchen!|Fetch!", "🦴", 55, 1, Tech.NEBELKUNDE, "Vierzig Hunde. Du hältst das Stöckchen|Forty dogs. You are holding the stick", TrapEffect.GRAND, Faction.PFOTENREICH);
     /** Burgfalle oder Sagenfalle (für alle Fraktionen). */
     val castle: Boolean get() = faction == null && !water && ordinal >= FALLGRUBE.ordinal
     /** Liegt im tiefen Wasser und greift nach Helden am Ufer; füllt sich jeden Morgen von selbst. */

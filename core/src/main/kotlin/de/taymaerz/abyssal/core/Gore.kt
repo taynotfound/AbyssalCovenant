@@ -71,6 +71,8 @@ enum class Fatality(private val labelRaw: String, private val lineRaw: String) {
             TrapEffect.PITCH -> BRATHUHN
             TrapEffect.BURN -> ASCHE
             TrapEffect.FROST -> EISWUERFEL
+            // Nur der Vorgabewert: Welche Sequenz es wird, entscheidet die Art der Großfalle.
+            TrapEffect.GRAND -> KEGELN
             TrapEffect.MIST -> null
         }
     }

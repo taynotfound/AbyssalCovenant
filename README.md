@@ -1135,6 +1135,47 @@ Einheiten nach `core/build/balance-points.md`.
 - **Heilkräutergarten:** Raum ab 9 Feldern, heilt im Umkreis von 3 Feldern 2 + 0,15 je Feld (höchstens 8) Leben je
   Sekunde; Verwundete genesen bis zu doppelt so schnell (27 Felder).
 
+## Großfallen
+
+Jede Fraktion hat eine eigene Großfalle (55 Basalt, Nebelkunde, Werkstatt, höchstens 4). Wichtel bauen sie in drei
+Schritten auf, auch nach jedem Auslösen. Sie löst ab drei Helden in Reichweite aus, unter einem Anführer, wenn alle
+verbliebenen Helden darin stehen, oder auf Tipp. Eine Priesterin im Umkreis von 2,5 Feldern entschärft sie in 4 s.
+
+| Fraktion | Großfalle | Art | Schaden |
+|---|---|---|---|
+| Der Bund der Tiefe | Riesenbovist | Walze | Gift |
+| Aschenzirkel | Schlackenschlund | Ausbruch | Feuer |
+| Die Stille | Flüsternder Sarg | Köder | Dunkel |
+| Die Untoten | Schädelwalze | Walze | Wucht |
+| Die Dämonen | Das Kleingedruckte | Köder | Feuer |
+| Die Orks | Dicker Brocken | Sturz | Wucht |
+| Die Menschen | Geweihte Glocke | Sturz | Heilig |
+| Die Elfen | Peitschenweide | Pendel | Hieb |
+| Nordische Fabelwesen | Thorsteins Schneeball | Walze | Frost |
+| Indische Fabelwesen | Korb voller Kobras | Meute | Gift |
+| Vietnamesische Fabelwesen | Bambusschwinge | Pendel | Stich |
+| Slavische Fabelwesen | Hüttentritt | Sturz | Wucht |
+| Japanische Fabelwesen | Darumawalze | Walze | Wucht |
+| Märchen | Offener Backofen | Köder | Feuer |
+| Irische Fabelwesen | Topf voller Gold | Köder | Blitz |
+| Lovecraft | Der Untermieter | Ausbruch | Dunkel |
+| Gnome | Riesenmausefalle | Köder | Wucht |
+| Zwerge | Herrenlose Lore | Walze | Wucht |
+| Drachen | Schlafender Nestling | Ausbruch | Feuer |
+| Tiermenschen | Durchgehende Herde | Meute | Wucht |
+| Gremlins | Wird schon halten | Ausbruch | Blitz |
+| Gargoyle | Lockerer Dachschmuck | Sturz | Stich |
+| Golems | Faust von unten | Wucht | Wucht |
+| Hühner | Das Riesenei | Walze | Wucht |
+| Tauben | Großer Abwurf | Ausbruch | Gift |
+| Liebeswesen | Brief vom Ex | Köder | Schall |
+| Lateinamerikanische Fabelwesen | Rollender Sonnenstein | Walze | Heilig |
+| Bayerische Fabelwesen | O’zapft is | Wucht | Wucht |
+| Das Pfotenreich | Hol das Stöckchen! | Meute | Hieb |
+
+Walze: rollt bis 8 Felder zum größten Pulk. Pendel: vier Schwünge. Sturz: Betäubung, in der Mitte voller Schaden.
+Ausbruch: 3 s Schaden am Boden. Meute: hetzt 5 s bis zu vier Helden. Wucht: schleudert fort. Köder: lockt 2 s, schnappt zu.
+
 ## Mauern, Anbauten und Belagerungsgerät
 
 - **Mauern besetzen sich selbst:** Ist ein Feind näher als 12 Felder, steigen Fernkämpfer und ein Drittel der Nahkämpfer

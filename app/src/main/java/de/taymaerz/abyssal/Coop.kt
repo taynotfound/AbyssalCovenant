@@ -9,6 +9,7 @@ import de.taymaerz.abyssal.core.SaveGame
 import de.taymaerz.abyssal.core.Spell
 import de.taymaerz.abyssal.core.castSpell
 import de.taymaerz.abyssal.core.markNiche
+import de.taymaerz.abyssal.core.springGrand
 import de.taymaerz.abyssal.core.TrapType
 import de.taymaerz.abyssal.core.tr
 import org.json.JSONObject
@@ -95,6 +96,7 @@ object Coop {
     fun room(x: Int, y: Int, type: RoomType?) = "room:$x,$y,${type?.name ?: "-"}"
     fun build(x: Int, y: Int, type: BuildingType) = "build:$x,$y,${type.name}"
     fun trap(x: Int, y: Int, type: TrapType) = "trap:$x,$y,${type.name}"
+    fun grand(x: Int, y: Int) = "grand:$x,$y"
     fun demolish(x: Int, y: Int) = "demo:$x,$y"
     fun cast(x: Float, y: Float, spell: Spell) = "cast:${f(x)},${f(y)},${spell.name}"
     fun prod(x: Float, y: Float) = "prod:${f(x)},${f(y)}"
@@ -113,6 +115,7 @@ object Coop {
                 "room" -> g.paintRoom(i(0)!!, i(1)!!, a[2].takeIf { it != "-" }?.let { RoomType.valueOf(it) }) == null
                 "build" -> g.placeBuilding(i(0)!!, i(1)!!, BuildingType.valueOf(a[2])) == null
                 "trap" -> g.placeTrap(i(0)!!, i(1)!!, TrapType.valueOf(a[2])) == null
+                "grand" -> { val x = i(0)!!; val y = i(1)!!; g.inside(x, y) && g.heroes.isNotEmpty() && g.springGrand(g.idx(x, y)) == null }
                 "demo" -> { g.demolish(i(0)!!, i(1)!!); true }
                 "cast" -> g.castSpell(fl(0)!!, fl(1)!!, Spell.valueOf(a[2])) == null
                 "prod" -> g.prod(fl(0)!!, fl(1)!!) == null
