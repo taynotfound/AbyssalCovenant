@@ -16,6 +16,7 @@ import de.taymaerz.abyssal.core.spinWheel
 import de.taymaerz.abyssal.core.echoStrength
 import de.taymaerz.abyssal.core.inAfterlife
 import de.taymaerz.abyssal.core.meetWiderpart
+import de.taymaerz.abyssal.core.twistAt
 import de.taymaerz.abyssal.core.tone
 import de.taymaerz.abyssal.core.Alliance
 import de.taymaerz.abyssal.core.Tribute
@@ -3035,8 +3036,19 @@ class Screens(private val a: MainActivity) {
             path(Icon.BRAIN, de.taymaerz.abyssal.core.WinKind.TECHNOLOGY, "${Tech.entries.count { g.has(it) && g.techAvailable(it) }}/${Tech.entries.count { g.techAvailable(it) }}", tr("Erforschte Technologien: ${Tech.entries.count { g.has(it) && g.techAvailable(it) }} von ${Tech.entries.count { g.techAvailable(it) }}.", "Technologies researched: ${Tech.entries.count { g.has(it) && g.techAvailable(it) }} of ${Tech.entries.count { g.techAvailable(it) }}."))
             path(Icon.GOLD, de.taymaerz.abyssal.core.WinKind.ECONOMY, "${g.hoard.toInt()}/${de.taymaerz.abyssal.core.Balance.ECONOMY_GOAL.toInt()}", tr("Gold im Lager: ${g.hoard.toInt()} von ${de.taymaerz.abyssal.core.Balance.ECONOMY_GOAL.toInt()}.", "Gold in store: ${g.hoard.toInt()} of ${de.taymaerz.abyssal.core.Balance.ECONOMY_GOAL.toInt()}."))
             s.para(tr("Der erste Weg, der das Ziel erreicht, beendet den Lauf – auch mitten in einer Welle. Für den Wirtschaftssieg muss das Gold gleichzeitig im Lager liegen; Ausgegebenes zählt nicht. Schatzkammern schaffen den Platz dafür (Lager jetzt: ${g.storage.toInt()}).", "Whichever path reaches its goal first ends the run – even mid-wave. For the economy victory the gold must be in your stores at the same time; spent gold does not count. Treasuries make room for it (storage now: ${g.storage.toInt()})."), Pal.MUTED, 12f)
+            forecastSection(s)
             grudgeSection(s)
         }
+    }
+
+    /** Was über die nächsten Wellen bekannt ist: die heutige und die nächste besondere. */
+    private fun forecastSection(s: Sheet) {
+        val next = (g.waveIndex until g.waveCount).firstOrNull { g.twistAt(it) != null } ?: return
+        val t = g.twistAt(next)!!; val away = next - g.waveIndex
+        s.section(tr("Nächste besondere Welle", "Next Special Wave"))
+        val face = de.taymaerz.abyssal.core.Hero(g.waves[next].groupingBy { it }.eachCount().maxByOrNull { it.value }!!.key, 0.5f, 0.68f).also { it.twist = t }
+        s.add(Ui.card(a, PreviewView(a, animate = true) { c, w, h, time -> c.save(); c.scale(w, h); pr.drawHero(c, face, time); c.restore() }, t.label, t.hint + "\n" + t.story,
+            state = stateChip(if (away == 0) (if (g.waveActive) tr("jetzt", "now") else tr("als Nächstes", "up next")) else tr("Welle ${next + 1}", "wave ${next + 1}"), if (away == 0) Pal.DANGER else Pal.GOLD, fill = away == 0), sound = false, onClick = null))
     }
 
     /** Steckbriefe der Helden, die entkommen sind und wiederkommen. */

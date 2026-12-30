@@ -678,6 +678,12 @@ oder betörend. Davon hängen ab: eine kurze, einmalige Wirkung je Angreifer, de
 `core/Charm.kt`: Alle drei Tage eine von 14 Wochen (`Week`), Glück und Moral je Angriff, Kombozähler und nach jeder Welle ein Rang F–SSS mit
 vier verdeckten Karten (`Show`). Eigener Zufall (`charmRng`), in Partien gegen andere aus. Letzte Worte und Nachrufe stehen in `Moods.kt`.
 
+## Besondere Wellen
+
+`core/Twists.kt`: Ab Spiellänge Kurz ist etwa jede vierte Welle eine von zehn besonderen (Schildprozession, Eilmarsch, Schützenfest, Pilgerzug,
+Fackelzug, Eisheilige, Betriebsausflug, Goldtransport, Blutschwur, Siechenzug), aus dem Startwert bestimmt. Ankündigung am Morgen und unter
+Menü → Siege. Nicht in den ersten drei Wellen, nicht in Bosswellen, nicht klassisch, im PvP oder im Nachleben.
+
 ## Nachtragende Helden
 
 `core/Grudges.kt`: Ab der zweiten Welle entkommt ein tödlich getroffener Wellenheld mit 5 % (35 %, wenn er vorher jemanden niedergeschlagen hat)

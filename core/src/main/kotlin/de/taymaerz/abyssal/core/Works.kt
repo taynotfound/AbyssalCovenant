@@ -202,7 +202,7 @@ fun Game.buyRumour(r: Rumour): Pair<Boolean, String> {
         Rumour.WELLE -> {
             val next = waves.getOrNull(waveIndex) ?: return false to tr("Keine Welle mehr zu erwarten.", "No more waves to expect.")
             val group = next.groupingBy { it }.eachCount().entries.joinToString(", ") { "${it.value}× ${it.key.label}" }
-            tr("„Die nächste Welle? $group – und das sind nur die, von denen ich weiß.“", "“The next wave? $group – and those are just the ones I know of.”")
+            (twistAt()?.let { "${it.label}. " } ?: "") + tr("„Die nächste Welle? $group – und das sind nur die, von denen ich weiß.“", "“The next wave? $group – and those are just the ones I know of.”")
         }
     }
     gold -= p

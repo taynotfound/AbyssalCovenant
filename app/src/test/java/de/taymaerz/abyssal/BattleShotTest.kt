@@ -63,4 +63,31 @@ class BattleShotTest {
             for (e in g.effects) e.ttl -= 0.05f; g.effects.removeAll { it.ttl <= 0f }
         }
     }
+
+    /** Alle zehn besonderen Wellen nebeneinander, und die Vorschau im Siege-Menü. */
+    @Test
+    fun twistsLookDifferent() {
+        val old = ProxySelector.getDefault(); ProxySelector.setDefault(NoNet)
+        try {
+            val a = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup().get()
+            val g = Game(3).also { it.length = GameLength.MITTEL; it.chooseFaction(Faction.ORKS); it.waveIndex = 4 }; a.game = g; a.startTemplate = Game(3); a.titleView.visibility = View.GONE; a.gameView.paused = true
+            val types = HeroType.entries.filter { it != HeroType.ALDRIC }
+            WaveTwist.entries.forEachIndexed { i, t -> g.heroes += Hero(if (t == WaveTwist.PROZESSION) HeroType.SCHILDRITTER else if (t == WaveTwist.SCHUETZENFEST) HeroType.BOGEN else if (t == WaveTwist.GOLDTRANSPORT) HeroType.PALADIN else types[i % types.size], g.heartX - 1.9f + i % 5 * 1.2f, g.heartY - 3f + i / 5 * 1.4f).also { it.twist = t } }
+            g.creatures.clear(); a.gameView.focus(g.heartX + 0.5f, g.heartY - 2f)
+            fun shot(n: String) { ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS); val r = a.window.decorView; val m = Bitmap.createBitmap(r.width, r.height, Bitmap.Config.ARGB_8888); r.draw(Canvas(m)); r.draw(Canvas(m)); File("build/twist-$n.png").outputStream().use { m.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+            shot("karte"); a.screens.goals(); shot("ziele")
+        } finally { ProxySelector.setDefault(old) }
+    }
+
+    /** Reden mehrere auf einem Fleck, verdeckt keine Blase den Text einer anderen. */
+    @Test
+    fun speechBubblesKeepApart() {
+        val g = Game(3); val r = Renderer(); val tile = 96f; val bmp = Bitmap.createBitmap(1080, 1600, Bitmap.Config.ARGB_8888)
+        val lines = listOf("Ich habe eine Liste. Ihr steht alle drauf.", "Mein Fuß! Wo ist mein Fuß?", "Die Hütte hat Hühnerbeine.", "Aua.", "Wer hat das Bier getrunken und den Krug dagelassen?")
+        lines.forEachIndexed { i, s -> g.heroes += Hero(HeroType.KNAPPE, 5f + i * 0.4f, 12f + i % 2 * 0.3f).also { it.mind.say = s; it.mind.sayLeft = 9f } }
+        val c = DrawnTextTest.Reader(bmp); r.drawSpeech(c, g, tile, 0f, 0f, 0f, 0f)
+        assertTrue("verdeckt: ${c.covered}", c.covered.isEmpty())
+        val said = c.lines.joinToString(" ") { it.s }; for (s in lines) assertTrue("$s fehlt in $said", s in said)
+        for (i in c.lines.indices) for (j in i + 1 until c.lines.size) assertTrue("'${c.lines[i].s}' über '${c.lines[j].s}'", !android.graphics.RectF.intersects(c.lines[i].r, c.lines[j].r))
+    }
 }

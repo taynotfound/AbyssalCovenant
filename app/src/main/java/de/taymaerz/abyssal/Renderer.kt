@@ -1762,6 +1762,30 @@ class Renderer {
         listOf(".kkkkk.", "kWWWWk.", "kOOOOkk", "kOWOOkk", "kOOOOkk", "kOOOOk.", ".kkkk.."),
     )
 
+    /** Woran man die Teilnehmer einer besonderen Welle erkennt: Kerze, Feder, Strohhut, Fackel, Eisbart, Partyhut, Goldsack … */
+    private fun drawTwist(c: Canvas, t: de.taymaerz.abyssal.core.WaveTwist, ox: Float, oy: Float, head: Int, flip: Boolean, time: Float, moving: Boolean) {
+        // Hüte sitzen auf dem Kopf, nicht darüber
+        val top = head + when (t) { de.taymaerz.abyssal.core.WaveTwist.PILGERZUG -> 2; de.taymaerz.abyssal.core.WaveTwist.EISHEILIGE, de.taymaerz.abyssal.core.WaveTwist.SCHUETZENFEST, de.taymaerz.abyssal.core.WaveTwist.AUSFLUG, de.taymaerz.abyssal.core.WaveTwist.PROZESSION -> 1; else -> 0 }
+        fun d(x: Int, y: Int, color: Long, w: Int = 1, h: Int = 1) = dot(c, ox, oy, x, y, color.toInt(), w, h, flip)
+        val beat = (time * 7f).toInt() % 2
+        fun flame(x: Int, y: Int) { d(x, y - 2 - beat, 0xFFFFF0A0); d(x - beat, y - 1, 0xFFFFC040, 1 + beat); d(x - 1, y, 0xFFFF7A20, 3) }
+        when (t) {
+            de.taymaerz.abyssal.core.WaveTwist.PROZESSION -> { d(7, top - 4, 0xFF1A1210, 4, 4); d(8, top - 3, 0xFFF4EEDC, 2, 3); d(8, top - 5 - beat, 0xFFFFC040, 1, 1 + beat); d(9, top - 5, 0xFFFFF0A0) }
+            de.taymaerz.abyssal.core.WaveTwist.EILMARSCH -> { d(5, top + 1, 0xFFFFB050, 7); d(3 - beat, top + 1 + beat, 0xFFFFB050, 2); d(2 - beat, top + 2, 0xFFE08A30, 2)
+                if (moving) for (n in 0..2) d(1 - n * 2 - beat, 14 - n % 2, 0xFFB8A890, 2) }
+            de.taymaerz.abyssal.core.WaveTwist.SCHUETZENFEST -> { d(5, top - 1, 0xFF2A5A30, 7, 2); d(6, top - 2, 0xFF3A7A40, 5); d(10, top - 5, 0xFFF4EEDC, 1, 3); d(11, top - 6, 0xFFE04040, 1, 3) }
+            de.taymaerz.abyssal.core.WaveTwist.PILGERZUG -> { d(3, top, 0xFF1A1210, 11); d(3, top - 1, 0xFFD8B070, 11); d(5, top - 3, 0xFFE8C890, 7, 2); d(5, top - 2, 0xFF8A5A30, 7) }
+            de.taymaerz.abyssal.core.WaveTwist.FACKELZUG -> { d(14, 5, 0xFF6A4020, 1, 7); flame(14, 4) }
+            de.taymaerz.abyssal.core.WaveTwist.EISHEILIGE -> { d(4, top, 0xFFD8F4FF, 9); d(4, top + 1, 0xFF90D0F0); d(12, top + 1, 0xFF90D0F0); d(6, top + 6, 0xFFD8F4FF, 5); d(7, top + 7, 0xFFB8E4F8, 3, 2); d(8, top + 9, 0xFF90D0F0)
+                if (beat == 0) d(2, top + 3, 0xFFFFFFFF) else d(13, top - 2, 0xFFFFFFFF) }
+            de.taymaerz.abyssal.core.WaveTwist.AUSFLUG -> { d(6, top - 1, 0xFFF080B0, 5); d(7, top - 3, 0xFF60C0F0, 3, 2); d(8, top - 5, 0xFFF080B0, 1, 2); d(8 - beat, top - 6, 0xFFFFE060, 1 + beat) }
+            de.taymaerz.abyssal.core.WaveTwist.GOLDTRANSPORT -> { d(0, 6, 0xFF1A1210, 6, 7); d(1, 7, 0xFFB08040, 4, 5); d(2, 6, 0xFF7A5020, 2); d(2, 9, 0xFFFFD040, 2, 2); if (beat == 0) d(3, 5, 0xFFFFF0A0) else d(1, 13, 0xFFFFD040) }
+            de.taymaerz.abyssal.core.WaveTwist.BLUTSCHWUR -> { d(4, top + 1, 0xFFB02020, 9, 2); d(2, top + 2, 0xFFB02020, 2); d(1, top + 3 + beat, 0xFF801818, 2); d(8, top + 1, 0xFFFFFFFF) }
+            de.taymaerz.abyssal.core.WaveTwist.SIECHENZUG -> { d(6, top + 4, 0xC09AC040, 5, 3); d(10, top + 5, 0xFF5A8020); d(7, top + 6, 0xFF5A8020); d(11, top + 7 + beat * 2, 0xFFB8E060)
+                d(4 + beat, top - 3 - beat, 0x909AC040, 2); d(10 - beat, top - 4, 0x909AC040, 2) }
+        }
+    }
+
     /** Namensschilder der nachtragenden Helden, in voller Auflösung. */
     fun drawGrudges(c: Canvas, g: Game, tile: Float, camX: Float, camY: Float, ox: Float, oy: Float) {
         for (h in g.heroes) {
@@ -2967,6 +2991,7 @@ class Renderer {
                 }
             }
         }
+        h.twist?.let { drawTwist(c, it, ox, oy, Sprites.top(base), flip, time + hid * 0.37f, moving = h.attackAnim <= 0f) }
         h.grudge?.let { gr ->
             // Schräger Verband um den Kopf mit einem Fleck in der Farbe seiner Wunde, darüber je Groll-Stufe ein Zornzeichen
             val top = Sprites.top(base)

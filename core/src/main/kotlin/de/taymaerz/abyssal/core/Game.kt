@@ -109,7 +109,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     private var wavesSeed = 0L
     /** Die Wellen dieser Partie (aus dem Kartenstartwert, damit sie nach dem Laden gleich bleiben). */
     val waves: List<List<HeroType>> get() {
-        if (wavesCache == null || wavesSeed != layoutSeed) { wavesSeed = layoutSeed; wavesCache = Waves.build(length, difficulty, layoutSeed) }
+        if (wavesCache == null || wavesSeed != layoutSeed) { wavesSeed = layoutSeed; wavesCache = Waves.build(length, difficulty, layoutSeed).mapIndexed { i, w -> twistAt(i)?.compose(w) ?: w } }
         return wavesCache!!
     }
     val waveCount: Int get() = waves.size
@@ -2342,6 +2342,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                 val h = if (pvp != null && tiles[idx(stairX, stairY)] == Tile.TREPPE) Hero(waveQueue.removeAt(0), stairX + 0.5f, stairY + 0.5f) else Hero(waveQueue.removeAt(0), gateX + 0.5f, gateY + 0.5f)
                 h.maxHp = h.type.stats.hp * waveHpMult() * (if (bloodMoon) 1.25f else 1f) * (if (h.boss && sealBroken) 1.3f else 1f)
                 h.hp = h.maxHp
+                applyTwist(h)
                 settleGrudge(h)
                 if (h.boss) cards.addLast(Card(tr("Bruder Aldric betritt den Berg", "Brother Aldric Enters the Mountain"), tr("Der Anführer der Lichtwacht selbst. Sein Lichtstoß heilt die Helden um ihn und versengt deine Kreaturen. Fällt er unter die Hälfte, schwört er Rache.", "The leader of the Lightwatch himself. His holy pulse heals the heroes around him and scorches your creatures. Below half health he swears vengeance."), CardKind.BAD, "👑"))
                 lichtwacht.recordSpawn(h.type)
@@ -2363,6 +2364,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                         h.stair = k
                         h.maxHp = h.type.stats.hp * waveHpMult() * (if (bloodMoon) 1.25f else 1f)
                         h.hp = h.maxHp
+                        applyTwist(h)
                         lichtwacht.recordSpawn(h.type)
                         maybeCarry(h)
                         heroes += h
@@ -2405,7 +2407,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         // Pakt mit den Riesen: zwei kämpfen zu jeder Welle mit (sie ziehen danach wieder ab).
         if (noMans.giantPact) repeat(if (herald.has(HeraldAbility.RIESENFREUND)) 3 else 2) { spawnCreature(Body.MAER_RIESE).allied = true }
         log(tr("Welle ${waveIndex + 1}: Die Lichtwacht steht am Tor!", "Wave ${waveIndex + 1}: the Lightwatch is at the gate!"))
-        cards.addLast(Card(tr("Welle ${waveIndex + 1}: Die Lichtwacht greift an!", "Wave ${waveIndex + 1}: the Lightwatch attacks!"), Waves.lesson(waveIndex, waveCount) + (if (bloodMoon) tr("\n\nBlutmond: Die Helden sind zäher, ihre Beute doppelt.", "\n\nBlood Moon: the heroes are tougher, their loot doubled.") else "") + (if (waveFactor > 1) tr("\n\nRache für den Herzstein: Es kommen dreimal so viele.", "\n\nRevenge for the Heartstone: three times as many are coming.") else ""), CardKind.BAD, "⚔"))
+        cards.addLast(Card(tr("Welle ${waveIndex + 1}: Die Lichtwacht greift an!", "Wave ${waveIndex + 1}: the Lightwatch attacks!"), (twistAt()?.let { "**${it.label}**\n${it.hint}" } ?: Waves.lesson(waveIndex, waveCount)) + (if (bloodMoon) tr("\n\nBlutmond: Die Helden sind zäher, ihre Beute doppelt.", "\n\nBlood Moon: the heroes are tougher, their loot doubled.") else "") + (if (waveFactor > 1) tr("\n\nRache für den Herzstein: Es kommen dreimal so viele.", "\n\nRevenge for the Heartstone: three times as many are coming.") else ""), CardKind.BAD, "⚔"))
     }
 
     internal fun finishWave() {
@@ -2415,7 +2417,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         creatures.removeAll { it.allied }
         waveDoneToday = true
         judgeWave()
-        val loot = 40f + 30f * waveIndex
+        val loot = 40f + 30f * waveIndex + (if (twistAt() != null) WaveTwist.PRIZE else 0f)
         gold += loot
         essence += 10f
         fear += 5f
@@ -2537,6 +2539,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             text += tr("\n\nWahnsinn: Ein Fanatiker hat in der Nacht 15 Essenz „dem Schläfer zurückgegeben“.", "\n\nMadness: in the night a fanatic “gave back” 15 essence to the Sleeper.")
         }
         cards.addLast(Card(tr("Tag $day · ${omen.title}", "Day $day · ${omen.title}"), text, CardKind.INFO, "🔮"))
+        announceTwist()
         marketNewDay()
         rivalDay()
         clampResources()
@@ -2969,7 +2972,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     internal fun hurtHero(h: Hero, amount: Float, type: DamageType) = damageHero(h, amount, type, null)
 
     private fun damageHero(h: Hero, amount: Float, type: DamageType, source: Creature?) {
-        val dmg = amount * DamageTable.factor(type, h.type.stats.armor) * biomeAt(h.x, h.y).damage(type) * trinketStrike(source, h) * grudgeFactor(h, type)
+        val dmg = amount * DamageTable.factor(type, h.type.stats.armor) * biomeAt(h.x, h.y).damage(type) * trinketStrike(source, h) * grudgeFactor(h, type) * twistFactor(h, type)
         if (dmg <= 0f) return
         h.hp -= dmg
         countHit(dmg, type, source)
@@ -2989,6 +2992,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             heroes.remove(h)
             fallenHero(h, type, source)
             grudgeEnds(h, source)
+            twistFall(h)
             witnessDeath(h)
             trinketFall(h, source)
             heroesSlain++
@@ -2997,7 +3001,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             craftLoot(source)
             if (source?.isHerald == true) { herald.kills++; if (herald.kills == 40 || herald.kills == 50) checkHeroGrowth() }
             val moon = if (bloodMoon) 2f else 1f
-            val bounty = (if (h.boss) 150f else 8f) * moon
+            val bounty = (if (h.boss) 150f else 8f) * moon * (h.twist?.bounty ?: 1f)
             gold += bounty
             if (hasBoon(Boon.SEELENZUG)) essence += 4f
             effects += Effect(EffectKind.DEATH, h.x, h.y, 0f, 0f, 0xFFE0E8FF.toInt(), 0.6f, 0.6f)
@@ -3197,7 +3201,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             val tile = tileOf(h.x, h.y)
             if (tile != h.lastTile) { h.lastTile = tile; triggerTrap(h, tile) }
             if (h !in heroes) continue
-            val speed = stats.speed * (h.gear?.speed ?: 1f) * (if (h.slow > 0) 0.5f else 1f) * (if (h.enraged) 1.3f else 1f) * trinketPace(h) * h.mind.haste
+            val speed = stats.speed * (h.gear?.speed ?: 1f) * (if (h.slow > 0) 0.5f else 1f) * (if (h.enraged) 1.3f else 1f) * (h.twist?.speed ?: 1f) * trinketPace(h) * h.mind.haste
             if (h.confused > 0f) {
                 if (h.wanderTarget < 0 || !walkable(h.wanderTarget)) {
                     val opts = neighbors(tile % W, tile / W).map { idx(it.first, it.second) }.filter { walkable(it) }

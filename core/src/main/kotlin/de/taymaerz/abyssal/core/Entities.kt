@@ -204,6 +204,8 @@ class Hero(val type: HeroType, override var x: Float, override var y: Float) : B
     val boss: Boolean get() = type == HeroType.ALDRIC
     /** Nachtragend: Er war schon einmal hier. Und wen er zuletzt niedergeschlagen hat. */
     var grudge: Grudge? = null
+    /** Eigenart der besonderen Welle, mit der er gekommen ist. */
+    var twist: WaveTwist? = null
     internal var felled: String? = null
 }
 
