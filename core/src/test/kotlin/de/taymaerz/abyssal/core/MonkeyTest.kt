@@ -15,6 +15,17 @@ class MonkeyTest {
     private val found = ConcurrentHashMap<String, String>()
     private fun note(kind: String, where: String) { found.putIfAbsent(kind, where) }
 
+    private val GERMAN = Regex("\\b(der|das|und|nicht|ist|ein|eine|einen|mit|für|von|auf|wird|dein|deine|noch|kein|keine|Stufe|alle|über|wenn|aus|bei|zum|zur|nur|mehr|oder|sind|dir|du|sie)\\b", RegexOption.IGNORE_CASE)
+    private val ENGLISH = Regex("\\b(the|and|with|your|you|not|is|are|of|has|from|when|every|units)\\b", RegexOption.IGNORE_CASE)
+
+    /** Meldungen und Karten bleiben in der eingestellten Sprache und enthalten keine Platzhalter. */
+    private fun listen(g: Game, where: String) {
+        for (s in g.log + g.cards.flatMap { listOf(it.title, it.text) }) {
+            (if (Lang.english) GERMAN else ENGLISH).find(s)?.let { note("Sprache ${if (Lang.english) "EN" else "DE"} '${it.value}' ${s.take(110)}", where) }
+            if ("null" in s || "NaN" in s || "|" in s || "\$" in s || "  " in s) note("Platzhalter ${s.take(110)}", where)
+        }
+    }
+
     private fun act(g: Game, r: Random, now: Long) {
         val i = r.nextInt(g.W * g.H); val c0 = g.creatures.randomOrNull(r); val f = r.nextInt(g.floors)
         // Meist nahe an begehbarem Boden, damit etwas passiert.
@@ -87,7 +98,7 @@ class MonkeyTest {
                 if (r.nextInt(3) > 0) g.heartHp = g.heartMax
                 at = "Eingabe $t"; act(g, r, now); if (g.currentChoice() != null && t % 20 == 0) g.choose(0)
                 at = "Schritt $t"; repeat(5) { now += 200; g.update(0.2f, now) }
-                g.cards.clear()
+                listen(g, "$fac $at"); g.cards.clear()
                 if (t % 25 == 0) check(g, "$tag0 $at")
                 if (!pvp && t % 250 == 249 && !g.gameOver && !g.victory) {
                     at = "Speichern $t"; val s = SaveGame.save(g, now); val l = SaveGame.load(s).first; val s2 = SaveGame.save(l, now)
@@ -107,6 +118,7 @@ class MonkeyTest {
         // Im normalen Testlauf immer dieselben zwölf kurzen Partien; MONKEY_SECONDS sucht so lange in immer neuen weiter.
         val secs = System.getenv("MONKEY_SECONDS")?.toLong(); val base = (System.getenv("MONKEY_SEED") ?: "1000").toLong()
         val until = System.nanoTime() + (secs ?: 600) * 1_000_000_000L; val next = java.util.concurrent.atomic.AtomicInteger()
+        Lang.english = System.getenv("MONKEY_EN") != null
         val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, 4); val pool = Executors.newFixedThreadPool(threads)
         repeat(threads) { pool.execute { while (System.nanoTime() < until) { val n = next.getAndIncrement(); if (secs == null && n >= 12) break; play(n, until, base, if (secs == null) 260 else 2500) } } }
         pool.shutdown(); assertTrue(pool.awaitTermination((secs ?: 600) + 60, TimeUnit.SECONDS), "Eine Partie hängt")

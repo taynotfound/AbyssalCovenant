@@ -64,7 +64,7 @@ object Ui {
         return out.append(s.subSequence(from, s.length))
     }
 
-    fun text(ctx: Context, s: CharSequence, sp: Float = 14f, color: Int = Pal.TEXT, bold: Boolean = false, serif: Boolean = false) = TextView(ctx).apply {
+    fun text(ctx: Context, s: CharSequence, sp: Float = 14f, color: Int = Pal.TEXT, bold: Boolean = false, serif: Boolean = false): TextView = FitText(ctx).apply {
         text = marked(s)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, if (serif) sp else sp * Pal.textScale)
         setTextColor(color)
@@ -72,7 +72,7 @@ object Ui {
         setLineSpacing(0f, 1.12f)
     }
 
-    fun button(ctx: Context, label: String, primary: Boolean = true, enabled: Boolean = true, onClick: () -> Unit) = TextView(ctx).apply {
+    fun button(ctx: Context, label: String, primary: Boolean = true, enabled: Boolean = true, onClick: () -> Unit): TextView = FitText(ctx).apply {
         text = label
         gravity = Gravity.CENTER
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f * Pal.textScale)
@@ -171,17 +171,30 @@ object Ui {
             root.addView(frame, LinearLayout.LayoutParams(ctx.dp(56f), ctx.dp(56f)).apply { rightMargin = ctx.dp(12f) })
         }
         val col = column(ctx)
-        col.addView(text(ctx, title, 15.5f, Pal.TEXT, bold = true).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
+        col.addView(text(ctx, title, 15.5f, Pal.TEXT, bold = true).apply { maxLines = 3; ellipsize = TextUtils.TruncateAt.END })
         desc?.let { col.addView(text(ctx, it, 12.5f, Pal.DIM).apply { setPadding(0, ctx.dp(2f), 0, 0) }) }
         if (costs.isNotEmpty()) col.addView(row(ctx, *costs.toTypedArray()).apply { setPadding(0, ctx.dp(6f), 0, 0) })
         root.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        state?.let { root.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = ctx.dp(8f) }) }
+        state?.let {
+            // Ein breiter Zustand ließe dem Titel kaum Platz: Dann steht er unter dem Text.
+            it.measure(0, 0)
+            if (it.measuredWidth > ctx.resources.displayMetrics.widthPixels * 0.3f) col.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ctx.dp(6f) })
+            else root.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = ctx.dp(8f) })
+        }
         if (onClick != null) {
             pressFeedback(root)
             root.setOnClickListener { if (sound) Sfx.ui(if (enabled) Sfx.S.SELECT else Sfx.S.DENY); onClick() }
         }
         root.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = ctx.dp(8f) }
         return root
+    }
+
+    /** Reiter; viele passen nicht nebeneinander, dann stehen sie in zwei Reihen. */
+    fun segmentedRows(ctx: Context, names: List<String>, selected: Int, onPick: (Int) -> Unit) = column(ctx).apply {
+        val per = if (names.size > 5) (names.size + 1) / 2 else names.size.coerceAtLeast(1)
+        names.chunked(per).forEachIndexed { r, part ->
+            addView(segmented(ctx, part, selected - r * per) { onPick(it + r * per) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
     }
 
     fun segmented(ctx: Context, options: List<String>, selected: Int, onPick: (Int) -> Unit) = LinearLayout(ctx).apply {
@@ -199,6 +212,26 @@ object Ui {
             }
             addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
+    }
+}
+
+/** Text, der sich etwas verkleinert, statt ein Wort mittendrin umzubrechen (schmale Handys, große Systemschrift). */
+@SuppressLint("ViewConstructor", "AppCompatCustomView")
+class FitText(context: Context) : TextView(context) {
+    private var base = 0f
+    private var fitting = false
+
+    override fun setTextSize(unit: Int, size: Float) { super.setTextSize(unit, size); if (!fitting) base = textSize }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val room = MeasureSpec.getSize(widthMeasureSpec) - compoundPaddingLeft - compoundPaddingRight
+        if (base > 0f && room > 0 && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+            val p = android.text.TextPaint(paint).apply { textSize = base }
+            val widest = text.split(' ', '\n').maxOfOrNull { p.measureText(it) } ?: 0f
+            val size = if (widest <= room) base else (base * (room - 1) * 0.95f / widest).coerceAtLeast(base * 0.5f)
+            if (kotlin.math.abs(size - textSize) > 0.2f) { fitting = true; setTextSize(TypedValue.COMPLEX_UNIT_PX, size); fitting = false }
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 }
 
@@ -263,13 +296,7 @@ class Sheet(context: Context, private val host: FrameLayout, private val bottomI
 
     fun setTabs(names: List<String>, selected: Int, onPick: (Int) -> Unit) {
         tabs.removeAllViews()
-        // Viele Reiter passen nicht nebeneinander: dann zwei Reihen, damit kein Wort umbricht.
-        val per = if (names.size > 5) (names.size + 1) / 2 else names.size
-        val box = Ui.column(context)
-        names.chunked(per.coerceAtLeast(1)).forEachIndexed { r, part ->
-            box.addView(Ui.segmented(context, part, selected - r * per) { onPick(it + r * per) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        }
-        tabs.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        tabs.addView(Ui.segmentedRows(context, names, selected, onPick), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
     fun show() {

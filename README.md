@@ -1495,6 +1495,8 @@ Für schnelles Testen gibt es im Menü ☰ „Schnelle Expeditionen“ (2 h → 
 
 Zufallstests: `MonkeyTest` (Kern) und `ScreenMonkeyTest` (Menüs und Karte, ohne Netz) spielen mit zufälligen Eingaben. Normal läuft eine
 kurze feste Auswahl; `MONKEY_SECONDS=60 MONKEY_SEED=5000` sucht länger in neuen Partien.
+`LanguageTest` geht alle Menüs auf einem kleinen Handy mit größerer Schrift durch: keine falsche Sprache, kein abgeschnittener Text
+(`LANG_FONT=1.3 LANG_SECONDS=60` sucht länger mit großer Schrift).
 
 Kotlin, natives Android ohne Fremdbibliotheken, Darstellung über einen eigenen Canvas-View.
 

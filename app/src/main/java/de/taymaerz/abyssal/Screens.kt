@@ -1245,7 +1245,7 @@ class Screens(private val a: MainActivity) {
                 liveText({ tr("${g.research.toInt()} Forschungspunkte · +${String.format("%.1f", g.researchRate() * 60)}/min", "${g.research.toInt()} research points · +${String.format("%.1f", g.researchRate() * 60)}/min") }, 13.5f, Pal.TEXT, bold = true),
             ))
             val names = Tech.branchNames.mapIndexed { k, n -> if (k == Tech.BRANCHES.size - 1) g.faction.techStrand else n }
-            s.add(Ui.segmented(a, names.map { n -> n.take(8) }, techBranch) { techBranch = it; selectedTech = Tech.entries.firstOrNull { t -> t.branchIndex == it && g.canResearch(t) }; refresh() }, 6f)
+            s.add(Ui.segmentedRows(a, names, techBranch) { techBranch = it; selectedTech = Tech.entries.firstOrNull { t -> t.branchIndex == it && g.canResearch(t) }; refresh() }, 6f)
             s.add(liveText({ val next = (4..6).firstOrNull { !g.eraOpen(it) }
                 if (next == null) tr("Alle Siegel der Tiefe sind gebrochen.", "All seals of the deep are broken.")
                 else tr("Nächstes Siegel: Ära ${Tech.eraNames[next - 1]} nach ${g.sealWaves(next)} Wellen (jetzt ${g.waveIndex}).", "Next seal: ${Tech.eraNames[next - 1]} era after ${g.sealWaves(next)} waves (now ${g.waveIndex}).") }, 12f, Pal.DIM), 4f)
@@ -3204,8 +3204,8 @@ class Screens(private val a: MainActivity) {
                 (if (c == null) tr("Er ist gerade nicht im Berg.", "He is not in the mountain right now.")
                 else tr("Leben ${c.hp.toInt()}/${c.maxHp.toInt()} · Angriff ${c.attack.toInt()} · Gefolge ${g.warbandSize()}/${h.warbandCap}",
                     "Health ${c.hp.toInt()}/${c.maxHp.toInt()} · attack ${c.attack.toInt()} · retinue ${g.warbandSize()}/${h.warbandCap}")) +
-                    tr("\nBeliebtheit ${h.popularity} · Feilschen −${(h.haggle * 100).toInt()} % · Kraft ${h.power.toInt()}/${h.maxPower.toInt()}",
-                        "\nPopularity ${h.popularity} · haggling −${(h.haggle * 100).toInt()} % · power ${h.power.toInt()}/${h.maxPower.toInt()}")
+                    tr("\nBeliebtheit ${h.popularity} · Feilschen ${if (h.haggle > 0f) "−" else ""}${(h.haggle * 100).toInt()} % · Kraft ${h.power.toInt()}/${h.maxPower.toInt()}",
+                        "\nPopularity ${h.popularity} · haggling ${if (h.haggle > 0f) "−" else ""}${(h.haggle * 100).toInt()} % · power ${h.power.toInt()}/${h.maxPower.toInt()}")
             }, 12.5f, Pal.TEXT), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8f) })
             s.add(Ui.card(a, champ?.let { creaturePreview(it) } ?: bodyPreview(h.look), h.name, h.origin.info, onClick = null), 2f)
             s.add(top, 2f)

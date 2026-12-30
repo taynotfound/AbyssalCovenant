@@ -346,17 +346,27 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
             fill.color = Color.parseColor("#1A0F22"); c.drawRect(l, t, l + full, t + dp(3f), fill)
             fill.color = Pal.VIOLET; c.drawRect(l, t, l + full * o.heart / 100f, t + dp(3f), fill)
         }
-        text(c, waveText, waveL + dp(27f), y + dp(21f), 12.5f, if (urgent) Color.WHITE else Pal.TEXT, bold = true)
         val hpCol = if (g.heartHp < 200f) Pal.DANGER else Pal.DIM
-        text(c, g.heartHp.toInt().toString(), waveR - dp(10f), y + dp(21f), 11.5f, hpCol, bold = true, align = Paint.Align.RIGHT)
-        tp.textSize = 11.5f * d * Pal.textScale; tp.typeface = Pal.SANS_BOLD
-        val heartX = waveR - dp(16f) - tp.measureText(g.heartHp.toInt().toString())
-        Icons.draw(c, Icon.HEART, heartX, y + row2 / 2, dp(13f))
-        // Basis: verbleibende Aufbauten als kleine Schilde
+        val hp = g.heartHp.toInt().toString()
+        tp.typeface = Pal.SANS_BOLD; tp.textSize = 11.5f * d * Pal.textScale
+        val hpLeft = waveR - dp(10f) - tp.measureText(hp); val heartX = hpLeft - dp(6f)
+        tp.textSize = 12.5f * d * Pal.textScale
+        // Schmale Handys: Passt der Text nicht neben das Herz, genügt die Zahl; passt auch die nicht, weicht das Herz.
+        val textX = waveL + dp(27f)
+        val shown = if (textX + tp.measureText(waveText) > heartX - dp(9f) && waveText[0].isDigit()) waveText.substringBefore(' ') else waveText
+        val textEnd = textX + tp.measureText(shown)
+        text(c, shown, textX, y + dp(21f), 12.5f, if (urgent) Color.WHITE else Pal.TEXT, bold = true)
         val lives = de.taymaerz.abyssal.core.Balance.BASE_LIVES
+        if (textEnd < hpLeft - dp(3f)) {
+            text(c, hp, waveR - dp(10f), y + dp(21f), 11.5f, hpCol, bold = true, align = Paint.Align.RIGHT)
+            if (textEnd < heartX - dp(8f)) Icons.draw(c, Icon.HEART, heartX, y + row2 / 2, dp(13f))
+        }
+        // Basis: verbleibende Aufbauten als kleine Schilde, ohne Platz dafür als Striche am oberen Rand
+        val roomy = heartX - dp(16f) - (lives - 1) * dp(11f) > textEnd + dp(3f)
         for (n in 0 until lives) {
-            val bx = heartX - dp(11f) - (lives - 1 - n) * dp(11f)
-            Icons.draw(c, Icon.SHIELD, bx, y + row2 / 2, dp(10f), if (n < g.baseLives) Pal.GOLD else Renderer.withAlpha(Pal.MUTED, 90))
+            val col = if (n < g.baseLives) Pal.GOLD else Renderer.withAlpha(Pal.MUTED, 90)
+            if (roomy) Icons.draw(c, Icon.SHIELD, heartX - dp(11f) - (lives - 1 - n) * dp(11f), y + row2 / 2, dp(10f), col)
+            else { fill.color = col; val bx = waveR - dp(10f) - (lives - n) * dp(9f) + dp(2f); c.drawRect(bx, y + dp(4f), bx + dp(7f), y + dp(7f), fill) }
         }
 
         // Stimmung als Gesicht
