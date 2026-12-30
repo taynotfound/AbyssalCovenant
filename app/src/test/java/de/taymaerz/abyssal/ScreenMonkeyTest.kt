@@ -26,15 +26,16 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 
 /** Öffnet mit jedem Volk alle Menüs, tippt wahllos auf Knöpfe und Karte und zeichnet dabei. Das Netz ist gesperrt. */
+/** Kein Test darf ins echte Netz: Alle Verbindungen enden an einem toten Anschluss. */
+object NoNet : ProxySelector() {
+    override fun select(uri: URI?) = listOf(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", 1)))
+    override fun connectFailed(uri: URI?, sa: SocketAddress?, e: java.io.IOException?) {}
+}
+
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ScreenMonkeyTest {
-    private object NoNet : ProxySelector() {
-        override fun select(uri: URI?) = listOf(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", 1)))
-        override fun connectFailed(uri: URI?, sa: SocketAddress?, e: java.io.IOException?) {}
-    }
-
     private fun clickables(v: View, into: MutableList<View> = ArrayList()): List<View> {
         if (v.visibility != View.VISIBLE) return into
         if (v.hasOnClickListeners() && v.isEnabled) into += v

@@ -218,6 +218,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     }
 
     fun refreshPause() {
+        if (::feedbackButton.isInitialized) feedbackButton.tucked = sheet != null || updatePopup != null
         gameView.blocked = appPaused || sheet != null || !inGame || storyOpen
         gameView.paused = userPaused || appPaused || sheet != null || !inGame || storyOpen || updatePopup != null || villageWar != null || feedbackPopup != null
     }

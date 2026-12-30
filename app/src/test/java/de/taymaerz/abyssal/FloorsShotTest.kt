@@ -27,6 +27,11 @@ import org.robolectric.shadows.ShadowLooper
 class FloorsShotTest {
     @Test
     fun mapsSwitchFloors() {
+        val old = java.net.ProxySelector.getDefault(); java.net.ProxySelector.setDefault(NoNet)
+        try { floors() } finally { java.net.ProxySelector.setDefault(old) }
+    }
+
+    private fun floors() {
         val a = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup().get(); Lang.english = false
         val g = Game(5, floors = 4).also { it.chooseFaction(Faction.BUND) }; a.game = g; a.startTemplate = Game(5, floors = 4)
         fun descend(f: Int): Int {
@@ -44,7 +49,8 @@ class FloorsShotTest {
         shot("warm"); a.gameView.focus(g.heartX + 0.5f, g.heartY - 2f); shot("halle"); assertEquals(0, a.gameView.floor)
         a.onMapJump(bx, by); assertEquals(1, a.gameView.floor); shot("etage2")
         g.holes[1].let { a.onMapJump(it % g.W + 0.5f, it / g.W + 0.5f) }; shot("loch")
-        a.onMapJump(13f, 160f); assertEquals(3, a.gameView.floor); shot("etage4")
+        a.onMapJump(13f, 160f); assertEquals(3, a.gameView.floor); shot("etage4"); a.onMapJump(13f, 105f); assertEquals(2, a.gameView.floor); shot("etage3"); val knob = (0 until a.root.childCount).map { a.root.getChildAt(it) }.filterIsInstance<FeedbackButton>().single(); assertEquals(false, knob.tucked)
+        a.screens.build(0); shot("menue"); assertEquals(true, knob.tucked)
         check(s1 > 0)
     }
 }

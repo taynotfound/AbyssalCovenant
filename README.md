@@ -683,7 +683,8 @@ vier verdeckten Karten (`Show`). Eigener Zufall (`charmRng`), in Partien gegen a
 `core/Floors.kt`: Ein bis vier Etagen im Einzelspiel (`Game(floors = …)`). Alle liegen im selben Feldraster, getrennt durch 14 Reihen harten
 Fels, damit keine Reichweite durch die Decke geht; graben, bauen, kämpfen und speichern gehen deshalb unten wie oben. `Game.shafts` verbindet
 Treppenfelder, `neighbors` und das Wegfeld der Helden folgen ihnen. Jede tiefere Etage hat alte Gänge, Truhen und ein Loch (`holes`), aus dem
-Trupps steigen, sobald es angeschlossen ist. `FloorMaps.kt` zeichnet die Minimap je Etage.
+Trupps steigen, sobald es angeschlossen ist. `FloorMaps.kt` zeichnet die Minimap je Etage. `Renderer.depthTile` gibt jeder Tiefe ihr
+Gestein (Moos, Pfützen und Zapfen, Glutrisse), dazu steigen Sporen, fallen Tropfen oder treibt Glut.
 
 ## Nachleben
 

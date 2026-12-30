@@ -77,7 +77,9 @@ class MonkeyTest {
         val seed = seedBase + n; val r = Random(seed); val fac = Faction.entries[n % Faction.entries.size]; val floors = if (n % 2 == 0) 4 else 1; val npcs = n % 3
         val tag0 = "Lauf $n $fac Etagen $floors NPC $npcs"; var at = "Start"
         try {
-            var g = Game(seed, soloNpcs = npcs, floors = floors); g.chooseFaction(fac); g.winRule = WinRule.entries[n % WinRule.entries.size]
+            // Jede fünfte Partie ist ein PvP-Feld mit KI-Dörfern.
+            val pvp = n % 5 == 4
+            var g = if (pvp) Game(seed, pvpPlayers = 2 + n % 3, pvpSeat = 0, pvpAi = 1 + n % 3) else Game(seed, soloNpcs = npcs, floors = floors); g.chooseFaction(fac); if (!pvp) g.winRule = WinRule.entries[n % WinRule.entries.size]
             var now = 1_800_000_000_000L; val seen = HashSet<String>()
             for (t in 0 until steps) {
                 if (System.nanoTime() > until || g.gameOver || g.victory) return
@@ -87,7 +89,7 @@ class MonkeyTest {
                 at = "Schritt $t"; repeat(5) { now += 200; g.update(0.2f, now) }
                 g.cards.clear()
                 if (t % 25 == 0) check(g, "$tag0 $at")
-                if (t % 250 == 249 && !g.gameOver && !g.victory) {
+                if (!pvp && t % 250 == 249 && !g.gameOver && !g.victory) {
                     at = "Speichern $t"; val s = SaveGame.save(g, now); val l = SaveGame.load(s).first; val s2 = SaveGame.save(l, now)
                     val a = JSONObject(s); val b = JSONObject(s2)
                     for (k in a.keySet() + b.keySet() - RELOADED) diff(a.opt(k), b.opt(k), k)?.let { d -> if (seen.add(k)) note("Spielstand $k", "$tag0 $at: $d") }

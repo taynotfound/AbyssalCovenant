@@ -148,6 +148,10 @@ class FeedbackButton(context: Context, private val prefs: SharedPreferences, onO
         }
     }
 
+    /** Bei offenem Menü ragt nur ein Streifen herein: Er verdeckt keinen Text und bleibt antippbar. */
+    var tucked = false
+        set(v) { field = v; translationX = if (v) context.dpf(25f) else 0f }
+
     fun languageChanged() { contentDescription = tr("Feedback geben", "Give feedback") }
 
     private fun range(): Pair<Float, Float> {

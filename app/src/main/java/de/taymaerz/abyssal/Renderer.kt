@@ -10,6 +10,7 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
+import de.taymaerz.abyssal.core.floorOf
 import de.taymaerz.abyssal.core.wallPart
 import de.taymaerz.abyssal.core.afloat
 import de.taymaerz.abyssal.core.grand
@@ -275,6 +276,7 @@ class Renderer {
                 else -> floorTile(g, x, y, i)
             }
         }
+        if (g.floors > 1) each { x, y, i -> depthTile(g, x, y, i) }
         biomeTint(g, dirty, x0, y0, x1, y1)
         each { x, y, i -> biomeDecor(g, x, y, i) }
         each { x, y, i ->
@@ -461,6 +463,61 @@ class Renderer {
 
     private val floorTones = intArrayOf(col(0xFF5E4D3F), col(0xFF665443), col(0xFF6E5B48))
     private val mortar = col(0xFF2E231C)
+    /** Farbstich je tieferer Etage: Rot, Grün, Blau. */
+    private val DEPTH = arrayOf(floatArrayOf(0.84f, 1.08f, 0.82f), floatArrayOf(0.78f, 0.98f, 1.24f), floatArrayOf(1.22f, 0.82f, 0.76f))
+
+    /**
+     * Tiefere Etagen haben ihr eigenes Gestein: Moosgrotten grün mit Polstern und Leuchtpilzen, Tropfende Hallen blau mit
+     * Pfützen und Zapfen, das glühende Herz rot mit Rissen, in denen es leuchtet.
+     */
+    private fun depthTile(g: Game, x: Int, y: Int, i: Int) {
+        val f = g.floorOf(y)
+        if (f == 0) return
+        val t = g.tiles[i]
+        if (t == Tile.WASSER || t == Tile.BRUECKE || t == Tile.TREPPE || t == Tile.GOLD || t == Tile.CRYSTAL) return
+        val floor = open(g, x, y); val tone = DEPTH[(f - 1).coerceIn(0, DEPTH.size - 1)]
+        for (py in 0 until TP) for (px in 0 until TP) {
+            val k = (y * TP + py) * mw + x * TP + px; val p = pix[k]
+            pix[k] = Color.rgb((Color.red(p) * tone[0]).toInt().coerceAtMost(255), (Color.green(p) * tone[1]).toInt().coerceAtMost(255), (Color.blue(p) * tone[2]).toInt().coerceAtMost(255))
+        }
+        val gx = x * TP; val gy = y * TP; val h = hash(i, 301)
+        when (f) {
+            1 -> {
+                val dark = col(0xFF2F4A26); val mid = col(0xFF4C7034); val hi = col(0xFF7A9C48)
+                if (floor && h % 3 == 0) {
+                    // Moospolster, unregelmäßig gerundet
+                    val cx = 4 + (hash(i, 302) and 7); val cy = 5 + (hash(i, 303) % 7); val r = 3f + hash(i, 304) % 3
+                    for (py in 0 until TP) for (px in 0 until TP) { val q = hypot((px - cx) * 0.8f, (py - cy) * 1.2f) + (hash(gx + px, gy + py) % 3) * 0.5f; if (q < r) put(gx + px, gy + py, if (q > r - 1.2f) dark else if (hash(px + gx, py) % 4 == 0) hi else mid) }
+                }
+                if (!floor && h % 7 == 0) {
+                    // Leuchtpilze an der Wand
+                    for (n in 0..1) { val cx = 3 + n * 6 + hash(i, 305 + n) % 3; val cy = 6 + hash(i, 307 + n) % 5
+                        put(gx + cx, gy + cy + 2, col(0xFFC8C8A0)); put(gx + cx, gy + cy + 1, col(0xFFC8C8A0))
+                        for (d in -1..1) put(gx + cx + d, gy + cy, col(0xFF7CE8C0)); put(gx + cx, gy + cy - 1, col(0xFFC8FFE8)) }
+                }
+            }
+            2 -> {
+                if (floor && h % 4 == 0) {
+                    val cx = 7; val cy = 8 + hash(i, 302) % 3; val r = 4f + hash(i, 304) % 3
+                    for (py in 0 until TP) for (px in 0 until TP) { val q = hypot((px - cx) * 0.75f, (py - cy) * 1.5f); if (q < r) put(gx + px, gy + py, if (q > r - 1f) col(0xFF1E2E40) else if (py == cy - 2 && px in cx - 2..cx + 1) col(0xFFB8DCEC) else col(0xFF35587A)) }
+                }
+                if (!floor && open(g, x, y + 1) && h % 2 == 0) for (n in 0..2) {
+                    // Zapfen über dem Gang
+                    val cx = 2 + n * 5 + hash(i, 305 + n) % 2; val len = 3 + hash(i, 308 + n) % 4
+                    for (l in 0 until len) { put(gx + cx, gy + TP - 7 + l, col(0xFF9CB4C4)); if (l < len / 2) put(gx + cx + 1, gy + TP - 7 + l, col(0xFF5C7488)) }
+                }
+            }
+            else -> if (h % (if (floor) 4 else 6) == 0) {
+                // Riss: ein Zickzack quer durchs Feld, in der Mitte am hellsten
+                var py = 4 + hash(i, 302) % 8
+                for (px in 1 until TP - 1) {
+                    if (px % 2 == 0) py = (py + hash(i, 310 + px) % 3 - 1).coerceIn(2, TP - 3)
+                    val mid = px in 5..10
+                    put(gx + px, gy + py, if (mid) col(0xFFFFD060) else col(0xFFE8662A)); put(gx + px, gy + py + 1, if (mid) col(0xFFE8662A) else col(0xFF7A2418)); put(gx + px, gy + py - 1, col(0xFF3A1410))
+                }
+            }
+        }
+    }
 
     private fun floorTile(g: Game, x: Int, y: Int, i: Int) {
         val split0 = 4 + (hash(i, 1) and 7); val split1 = 4 + (hash(i, 4) and 7)
@@ -3363,6 +3420,13 @@ class Renderer {
                         burst(x + 0.5f, y + 0.45f, Sprites.PALETTE['O']!!, 3, 0.9f, gravity = 3f, glow = true)
                     g.trap[i] >= 0 && TrapType.entries[g.trap[i]].effect == TrapEffect.MIST && g.trapUses[i] > 0 ->
                         particles += Particle(x + 0.5f, y + 0.5f, (Math.random().toFloat() - 0.5f) * 0.3f, -0.1f, 1.8f, 1.8f, 0.07f, Sprites.PALETTE['A']!!, 0f, false)
+                    // Luft der Tiefe: Sporen steigen, Tropfen fallen, Glut treibt hoch
+                    g.floors > 1 && g.floorOf(y) == 1 && open(g, x, y) ->
+                        particles += Particle(fx, fy, (Math.random().toFloat() - 0.5f) * 0.12f, -0.12f, 3.2f, 3.2f, 0.035f, col(0xFF8CE8B0), 0f, true)
+                    g.floors > 1 && g.floorOf(y) == 2 && open(g, x, y) ->
+                        particles += Particle(fx, fy - 0.8f, 0f, 0.4f, 0.6f, 0.6f, 0.035f, col(0xFFA8D4F0), 3f, false)
+                    g.floors > 1 && g.floorOf(y) == 3 && open(g, x, y) ->
+                        particles += Particle(fx, fy, (Math.random().toFloat() - 0.5f) * 0.2f, -0.45f, 1.8f, 1.8f, 0.035f, Pal.EMBER, 0f, true)
                     open(g, x, y) ->
                         particles += Particle(fx, fy, 0.05f + (Math.random().toFloat() - 0.5f) * 0.05f, (Math.random().toFloat() - 0.5f) * 0.05f, 3f, 3f, 0.03f, col(0xFF8E7660), 0f, false)
                 }
