@@ -178,7 +178,7 @@ class MountShotTest {
         fun shot(n: String) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); val i = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888); root.draw(Canvas(i)); save(i, n) }
         a.screens.goals(); shot("siegwege.png")
         a.prefs.edit().putString("newRule", "VERNICHTUNG").apply()
-        a.screens.newGameSetup { _, _, _, _, _ -> }; scrollTo(a, "SIEGBEDINGUNG"); shot("neues_spiel.png")
+        a.screens.newGameSetup { _, _, _, _, _, _ -> }; scrollTo(a, "SIEGBEDINGUNG"); shot("neues_spiel.png")
         a.screens.cells(); scrollTo(a, "NEUTRUM 1 VON 2"); shot("diplomatie.png")
     }
 

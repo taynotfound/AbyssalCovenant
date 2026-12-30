@@ -78,8 +78,13 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         fun onHeroSkill(slot: Int)
         /** Langer Druck auf einen Platz: Belegung ändern. */
         fun onHeroSlots()
+        /** Etagen: sichtbarer Ausschnitt, gezeigte Etage, Sprung auf eine Stelle. */
+        fun viewRect(): RectF = RectF()
+        val viewFloor: Int get() = 0
+        fun onMapJump(wx: Float, wy: Float) {}
     }
 
+    val floorMaps = FloorMaps(context.resources.displayMetrics.density)
     var insetTop = 0
     var insetBottom = 0
     var spellBarOpen = false
@@ -201,6 +206,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         val adv = host.advisor
         if (adv != null) y = drawAdvisor(c, w, y, adv) - dp(8f)
         else if (g.objective != null && host.mode == Mode.Hand && !g.waveActive) y = drawQuest(c, g, w, y) - dp(8f)
+        if (g.factionChosen) floorMaps.draw(c, g, dp(8f), hudBottom + dp(8f), y - dp(6f), host.viewRect(), host.viewFloor, time) else floorMaps.bounds.setEmpty()
         drawBanners(c, w)
         drawMishap(c, w)
         drawToast(c, w, y)
@@ -414,7 +420,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         modeRect.set(dp(10f), bottom - h, w - dp(10f), bottom)
         pill(c, modeRect, Color.parseColor("#382F28"), Color.parseColor("#231D18"), Pal.BORDER_HI, dp(14f))
         val icon = when (val m = host.mode) {
-            Mode.Dig, Mode.Niche -> Icon.PICK
+            Mode.Dig, Mode.Niche, Mode.Stairs -> Icon.PICK
             is Mode.Room -> roomIcon(m.type)
             is Mode.Build -> Icon.CANDLE
             is Mode.Trap -> Icon.TRAP
@@ -720,7 +726,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
                 downSkill = !heroBarRect.isEmpty && heroSkillRects.any { it.contains(x, y) }
                 if (downTarget != null) Sfx.ui(Sfx.S.PRESS)
                 downInside = downTarget != null || heroBarRect.contains(x, y) || hudRect.contains(x, y) || dockRect.contains(x, y) ||
-                    modeRect.contains(x, y) || spellBarRect.contains(x, y) || advisorRect.contains(x, y) || mishapRect.contains(x, y) || frogRect.contains(x, y) || objRect.contains(x, y) || banners.any { it.rect.contains(x, y) }
+                    modeRect.contains(x, y) || spellBarRect.contains(x, y) || advisorRect.contains(x, y) || mishapRect.contains(x, y) || frogRect.contains(x, y) || objRect.contains(x, y) || floorMaps.bounds.contains(x, y) || banners.any { it.rect.contains(x, y) }
                 return downInside
             }
             MotionEvent.ACTION_UP -> {
@@ -770,6 +776,9 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
             if (advisorOkRect.contains(x, y)) return { host.onAdvisorDismiss() }
         }
         for (b in banners.reversed()) if (b.rect.contains(x, y)) return { banners.remove(b); host.onBanner(b.card) }
+        if (floorMaps.bounds.contains(x, y)) return floorMaps.hit(host.game, x, y, { wx, wy -> host.onMapJump(wx, wy) }) { f ->
+            toast(tr("Etage ${f + 1} ist noch verschlossen. Bauen → Graben → Treppe hinab.", "Floor ${f + 1} is still sealed. Build → Dig → Stairs down."))
+        }
         return null
     }
 

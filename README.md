@@ -673,6 +673,13 @@ läuft als Gegner über (höchstens eine je Minute). Der Ausschank (`Pour`) hebt
 oder betörend. Davon hängen ab: eine kurze, einmalige Wirkung je Angreifer, dessen Sprüche und die Augen, die nachts aus dem Fels blinzeln
 (`Renderer.drawWatchers`).
 
+## Etagen
+
+`core/Floors.kt`: Ein bis vier Etagen im Einzelspiel (`Game(floors = …)`). Alle liegen im selben Feldraster, getrennt durch 14 Reihen harten
+Fels, damit keine Reichweite durch die Decke geht; graben, bauen, kämpfen und speichern gehen deshalb unten wie oben. `Game.shafts` verbindet
+Treppenfelder, `neighbors` und das Wegfeld der Helden folgen ihnen. Jede tiefere Etage hat alte Gänge, Truhen und ein Loch (`holes`), aus dem
+Trupps steigen, sobald es angeschlossen ist. `FloorMaps.kt` zeichnet die Minimap je Etage.
+
 ## Nachleben
 
 `core/Afterlife.kt`, Siegbedingung `WinRule.NACHLEBEN`: Statt der Lichtwacht gibt es ein Gegenüber (`Widerpart`). Jede Runde fallen Kopien

@@ -69,8 +69,8 @@ fun Game.buildShip(t: ShipType): String? {
 }
 
 private val Game.waterTiles: Int get() {
-    var n = 0
-    for (i in 0 until W * H) if (tiles[i] == Tile.WASSER && own(i % W, i / W)) n++
+    var n = 0; val open = openedFloors()
+    for (i in 0 until W * H) if (tiles[i] == Tile.WASSER && own(i % W, i / W) && open[floorOf(i / W)]) n++
     return n
 }
 

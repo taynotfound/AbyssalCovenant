@@ -11,7 +11,7 @@ import kotlin.random.Random
  * Die komplette Simulation. Kennt keine Grafik: Die Darstellung schickt Befehle
  * (dig, paintRoom, castSpell, ...) und liest den Zustand.
  */
-class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0, pvpAi: Int = 0, soloNpcs: Int = 0) {
+class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0, pvpAi: Int = 0, soloNpcs: Int = 0, floors: Int = 1) {
     companion object {
         /** Breite des eigenen Gebiets (im normalen Spiel die ganze Karte). */
         const val TW = 26
@@ -44,7 +44,15 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     val versus: Boolean get() = pvp != null && !solo
     /** Breite und Höhe der ganzen Karte: das eigene Gebiet, im PvP das Quadrat mit allen Zonen. */
     val W: Int = pvp?.size ?: TW
-    val H: Int = pvp?.height ?: TH
+    /** Zahl der Etagen (siehe [Floors]); in Partien gegen andere immer eine. */
+    val floors: Int = if (versus) 1 else floors.coerceIn(1, Floors.MAX)
+    /** Höhe der obersten Etage; darunter liegen die weiteren. */
+    val baseH: Int = pvp?.height ?: TH
+    val H: Int = baseH + (this.floors - 1) * (Floors.GAP + TH)
+    /** Treppen zwischen den Etagen, in beide Richtungen, Löcher je Etage und ungeöffnete Truhen. */
+    val shafts = HashMap<Int, Int>()
+    val holes = IntArray(Floors.MAX) { -1 }
+    val chests = mutableListOf<Chest>()
     /** Linke obere Ecke des eigenen Gebiets (im normalen Spiel 0, 0). */
     val ox: Int = pvp?.own?.x0 ?: 0
     val oy: Int = pvp?.own?.y0 ?: 0
@@ -463,7 +471,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     fun own(x: Int, y: Int): Boolean {
         if (!inside(x, y)) return false
         val l = pvp ?: return true
-        return l.zone(x, y) == PvpLayout.Zone.OWN || annexed.any { l.owns(it, x, y) }
+        return onDeepFloor(x, y) || l.zone(x, y) == PvpLayout.Zone.OWN || annexed.any { l.owns(it, x, y) }
     }
 
     /** Niemandsland (nur PvP): darf gegraben werden – zehnmal so langsam –, aber nicht bebaut. */
@@ -476,6 +484,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
      */
     fun ownerAt(x: Int, y: Int): Int {
         val l = pvp ?: return OWNER_NONE
+        if (onDeepFloor(x, y)) return l.seat
         val id = l.zoneId(x, y)
         if (id < 0) return OWNER_NONE
         if (id < PvpLayout.NEUTRUM_ID) return id
@@ -539,6 +548,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                 villages += Npc(l.territories[st], startSeed, st).also { it.setUp(this) }
             }
         }
+        for (f in 1 until floors) carveFloor(f)
         layBiomes()
         layLakes()
         if (l == null) placeVeins(Random(veinSeed), 0, 0, TW, TH) { _, _ -> true }
@@ -548,6 +558,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             if (!l.solo) NoMansLand.lay(this, l, Random(layoutSeed xor 0x4E4D4CL))
             for (n in npcs) Warfront.carveTunnels(this, n)
         }
+        for (f in 1 until floors) placeVeins(floorRandom(f), ox, floorTop(f), TW, TH, gold = 12 + 5 * f, crystal = if (f == 2) 16 else 8) { x, y -> onDeepFloor(x, y) }
         repeat(4) { imps += Imp(heartX + 0.5f + (it - 1.5f), heartY - 1.5f) }
         repeat(2) { spawnCreature(Body.ROTZAHN) }
         spawnChampion()
@@ -635,10 +646,11 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             for (t in l.territories) homes += t.x0 + HEART_X to t.y0 + HEART_Y
             for (n in npcs) homes += n.heartX to n.heartY
         }
-        Biome.generate(W, H, layoutSeed, homes).copyInto(biome)
-        for (y in 1 until H - 1) for (x in 1 until W - 1) {
+        Biome.generate(W, baseH, layoutSeed, homes).copyInto(biome)
+        for (f in 1 until floors) floorBiomes(f)
+        for (y in 1 until baseH - 1) for (x in 1 until W - 1) {
             val i = idx(x, y)
-            if (tiles[i] == Tile.ROCK && Biome.deepLake(biome, W, H, x, y)) tiles[i] = Tile.WASSER
+            if (tiles[i] == Tile.ROCK && Biome.deepLake(biome, W, baseH, x, y)) tiles[i] = Tile.WASSER
         }
     }
 
@@ -679,11 +691,12 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                 water += lake.size
             }
         }
-        if (l == null) lakes(tiles.indices.toList(), heartX, heartY)
+        if (l == null) lakes((0 until W * baseH).toList(), heartX, heartY)
         else {
             for (t in l.territories) lakes(PvpLayout.cells(l, t), t.x0 + HEART_X, t.y0 + HEART_Y)
             if (!l.solo) lakes(tiles.indices.filter { noMansLand(it) }, -99, -99)
         }
+        for (f in 1 until floors) lakes((floorTop(f) until floorTop(f) + TH).flatMap { y -> (ox until ox + TW).map { idx(it, y) } }, -99, -99)
     }
 
     /** Ob im Umkreis 2 schon etwas offen ist (Gang, Raum, Tor …) – dort entstehen keine Adern. */
@@ -1864,6 +1877,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         updateMoods(dt)
         updateMishaps(dt)
         updateWonders(dt)
+        updateFloors()
         updateArmory(dt)
         updateReply(dt)
         legendaryPassives(dt)
@@ -2324,9 +2338,9 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                     for (k in stairQueue.map { it.first }.distinct()) {
                         val q = stairQueue.first { it.first == k }
                         stairQueue.remove(q)
-                        val n = npcs[k]
-                        if (!npcLinked(n)) continue
-                        val h = Hero(q.second, n.stairX + 0.5f, n.stairY + 0.5f)
+                        val at = if (k >= Floors.HOLE) holes[k - Floors.HOLE] else npcs[k].let { n -> if (npcLinked(n)) idx(n.stairX, n.stairY) else -1 }
+                        if (at < 0) continue
+                        val h = Hero(q.second, at % W + 0.5f, at / W + 0.5f)
                         h.stair = k
                         h.maxHp = h.type.stats.hp * waveHpMult() * (if (bloodMoon) 1.25f else 1f)
                         h.hp = h.maxHp
@@ -2367,6 +2381,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         // Aus jeder Treppe steigt eine Welle: Auch aus den Neutren an deinem Gebiet kommt je ein Trupp der Lichtwacht.
         stairQueue.clear()
         for (n in stairNpcs()) for (t in swell(waves[waveIndex].filter { it != HeroType.ALDRIC }.let { w -> w.take(max(1, (w.size * STAIR_SHARE).roundToInt())) })) stairQueue += n.index to t
+        queueHoles(waves[waveIndex])
         // Pakt mit den Riesen: zwei kämpfen zu jeder Welle mit (sie ziehen danach wieder ab).
         if (noMans.giantPact) repeat(if (herald.has(HeraldAbility.RIESENFREUND)) 3 else 2) { spawnCreature(Body.MAER_RIESE).allied = true }
         log(tr("Welle ${waveIndex + 1}: Die Lichtwacht steht am Tor!", "Wave ${waveIndex + 1}: the Lightwatch is at the gate!"))
@@ -2693,11 +2708,16 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     }
 
     internal fun neighbors(x: Int, y: Int): List<Pair<Int, Int>> =
-        listOf(x + 1 to y, x - 1 to y, x to y + 1, x to y - 1).filter { inside(it.first, it.second) }
+        listOf(x + 1 to y, x - 1 to y, x to y + 1, x to y - 1).filter { inside(it.first, it.second) }.let { l ->
+            // Auf einer Treppe ist auch die andere Etage nur einen Schritt weit.
+            val s = if (shafts.isEmpty()) null else shafts[idx(x, y)]
+            if (s == null) l else l + (s % W to s / W)
+        }
 
     /** Bewegt eine Position auf die Feldmitte von [target] zu. Liefert true, wenn angekommen. */
     internal inline fun moveAlong(target: Int, speed: Float, dt: Float, x: Float, y: Float, set: (Float, Float) -> Unit): Boolean {
         val gx = target % W + 0.5f; val gy = target / W + 0.5f
+        if (floors > 1 && floorOf(target / W) != floorOf(y.toInt())) { set(gx, gy); return true }
         val dx = gx - x; val dy = gy - y
         val d = hypot(dx, dy)
         val stepLen = speed * biomeAt(x, y).walk * dt

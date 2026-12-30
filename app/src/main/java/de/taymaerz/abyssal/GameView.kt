@@ -1,5 +1,10 @@
 package de.taymaerz.abyssal
 
+import de.taymaerz.abyssal.core.digStairs
+import de.taymaerz.abyssal.core.floorHeight
+import de.taymaerz.abyssal.core.floorOf
+import de.taymaerz.abyssal.core.floorTop
+import de.taymaerz.abyssal.core.stairsBlocked
 import de.taymaerz.abyssal.core.commandHero
 import de.taymaerz.abyssal.core.trinketTraderHere
 import de.taymaerz.abyssal.core.trinketTraderSpot
@@ -34,6 +39,7 @@ sealed class Mode(private val labelFn: () -> String) {
     data object Hand : Mode({ tr("Hand des Bundes", "Hand of the Covenant") })
     data object Dig : Mode({ tr("Graben – über Fels wischen", "Dig – swipe over rock") })
     data object Niche : Mode({ tr("Nische – Fels am Gang antippen", "Niche – tap rock by a corridor") })
+    data object Stairs : Mode({ tr("Treppe hinab – Gangfeld antippen", "Stairs down – tap a corridor tile") })
     data class Room(val type: RoomType?) : Mode({ if (type == null) tr("Raum entfernen – über Boden wischen", "Remove room – swipe over floor") else "${type.label} – " + tr("über Boden wischen", "swipe over floor") })
     data class Build(val type: BuildingType) : Mode({ "${type.label} – " + tr("Gangfeld antippen", "tap a corridor tile") })
     data class Trap(val type: TrapType) : Mode({ "${type.label} – " + (if (type.water) tr("tiefes Wasser antippen", "tap deep water") else tr("Gangfeld antippen", "tap a corridor tile")) })
@@ -137,7 +143,13 @@ class GameView(context: Context, private val host: Host) : View(context) {
 
     // ---------------------------------------------------------------- Kamera
 
+    /** Etage, die gerade zu sehen ist. */
+    var floor = 0; private set
+    /** Sichtbarer Ausschnitt in Feldern. */
+    fun viewRect() = RectF(worldX(0f), worldY(host.viewportTop()), worldX(width.toFloat()), worldY(host.viewportBottom()))
+
     fun focus(wx: Float, wy: Float) {
+        floor = host.game.floorOf(wy.toInt())
         val top = host.viewportTop(); val bottom = host.viewportBottom()
         camX = wx * tile - width / 2f
         camY = wy * tile - (top + bottom) / 2f
@@ -157,8 +169,13 @@ class GameView(context: Context, private val host: Host) : View(context) {
 
     private fun clampCam() {
         val top = host.viewportTop(); val bottom = host.viewportBottom()
-        val minX = -tile * 1.5f; val maxX = host.game.W * tile - width + tile * 1.5f
-        val minY = -top - tile; val maxY = host.game.H * tile - bottom + tile
+        val g = host.game
+        if (floor >= g.floors) floor = 0
+        // Tiefere Etagen sind so breit wie das eigene Gebiet; der Blick bleibt auf der gewählten.
+        val x0 = if (floor == 0) 0 else g.ox; val x1 = if (floor == 0) g.W else g.ox + Game.TW
+        val y0 = g.floorTop(floor); val y1 = y0 + g.floorHeight(floor)
+        val minX = x0 * tile - tile * 1.5f; val maxX = x1 * tile - width + tile * 1.5f
+        val minY = y0 * tile - top - tile; val maxY = y1 * tile - bottom + tile
         camX = if (maxX < minX) (minX + maxX) / 2 else camX.coerceIn(minX, maxX)
         camY = if (maxY < minY) (minY + maxY) / 2 else camY.coerceIn(minY, maxY)
     }
@@ -293,7 +310,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
                 when (mode) {
                     Mode.Dig -> if (g.inside(wx.toInt(), wy.toInt())) { digValue = !g.digMark[g.idx(wx.toInt(), wy.toInt())]; applyDrag(e.x, e.y) }
                     is Mode.Room -> applyDrag(e.x, e.y)
-                    is Mode.Build, is Mode.Trap, is Mode.Cast, Mode.Demolish, Mode.Niche -> updateCursor(wx, wy)
+                    is Mode.Build, is Mode.Trap, is Mode.Cast, Mode.Demolish, Mode.Niche, Mode.Stairs -> updateCursor(wx, wy)
                     else -> {}
                 }
             }
@@ -356,6 +373,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
         cursor = when (val m = mode) {
             is Mode.Cast -> Renderer.Cursor(tx, ty, g.essence >= m.spell.essence, m.spell.radius)
             Mode.Demolish -> Renderer.Cursor(tx, ty, g.building[i] >= 0 || g.trap[i] >= 0 || g.room[i] >= 0 || g.road[i] || g.wallPart(i) != null)
+            Mode.Stairs -> Renderer.Cursor(tx, ty, g.stairsBlocked(tx, ty) == null)
             Mode.Niche -> Renderer.Cursor(tx, ty, g.tiles[i] == de.taymaerz.abyssal.core.Tile.ROCK && g.own(tx, ty))
             is Mode.Trap -> Renderer.Cursor(tx, ty, if (m.type.water) g.tiles[i] == de.taymaerz.abyssal.core.Tile.WASSER && g.trap[i] < 0 else free)
             is Mode.Build -> if (m.type == BuildingType.BRUECKE) Renderer.Cursor(tx, ty, g.tiles[i] == de.taymaerz.abyssal.core.Tile.WASSER)
@@ -411,7 +429,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
     /** Neutren außerhalb des Bilds bekommen am Rand einen Pfeil mit Entfernung, sichtbare ihren Namen über dem Herzstein. */
     private fun drawNpcMarkers(c: Canvas, g: Game) {
         markerRects.clear()
-        if (g.npcs.isEmpty()) return
+        if (g.npcs.isEmpty() || floor > 0) return
         val d = resources.displayMetrics.density
         val top = host.viewportTop() + 26 * d; val bottom = host.viewportBottom() - 26 * d
         val left = 26 * d; val right = width - 26 * d
@@ -482,6 +500,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
             } else g.placeBuilding(tx, ty, m.type)
             is Mode.Trap -> g.placeTrap(tx, ty, m.type)
             Mode.Niche -> if (!g.inside(tx, ty)) return else g.markNiche(tx, ty, !g.nicheMark[g.idx(tx, ty)])
+            Mode.Stairs -> g.digStairs(tx, ty)
             is Mode.Cast -> g.castSpell(wx, wy, m.spell)
             Mode.Demolish -> g.locked(tx, ty) ?: (if (g.inside(tx, ty) && g.tiles[g.idx(tx, ty)] == de.taymaerz.abyssal.core.Tile.TREPPE) tr("Die Treppe ist unzerstörbar.", "The stairs are indestructible.") else run { g.demolish(tx, ty); null })
             Mode.Hand -> { handTap(wx, wy, tx, ty); return }
@@ -493,6 +512,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
                 is Mode.Trap -> Coop.send(Coop.trap(tx, ty, m.type))
                 Mode.Niche -> Coop.send(Coop.niche(tx, ty, g.nicheMark[g.idx(tx, ty)]))
                 is Mode.Cast -> Coop.send(Coop.cast(wx, wy, m.spell))
+                Mode.Stairs -> Coop.send(Coop.stairs(tx, ty))
                 Mode.Demolish -> Coop.send(Coop.demolish(tx, ty))
                 else -> {}
             }
@@ -566,6 +586,9 @@ class GameView(context: Context, private val host: Host) : View(context) {
             g.trap[i] >= 0 && TrapType.entries[g.trap[i]].grand != null -> g.springGrand(i)?.let { host.toast(it) }
             g.trap[i] >= 0 -> host.toast(TrapType.entries[g.trap[i]].let { tr("${it.label}: ${it.info} · Ladungen ${g.trapUses[i]}", "${it.label}: ${it.info} · Charges ${g.trapUses[i]}") })
             g.tiles[i] == de.taymaerz.abyssal.core.Tile.HEART -> host.toast(tr("Der Herzstein: ${g.heartHp.toInt()} Leben. Fällt er, ist alles verloren. Basis: ${g.baseLives} Aufbauten übrig, Integrität ${g.baseIntegrity.toInt()} %.", "The Heartstone: ${g.heartHp.toInt()} health. If it falls, all is lost. Base: ${g.baseLives} rebuilds left, integrity ${g.baseIntegrity.toInt()} %."))
+            g.shafts[i] != null -> g.shafts[i]!!.let { t -> focus(t % g.W + 0.5f, t / g.W + 0.5f); host.toast(tr("Etage ${floor + 1}: ${de.taymaerz.abyssal.core.Floors.name(floor)}", "Floor ${floor + 1}: ${de.taymaerz.abyssal.core.Floors.name(floor)}")) }
+            i in g.holes -> host.toast(tr("Ein Loch in der Tiefe. Sind seine Gänge mit deinen verbunden, steigt bei jeder Welle ein Trupp heraus. Es ist unzerstörbar.", "A hole in the deep. If its tunnels are connected to yours, a squad climbs out with every wave. It is indestructible."))
+            g.chests.any { it.x == tx && it.y == ty } -> host.toast(tr("Eine alte Truhe. Schick jemanden hin, dann öffnet sie sich.", "An old chest. Send someone there and it opens."))
             g.tiles[i] == de.taymaerz.abyssal.core.Tile.TREPPE -> host.toast(tr("Die Treppe. Hier steigen die Wellen herauf. Sie ist unzerstörbar.", "The stairs. The waves climb up here. They are indestructible."))
             g.tiles[i] == de.taymaerz.abyssal.core.Tile.GATE -> host.toast(tr("Das Oberwelttor. Hier kommt die Lichtwacht herein.", "The surface gate. This is where the Lightwatch comes in."))
             g.tiles[i] == de.taymaerz.abyssal.core.Tile.BRUECKE -> host.toast(tr("Eine Brücke über den See." + (if (g.road[i]) " Mit Straße: +20 % Tempo, +5 % Verteidigung." else ""), "A bridge across the lake." + (if (g.road[i]) " With a road: +20 % speed, +5 % defence." else "")))

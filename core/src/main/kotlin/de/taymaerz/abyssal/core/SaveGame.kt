@@ -31,6 +31,7 @@ object SaveGame {
             } else { o.put("pvpPlayers", l.players); o.put("pvpSeat", l.seat) }
         }
 
+        if (g.floors > 1) o.put("floors", g.floorsJson())
         o.put("tiles", g.tiles.joinToString("") { it.ordinal.toString(36) })
         o.put("biome", g.biome.joinToString("") { it.toInt().toString(36) })
         o.put("room", JSONArray(g.room.toList()))
@@ -167,8 +168,9 @@ object SaveGame {
         val o = JSONObject(json)
         val soloNpcs = o.optInt("soloNpcs", 0).coerceIn(0, PvpLayout.MAX_SOLO)
         // Lage und Volk der Neutren hängen am Startwert: Die Karte entsteht noch einmal genauso, dann kommt der Stand darüber.
-        val g = if (soloNpcs > 0) Game(o.optLong("layoutSeed", 0L), soloNpcs = soloNpcs).also { it.rng = kotlin.random.Random(System.nanoTime()) }
-        else o.optInt("pvpPlayers", 0).coerceIn(0, PvpLayout.MAX_PLAYERS).let { n -> Game(pvpPlayers = n, pvpSeat = o.optInt("pvpSeat", 0).coerceIn(0, maxOf(0, n - 1))) }
+        val floors = o.optJSONObject("floors")?.optInt("n", 1)?.coerceIn(1, Floors.MAX) ?: 1
+        val g = if (soloNpcs > 0) Game(o.optLong("layoutSeed", 0L), soloNpcs = soloNpcs, floors = floors).also { it.rng = kotlin.random.Random(System.nanoTime()) }
+        else o.optInt("pvpPlayers", 0).coerceIn(0, PvpLayout.MAX_PLAYERS).let { n -> Game(pvpPlayers = n, pvpSeat = o.optInt("pvpSeat", 0).coerceIn(0, maxOf(0, n - 1)), floors = floors) }
         // Ältere Spielstände haben die Karte 24 × 24 (ohne „w“/„h“): sie kommen als unterer Teil auf die
         // größere Karte, Herzstein auf Herzstein, ein gerader Gang führt vom neuen Tor hinunter.
         val ow = o.optInt("w", 24); val oh = o.optInt("h", 24)
@@ -200,6 +202,7 @@ object SaveGame {
         }
         val t = o.getString("tiles")
         for (oi in t.indices) { val i = target(oi); if (i >= 0) g.tiles[i] = Tile.entries[t[oi].digitToInt(36)] }
+        g.readFloors(o.optJSONObject("floors"))
         // Biome: ältere Stände haben keine – dort bleibt überall Fels.
         val bs = o.optString("biome", "")
         if (bs.isEmpty()) g.biome.fill(0) else for (oi in bs.indices) { val i = target(oi); if (i >= 0) g.biome[i] = bs[oi].digitToInt(36).toByte() }

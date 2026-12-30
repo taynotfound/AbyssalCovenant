@@ -394,6 +394,12 @@ class Screens(private val a: MainActivity) {
             state = g.tiles.count { it == de.taymaerz.abyssal.core.Tile.NISCHE }.takeIf { it > 0 }?.let { stateChip("×$it", Pal.GOLD) }) {
             pick(Mode.Niche, tr("Tippe auf Fels direkt an einem Gang.", "Tap rock right next to a corridor."))
         })
+        if (g.floors > 1) s.add(Ui.card(a, iconPreview(Icon.PICK, Pal.GOLD, Pal.GOLD), tr("Treppe hinab", "Stairs down"),
+            tr("Gräbt eine Treppe zur nächsten Etage. Unten gibt es alte Gänge, Truhen und reichere Adern, aber auch ein Loch, aus dem Helden steigen können. Unzerstörbar.", "Digs stairs to the next floor. Below are old tunnels, chests and richer veins, but also a hole heroes can climb out of. Indestructible."),
+            (a.gameView.floor + 1).let { f -> if (f < g.floors) costs(gold = de.taymaerz.abyssal.core.Floors.gold(f).toInt(), basalt = de.taymaerz.abyssal.core.Floors.basalt(f).toInt()) else emptyList() },
+            state = stateChip(tr("Etage ${a.gameView.floor + 1}/${g.floors}", "Floor ${a.gameView.floor + 1}/${g.floors}"), Pal.GOLD), enabled = a.gameView.floor + 1 < g.floors) {
+            pick(Mode.Stairs, tr("Tippe auf ein freies Gangfeld.", "Tap a free corridor tile."))
+        })
         s.add(Ui.card(a, impPreview(), tr("Grubenwichtel rufen", "Summon a pit imp"), tr("Mehr Wichtel graben, reparieren und forschen schneller.", "More imps dig, repair and research faster."),
             costs(gold = de.taymaerz.abyssal.core.Balance.IMP_COST_GOLD.toInt()), state = stateChip("${g.imps.size}/${de.taymaerz.abyssal.core.Balance.MAX_IMPS}", Pal.DIM)) {
             act(g.summonImp(), tr("Ein Wichtel kriecht aus dem Herzstein.", "An imp crawls out of the Heartstone."))
@@ -3282,13 +3288,14 @@ class Screens(private val a: MainActivity) {
     }
 
     /** Neues Spiel: Spiellänge, Schwierigkeit und Zahl der NPCs wählen (gemerkt für das nächste Mal). */
-    fun newGameSetup(onStart: (de.taymaerz.abyssal.core.GameLength, de.taymaerz.abyssal.core.Difficulty, Int, WinRule, Boolean) -> Unit) {
+    fun newGameSetup(onStart: (de.taymaerz.abyssal.core.GameLength, de.taymaerz.abyssal.core.Difficulty, Int, WinRule, Boolean, Int) -> Unit) {
         val lengths = de.taymaerz.abyssal.core.GameLength.entries
         val diffs = de.taymaerz.abyssal.core.Difficulty.entries
         var len = lengths.firstOrNull { it.name == a.prefs.getString("newLength", null) } ?: de.taymaerz.abyssal.core.GameLength.KURZ
         var diff = diffs.firstOrNull { it.name == a.prefs.getString("newDifficulty", null) } ?: de.taymaerz.abyssal.core.Difficulty.NORMAL
         var rule = WinRule.entries.firstOrNull { it.name == a.prefs.getString("newRule", null) } ?: WinRule.KLASSISCH
         var together = a.prefs.getBoolean("newAlliedVictory", true)
+        var deep = a.prefs.getInt("newFloors", de.taymaerz.abyssal.core.Floors.MAX).coerceIn(1, de.taymaerz.abyssal.core.Floors.MAX)
         var npcs = a.prefs.getInt("newNpcs", 2).coerceIn(0, de.taymaerz.abyssal.core.PvpLayout.MAX_SOLO)
         open(null) { s ->
             s.header(Icon.SWORD, tr("Neues Spiel", "New Game"), tr("Wie lange und wie hart?", "How long and how hard?"))
@@ -3299,6 +3306,9 @@ class Screens(private val a: MainActivity) {
             s.section(tr("Schwierigkeit", "Difficulty"))
             for (d in diffs) s.add(Ui.button(a, d.label + (if (d == diff) " ✓" else ""), primary = d == diff) { diff = d; refresh() }, 4f)
             s.para(tr("Bestimmt Zahl, Zähigkeit und Wachstum der Helden je Welle.", "Sets the number, toughness and growth of heroes per wave."), Pal.DIM, 12f)
+            s.section(tr("Etagen", "Floors"))
+            s.add(Ui.segmented(a, (1..de.taymaerz.abyssal.core.Floors.MAX).map { "$it" }, deep - 1) { deep = it + 1; refresh() }, 4f)
+            s.para(tr("Tiefere Etagen bleiben verschlossen, bis du eine Treppe gräbst. Unten warten Truhen, reichere Adern und ein zweiter Eingang für Helden.", "Deeper floors stay sealed until you dig stairs. Below wait chests, richer veins and a second entrance for heroes."), Pal.DIM, 12f)
             s.section(tr("Siegbedingung", "Victory condition"))
             for (w in WinRule.entries) s.add(Ui.button(a, w.label + (if (w == rule) " ✓" else ""), primary = w == rule) { rule = w; if (w == WinRule.VERNICHTUNG && npcs == 0) npcs = 1; refresh() }, 4f)
             s.para(rule.info, Pal.DIM, 12f)
@@ -3315,8 +3325,8 @@ class Screens(private val a: MainActivity) {
             s.add(buttons(
                 Ui.button(a, tr("Abbrechen", "Cancel"), primary = false) { a.sheet?.close() },
                 Ui.button(a, tr("Beginnen", "Begin")) {
-                    a.prefs.edit().putString("newLength", len.name).putString("newDifficulty", diff.name).putInt("newNpcs", npcs).putString("newRule", rule.name).putBoolean("newAlliedVictory", together).apply()
-                    a.sheet?.close(); onStart(len, diff, if (rule == WinRule.NACHLEBEN) 0 else npcs, rule, together)
+                    a.prefs.edit().putString("newLength", len.name).putString("newDifficulty", diff.name).putInt("newNpcs", npcs).putInt("newFloors", deep).putString("newRule", rule.name).putBoolean("newAlliedVictory", together).apply()
+                    a.sheet?.close(); onStart(len, diff, if (rule == WinRule.NACHLEBEN) 0 else npcs, rule, together, deep)
                 },
             ), 12f)
         }

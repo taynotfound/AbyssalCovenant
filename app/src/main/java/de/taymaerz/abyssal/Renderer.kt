@@ -268,7 +268,7 @@ class Renderer {
                 Tile.ROCK, Tile.HARD, Tile.GOLD, Tile.CRYSTAL -> rockTile(g, x, y, i)
                 Tile.NISCHE -> nicheTile(g, x, y, i)
                 Tile.NEUTRUM -> neutrumTile(x, y)
-                Tile.TREPPE -> { floorTile(g, x, y, i); stairTile(x, y) }
+                Tile.TREPPE -> { floorTile(g, x, y, i); stairTile(x, y, i in g.holes, g.shafts[i]?.let { it < i } == true) }
                 Tile.WASSER -> waterTile(g, x, y, i)
                 Tile.BRUECKE -> { waterTile(g, x, y, i); bridgeTile(g, x, y) }
                 Tile.GRENZE -> borderStoneTile(x, y, i)
@@ -633,16 +633,25 @@ class Renderer {
     }
 
     /** Treppe: Stufen, die nach unten ins Dunkel führen – hier steigen Wellen und Trupps herauf. */
-    private fun stairTile(x: Int, y: Int) {
-        val k = Sprites.PALETTE['k']!!; val lite = col(0xFF8A7560); val mid = col(0xFF5A4A3C)
-        for (step in 0 until 5) {
-            val top = 2 + step * 3
-            val inset = 2 + step
-            for (px in inset until TP - inset) {
-                put(x * TP + px, y * TP + top, lite)
-                put(x * TP + px, y * TP + top + 1, mid)
-                put(x * TP + px, y * TP + top + 2, scale(k, 1f))
+    /** [hole]: das Loch einer tieferen Etage, dunkel und rot umrandet; [up]: führt hinauf, die Stufen werden nach oben breiter. */
+    private fun stairTile(x: Int, y: Int, hole: Boolean = false, up: Boolean = false) {
+        if (hole) {
+            for (py in 0 until TP) for (px in 0 until TP) {
+                val q = hypot(px - 7.5f, (py - 7.5f) * 1.15f)
+                if (q < 5f) put(x * TP + px, y * TP + py, col(0xFF070406)) else if (q < 6.2f) put(x * TP + px, y * TP + py, col(0xFF5A1A20)) else if (q < 7.4f && hash(x * 31 + px, py) % 3 != 0) put(x * TP + px, y * TP + py, col(0xFF6A5644))
             }
+            return
+        }
+        // Heller Steinrand, darin Stufen: hinab werden sie dunkler, hinauf heller.
+        for (py in 0 until TP) for (px in 0 until TP) {
+            val edge = px == 0 || py == 0 || px == TP - 1 || py == TP - 1
+            val rim = px == 1 || py == 1 || px == TP - 2 || py == TP - 2
+            val c = if (edge) col(0xFF0E0A09) else if (rim) col(if (px == 1 || py == 1) 0xFFC2AE8E else 0xFF8A7560) else {
+                val step = (py - 2) / 3; val part = (py - 2) % 3
+                val light = if (up) 0.55f + 0.13f * (3 - step) else 1f - 0.24f * step
+                if (part == 2) col(0xFF0E0A09) else scale(if (part == 0) col(0xFFD8C6A4) else col(0xFF8E7A60), light.coerceIn(0.12f, 1.1f))
+            }
+            put(x * TP + px, y * TP + py, c)
         }
     }
 
@@ -1583,6 +1592,7 @@ class Renderer {
         g.puzzle?.let { p -> drawables += (p.y + 0.9f) to { drawRiddleStone(c, p.x + 0.5f, p.y + 0.5f, time) } }
         if (g.trinketTraderHere) g.trinketTraderSpot().let { (x, y) -> drawables += y to { drawTrader(c, x, y, time) } }
         for (cp in corpses) drawables += cp.y to { drawCorpse(c, cp) }
+        for (ch in g.chests) if (g.tiles[g.idx(ch.x, ch.y)] == Tile.FLOOR) drawables += (ch.y + 0.8f) to { drawChest(c, ch.x + 0.5f, ch.y + 0.7f, time) }
         for (w in g.wonders) if (g.visible(w.x, w.y)) drawables += (w.y + 0.85f) to { drawWonder(c, w, time) }
         g.caper?.let { m -> drawables += (m.y + 0.1f) to { drawCaper(c, m, time) } }
         if (g.strike > 0f) for ((n, imp) in g.imps.withIndex()) if (n % 2 == 0 && !imp.held) drawables += (imp.y + 0.05f) to { blit(c, Sprites.get("ms_schild"), imp.x - 0.1f, imp.y - 0.75f - (if (sin(time * 7f + n) > 0f) 2 * P else 0f), 0.8f) }
@@ -2976,6 +2986,16 @@ class Renderer {
         val mark = listOf(0 to 1, 1 to 0, 2 to 0, 3 to 0, 4 to 1, 4 to 2, 3 to 3, 2 to 4, 2 to 6)
         fill.color = k; for ((px, py) in mark) c.drawRect(snap(ox) + (px - 1) * P, snap(oy) + (py - 1) * P, snap(ox) + (px + 2) * P, snap(oy) + (py + 2) * P, fill)
         fill.color = Pal.GOLD; for ((px, py) in mark) c.drawRect(snap(ox) + px * P, snap(oy) + py * P, snap(ox) + (px + 1) * P, snap(oy) + (py + 1) * P, fill)
+    }
+
+    private fun drawChest(c: Canvas, x: Float, y: Float, time: Float) {
+        shadow(c, x, y, 0.4f)
+        val l = snap(x) - 6 * P; val t = snap(y) - 9 * P
+        fun box(a: Int, b: Int, w: Int, h: Int, ch: Char) { fill.color = Sprites.PALETTE[ch]!!; c.drawRect(l + a * P, t + b * P, l + (a + w) * P, t + (b + h) * P, fill) }
+        box(0, 0, 12, 10, 'k'); box(1, 1, 10, 3, 'E'); box(1, 4, 10, 1, 't'); box(1, 5, 10, 4, 'T')
+        for (a in intArrayOf(2, 9)) { box(a, 1, 1, 8, 'U') }
+        box(5, 3, 2, 3, 'y')
+        if (sin(time * 2.4f + x) > 0.8f) { box(8, 1, 1, 1, 'W'); box(7, 0, 3, 1, 'W') }
     }
 
     /** Neutrales Gebäude mit der Fahne dessen, dem es gerade dient: grau, grün oder rot. */

@@ -135,6 +135,7 @@ enum class Animal(
 
 /** Hat das eigene Gebiet ein bestimmtes Biom? */
 fun Game.hasBiome(b: Biome): Boolean {
-    for (i in 0 until W * H) if (biome[i].toInt() == b.ordinal && own(i % W, i / W)) return true
+    val open = openedFloors()
+    for (i in 0 until W * H) if (biome[i].toInt() == b.ordinal && own(i % W, i / W) && open[floorOf(i / W)]) return true
     return false
 }

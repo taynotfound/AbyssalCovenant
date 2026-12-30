@@ -112,6 +112,8 @@ class Lichtwacht(private val w: Int = Game.TW, private val h: Int = Game.TH) {
                 val nc = c + 1f + caution * danger[n]
                 if (nc < out[n]) push(n, nc)
             }
+            // Treppen: die andere Etage liegt einen Schritt weiter.
+            if (g.shafts.isNotEmpty()) g.shafts[i]?.let { n -> if (c + 1f < out[n]) push(n, c + 1f) }
         }
     }
 

@@ -35,7 +35,7 @@ class AfterlifeShotTest {
         fun shot(n: String) { ShadowLooper.idleMainLooper(700, TimeUnit.MILLISECONDS); val r = a.window.decorView; val m = Bitmap.createBitmap(r.width, r.height, Bitmap.Config.ARGB_8888); r.draw(Canvas(m)); File(dir, "$n.png").outputStream().use { m.compress(Bitmap.CompressFormat.PNG, 100, it) } }
         a.titleView.visibility = android.view.View.GONE; a.gameView.paused = true
         a.gameView.focus(g.heartX + 0.5f, g.heartY - 1f); shot("runde"); a.gameView.focus(g.heartX + 0.5f, g.heartY - 1f); shot("runde")
-        a.prefs.edit().putString("newRule", "NACHLEBEN").apply(); a.screens.newGameSetup { _, _, _, _, _ -> }; ShadowLooper.idleMainLooper(700, TimeUnit.MILLISECONDS)
+        a.prefs.edit().putString("newRule", "NACHLEBEN").apply(); a.screens.newGameSetup { _, _, _, _, _, _ -> }; ShadowLooper.idleMainLooper(700, TimeUnit.MILLISECONDS)
         fun scrolls(v: android.view.View): List<android.widget.ScrollView> = (if (v is android.widget.ScrollView) listOf(v) else emptyList()) + ((v as? android.view.ViewGroup)?.let { p -> (0 until p.childCount).flatMap { scrolls(p.getChildAt(it)) } } ?: emptyList())
         scrolls(a.window.decorView).forEach { it.scrollTo(0, 99999) }; shot("neu")
         a.screens.goals(); shot("siege")

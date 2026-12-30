@@ -331,7 +331,8 @@ internal fun Game.dwellersNewDay() {
     if (got.isNotEmpty()) log(tr("Die Bewohner bringen: ", "The dwellers bring: ") + got.entries.joinToString(", ") { "+${it.value.toInt()} ${it.key.label}" })
     // Ab und zu zieht von selbst ein Bewohner zu.
     if (wilds.size < Dwellers.MAX_ALIVE && rng.nextFloat() < 0.3f) {
-        val open = (0 until W * H).filter { walkable(it) && own(it % W, it / W) && biomeAt(it) != Biome.FELS }
+        val floors = openedFloors()
+        val open = (0 until W * H).filter { walkable(it) && floors[floorOf(it / W)] && own(it % W, it / W) && biomeAt(it) != Biome.FELS }
         open.randomOrNull(rng)?.let { t -> Dwellers.of(biomeAt(t)).randomOrNull(rng)?.let { spawnWild(it, t % W + 0.5f, t / W + 0.5f) } }
     }
 }

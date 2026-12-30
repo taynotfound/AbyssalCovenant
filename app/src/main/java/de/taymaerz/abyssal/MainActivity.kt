@@ -409,13 +409,13 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     }
 
     /** Die unberührte Karte eines Spiels, zum Vergleich für Grubbas Hinweise. */
-    private fun templateOf(g: Game) = Game(g.layoutSeed, soloNpcs = g.pvp?.takeIf { g.solo }?.soloNpcs ?: 0)
+    private fun templateOf(g: Game) = Game(g.layoutSeed, soloNpcs = g.pvp?.takeIf { g.solo }?.soloNpcs ?: 0, floors = g.floors)
 
-    fun startNewGame(length: GameLength = GameLength.KURZ, difficulty: Difficulty = Difficulty.NORMAL, npcs: Int = 0, rule: WinRule = WinRule.KLASSISCH, alliedVictory: Boolean = true) {
+    fun startNewGame(length: GameLength = GameLength.KURZ, difficulty: Difficulty = Difficulty.NORMAL, npcs: Int = 0, rule: WinRule = WinRule.KLASSISCH, alliedVictory: Boolean = true, floors: Int = 1) {
         if (Coop.active) leaveCoop()
         if (Pvp.active) leavePvp()
         foreignGame = false
-        game = Game(soloNpcs = npcs).also { it.length = length; it.difficulty = difficulty; it.winRule = rule; it.alliedVictory = alliedVictory }
+        game = Game(soloNpcs = npcs, floors = floors).also { it.length = length; it.difficulty = difficulty; it.winRule = rule; it.alliedVictory = alliedVictory }
         screens.chosenHero()?.let { game.adoptHero(it) }
         game.applySkills(Profiles.active)
         syncDesigns()
@@ -931,10 +931,15 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         )
     }
 
+    override fun viewRect() = gameView.viewRect()
+    override val viewFloor: Int get() = gameView.floor
+    override fun onMapJump(wx: Float, wy: Float) = gameView.focus(wx, wy)
+
     override fun modeInfo(): String {
         val g = game
         return when (val m = mode) {
             Mode.Dig -> tr("${g.digMark.count { it }} Felder markiert · ${g.imps.size} Wichtel graben", "${g.digMark.count { it }} tiles marked · ${g.imps.size} imps digging")
+            Mode.Stairs -> (de.taymaerz.abyssal.core.Floors).let { fl -> val f = gameView.floor + 1; if (f >= g.floors) tr("Tiefer geht es nicht.", "There is nothing below.") else tr("Etage ${f + 1}: ${fl.gold(f).toInt()} Gold, ${fl.basalt(f).toInt()} Basalt", "Floor ${f + 1}: ${fl.gold(f).toInt()} gold, ${fl.basalt(f).toInt()} basalt") }
             Mode.Niche -> tr("${g.nicheMark.count { it }} Nischen in Arbeit · danach mit der Hand antippen und bestücken", "${g.nicheMark.count { it }} niches in progress · then tap them with the hand to fit them out")
             is Mode.Room -> m.type?.let { t ->
                 val n = g.roomTiles(t)

@@ -2,6 +2,7 @@ package de.taymaerz.abyssal
 
 import android.os.Handler
 import android.os.Looper
+import de.taymaerz.abyssal.core.digStairs
 import de.taymaerz.abyssal.core.BuildingType
 import de.taymaerz.abyssal.core.Game
 import de.taymaerz.abyssal.core.RoomType
@@ -93,6 +94,7 @@ object Coop {
     private fun f(v: Float) = String.format(Locale.ROOT, "%.2f", v)
     fun dig(x: Int, y: Int, on: Boolean) = "dig:$x,$y,${if (on) 1 else 0}"
     fun niche(x: Int, y: Int, on: Boolean) = "niche:$x,$y,${if (on) 1 else 0}"
+    fun stairs(x: Int, y: Int) = "stairs:$x,$y"
     fun room(x: Int, y: Int, type: RoomType?) = "room:$x,$y,${type?.name ?: "-"}"
     fun build(x: Int, y: Int, type: BuildingType) = "build:$x,$y,${type.name}"
     fun trap(x: Int, y: Int, type: TrapType) = "trap:$x,$y,${type.name}"
@@ -112,6 +114,7 @@ object Coop {
             when (kind) {
                 "dig" -> { val x = i(0)!!; val y = i(1)!!; if (!g.inside(x, y)) return false; g.markPath(x, y, i(2) == 1); true }
                 "niche" -> g.markNiche(i(0)!!, i(1)!!, i(2) == 1) == null
+                "stairs" -> g.digStairs(i(0)!!, i(1)!!) == null
                 "room" -> g.paintRoom(i(0)!!, i(1)!!, a[2].takeIf { it != "-" }?.let { RoomType.valueOf(it) }) == null
                 "build" -> g.placeBuilding(i(0)!!, i(1)!!, BuildingType.valueOf(a[2])) == null
                 "trap" -> g.placeTrap(i(0)!!, i(1)!!, TrapType.valueOf(a[2])) == null
