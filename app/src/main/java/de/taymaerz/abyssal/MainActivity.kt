@@ -147,6 +147,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         setContentView(root)
         refreshPause()
         root.post { handleLink(intent) }
+        root.post { tellSaveTrouble() }
         // Nach dem Start einmal still nach einem neueren Build fragen.
         root.postDelayed({ checkForUpdates(silent = true) }, 1500L)
         // Feedback, das beim letzten Mal kein Netz hatte
@@ -174,24 +175,50 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         }
     }
 
+    /** Hinweis nach dem Start, wenn der letzte Spielstand nicht lesbar war. */
+    private var saveTrouble: String? = null
+
+    private fun tellSaveTrouble() { val why = saveTrouble ?: return; saveTrouble = null; screens.notice(tr("Dein Spielstand", "Your Save"), why) }
+
+    private fun readSave(json: String): Game? = try {
+        val (g, savedAt) = SaveGame.load(json)
+        g.applyOffline(savedAt, System.currentTimeMillis())?.let { g.cards.addLast(it) }
+        // Die Entwürfe des Labors gelten immer in ihrer neuesten Fassung.
+        de.taymaerz.abyssal.core.CreatureDesign.listFromJson(prefs.getString("creatureDesigns", null)).takeIf { it.isNotEmpty() }?.let { g.designs.clear(); g.designs += it }
+        g
+    } catch (e: Exception) { null }
+
+    /**
+     * Lädt den laufenden Bund. Ist er nicht lesbar, springt die Sicherung vom Tagesbeginn ein. Der unlesbare Stand wandert
+     * nach „saveBroken“, statt überschrieben zu werden, und wird bei jedem Start ohne laufenden Bund erneut versucht,
+     * falls ein Update ihn wieder lesen kann.
+     */
     private fun loadGame(): Game? {
-        val json = prefs.getString("save", null) ?: return null
-        return try {
-            val (g, savedAt) = SaveGame.load(json)
-            g.applyOffline(savedAt, System.currentTimeMillis())?.let { g.cards.addLast(it) }
-            // Die Entwürfe des Labors gelten immer in ihrer neuesten Fassung.
-            de.taymaerz.abyssal.core.CreatureDesign.listFromJson(prefs.getString("creatureDesigns", null)).takeIf { it.isNotEmpty() }?.let { g.designs.clear(); g.designs += it }
-            g
-        } catch (e: Exception) {
-            null
+        val json = prefs.getString("save", null)
+        if (json == null) {
+            val broken = prefs.getString("saveBroken", null) ?: return null
+            val g = readSave(broken) ?: return null
+            prefs.edit().putString("save", broken).remove("saveBroken").apply()
+            saveTrouble = tr("Dein früherer Bund war nicht lesbar. Diese Version kann ihn wieder öffnen.", "Your earlier Covenant could not be read. This version can open it again.")
+            return g
         }
+        readSave(json)?.let { return it }
+        val backup = prefs.getString("saveDay", null); val g = backup?.let { readSave(it) }
+        prefs.edit().putString("saveBroken", json).apply { if (g != null) putString("save", backup) else remove("save") }.apply()
+        saveTrouble = if (g != null) tr("Dein letzter Spielstand war beschädigt. Es geht mit der Sicherung vom Beginn von Tag ${g.day} weiter.", "Your last save was damaged. You continue from the backup made at the start of day ${g.day}.")
+            else tr("Dein letzter Spielstand ist nicht lesbar. Er bleibt aufgehoben, und nach dem nächsten Update versucht das Spiel ihn erneut zu öffnen.", "Your last save cannot be read. It is kept, and the game will try to open it again after the next update.")
+        return g
     }
 
     fun save() {
         // Als Mitwächter gehört der Stand dem Gastgeber, im PvP dem Match – der eigene Spielstand bleibt unberührt.
         if (foreignGame) return
         if (!inGame || game.gameOver || game.victory) return
-        prefs.edit().putString("save", SaveGame.save(game, System.currentTimeMillis())).apply()
+        val json = SaveGame.save(game, System.currentTimeMillis())
+        val e = prefs.edit().putString("save", json)
+        // Einmal je Spieltag eine Sicherung, falls der laufende Stand einmal nicht mehr lesbar ist.
+        if (prefs.getInt("saveDayNo", -1) != game.day || !prefs.contains("saveDay")) e.putString("saveDay", json).putInt("saveDayNo", game.day)
+        e.apply()
     }
 
     override fun onPause() {
@@ -432,7 +459,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         gameView.mode = Mode.Hand
         gameView.showDanger = false
         overlay.spellBarOpen = false
-        prefs.edit().remove("save").apply()
+        prefs.edit().remove("save").remove("saveDay").apply()
         inGame = false
         storyOpen = true
         titleView.visibility = View.VISIBLE
@@ -666,7 +693,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         titleView.scene = TitleView.Scene.End(game.victory, card.title, card.text + stats + gain)
         Music.jingle(if (game.victory) Music.Jingle.VICTORY else Music.Jingle.DEFEAT)
         // Endet ein PvP-Spiel, bleibt der eigene Bund davon unberührt.
-        if (!foreignGame) prefs.edit().remove("save").apply()
+        if (!foreignGame) prefs.edit().remove("save").remove("saveDay").apply()
         refreshPause()
     }
 
@@ -789,8 +816,9 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         val pvp = game.pvp != null
         val own = loadGame()
         game = own ?: Game()
-        // Lässt sich ein vorhandener Stand nicht lesen, bleibt er liegen: Ein leeres Spiel darf ihn nicht ersetzen.
-        foreignGame = own == null && prefs.contains("save")
+        // Ein unlesbarer Stand liegt schon sicher in „saveBroken“ (siehe loadGame).
+        foreignGame = false
+        root.post { tellSaveTrouble() }
         startTemplate = templateOf(game)
         endShown = false
         gameView.mode = Mode.Hand

@@ -3410,6 +3410,14 @@ class Screens(private val a: MainActivity) {
         }
     }
 
+    fun notice(title: String, text: String) {
+        open(null) { s ->
+            s.header(Icon.SKULL, title, null)
+            s.para(text, Pal.TEXT, 15f)
+            s.add(buttons(Ui.button(a, tr("Verstanden", "Got it")) { a.sheet?.close() }), 12f)
+        }
+    }
+
     fun confirm(title: String, text: String, okLabel: String, onOk: () -> Unit) {
         open(null) { s ->
             s.header(Icon.SKULL, title, null)

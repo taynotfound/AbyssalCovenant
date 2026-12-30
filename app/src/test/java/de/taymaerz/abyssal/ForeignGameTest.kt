@@ -249,9 +249,8 @@ class ForeignGameTest {
         joinAsWatcher()
         a.prefs.edit().putString("save", "{kaputt").commit()
         a.leaveCoop()
-        a.enterGame()
-        a.save()
-        assertEquals("{kaputt", a.prefs.getString("save", null))
+        assertEquals("{kaputt", a.prefs.getString("saveBroken", null))
+        assertBackHome()
     }
 
     @Test
