@@ -232,7 +232,9 @@ enum class RoomType(
     /** Brütet Reittiere des eigenen Volks (siehe [Mounts]). Am Ende, weil Spielstände die Reihenfolge speichern. */
     REITTIERHORT("Reittierhort|Mount Brood", 0xFFB8864A.toInt(), "🐎", 5, 4, false, "Brütet Reittiere, auf die Einheiten von selbst steigen|Breeds mounts that units ride by themselves"),
     LECKERLIKUECHE("Leckerliküche|Treat Kitchen", 0xFFE0A070.toInt(), "🦴", 3, 0, false, "Erzeugt Leckerli (Nahrung)|Produces treats (food)", Faction.PFOTENREICH),
-    HEILGARTEN("Heilkräutergarten|Healing Herb Garden", 0xFF58B878.toInt(), "🌿", 4, 2, false, "Heilt Kreaturen im Umkreis von 3 Feldern, auch mitten im Kampf; Verwundete genesen bis zu doppelt so schnell|Heals creatures within 3 tiles, even mid-fight; the wounded recover up to twice as fast");
+    HEILGARTEN("Heilkräutergarten|Healing Herb Garden", 0xFF58B878.toInt(), "🌿", 4, 2, false, "Heilt Kreaturen im Umkreis von 3 Feldern, auch mitten im Kampf; Verwundete genesen bis zu doppelt so schnell|Heals creatures within 3 tiles, even mid-fight; the wounded recover up to twice as fast"),
+    DATTELHAIN("Dattelhain|Date Grove", 0xFFD8B050.toInt(), "🌴", 3, 0, false, "Erzeugt Datteln (Nahrung)|Produces dates (food)", Faction.AEGYPTEN),
+    LINSENTEICH("Linsenteich|Duckweed Pond", 0xFF5FC8C0.toInt(), "🐸", 3, 0, false, "Erzeugt Wasserlinsen (Nahrung)|Produces duckweed (food)", Faction.PFUETZLINGE);
     val label: String get() = bi(labelRaw)
     val info: String get() = bi(infoRaw)
 }
@@ -386,7 +388,9 @@ enum class BuildingType(
     KRATZBAUM("Kratzbaum|Scratching Post", "🐾", 55, 35, 0f, 0.02f, null, "Von oben starrt eine Katze. Helden vergessen, was sie wollten|A cat stares from above. Heroes forget what they came for", Faction.PFOTENREICH, DefenseKind.DREAD),
     WAFFENSCHMIEDE("Waffenschmiede|Weapon Smithy", "⚒", 70, 60, 0f, 0.01f, null, "Schmiedet 25 Waffen und Rüstungen. Was die Ankleidekammer vorsieht, holen sich deine Einheiten hier selbst ab|Forges 25 weapons and armours. Your units fetch whatever the wardrobe orders on their own"),
     PFEILMACHEREI("Pfeilmacherei|Fletcher's Workshop", "🏹", 45, 25, 0f, 0f, null, "Macht Pfeile für alle Fernkämpfer und füllt Werfern mitten in der Welle die Speere auf|Makes arrows for all ranged units and refills throwers' spears in the middle of a wave"),
-    KUGELGIESSEREI("Kugelgießerei|Shot Foundry", "💣", 65, 45, 0f, 0.01f, null, "Gießt Kugeln für Belagerer, Schleudern, Ballisten und Turmgeschütze|Casts shot for besiegers, catapults, ballistas and tower guns");
+    KUGELGIESSEREI("Kugelgießerei|Shot Foundry", "💣", 65, 45, 0f, 0.01f, null, "Gießt Kugeln für Belagerer, Schleudern, Ballisten und Turmgeschütze|Casts shot for besiegers, catapults, ballistas and tower guns"),
+    SONNENOBELISK("Sonnenobelisk|Sun Obelisk", "🔆", 55, 35, 0f, 0.02f, null, "Bündelt Sonnenlicht, das es hier unten gar nicht gibt, auf den nächsten Helden|Focuses sunlight, of which there is none down here, on the nearest hero", Faction.AEGYPTEN, DefenseKind.VOLLEY),
+    PLANSCHBECKEN("Planschbecken|Paddling Pool", "🦆", 55, 35, 0f, 0.02f, null, "Einmal planschen heilt Kreaturen im Umkreis. Die Ente ist im Dienst|A quick splash heals creatures nearby. The duck is on duty", Faction.PFUETZLINGE, DefenseKind.HEAL);
     val label: String get() = bi(labelRaw)
     val info: String get() = bi(infoRaw)
     /** Helden schlagen nicht darauf ein (sie waten hindurch). */
@@ -499,7 +503,11 @@ enum class TrapType(
     BRIEF_VOM_EX("Brief vom Ex|Letter from the Ex", "💌", 55, 1, Tech.NEBELKUNDE, "Man weiß es besser und öffnet ihn trotzdem|You know better and open it anyway", TrapEffect.GRAND, Faction.LIEBESWESEN),
     SONNENSTEIN("Rollender Sonnenstein|Rolling Sun Stone", "🌞", 55, 1, Tech.NEBELKUNDE, "Der Kalender sagt: Heute ist es so weit|The calendar says: today is the day", TrapEffect.GRAND, Faction.LATEINAMERIKA),
     ANSTICH("O’zapft is|The Tapping", "🍺", 55, 1, Tech.NEBELKUNDE, "Zweitausend Liter, ein Schlag, keine Haltung mehr|Two thousand litres, one blow, no dignity left", TrapEffect.GRAND, Faction.BAYERN),
-    HOL_DAS_STOECKCHEN("Hol das Stöckchen!|Fetch!", "🦴", 55, 1, Tech.NEBELKUNDE, "Vierzig Hunde. Du hältst das Stöckchen|Forty dogs. You are holding the stick", TrapEffect.GRAND, Faction.PFOTENREICH);
+    HOL_DAS_STOECKCHEN("Hol das Stöckchen!|Fetch!", "🦴", 55, 1, Tech.NEBELKUNDE, "Vierzig Hunde. Du hältst das Stöckchen|Forty dogs. You are holding the stick", TrapEffect.GRAND, Faction.PFOTENREICH),
+    TREIBSAND("Treibsand|Quicksand", "⏳", 28, 4, Tech.NEBELKUNDE, "Hält Helden 2 s fest, keine Heilung. Strampeln macht es schlimmer|Holds heroes for 2 s, no healing. Struggling makes it worse", TrapEffect.SNARE, Faction.AEGYPTEN),
+    NASSER_FLECK("Nasser Fleck|Wet Spot", "🍌", 28, 4, Tech.NEBELKUNDE, "Jemand hat gewischt und kein Schild aufgestellt: Held rutscht aus und liegt|Someone mopped and put up no sign: the hero slips and goes down", TrapEffect.CHAIN, Faction.PFUETZLINGE),
+    HEILIGE_MISTKUGEL("Heilige Mistkugel|Holy Dung Ball", "🪲", 55, 1, Tech.NEBELKUNDE, "Der Käfer rollt sie seit dreitausend Jahren. Heute geht es bergab|The beetle has rolled it for three thousand years. Today it goes downhill", TrapEffect.GRAND, Faction.AEGYPTEN),
+    VERLORENES_QUAEPPCHEN("Verlorenes Quäppchen|Lost Little Tadpole", "🚨", 55, 1, Tech.NEBELKUNDE, "Es weint. Die Helden wollen helfen. Seine Mutter hat das gesehen|It cries. The heroes want to help. Its mother saw that", TrapEffect.GRAND, Faction.PFUETZLINGE);
     /** Burgfalle oder Sagenfalle (für alle Fraktionen). */
     val castle: Boolean get() = faction == null && !water && ordinal >= FALLGRUBE.ordinal
     /** Liegt im tiefen Wasser und greift nach Helden am Ufer; füllt sich jeden Morgen von selbst. */
@@ -787,6 +795,24 @@ enum class Body(
     PFOT_HAMSTER("Hamstergrenadier|Hamster Grenadier", factionStats(Role.FERN, 2, DamageType.FEUER), Faction.PFOTENREICH.color, unitInfo(Role.FERN), Faction.PFOTENREICH, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
     PFOT_DOGGE("Gräfin Dogge|Countess Great Dane", factionStats(Role.FRONT, 3, DamageType.SCHALL, 1.15f), Faction.PFOTENREICH.color, unitInfo(Role.FRONT), Faction.PFOTENREICH, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
     PFOT_STOECKCHEN("Stöckchenkatapult|Stick Catapult", factionStats(Role.BELAGERER, 3, DamageType.WUCHT), Faction.PFOTENREICH.color, unitInfo(Role.BELAGERER), Faction.PFOTENREICH, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+
+    // ---------- Dynastie des Skarabäus ----------
+    AEGY_MUMIE("Wickelwächter|Wrapped Guard", factionStats(Role.FRONT, 1, DamageType.WUCHT), Faction.AEGYPTEN.color, unitInfo(Role.FRONT), Faction.AEGYPTEN, 1),
+    AEGY_SKARABAEUS("Skarabäenhirte|Scarab Herder", factionStats(Role.FERN, 1, DamageType.GIFT), Faction.AEGYPTEN.color, unitInfo(Role.FERN), Faction.AEGYPTEN, 1),
+    AEGY_SCHREIBER("Totenschreiber|Scribe of the Dead", factionStats(Role.STUETZE, 1, DamageType.DUNKEL), Faction.AEGYPTEN.color, unitInfo(Role.STUETZE), Faction.AEGYPTEN, 1),
+    AEGY_ANUBIS("Anubiswache|Anubis Guard", factionStats(Role.FRONT, 2, DamageType.HIEB, 1.05f), Faction.AEGYPTEN.color, unitInfo(Role.FRONT), Faction.AEGYPTEN, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    AEGY_BASTET("Bastetjägerin|Bastet Huntress", factionStats(Role.FERN, 2, DamageType.STICH), Faction.AEGYPTEN.color, unitInfo(Role.FERN), Faction.AEGYPTEN, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    AEGY_SPHINX("Schlecht gelaunte Sphinx|Grumpy Sphinx", factionStats(Role.FRONT, 3, DamageType.HEILIG, 1.15f), Faction.AEGYPTEN.color, unitInfo(Role.FRONT), Faction.AEGYPTEN, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+    AEGY_OBELISK("Obeliskschleuder|Obelisk Thrower", factionStats(Role.BELAGERER, 3, DamageType.WUCHT), Faction.AEGYPTEN.color, unitInfo(Role.BELAGERER), Faction.AEGYPTEN, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+
+    // ---------- Pfützlinge ----------
+    PFUE_KAULQUAPPE("Quappe mit Topfhelm|Tadpole in a Pot Helmet", factionStats(Role.FRONT, 1, DamageType.STICH), Faction.PFUETZLINGE.color, unitInfo(Role.FRONT), Faction.PFUETZLINGE, 1),
+    PFUE_SPUCKLING("Spuckling|Spitling", factionStats(Role.FERN, 1, DamageType.GIFT), Faction.PFUETZLINGE.color, unitInfo(Role.FERN), Faction.PFUETZLINGE, 1),
+    PFUE_AXOLOTL("Schwester Axolotl|Nurse Axolotl", factionStats(Role.STUETZE, 1, DamageType.FROST), Faction.PFUETZLINGE.color, unitInfo(Role.STUETZE), Faction.PFUETZLINGE, 1),
+    PFUE_MANTEL("Drei in einem Mantel|Three in a Coat", factionStats(Role.FRONT, 2, DamageType.WUCHT, 1.05f), Faction.PFUETZLINGE.color, unitInfo(Role.FRONT), Faction.PFUETZLINGE, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    PFUE_SEIFE("Seifenbläserin|Bubble Blower", factionStats(Role.FERN, 2, DamageType.SCHALL), Faction.PFUETZLINGE.color, unitInfo(Role.FERN), Faction.PFUETZLINGE, 2, Tech.FALLENBAU, BuildingType.MUSTERUNG),
+    PFUE_MUTTER("Mama Unke|Mama Toad", factionStats(Role.FRONT, 3, DamageType.WUCHT, 1.15f), Faction.PFUETZLINGE.color, unitInfo(Role.FRONT), Faction.PFUETZLINGE, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
+    PFUE_EIMER("Eimerschleuder|Bucket Catapult", factionStats(Role.BELAGERER, 3, DamageType.FROST), Faction.PFUETZLINGE.color, unitInfo(Role.BELAGERER), Faction.PFUETZLINGE, 3, Tech.WURZELBUND, BuildingType.BELAGERUNGSWERK),
 
     /** Kein Brutkörper: ein Knappe, der die Seiten gewechselt hat (siehe Ereignis „Der Überläufer“). */
     /** Der Vorbote: kein Brutkörper, sondern der Held des Bundes (siehe [Herald]). */

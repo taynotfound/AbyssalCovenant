@@ -53,6 +53,26 @@ class FactionTest {
     }
 
     @Test
+    fun noFactionIsCalledSomethingWesen() {
+        assertTrue(Faction.entries.none { it.label.contains("wesen", ignoreCase = true) })
+        assertEquals(Faction.entries.size, Faction.entries.map { it.label }.toSet().size)
+    }
+
+    @Test
+    fun scarabDynastyChargesAFeeAndPuddlingsGetAngry() {
+        fun goldFor(f: Faction): Float {
+            val g = Game(79); g.chooseFaction(f); g.gold = 10f
+            val h = Hero(HeroType.KNAPPE, g.heartX + 0.5f, g.heartY - 3.5f).also { it.hp = 1f }
+            g.heroes += h; g.hurtHero(h, 50f, DamageType.HIEB); return g.gold
+        }
+        assertEquals(6f, goldFor(Faction.AEGYPTEN) - goldFor(Faction.BUND), 0.01f)
+        val g = Game(80); g.chooseFaction(Faction.PFUETZLINGE)
+        val a = g.spawnCreature(Body.PFUE_KAULQUAPPE); val b = g.spawnCreature(Body.PFUE_AXOLOTL); b.x = a.x + 1f; b.y = a.y
+        g.mournFallen(a)
+        assertTrue(b.mind.rage > 0f)
+    }
+
+    @Test
     fun thePawRealmAdoptsSomeOfItsEnemies() {
         val g = Game(79)
         assertNull(g.chooseFaction(Faction.PFOTENREICH))
@@ -68,7 +88,7 @@ class FactionTest {
 
     @Test
     fun theLatinAmericanFactionIsPlayable() {
-        assertEquals(29, Faction.entries.size)
+        assertEquals(31, Faction.entries.size)
         assertEquals(RoomType.MAISFELD, foodRoomOf(Faction.LATEINAMERIKA))
         assertEquals(TrapType.JAGUARFALLE, factionTrapOf(Faction.LATEINAMERIKA))
         assertEquals(7, rosterOf(Faction.LATEINAMERIKA).size)

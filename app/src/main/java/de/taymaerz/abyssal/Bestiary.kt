@@ -636,7 +636,7 @@ kWwwkMWMMMk.kTk.
         Faction.DAEMONEN, Faction.JAPAN -> 'R'
         Faction.GRAB, Faction.UNTOTE, Faction.GARGOYLE -> 'S'
         Faction.MENSCHEN, Faction.NORDEN -> 'B'
-        Faction.INDIEN, Faction.GNOME -> 'Y'
+        Faction.INDIEN, Faction.GNOME, Faction.AEGYPTEN -> 'Y'
         Faction.SLAWEN, Faction.ZWERGE, Faction.TIERMENSCHEN, Faction.GOLEMS, Faction.BAYERN -> 'T'
         Faction.MAERCHEN, Faction.LOVECRAFT, Faction.LIEBESWESEN -> 'P'
         Faction.HUEHNER, Faction.TAUBEN -> 'W'

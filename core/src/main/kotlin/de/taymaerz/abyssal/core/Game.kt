@@ -843,6 +843,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                 tr("Fraktion gewählt: ${f.label}", "Faction chosen: ${f.label}"),
                 f.motto + "\n\n" + f.systemInfo + "\n\n" +
                     (if (f == Faction.PFOTENREICH) tr("Etwa jeder zehnte besiegte Mensch wird adoptiert und kämpft an der Leine für dich.\n\n", "About every tenth defeated human is adopted and fights for you on a leash.\n\n") else "") +
+                    (if (f == Faction.AEGYPTEN) tr("Bearbeitungsgebühr: Jeder besiegte Held bringt ${DEATH_FEE.toInt()} Gold extra.\n\n", "Processing fee: every defeated hero yields ${DEATH_FEE.toInt()} extra gold.\n\n") else "") +
+                    (if (f == Faction.PFUETZLINGE) tr("Fällt ein Pfützling, geraten die anderen in der Nähe 6 s lang in Wut.\n\n", "When a Puddling falls, the others nearby fly into a rage for 6 s.\n\n") else "") +
                     tr("Nahrung: ${f.food} · Falle: ${factionTrapOf(f).label} · ${f.hand}", "Food: ${f.food} · trap: ${factionTrapOf(f).label} · ${f.hand}"),
                 CardKind.GOOD, "⚑",
             ),
@@ -2931,6 +2933,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
 
     /** Pfotenreich: Manch besiegter Mensch bekommt ein Halsband, ein Körbchen und einen neuen Namen. */
     private fun adopt(h: Hero) {
+        if (faction == Faction.AEGYPTEN) { gold += DEATH_FEE; return }
         if (faction != Faction.PFOTENREICH || h.boss || h.look != null || h.gear != null) return
         if (creatures.count { it.body == Body.PFOT_MENSCH } >= MAX_PETS || rng.nextInt(ADOPT_ONE_IN) != 0) return
         val name = PET_NAMES[rng.nextInt(PET_NAMES.size)]

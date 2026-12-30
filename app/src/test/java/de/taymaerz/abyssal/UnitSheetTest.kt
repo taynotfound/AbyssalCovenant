@@ -35,6 +35,9 @@ class UnitSheetTest {
     fun choicePicturesDifferAndEveryUnitHasItsOwnShape() {
         val faces = Faction.entries.map { f -> factionFaces(f).also { assertTrue(f.name, it.toSet().size == 3) }.map { bodySpriteName(it) } }
         assertTrue(faces.map { it.first() }.toSet().size == faces.size)
+        // Ohne eigenes Bild trüge eine Einheit die Standardgestalt ihrer Rolle.
+        val twins = Faction.entries.flatMap { rosterOf(it) }.groupBy { plainSpriteName(it) }.filter { it.value.size > 1 }
+        assertTrue("teilen sich ein Bild: $twins", twins.isEmpty())
     }
 
     @Test
@@ -69,7 +72,7 @@ class UnitSheetTest {
         a.titleView.scene = TitleView.Scene.End(true, "Der Berg ist unser", "Alle Wellen sind abgewehrt."); shot("ende"); Thread.sleep(1500); shot("ende"); a.titleView.scene = TitleView.Scene.Title(true); shot("titel")
         for (k in 0..4) { a.screens.profile(k); shot("profil$k") }
         a.game.rewardChoices = de.taymaerz.abyssal.core.WaveReward.entries.take(3); a.screens.choice(a.game.currentChoice()!!); shot("belohnung")
-        a.screens.factionChoice(); shot("wahl"); shot("wahl2", 14000)
-        a.screens.factionStory(Faction.PFOTENREICH); shot("story")
+        a.screens.factionChoice(); shot("wahl"); shot("wahl2", 99000)
+        a.screens.factionStory(Faction.PFUETZLINGE); shot("story")
     }
 }

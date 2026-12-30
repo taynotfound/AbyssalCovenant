@@ -49,6 +49,7 @@ object Works {
     /** Wassergeschöpfe: sie schlüpfen am Wasserbrutplatz und kämpfen am Ufer härter. */
     val AQUATIC: List<Body> = listOf(
         Body.LOVE_TIEFENWESEN, Body.INDIEN_MAKARA, Body.INDIEN_NAGA, Body.SLAW_RUSALKA, Body.VIET_RONG,
+        Body.PFUE_KAULQUAPPE, Body.PFUE_SPUCKLING, Body.PFUE_AXOLOTL, Body.PFUE_SEIFE, Body.PFUE_MUTTER,
     )
 }
 

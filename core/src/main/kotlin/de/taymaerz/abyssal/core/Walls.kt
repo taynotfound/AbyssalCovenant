@@ -28,10 +28,10 @@ enum class WallStyle(private val labelRaw: String, private val infoRaw: String, 
 val Faction.wallStyle: WallStyle
     get() = when (this) {
         Faction.ORKS, Faction.TIERMENSCHEN, Faction.HUEHNER, Faction.TAUBEN, Faction.VIETNAM, Faction.BAYERN, Faction.SLAWEN, Faction.PFOTENREICH -> WallStyle.HOLZ
-        Faction.MENSCHEN, Faction.ZWERGE, Faction.GARGOYLE, Faction.GOLEMS, Faction.NORDEN, Faction.INDIEN -> WallStyle.STEIN
+        Faction.MENSCHEN, Faction.ZWERGE, Faction.GARGOYLE, Faction.GOLEMS, Faction.NORDEN, Faction.INDIEN, Faction.AEGYPTEN -> WallStyle.STEIN
         Faction.GRAB, Faction.UNTOTE, Faction.LOVECRAFT -> WallStyle.KNOCHEN
         Faction.ASCHE, Faction.DAEMONEN, Faction.DRACHEN, Faction.LATEINAMERIKA -> WallStyle.GLUT
-        Faction.BUND, Faction.ELFEN, Faction.IRLAND, Faction.MAERCHEN, Faction.LIEBESWESEN -> WallStyle.LEBEND
+        Faction.BUND, Faction.ELFEN, Faction.IRLAND, Faction.MAERCHEN, Faction.LIEBESWESEN, Faction.PFUETZLINGE -> WallStyle.LEBEND
         Faction.GNOME, Faction.GREMLINS, Faction.JAPAN -> WallStyle.MECHANIK
     }
 
@@ -67,6 +67,8 @@ val Faction.siegeTowerName: String
         Faction.LATEINAMERIKA -> tr("Stufenpyramide auf Rollen", "Step Pyramid on Rollers")
         Faction.BAYERN -> tr("Bierwagen mit Aufbau", "Beer Cart with Extras")
         Faction.PFOTENREICH -> tr("Kratzbaum auf Rollen", "Scratching Post on Wheels")
+        Faction.AEGYPTEN -> tr("Sonnenbarke auf Rollen", "Sun Barge on Rollers")
+        Faction.PFUETZLINGE -> tr("Sprungturm", "Diving Tower")
     }
 
 /** Was sich an einem Mauerfeld anbringen lässt. [crew]: wirkt nur mit Besatzung. */

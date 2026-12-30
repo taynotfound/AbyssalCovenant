@@ -289,9 +289,10 @@ class PvpLayout(val players: Int, val seat: Int = 0, seed: Long = 0L, val soloNp
         }
 
         /** 62 Buchstaben und Ziffern, dahinter Zeichen für weitere Bauten (ohne '.' und '|'). Ältere Fassungen lesen sie als leer. */
-        private const val DIGITS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#$%&()*+,-/:;<=>?@[]^_{}~"
+        private const val DIGITS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#$%&()*+,-/:;<=>?@[]^_{}~" +
+            "ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿ"
         /** So viele Bau- und Raumarten kann ein Gebiet übertragen. */
-        const val MAX_KINDS = 88
+        const val MAX_KINDS = 152
         private fun code(v: Int) = if (v < 0 || v >= DIGITS.length) '.' else DIGITS[v]
         private fun decode(c: Char, count: Int): Int = DIGITS.indexOf(c).takeIf { it in 0 until count } ?: -1
     }

@@ -63,6 +63,8 @@ object GrandTraps {
         TrapType.SONNENSTEIN to GrandPlan(GrandKind.ROLLE, DamageType.HEILIG),
         TrapType.ANSTICH to GrandPlan(GrandKind.FLUT, DamageType.WUCHT),
         TrapType.HOL_DAS_STOECKCHEN to GrandPlan(GrandKind.MEUTE, DamageType.HIEB),
+        TrapType.HEILIGE_MISTKUGEL to GrandPlan(GrandKind.ROLLE, DamageType.GIFT),
+        TrapType.VERLORENES_QUAEPPCHEN to GrandPlan(GrandKind.KOEDER, DamageType.WUCHT),
     )
 }
 

@@ -128,7 +128,13 @@ enum class Spell(
     BLASKAPELLE("Blaskapelle|Brass Band", Faction.BAYERN, 3, 3.2f, "Sechs Tuben, null Gnade.|Six tubas, zero mercy.", hurt(48, DamageType.SCHALL), does(SpellAct.FRENZY, 9)),
     STOECKCHEN("Stöckchen!|Fetch!", Faction.PFOTENREICH, 1, 2.6f, "Und hol's! Braver Paladin.|Go get it! Good paladin.", does(SpellAct.CONFUSE, 3), does(SpellAct.SLOW, 3)),
     KATZENWAESCHE("Katzenwäsche|Cat Lick", Faction.PFOTENREICH, 2, 2.8f, "Rau, nass, wirksam.|Rough, wet, effective.", does(SpellAct.HEAL, 40), does(SpellAct.WARD, 4)),
-    ALLESTREICHELN("Bauch kraulen|Belly Rub", Faction.PFOTENREICH, 3, 2.6f, "Eine Falle. Es ist immer eine Falle.|A trap. It is always a trap.", does(SpellAct.STUN, 2), hurt(70, DamageType.HIEB));
+    ALLESTREICHELN("Bauch kraulen|Belly Rub", Faction.PFOTENREICH, 3, 2.6f, "Eine Falle. Es ist immer eine Falle.|A trap. It is always a trap.", does(SpellAct.STUN, 2), hurt(70, DamageType.HIEB)),
+    HEUSCHRECKEN("Heuschreckenplage|Locust Plague", Faction.AEGYPTEN, 1, 2.6f, "Nummer acht von zehn. Bitte warten.|Number eight of ten. Please hold.", hurt(24, DamageType.STICH), does(SpellAct.POISON, 5)),
+    EINBALSAMIEREN("Einbalsamieren|Embalming", Faction.AEGYPTEN, 2, 2.8f, "Hält frisch. Seit viertausend Jahren.|Keeps fresh. For four thousand years.", does(SpellAct.HEAL, 40), does(SpellAct.WARD, 4)),
+    FORMULAR("Formular 27 B|Form 27 B", Faction.AEGYPTEN, 3, 2.8f, "Ihr Tod wird bearbeitet.|Your death is being processed.", does(SpellAct.STUN, 2.5), hurt(60, DamageType.DUNKEL)),
+    GROSSE_AUGEN("Große Augen|Big Eyes", Faction.PFUETZLINGE, 1, 2.6f, "Wer könnte da zuschlagen? Eben.|Who could strike that? Exactly.", does(SpellAct.CONFUSE, 3), does(SpellAct.SLOW, 3)),
+    ARSCHBOMBE("Arschbombe|Cannonball", Faction.PFUETZLINGE, 2, 2.6f, "Vom Beckenrand springen verboten.|No jumping from the poolside.", hurt(56, DamageType.FROST), does(SpellAct.SLOW, 4)),
+    MAMA("MAMA!|MUM!", Faction.PFUETZLINGE, 3, 3f, "Der Boden bebt. Sie trägt den Hausschuh.|The ground shakes. She has the slipper.", hurt(76, DamageType.WUCHT), does(SpellAct.FRENZY, 8));
 
     val label: String get() = bi(labelRaw)
     /** Der Spruch dazu – reine Zierde. */

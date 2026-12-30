@@ -64,27 +64,27 @@ enum class Faction(
         HandStyle.CARRY, "#hot",
     ),
     NORDEN(
-        "Nordische Fabelwesen|Nordic Fables", "Frost, Runen, Riesen|Frost, runes, giants",
+        "Midgards Erben|Heirs of Midgard", "Frost, Runen, Riesen|Frost, runes, giants",
         0xFF7AA0C0.toInt(), 0xFFC8E0FF.toInt(), "Frostbeeren|Frostberries", FactionSystem.MOOD, "Kampfmut|Battle Spirit", "Runenkunst|Rune Craft",
         HandStyle.CARRY, "#cool",
     ),
     INDIEN(
-        "Indische Fabelwesen|Indian Fables", "Dharma, Naga, bunte Himmel|Dharma, nagas, bright skies",
+        "Hof der Naga|Court of the Naga", "Dharma, Naga, bunte Himmel|Dharma, nagas, bright skies",
         0xFFE0A040.toInt(), 0xFFFFE080.toInt(), "Soma|Soma", FactionSystem.MOOD, "Dharma|Dharma", "Mantren|Mantras",
         HandStyle.CARRY, "#hot",
     ),
     VIETNAM(
-        "Vietnamesische Fabelwesen|Vietnamese Fables", "Reis, Drachen, Mondlicht|Rice, dragons, moonlight",
+        "Der Lotusthron|The Lotus Throne", "Reis, Drachen, Mondlicht|Rice, dragons, moonlight",
         0xFF50B080.toInt(), 0xFFB0F0D0.toInt(), "Wasserreis|Water rice", FactionSystem.SILENCE, "Mondstille|Moon Silence", "Drachenlinien|Dragon Lines",
         HandStyle.GRIP, "#cool",
     ),
     SLAWEN(
-        "Slavische Fabelwesen|Slavic Fables", "Wald, Sumpf, alte Bannworte|Forest, swamp, old banewords",
+        "Baba Jagas Gefolge|Baba Yaga's Retinue", "Wald, Sumpf, alte Bannworte|Forest, swamp, old banewords",
         0xFF7A6A50.toInt(), 0xFFC0A070.toInt(), "Waldpilze|Forest mushrooms", FactionSystem.SILENCE, "Waldesstille|Forest Silence", "Bannworte|Banewords",
         HandStyle.GRIP, "#cool",
     ),
     JAPAN(
-        "Japanische Fabelwesen|Japanese Fables", "Ehre, Klingen, Kirschblüten|Honour, blades, blossoms",
+        "Die Nachtparade|The Night Parade", "Ehre, Klingen, Kirschblüten|Honour, blades, blossoms",
         0xFFD06A80.toInt(), 0xFFFFC0D0.toInt(), "Reiskuchen|Rice cakes", FactionSystem.MOOD, "Ehre|Honour", "Schwertkunst|Sword Craft",
         HandStyle.CARRY, "#hot",
     ),
@@ -94,7 +94,7 @@ enum class Faction(
         HandStyle.CARRY, "#hot",
     ),
     IRLAND(
-        "Irische Fabelwesen|Irish Fables", "Klee, Hügel, zweideutige Gaben|Clover, hills, ambiguous gifts",
+        "Das Hügelvolk|The Hill Folk", "Klee, Hügel, zweideutige Gaben|Clover, hills, ambiguous gifts",
         0xFF60A850.toInt(), 0xFFC0F0A0.toInt(), "Kleeblätter|Clover", FactionSystem.MOOD, "Glück|Luck", "Knotenkunst|Knotwork",
     ),
     LOVECRAFT(
@@ -145,17 +145,17 @@ enum class Faction(
         HandStyle.CARRY, "#cool",
     ),
     LIEBESWESEN(
-        "Liebeswesen|Beings of Desire", "Bachantinnen, Succubi, Sirenen|Bacchantes, succubi, sirens",
+        "Der Rosenhof|The Rose Court", "Bachantinnen, Succubi, Sirenen|Bacchantes, succubi, sirens",
         0xFFD06090.toInt(), 0xFFFFB0D0.toInt(), "Nektar|Nectar", FactionSystem.EMBER, "Verlangen|Desire", "Sphärenklang|Spheresong",
         HandStyle.BRAND, "#purple",
     ),
     LATEINAMERIKA(
-        "Lateinamerikanische Fabelwesen|Latin American Fables", "Jade, Jaguare, Blutzehnt|Jade, jaguars, blood tribute",
+        "Die Jaguarsonne|The Jaguar Sun", "Jade, Jaguare, Blutzehnt|Jade, jaguars, blood tribute",
         0xFF2FA082.toInt(), 0xFF9FE8D0.toInt(), "Mais|Maize", FactionSystem.MOOD, "Blutzoll|Blood Tribute", "Kalenderkunde|Calendar Lore",
         HandStyle.GRIP, "#cool",
     ),
     BAYERN(
-        "Bayerische Fabelwesen|Bavarian Fables", "Brezn, Grant, Wolpertinger|Pretzels, grumpiness, wolpertingers",
+        "Der Alpenstammtisch|The Alpine Regulars", "Brezn, Grant, Wolpertinger|Pretzels, grumpiness, wolpertingers",
         0xFF5A8AD0.toInt(), 0xFFE6F0FF.toInt(), "Brezn|Pretzels", FactionSystem.MOOD, "Grant|Grumpiness", "Bierbraukunst|Brewing Lore",
         HandStyle.CARRY, "#cool",
     ),
@@ -163,6 +163,17 @@ enum class Faction(
     PFOTENREICH(
         "Das Pfotenreich|The Paw Realm", "Frauchen und Herrchen an der Leine|Owners on the leash",
         0xFFE0708A.toInt(), 0xFFFFD9A0.toInt(), "Leckerli|Treats", FactionSystem.MOOD, "Kuschelfaktor|Cuddle Factor", "Menschenschule|Human Obedience School",
+    ),
+    /** Ägypten als Behörde: Wer hier stirbt, bekommt erst einmal ein Formular. */
+    AEGYPTEN(
+        "Die Dynastie des Skarabäus|The Scarab Dynasty", "Sand, Stempel, sehr alte Akten|Sand, stamps, very old files",
+        0xFFD8B050.toInt(), 0xFF5FD0D8.toInt(), "Datteln|Dates", FactionSystem.SILENCE, "Grabesruhe|Tomb Rest", "Hieroglyphen|Hieroglyphs",
+        HandStyle.GRIP,
+    ),
+    /** Klein, nass, große Augen: Die Pfützlinge meinen es ernst, und genau das ist das Problem. */
+    PFUETZLINGE(
+        "Die Pfützlinge|The Puddlings", "Große Augen, kleine Speere, nasse Füße|Big eyes, tiny spears, wet feet",
+        0xFF5FC8C0.toInt(), 0xFFFF9AA8.toInt(), "Wasserlinsen|Duckweed", FactionSystem.MOOD, "Geblubber|Burble", "Blubberkunde|Bubble Lore",
     );
 
     val label: String get() = bi(labelRaw)
@@ -300,6 +311,20 @@ object UnitUpgrades {
         Body.PFOT_HAMSTER to Triple("Volle Backen|Full Cheeks", "Laufrad|Running Wheel", "Nachtaktiv|Nocturnal"),
         Body.PFOT_DOGGE to Triple("Schleifchen|Little Bow", "Sofarecht|Sofa Rights", "Lobkrause der Macht|Collar of Power"),
         Body.PFOT_STOECKCHEN to Triple("Größerer Stock|Bigger Stick", "Noch größerer Stock|Even Bigger Stick", "Das ist ein Baum|That Is a Tree"),
+        Body.AEGY_MUMIE to Triple("Frische Binden|Fresh Wraps", "Doppelter Knoten|Double Knot", "Erbkrankheit Rache|Hereditary Vengeance"),
+        Body.AEGY_SKARABAEUS to Triple("Größere Kugel|Bigger Ball", "Glänzende Panzer|Shiny Shells", "Sie wissen den Weg|They Know the Way"),
+        Body.AEGY_SCHREIBER to Triple("Spitze Feder|Sharp Quill", "Dreifache Ausfertigung|In Triplicate", "Abgelehnt|Denied"),
+        Body.AEGY_ANUBIS to Triple("Kaltes Näschen|Cold Nose", "Herz gegen Feder|Heart Versus Feather", "Zu schwer befunden|Found Too Heavy"),
+        Body.AEGY_BASTET to Triple("Samtpfoten|Velvet Paws", "Sieben Leben|Seven Lives", "Vom Tisch gestoßen|Pushed off the Table"),
+        Body.AEGY_SPHINX to Triple("Schwere Fragen|Hard Questions", "Neue Nase|New Nose", "Falsche Antwort|Wrong Answer"),
+        Body.AEGY_OBELISK to Triple("Spitzer Stein|Pointier Stone", "Längere Inschrift|Longer Inscription", "Zustellung mit Nachdruck|Forceful Delivery"),
+        Body.PFUE_KAULQUAPPE to Triple("Mutiger Topf|Braver Pot", "Zwei Beinchen|Two Little Legs", "Fast ein Frosch|Almost a Frog"),
+        Body.PFUE_SPUCKLING to Triple("Tief Luft holen|Deep Breath", "Dicke Backen|Fat Cheeks", "Direkt ins Auge|Right in the Eye"),
+        Body.PFUE_AXOLOTL to Triple("Pusten hilft|Blow on It", "Buntes Pflaster|Colourful Plaster", "Wächst wieder nach|It Grows Back"),
+        Body.PFUE_MANTEL to Triple("Tiefe Stimme|Deep Voice", "Angeklebter Bart|Glued-on Beard", "Ganz normaler Erwachsener|Perfectly Normal Adult"),
+        Body.PFUE_SEIFE to Triple("Mehr Schaum|More Foam", "Platzt laut|Pops Loudly", "Kernseife|Curd Soap"),
+        Body.PFUE_MUTTER to Triple("Wer war das?|Who Did This?", "Hausschuh|Slipper", "Ich zähle bis drei|I'm Counting to Three"),
+        Body.PFUE_EIMER to Triple("Voller Eimer|Full Bucket", "Eiswasser|Ice Water", "Der Eimer selbst|The Bucket Itself"),
     )
 
     private val generic = Triple("Zucht: {}|Breeding: {}", "Waffen: {}|Weapons: {}", "Elite: {}|Elite: {}")

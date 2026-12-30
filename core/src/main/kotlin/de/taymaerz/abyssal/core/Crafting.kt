@@ -179,6 +179,8 @@ object FactionGifts {
         "LATEINAMERIKA" to g("Nagual|Nagual", GiftKind.LEBENSRAUB, 0.12f),
         "BAYERN" to g("Gemütlichkeit|Cosiness", GiftKind.REGEN, 2f),
         "PFOTENREICH" to g("Treuer Blick|Puppy Eyes", GiftKind.BETAEUBUNG, 0.8f),
+        "AEGYPTEN" to g("Einbalsamiert|Embalmed", GiftKind.PANZER, 0.12f),
+        "PFUETZLINGE" to g("Glitschig|Slippery", GiftKind.AUSWEICHEN, 0.12f),
     )
 
     fun of(f: Faction): Gift {

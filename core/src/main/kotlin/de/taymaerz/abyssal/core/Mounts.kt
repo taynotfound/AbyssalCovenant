@@ -244,6 +244,20 @@ object Mounts {
             M("Großer Bruder Bernhard|Big Brother Bernard", "baer", 'W', MountTrait.STURM),
             M("Nachbars Kater|The Neighbour's Tomcat", "katze", 'D', MountTrait.WILD),
         ),
+        Faction.AEGYPTEN to listOf(
+            M("Streitwagenross|Chariot Horse", "ross", 'Y', MountTrait.FLINK),
+            M("Nilechse|Nile Lizard", "echse", 'G', MountTrait.WILD),
+            M("Heiliger Käfer|Sacred Beetle", "kaefer", 'Q', MountTrait.ZAEH),
+            M("Tempelkatze|Temple Cat", "katze", 'X', MountTrait.WILD),
+            M("Amunwidder|Ram of Amun", "widder", 'I', MountTrait.STURM),
+        ),
+        Faction.PFUETZLINGE to listOf(
+            M("Onkel Kröte|Uncle Toad", "kroete", 'Z', MountTrait.ZAEH),
+            M("Posthornschnecke|Ramshorn Snail", "schnecke", 'J', MountTrait.ZAEH),
+            M("Kammmolch|Crested Newt", "echse", 'Q', MountTrait.FLINK),
+            M("Entführte Ente|Kidnapped Duck", "strauss", 'Y', MountTrait.FLINK),
+            M("Gelbrandkäfer|Diving Beetle", "kaefer", 'T', MountTrait.STURM),
+        ),
     )
 
     private val kinds: Map<Faction, List<MountKind>> =
@@ -257,9 +271,11 @@ object Mounts {
     /** Wer selbst auf vier Beinen, acht Beinen oder dem Bauch läuft, steigt auf kein Tier. */
     private val BEASTS = listOf("GRUBENHUND", "WOLF", "NGHE", "LOEWEN", "CHUPACABRA", "NAHUAL", "KATER", "KITSUNE", "WOLPERTINGER",
         "HABERGEISS", "ALEBRIJE", "EINHORN", "SPINNE", "MIGO", "SKORPION", "SHOGGOTH", "TIEFENWESEN", "STERNENSCHRECK", "WASSERMANN",
-        "MAKARA", "NAGA", "SCHLANGEN", "LAMIA", "TATZELWURM", "LINDWURM", "RONG", "ZMEY", "MAER_DRACHE", "CIPACTLI", "WYVERN")
+        "MAKARA", "NAGA", "SCHLANGEN", "LAMIA", "TATZELWURM", "LINDWURM", "RONG", "ZMEY", "MAER_DRACHE", "CIPACTLI", "WYVERN", "SPHINX", "MUTTER")
+    /** Schwimmer, die trotzdem gern oben sitzen: Pfützlinge halten jedes Reittier für ein Karussell. */
+    private val EAGER = setOf(Body.PFUE_KAULQUAPPE, Body.PFUE_SPUCKLING, Body.PFUE_AXOLOTL, Body.PFUE_SEIFE)
     fun rideable(b: Body): Boolean =
-        b.stats.role != Role.BELAGERER && b.tier != 4 && b !in Works.AQUATIC && BEASTS.none { it in b.name }
+        b.stats.role != Role.BELAGERER && b.tier != 4 && (b !in Works.AQUATIC || b in EAGER) && BEASTS.none { it in b.name }
 }
 
 /** Kann diese Kreatur ein Reittier führen? */

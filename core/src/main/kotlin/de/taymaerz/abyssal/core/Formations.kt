@@ -59,8 +59,8 @@ enum class Formation(
         /** Die Paradeformation eines Volks: Jedes Volk hat eine, die ihm liegt. */
         fun signature(f: Faction): Formation = when (f) {
             Faction.NORDEN, Faction.MENSCHEN, Faction.UNTOTE, Faction.SLAWEN, Faction.BAYERN, Faction.IRLAND, Faction.GARGOYLE, Faction.TIERMENSCHEN -> SCHILDWALL
-            Faction.ELFEN, Faction.VIETNAM, Faction.INDIEN, Faction.GRAB, Faction.JAPAN, Faction.LATEINAMERIKA, Faction.LIEBESWESEN, Faction.MAERCHEN -> PHALANX
-            Faction.ZWERGE, Faction.GNOME, Faction.GOLEMS, Faction.GREMLINS, Faction.HUEHNER, Faction.PFOTENREICH -> SCHILDKROETE
+            Faction.ELFEN, Faction.VIETNAM, Faction.INDIEN, Faction.GRAB, Faction.JAPAN, Faction.LATEINAMERIKA, Faction.LIEBESWESEN, Faction.MAERCHEN, Faction.AEGYPTEN -> PHALANX
+            Faction.ZWERGE, Faction.GNOME, Faction.GOLEMS, Faction.GREMLINS, Faction.HUEHNER, Faction.PFOTENREICH, Faction.PFUETZLINGE -> SCHILDKROETE
             Faction.BUND, Faction.ASCHE, Faction.DAEMONEN, Faction.ORKS, Faction.LOVECRAFT, Faction.DRACHEN, Faction.TAUBEN -> KEIL
         }
 
@@ -74,6 +74,8 @@ enum class Formation(
     /** Manche Völker nennen dieselbe Formation anders. */
     fun nameFor(f: Faction): String = when {
         this == SCHILDKROETE && f == Faction.PFOTENREICH -> tr("Kuschelhaufen", "Cuddle Pile")
+        this == SCHILDKROETE && f == Faction.PFUETZLINGE -> tr("Laichballen", "Spawn Clump")
+        this == PHALANX && f == Faction.AEGYPTEN -> tr("Warteschlange", "Queue")
         this == SCHILDKROETE && f == Faction.HUEHNER -> tr("Legebatterie", "Battery Cage")
         this == KEIL && f == Faction.TAUBEN -> tr("Zugvogelkeil", "Migration Wedge")
         this == SCHILDWALL && f == Faction.BAYERN -> tr("Stammtischwall", "Regulars' Table Wall")

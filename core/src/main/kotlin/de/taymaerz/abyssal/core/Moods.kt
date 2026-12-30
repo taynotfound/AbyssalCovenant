@@ -74,6 +74,8 @@ object Moods {
         Faction.HUEHNER to l("Wer war zuerst da?|Who came first?#ICH! Und jetzt PICK ICH DICH!|ME! And now I'll PECK YOU!", "Bruder Broiler ist fort.|Brother Broiler is gone.#Er riecht wunderbar.|He smells wonderful."),
         Faction.PFOTENREICH to l("Mein Mensch hat aufs Sofa gemacht.|My human went on the sofa.#Nase reinstupsen. Nur so lernen sie's.|Rub their nose in it. Only way they learn.", "Wer ist ein braver Mensch?|Who's a good human?#Er weiß es nicht. Sie wissen es nie.|He doesn't know. They never do."),
         Faction.BAYERN to l("Host du no Durscht?|Are you still thirsty?#Durscht is schlimmer wia Hoamweh.|Thirst is worse than homesickness."),
+        Faction.AEGYPTEN to l("Ich bin seit viertausend Jahren tot.|I have been dead for four thousand years.#Haben Sie das schriftlich?|Do you have that in writing?", "Wo sind deine Organe?|Where are your organs?#Im Krug. Links die Leber, rechts die Oliven.|In the jar. Liver on the left, olives on the right."),
+        Faction.PFUETZLINGE to l("Bin ich gefährlich?|Am I dangerous?#Ganz doll.|Very much so.", "Ich hab einen Ritter gebissen!|I bit a knight!#Und er hat dich gestreichelt.|And he petted you.", "Wir sind ein ganz normaler Erwachsener.|We are a perfectly normal adult.#Der Bauch hat geredet!|The belly talked!"),
         Faction.UNTOTE to l("Mir fehlt etwas.|Something's missing.#Dein Kiefer. Liegt da hinten.|Your jaw. It's over there."),
         Faction.ORKS to l("Du haun zuerst.|You smash first.#Nein, DU haun zuerst! Is höflich.|No, YOU smash first! Is polite."),
         Faction.ELFEN to l("Dein Haar sitzt heute anders.|Your hair is different today.#Es ist Blut. Danke, dass du's bemerkst.|It's blood. Thank you for noticing."),
@@ -141,6 +143,11 @@ internal fun Game.moodMight(c: Creature): Float = when {
 
 /** Eine Einheit geht zu Boden: Kameraden trauern, die heimliche Liebe gerät in Blutrage. */
 internal fun Game.mournFallen(c: Creature) {
+    if (faction == Faction.PFUETZLINGE && c.body.faction == Faction.PFUETZLINGE) {
+        val angry = creatures.filter { it !== c && it.fighting && !it.allied && it.body.faction == Faction.PFUETZLINGE && dist(it.x, it.y, c.x, c.y) <= 5f }
+        for (p in angry) p.mind.rage = max(p.mind.rage, 6f)
+        angry.firstOrNull()?.mind?.feel(Emote.WUT, tr("Er hat ihn GESCHUBST!", "They PUSHED him!"), 3f)
+    }
     val lover = creatures.firstOrNull { it.id == c.mind.beloved && it.state == CreatureState.AKTIV }
     if (lover != null) {
         lover.mind.rage = 25f; lover.mind.drunk = 0f

@@ -654,6 +654,8 @@ class Renderer {
         RoomType.GRUFTMOOS, RoomType.WALDBEET -> Floor.MOSS
         RoomType.GRABGARTEN -> Floor.GRAVE
         RoomType.WURZELGRUBE, RoomType.KORNFELD, RoomType.WURZELGARTEN, RoomType.MAISFELD -> Floor.FURROWS
+        RoomType.DATTELHAIN -> Floor.MOSAIC
+        RoomType.LINSENTEICH -> Floor.MOSS
         RoomType.STERNENHAIN, RoomType.KLEEANGER, RoomType.HEILGARTEN -> Floor.GRASS
         RoomType.FROSTBEET -> Floor.ICE
         RoomType.SOMAHAIN -> Floor.MOSAIC
@@ -3480,7 +3482,7 @@ private val FIXED_LOOKS = setOf(Body.ROTZAHN, Body.MOOSSPAEHER, Body.SCHLACKENHA
 
 /** Einheiten-Bild ohne Ausrüstung. */
 internal fun plainSpriteName(b: Body): String {
-    ("u_" + b.name.lowercase()).takeIf { it in UNITS1 || it in UNITS2 }?.let { return it }
+    ("u_" + b.name.lowercase()).takeIf { it in UNITS1 || it in UNITS2 || it in NEWFOLK }?.let { return it }
     // Eigene Bilder für Sagenhafte Wesen, Vorbote und Überläufer
     OWN_LOOKS[b]?.takeIf { Sprites.has(it) }?.let { return it }
         val base = when (b) {
@@ -3537,6 +3539,8 @@ private val FACES = mapOf(
     de.taymaerz.abyssal.core.Faction.HUEHNER to listOf(Body.HUHN_KAMPF, Body.HUHN_HAHN, Body.HUHN_GLUCKE),
     de.taymaerz.abyssal.core.Faction.LIEBESWESEN to listOf(Body.LIEBE_SUCCUBUS, Body.LIEBE_SIRENE, Body.LIEBE_NYMPHE),
     de.taymaerz.abyssal.core.Faction.PFOTENREICH to listOf(Body.PFOT_MENSCH, Body.PFOT_KATZE, Body.PFOT_MOPS),
+    de.taymaerz.abyssal.core.Faction.AEGYPTEN to listOf(Body.AEGY_ANUBIS, Body.AEGY_BASTET, Body.AEGY_MUMIE),
+    de.taymaerz.abyssal.core.Faction.PFUETZLINGE to listOf(Body.PFUE_KAULQUAPPE, Body.PFUE_AXOLOTL, Body.PFUE_MUTTER),
     de.taymaerz.abyssal.core.Faction.BAYERN to listOf(Body.BAY_WOLPERTINGER, Body.BAY_PERCHT, Body.BAY_MOOSMANDL),
     de.taymaerz.abyssal.core.Faction.JAPAN to listOf(Body.JAPAN_SAMURAI_ONI, Body.JAPAN_KITSUNE, Body.JAPAN_TENGU),
     de.taymaerz.abyssal.core.Faction.MAERCHEN to listOf(Body.MAER_KATER, Body.MAER_DRACHE, Body.MAER_PFEFFERKUCHEN),

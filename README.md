@@ -434,7 +434,7 @@ Sie tragen einen pulsierenden Schein, kreisende Funken und einen Edelstein über
 
 ## Neu: Fraktionen
 
-Vor dem ersten Ziel wählst du eine von 29 Fraktionen. Die Wahl gilt für den ganzen Spielstand (ältere Spielstände laufen als Bund weiter).
+Vor dem ersten Ziel wählst du eine von 31 Fraktionen. Die Wahl gilt für den ganzen Spielstand (ältere Spielstände laufen als Bund weiter).
 
 | Fraktion | Nahrung | Falle | Hand | System |
 |---|---|---|---|---|
@@ -451,15 +451,15 @@ Die weiteren 26 Fraktionen spielen dieselben drei Systeme unter eigenem Namen �
 | **Die Orks** | Wurzelbrei (Wurzelgrube) | Knochenspieß | Stimmung |
 | **Die Menschen** | Getreide (Kornfeld) | Armbrustfalle | Stimmung |
 | **Die Elfen** | Sternenfrüchte (Sternenhain) | Rankennetz | Stimmung |
-| **Nordische Fabelwesen** | Frostbeeren (Frostbeet) | Eisgrube | Stimmung |
-| **Indische Fabelwesen** | Soma (Somahain) | Schlangengrube | Stimmung |
-| **Vietnamesische Fabelwesen** | Wasserreis (Reisterrasse) | Bambusspieße | Stille |
-| **Slavische Fabelwesen** | Waldpilze (Waldbeet) | Sumpfnetz | Stille |
-| **Lateinamerikanische Fabelwesen** | Mais (Maisfeld) | Jaguarfalle | Stimmung |
-| **Bayerische Fabelwesen** | Brezn (Breznstube) | Bierfalle | Stimmung |
-| **Japanische Fabelwesen** | Reiskuchen (Reisfeld) | Kettenklinge | Stimmung |
+| **Midgards Erben** | Frostbeeren (Frostbeet) | Eisgrube | Stimmung |
+| **Hof der Naga** | Soma (Somahain) | Schlangengrube | Stimmung |
+| **Der Lotusthron** | Wasserreis (Reisterrasse) | Bambusspieße | Stille |
+| **Baba Jagas Gefolge** | Waldpilze (Waldbeet) | Sumpfnetz | Stille |
+| **Die Jaguarsonne** | Mais (Maisfeld) | Jaguarfalle | Stimmung |
+| **Der Alpenstammtisch** | Brezn (Breznstube) | Bierfalle | Stimmung |
+| **Die Nachtparade** | Reiskuchen (Reisfeld) | Kettenklinge | Stimmung |
 | **Märchen** | Pfefferkuchen (Pfefferkuchenhaus) | Lebkuchenfalle | Stimmung |
-| **Irische Fabelwesen** | Kleeblätter (Kleeanger) | Kleeknoten | Stimmung |
+| **Das Hügelvolk** | Kleeblätter (Kleeanger) | Kleeknoten | Stimmung |
 | **Lovecraft** | Tiefenpilze (Tiefenbeet) | Wahnsinnsnetz | Stille |
 | **Gnome** | Wurzelgemüse (Wurzelgarten) | Zahnradfalle | Stimmung |
 | **Zwerge** | Zwieback (Pilzkeller) | Steinlawine | Stimmung |
@@ -470,7 +470,9 @@ Die weiteren 26 Fraktionen spielen dieselben drei Systeme unter eigenem Namen �
 | **Golems** | Erzfladen (Lehmgrube) | Lehmgriff | Stille |
 | **Hühner** | Körner (Kornstreu) | Eierfalle | Stimmung |
 | **Tauben** | Brotkrumen (Krümelplatz) | Kotfeld | Stimmung |
-| **Liebeswesen** | Nektar (Nektargarten) | Sehnsuchtsnetz | Glut |
+| **Der Rosenhof** | Nektar (Nektargarten) | Sehnsuchtsnetz | Glut |
+| **Die Dynastie des Skarabäus** | Datteln (Dattelhain) | Treibsand | Stille |
+| **Die Pfützlinge** | Wasserlinsen (Linsenteich) | Nasser Fleck | Stimmung |
 
 - **Sieben Einheiten je Fraktion, drei Verbesserungen je Einheit.** Stufe 1 gibt es von Anfang an, Stufe 2 schaltet die Forschung (Fallenbau) plus die **Musterhalle** frei, Stufe 3 (mit den Belagerern) der **Wurzelbund** plus das **Belagerungswerk**. Verbesserungen gelten für alle Kreaturen dieser Art – auch für später geschlüpfte.
 - **Gebäude schalten Einheiten frei:** Forschung → Gebäude → Einheit. Die Musterhalle öffnet die zweite, das Belagerungswerk die dritte Stufe.
@@ -895,7 +897,7 @@ Ein Test (`LooksTest`) prüft, dass innerhalb eines Volkes keine zwei Einheiten 
 
 ### Bauten, Fallen und Räume der Völker
 
-Alle 29 Völker haben eigene Bilder für ihre Bauten, Fallen und Nahrungsräume. Früher waren das umgefärbte
+Alle 31 Völker haben eigene Bilder für ihre Bauten, Fallen und Nahrungsräume. Früher waren das umgefärbte
 Standardbilder.
 
 - **Verteidigungsbauten:** Jedes Volk hat sein eigenes Bauwerk, zum Beispiel:
@@ -1135,6 +1137,14 @@ Einheiten nach `core/build/balance-points.md`.
 - **Heilkräutergarten:** Raum ab 9 Feldern, heilt im Umkreis von 3 Feldern 2 + 0,15 je Feld (höchstens 8) Leben je
   Sekunde; Verwundete genesen bis zu doppelt so schnell (27 Felder).
 
+## Zwei neue Völker
+
+- **Die Dynastie des Skarabäus** verwaltet den Tod. Jeder besiegte Held zahlt 6 Gold Bearbeitungsgebühr.
+- **Die Pfützlinge** sind klein, nass und sehr entschlossen. Fällt einer, geraten alle im Umkreis von 5 Feldern 6 s in Wut.
+  Fast alle können schwimmen.
+
+Die Völker, die „… Fabelwesen“ oder „Liebeswesen“ hießen, tragen jetzt eigene Namen. Spielstände bleiben gültig.
+
 ## Rätselstein
 
 Ab Tag 3 wächst an zwei von drei Tagen (nie, wenn der Artefaktehändler da ist) ein Rätselstein nahe dem Herzstein.
@@ -1158,13 +1168,13 @@ verbliebenen Helden darin stehen, oder auf Tipp. Eine Priesterin im Umkreis von 
 | Die Orks | Dicker Brocken | Sturz | Wucht |
 | Die Menschen | Geweihte Glocke | Sturz | Heilig |
 | Die Elfen | Peitschenweide | Pendel | Hieb |
-| Nordische Fabelwesen | Thorsteins Schneeball | Walze | Frost |
-| Indische Fabelwesen | Korb voller Kobras | Meute | Gift |
-| Vietnamesische Fabelwesen | Bambusschwinge | Pendel | Stich |
-| Slavische Fabelwesen | Hüttentritt | Sturz | Wucht |
-| Japanische Fabelwesen | Darumawalze | Walze | Wucht |
+| Midgards Erben | Thorsteins Schneeball | Walze | Frost |
+| Hof der Naga | Korb voller Kobras | Meute | Gift |
+| Der Lotusthron | Bambusschwinge | Pendel | Stich |
+| Baba Jagas Gefolge | Hüttentritt | Sturz | Wucht |
+| Die Nachtparade | Darumawalze | Walze | Wucht |
 | Märchen | Offener Backofen | Köder | Feuer |
-| Irische Fabelwesen | Topf voller Gold | Köder | Blitz |
+| Das Hügelvolk | Topf voller Gold | Köder | Blitz |
 | Lovecraft | Der Untermieter | Ausbruch | Dunkel |
 | Gnome | Riesenmausefalle | Köder | Wucht |
 | Zwerge | Herrenlose Lore | Walze | Wucht |
@@ -1175,10 +1185,12 @@ verbliebenen Helden darin stehen, oder auf Tipp. Eine Priesterin im Umkreis von 
 | Golems | Faust von unten | Wucht | Wucht |
 | Hühner | Das Riesenei | Walze | Wucht |
 | Tauben | Großer Abwurf | Ausbruch | Gift |
-| Liebeswesen | Brief vom Ex | Köder | Schall |
-| Lateinamerikanische Fabelwesen | Rollender Sonnenstein | Walze | Heilig |
-| Bayerische Fabelwesen | O’zapft is | Wucht | Wucht |
+| Der Rosenhof | Brief vom Ex | Köder | Schall |
+| Die Jaguarsonne | Rollender Sonnenstein | Walze | Heilig |
+| Der Alpenstammtisch | O’zapft is | Wucht | Wucht |
 | Das Pfotenreich | Hol das Stöckchen! | Meute | Hieb |
+| Die Dynastie des Skarabäus | Heilige Mistkugel | Walze | Gift |
+| Die Pfützlinge | Verlorenes Quäppchen | Köder | Wucht |
 
 Walze: rollt bis 8 Felder zum größten Pulk. Pendel: vier Schwünge. Sturz: Betäubung, in der Mitte voller Schaden.
 Ausbruch: 3 s Schaden am Boden. Meute: hetzt 5 s bis zu vier Helden. Wucht: schleudert fort. Köder: lockt 2 s, schnappt zu.
