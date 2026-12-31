@@ -184,8 +184,21 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
 
     private fun tellSaveTrouble() { val why = saveTrouble ?: return; saveTrouble = null; screens.notice(tr("Dein Spielstand", "Your Save"), why) }
 
+    /**
+     * Stürzt das Spiel nach dem Laden mitten in einer Schlacht ab, wäre der Stand sonst für immer verloren. Darum gilt der
+     * Kampf als Versuch, bis wieder gesichert wird; ist beim nächsten Laden noch einer offen, beginnt die Welle von vorn.
+     */
+    internal fun safeFight(json: String): String {
+        val calm = de.taymaerz.abyssal.core.withoutFight(json) ?: return json
+        if (prefs.getBoolean("fightTry", false)) { fightTried(); return calm }
+        prefs.edit().putBoolean("fightTry", true).commit()
+        return json
+    }
+
+    private fun fightTried() { if (prefs.contains("fightTry")) prefs.edit().remove("fightTry").apply() }
+
     private fun readSave(json: String): Game? = try {
-        val (g, savedAt) = SaveGame.load(json)
+        val (g, savedAt) = SaveGame.load(safeFight(json))
         g.applyOffline(savedAt, System.currentTimeMillis())?.let { g.cards.addLast(it) }
         // Die Entwürfe des Labors gelten immer in ihrer neuesten Fassung.
         de.taymaerz.abyssal.core.CreatureDesign.listFromJson(prefs.getString("creatureDesigns", null)).takeIf { it.isNotEmpty() }?.let { g.designs.clear(); g.designs += it }
@@ -216,6 +229,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
 
     fun save() {
         // Als Mitwächter gehört der Stand dem Gastgeber, im PvP dem Match – der eigene Spielstand bleibt unberührt.
+        fightTried()
         if (foreignGame) { keepMatch(); return }
         if (!inGame || game.gameOver || game.victory) return
         val json = SaveGame.save(game, System.currentTimeMillis())
@@ -249,11 +263,12 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     /** Zurück ins PvP-Spiel, das beim letzten Mal unterbrochen wurde. */
     fun resumeMatch(done: (String?) -> Unit) {
         val k = keptMatch() ?: return done(tr("Dieses PvP-Spiel ist beendet.", "This PvP game has ended."))
-        val g = runCatching { SaveGame.load(k.save).first }.getOrNull()?.takeIf { it.versus } ?: run { MatchFile.clear(filesDir); return done(tr("Der Stand des PvP-Spiels ist nicht lesbar.", "The PvP game's save cannot be read.")) }
+        // Zuerst den eigenen Bund sichern: Danach gilt der Kampf im PvP-Stand als Versuch.
+        if (!foreignGame) save()
+        val g = runCatching { SaveGame.load(safeFight(k.save)).first }.getOrNull()?.takeIf { it.versus } ?: run { MatchFile.clear(filesDir); return done(tr("Der Stand des PvP-Spiels ist nicht lesbar.", "The PvP game's save cannot be read.")) }
         Pvp.resume(k.session) { err, gone ->
             if (err != null) { if (gone) MatchFile.clear(filesDir); done(err); return@resume }
             if (Coop.active) leaveCoop()
-            save()
             enterPvp(g)
             startTemplate = Game(g.layoutSeed, g.pvp!!.players, g.pvp!!.seat, g.villages.size)
             toast(tr("Willkommen zurück im PvP-Spiel.", "Welcome back to the PvP game."))
@@ -264,6 +279,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     override fun onPause() {
         super.onPause()
         TurnAlerts.foreground = false
+        fightTried()
         if (foreignGame) keepMatch(wait = true) else save()
         pausedAt = System.currentTimeMillis()
         appPaused = true

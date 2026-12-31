@@ -91,8 +91,10 @@ class SpellTest {
         assertNotNull(g.castSpell(x, y, Spell.GOBLINFLUT))
         g.waveActive = true; repeat(3) { assertNull(g.castSpell(x, y, Spell.GOBLINFLUT)) }; assertNotNull(g.castSpell(x, y, Spell.GOBLINFLUT))
         assertEquals(n + Spell.CALLED_MAX, g.creatures.size)
-        // Gerufene werden nicht mitgespeichert.
-        assertEquals(n, SaveGame.load(SaveGame.save(g, now)).first.creatures.size)
+        // Gerufene gehören zur Schlacht: Sie kommen mit ihr aus dem Spielstand und zählen weiter mit.
+        val l = SaveGame.load(SaveGame.save(g, now)).first; assertEquals(n + Spell.CALLED_MAX, l.creatures.size); assertNotNull(l.castSpell(x, y, Spell.GOBLINFLUT))
+        assertEquals(g.creatures.map { it.id }.toSet(), l.creatures.map { it.id }.toSet()); l.finishWave(); assertEquals(n, l.creatures.size)
+        assertEquals(n, SaveGame.load(withoutFight(SaveGame.save(g, now))!!).first.creatures.size)
         g.finishWave(); assertEquals(n, g.creatures.size)
     }
 

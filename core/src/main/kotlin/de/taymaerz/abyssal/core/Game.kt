@@ -138,7 +138,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     internal var garrisonTimer = 0f
     /** Mauern besetzen sich von selbst. */
     var autoMan = true
-    private val siegeQueue = mutableListOf<SiegeGear>()
+    internal val siegeQueue = mutableListOf<SiegeGear>()
     @Transient internal val engineCd = FloatArray(W * H)
     @Transient internal var engineTick = 0f
     val trap = IntArray(W * H) { -1 }
@@ -329,7 +329,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     val shades = mutableListOf<Body>()
     internal val afterRng = kotlin.random.Random(seed xor 0xAF7EL)
     val stairQueue = mutableListOf<Pair<Int, HeroType>>()
-    private var stairTimer = 0f
+    internal var stairTimer = 0f
 
     /** Die Kulte, aus deren Treppe eine Welle gegen dich zieht: alle Neutren, die an dein Gebiet angebaut sind. */
     fun stairNpcs(): List<Npc> {

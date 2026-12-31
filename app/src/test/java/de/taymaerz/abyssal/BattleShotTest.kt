@@ -160,4 +160,19 @@ class BattleShotTest {
             MatchFile.write(dir, org.json.JSONObject(), "x", System.currentTimeMillis() - MatchFile.KEEP_MS - 1000L, true); assertTrue(a.keptMatch() == null)
         } finally { ProxySelector.setDefault(old) }
     }
+
+    /** Ein Kampf im Stand wird geladen; stürzt das Spiel dabei ab, beginnt die Welle beim nächsten Mal von vorn. */
+    @Test
+    fun aFightThatCrashesIsDroppedNextTime() {
+        val old = ProxySelector.getDefault(); ProxySelector.setDefault(NoNet)
+        try {
+            val prefs = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).get().prefs
+            val g = Game(7).also { it.chooseFaction(Faction.ORKS); it.waveIndex = 5; it.startWave(); repeat(60) { n -> it.heartHp = it.heartMax; it.update(0.1f, n * 100L) } }; assertTrue(g.waveActive)
+            prefs.edit().putString("save", de.taymaerz.abyssal.core.SaveGame.save(g, System.currentTimeMillis())).commit()
+            fun start() = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup()
+            val a = start(); assertTrue(a.get().game.waveActive && a.get().game.heroes.size == g.heroes.size)
+            assertTrue("nach einem Absturz ohne Kampf", !start().get().game.waveActive)
+            val c = start(); assertTrue(c.get().game.waveActive); c.pause(); assertTrue("ordentlich verlassen", start().get().game.waveActive)
+        } finally { ProxySelector.setDefault(old) }
+    }
 }

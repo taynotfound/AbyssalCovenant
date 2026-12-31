@@ -22,6 +22,13 @@ class Lichtwacht(private val w: Int = Game.TW, private val h: Int = Game.TH) {
     private val spawned = IntArray(HeroType.entries.size)
     var wavesLearned = 0
 
+    /** Zwischenstand der laufenden Welle, damit nach dem Laden auch daraus gelernt wird. */
+    internal fun waveNotes(): List<FloatArray> = listOf(dealt, progress, FloatArray(spawned.size) { spawned[it].toFloat() })
+    internal fun readNotes(n: List<List<Float>>) {
+        fun fill(k: Int, put: (Int, Float) -> Unit) { n.getOrNull(k)?.take(spawned.size)?.forEachIndexed { i, v -> put(i, v.coerceAtLeast(0f)) } }
+        fill(0) { i, v -> dealt[i] = v }; fill(1) { i, v -> progress[i] = v }; fill(2) { i, v -> spawned[i] = v.toInt() }
+    }
+
     fun recordHit(tile: Int, amount: Float) = learn(tile, amount * 0.05f)
 
     fun recordDeath(tile: Int) = learn(tile, 3f)

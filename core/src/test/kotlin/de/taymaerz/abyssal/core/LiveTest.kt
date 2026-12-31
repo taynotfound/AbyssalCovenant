@@ -24,8 +24,7 @@ class LiveTest {
         assertTrue(m.mirror && m.waveActive); assertEquals(g.heroes.size, m.heroes.size); assertEquals(g.waveQueue.toList(), m.waveQueue.toList()); assertEquals(g.stairQueue.size, m.stairQueue.size)
         for ((a, b) in g.heroes.zip(m.heroes)) { assertEquals(a.type, b.type); assertEquals(a.hp, b.hp, 0.02f); assertEquals(a.maxHp, b.maxHp, 0.02f); assertTrue(abs(a.x - b.x) + abs(a.y - b.y) < 0.03f); assertEquals(a.chief, b.chief); assertEquals(a.look, b.look); assertEquals(a.twist, b.twist) }
         assertEquals(5f, m.creatures.first { it.id == g.creatures[0].id }.hp, 0.02f)
-        // Der eigene Spielstand bleibt, wie er war
-        val own = SaveGame.load(SaveGame.save(g, 0L)).first; assertFalse(own.waveActive || own.mirror); assertTrue(own.heroes.isEmpty())
+        assertFalse(JSONObject(saveLive(g, 0L)).has("fight"))
     }
 
     @Test
@@ -55,5 +54,53 @@ class LiveTest {
         o.put("live", JSONObject("""{"wave":true,"stairs":999999,"queue":["X",3],"heroes":[{"t":"NIX"},5,{"t":"KNAPPE","x":-5,"y":3},{"t":"KNAPPE","x":1e30,"y":3},{"t":"KNAPPE","x":5,"y":5,"hp":-4,"max":-9,"chief":"??","grudge":"wer"}],"units":{"0":-9},"allies":[{"b":"??"},{"b":"MAER_RIESE","x":9999,"y":1}]}"""))
         val m = loadLive(o.toString()); assertEquals(1, m.heroes.size); assertNull(m.heroes[0].chief); assertTrue(m.stairQueue.size <= 400); assertNotNull(m.creatures.single { it.allied })
         repeat(30) { m.update(0.1f, it * 100L) }
+    }
+
+    /** Mitten in der Welle beendet: Die Schlacht geht weiter, statt mit geheilten Leuten neu zu beginnen. */
+    @Test
+    fun aBattleGoesOnAfterLoading() {
+        val g = fight(12, 6); g.heroes[0].chief = Chief.HENKER; g.heroes[0].pulseTimer = 2.5f; g.heroes[1].poison = 3f; g.creatures[0].hp = 5f; g.spawnTimer = 1.1f; g.stairQueue += Floors.HOLE + 99 to HeroType.KNAPPE
+        g.siegeQueue += SiegeGear.entries[0]; g.waveCombo = 9; g.waveKinds += DamageType.GIFT; g.lichtwacht.recordDealt(HeroType.KNAPPE, 50f)
+        val b = SaveGame.load(SaveGame.save(g, 0L)).first
+        assertTrue(b.waveActive && !b.mirror); assertEquals(g.waveIndex, b.waveIndex); assertEquals(g.waveQueue.toList(), b.waveQueue.toList()); assertEquals(g.siegeQueue.toList(), b.siegeQueue.toList()); assertEquals(1.1f, b.spawnTimer, 0.01f)
+        assertEquals(g.heroes.map { Triple(it.type, it.chief, it.lastTile) }, b.heroes.map { Triple(it.type, it.chief, it.lastTile) }); assertEquals(2.5f, b.heroes[0].pulseTimer, 0.01f); assertEquals(3f, b.heroes[1].poison, 0.01f)
+        for ((x, y) in g.heroes.zip(b.heroes)) assertEquals(x.hp, y.hp, 0.02f)
+        assertEquals(5f, b.creatures.first { it.id == g.creatures[0].id }.hp, 0.02f); assertEquals(9, b.waveCombo); assertTrue(DamageType.GIFT in b.waveKinds); assertEquals(g.heroesSlain - g.waveSlain, b.heroesSlain - b.waveSlain)
+        assertTrue(b.stairQueue.isEmpty(), "Treppen, die es nicht gibt, fallen weg"); assertEquals(b.heroes.size, b.heroes.map { it.uid }.toSet().size); assertTrue(b.nextHeroUid > b.heroes.maxOf { it.uid })
+        assertEquals(g.lichtwacht.waveNotes().map { a -> a.map { Math.round(it) } }, b.lichtwacht.waveNotes().map { a -> a.map { Math.round(it) } })
+        // Die Welle endet wie jede andere, und genau einmal
+        val wave = b.waveIndex; var n = 0
+        while (b.waveActive && n++ < 6000) { b.heartHp = b.heartMax; b.food = 200f; b.creatures.forEach { it.hp = it.maxHp }; for (h in b.heroes) h.hp -= 1f; b.update(0.1f, n * 100L) }
+        assertFalse(b.waveActive); assertEquals(wave + 1, b.waveIndex); assertTrue(b.waveDoneToday)
+        // Notausgang und ältere Stände: die Welle beginnt von vorn
+        val old = SaveGame.load(withoutFight(SaveGame.save(g, 0L))!!).first; assertFalse(old.waveActive); assertTrue(old.heroes.isEmpty()); assertNull(withoutFight(SaveGame.save(old, 0L)))
+    }
+
+    /** Wer mittendrin neu lädt, bekommt weder mehr Helden noch mehr Beute als ohne. */
+    @Test
+    fun reloadingEarnsNothing() {
+        fun heads(reload: Boolean): Int {
+            var g = fight(12, 6); val start = g.heroesSlain; var n = 0
+            while (g.waveActive && n++ < 6000) {
+                g.heartHp = g.heartMax; g.food = 200f; for (h in g.heroes) h.hp = minOf(h.hp, 1f); g.update(0.1f, n * 100L)
+                if (reload && n % 40 == 0) g = SaveGame.load(SaveGame.save(g, n * 100L)).first
+            }
+            assertFalse(g.waveActive); assertEquals(13, g.waveIndex); return g.heroesSlain - start
+        }
+        val once = heads(false); val often = heads(true); assertTrue(abs(once - often) <= 3, "$once ohne, $often mit Laden")
+    }
+
+    @Test
+    fun invadersOfAPlayerSurviveLoading() {
+        val g = Game(42, 2, 0, 0).also { it.chooseFaction(Faction.ORKS); it.readPeer(1, "Mia", false, JSONObject("{}")) }
+        g.receiveInvasion(1, "Mia", PvpAct(1, 0, PvpAct.INVADE, name = "ROTZAHN:80:9;ROTZAHN:80:9")); assertEquals(2, g.heroes.size)
+        val b = SaveGame.load(SaveGame.save(g, 0L)).first; assertEquals(2, b.heroes.size); assertEquals(setOf(1), b.invadersFrom.toSet()); assertTrue(b.heroes.all { it.npc && it.look == Body.ROTZAHN }); assertFalse(b.waveActive)
+    }
+
+    @Test
+    fun brokenFightDataIsHarmless() {
+        val o = JSONObject(SaveGame.save(fight(), 0L)); val f = o.getJSONObject("fight")
+        f.put("more", JSONObject.NULL).put("steps", JSONObject("""{"a":1}""")).put("siege", org.json.JSONArray("[5,\"X\"]")).put("gear", org.json.JSONArray("[1,{\"id\":-4}]")).put("worn", org.json.JSONArray("[{\"i\":-3},{\"i\":99999999,\"hp\":3}]")).put("next", 1e30).put("notes", org.json.JSONArray("[[1,2],5]")).put("show", 7)
+        val g = SaveGame.load(o.toString()).first; assertTrue(g.waveActive); repeat(50) { g.update(0.1f, it * 100L) }
     }
 }

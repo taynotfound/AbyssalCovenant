@@ -161,11 +161,12 @@ object SaveGame {
         o.put("marketOrders", JSONArray(g.marketOrders.map { m ->
             JSONObject().apply { put("artifact", m.artifact.name); put("price", m.price.toDouble()); put("days", m.daysLeft) }
         }))
+        if (fighting(g)) o.put("fight", fightJson(g))
         more(o)
         return o.toString()
     }
 
-    /** Lädt einen Spielstand. Eine laufende Welle wird beim Laden auf den Wellenbeginn zurückgesetzt. */
+    /** Lädt einen Spielstand. Eine laufende Schlacht geht weiter, wo sie war; ältere Stände kennen sie nicht und beginnen die Welle von vorn. */
     fun load(json: String): Pair<Game, Long> {
         val o = JSONObject(json)
         val soloNpcs = o.optInt("soloNpcs", 0).coerceIn(0, PvpLayout.MAX_SOLO)
@@ -431,6 +432,7 @@ object SaveGame {
         g.creatures.filter { it.state == CreatureState.AKTIV }.forEach { it.hp = it.maxHp }
         g.stats.prime(g)
         g.mapVersion++
+        o.optJSONObject("fight")?.let { readFight(g, it) }
         // Kreaturen, die mitten im Kampf verwundet wurden, warten wieder ihre 30 s ab.
         return g to o.getLong("savedAt")
     }

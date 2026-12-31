@@ -3491,7 +3491,7 @@ class Screens(private val a: MainActivity) {
     fun resumeMatch() {
         open(null) { s ->
             s.header(Icon.SWORD, tr("Dein PvP-Spiel läuft noch", "Your PvP Game Is Still On"), null)
-            s.para(tr("Die App wurde mittendrin beendet. Dein Dorf ist so aufgehoben, wie du es verlassen hast; eine laufende Welle beginnt noch einmal von vorn.", "The app was closed halfway through. Your village is kept as you left it; a wave in progress starts over."), Pal.TEXT, 15f)
+            s.para(tr("Die App wurde mittendrin beendet. Dein Dorf ist so aufgehoben, wie du es verlassen hast, eine laufende Schlacht geht weiter.", "The app was closed halfway through. Your village is kept as you left it, and a battle in progress carries on."), Pal.TEXT, 15f)
             s.add(Ui.button(a, tr("Weiterspielen", "Resume")) { a.resumeMatch { err -> if (err != null) { a.toast(err); Sfx.play(Sfx.S.DENY); if (a.keptMatch() == null) a.sheet?.close() } } }, 10f)
             s.add(Ui.button(a, tr("Aufgeben", "Forfeit"), primary = false) { a.sheet?.close(); a.dropMatch() }, 6f)
             s.para(tr("Du kannst auch später über „Mehrspieler“ zurück, der Server wartet knapp zwei Stunden.", "You can also return later via “Multiplayer”; the server waits just under two hours."), Pal.DIM, 13f)

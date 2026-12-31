@@ -5,15 +5,15 @@ import org.json.JSONObject
 import kotlin.math.abs
 
 /*
- * Laufende Schlacht für Mitwächter im Koop. Der gewöhnliche Spielstand kennt keine Helden (eine Welle beginnt
- * beim Laden von vorn); hier kommt dazu, was gerade auf der Karte steht. Der Mitwächter rechnet die Zeit
+ * Die laufende Schlacht. Im eigenen Spielstand steht sie unter „fight“ und geht nach dem Laden genau dort weiter
+ * ([fightJson]). Mitwächter im Koop bekommen die schlankere Fassung unter „live“: Der Mitwächter rechnet die Zeit
  * zwischen zwei Ständen selbst weiter, entscheidet aber nichts ([Game.mirror]).
  */
 
 private const val MAX_LIVE = 400
 
 /** Der Spielstand samt laufender Schlacht. */
-fun saveLive(g: Game, nowMs: Long): String = SaveGame.save(g, nowMs) { it.put("live", liveJson(g)) }
+fun saveLive(g: Game, nowMs: Long): String = SaveGame.save(g, nowMs) { it.remove("fight"); it.put("live", liveJson(g)) }
 
 /** Gegenstück zu [saveLive]; das Ergebnis ist ein Abbild. */
 fun loadLive(json: String): Game = SaveGame.load(json).first.also { g ->
@@ -37,7 +37,7 @@ private fun liveJson(g: Game) = JSONObject().apply {
         h.mind.say?.takeIf { h.mind.sayLeft > 0f }?.let { put("say", it.take(120)); put("sayLeft", r(h.mind.sayLeft)) }
     } }))
     put("units", JSONObject().apply { for (c in g.creatures) if (!c.allied && c.state == CreatureState.AKTIV && c.hp < c.maxHp) put(c.id.toString(), r(c.hp)) })
-    put("allies", JSONArray(g.creatures.filter { it.allied }.take(20).map { JSONObject().put("b", it.body.name).put("x", r(it.x)).put("y", r(it.y)).put("hp", r(it.hp)) }))
+    put("allies", JSONArray(g.creatures.filter { it.allied }.take(20).map { JSONObject().put("id", it.id).put("called", it.called).put("b", it.body.name).put("x", r(it.x)).put("y", r(it.y)).put("hp", r(it.hp)) }))
 }
 
 private inline fun <reified E : Enum<E>> JSONObject.pick(k: String): E? = optString(k).let { n -> enumValues<E>().firstOrNull { it.name == n } }
@@ -64,10 +64,71 @@ private fun readLive(g: Game, o: JSONObject) {
     o.optJSONObject("units")?.let { u -> for (c in g.creatures) if (u.has(c.id.toString())) c.hp = u.f(c.id.toString(), c.hp).coerceIn(1f, c.maxHp) }
     o.optJSONArray("allies")?.let { a -> for (i in 0 until minOf(a.length(), 20)) {
         val e = a.optJSONObject(i) ?: continue
-        val c = g.spawnCreature(e.pick<Body>("b") ?: continue); c.allied = true
+        val body = e.pick<Body>("b") ?: continue
+        // Dieselbe Kennung wie zuvor, sofern sie frei ist
+        val next = g.nextCreatureId; val id = e.optInt("id", -1).takeIf { n -> n in 0 until next && g.creatures.none { it.id == n } }
+        val hatched = g.hatchEvents
+        if (id != null) g.nextCreatureId = id
+        val c = g.spawnCreature(body); c.allied = true; c.called = e.optBoolean("called")
+        if (id != null) g.nextCreatureId = next
+        g.hatchEvents = hatched
         if (g.inside(e.f("x").toInt(), e.f("y").toInt())) { c.x = e.f("x"); c.y = e.f("y") }; c.hp = e.f("hp", c.maxHp).coerceIn(1f, c.maxHp)
     } }
 }
+
+/** Steht gerade eine Schlacht auf der Karte, die der Spielstand mitnehmen kann? Runden im Nachleben beginnen neu. */
+internal fun fighting(g: Game) = !g.mirror && !g.inAfterlife && (g.waveActive || g.heroes.isNotEmpty())
+
+/** [liveJson] und dazu alles, was nur braucht, wer selbst weiterspielt. */
+internal fun fightJson(g: Game): JSONObject = liveJson(g).apply {
+    remove("stairs"); put("steps", JSONArray(g.stairQueue.take(MAX_LIVE).map { (k, t) -> JSONObject().put("k", k).put("t", t.name) }))
+    put("siege", JSONArray(g.siegeQueue.map { it.name })); put("next", r(g.spawnTimer.coerceAtLeast(0f))); put("nextStep", r(g.stairTimer.coerceAtLeast(0f)))
+    put("more", JSONArray(g.heroes.take(MAX_LIVE).map { h -> JSONObject().apply {
+        put("cd", r(h.cooldown)); put("pulse", r(h.pulseTimer)); put("tile", h.lastTile)
+        if (h.confused > 0f) put("conf", r(h.confused)); if (h.burn > 0f) put("burn", r(h.burn)); if (h.poison > 0f) put("poison", r(h.poison)); if (h.healBlock > 0f) put("noheal", r(h.healBlock))
+        if (h.docked != -1) put("dock", h.docked); if (h.climb > 0f) put("climb", r(h.climb)); h.felled?.let { put("felled", it) }
+        if (h.mind.drunk > 0f) put("drunk", r(h.mind.drunk)); if (h.mind.tasted) put("tasted", true); if (h.mind.moved) put("moved", true)
+    } }))
+    put("gear", JSONArray(g.creatures.filter { !it.allied && it.state == CreatureState.AKTIV && (it.frenzy > 0f || it.ward > 0f || it.spears != Spears.of(it.body)) }
+        .map { JSONObject().put("id", it.id).put("frenzy", r(it.frenzy)).put("ward", r(it.ward)).put("spears", it.spears) }))
+    put("worn", JSONArray(g.structureHp.indices.filter { g.structureHp[it] > 0f && g.repairable(it) }.map { JSONObject().put("i", it).put("hp", r(g.structureHp[it])) }))
+    put("show", JSONObject().put("combo", g.waveCombo).put("kinds", JSONArray(g.waveKinds.map { it.name })).put("lost", g.stats.lossEvents - g.waveLosses).put("heart", r(g.waveHeart)).put("slain", g.heroesSlain - g.waveSlain))
+    put("notes", JSONArray(g.lichtwacht.waveNotes().map { a -> JSONArray(a.map { r(it) }) }))
+}
+
+/** Stellt die Schlacht aus [fightJson] wieder auf. Karte, Einheiten und Statistik müssen schon stehen. */
+internal fun readFight(g: Game, o: JSONObject) {
+    fun JSONObject.f(k: String, d: Float = 0f) = optDouble(k, d.toDouble()).toFloat().let { if (it.isFinite()) it else d }
+    fun list(k: String, max: Int = MAX_LIVE): List<JSONObject?> = o.optJSONArray(k)?.let { a -> (0 until minOf(a.length(), max)).map { a.optJSONObject(it) } } ?: emptyList()
+    if (g.inAfterlife) return
+    readLive(g, o)
+    if (g.waveIndex >= g.waveCount) g.waveActive = false
+    val known = g.heroes.associateBy { it.uid }
+    o.optJSONArray("heroes")?.let { a -> list("more").forEachIndexed { i, e -> val h = known[a.optJSONObject(i)?.optInt("u") ?: 0]
+        if (e != null && h != null) {
+            h.cooldown = e.f("cd", 0.5f); h.pulseTimer = e.f("pulse", 6f); h.lastTile = e.optInt("tile", -1)
+            h.confused = e.f("conf"); h.burn = e.f("burn"); h.poison = e.f("poison"); h.healBlock = e.f("noheal")
+            h.docked = e.optInt("dock", -1).takeIf { it in g.tiles.indices } ?: -1; h.climb = e.f("climb"); if (e.has("felled")) h.felled = e.optString("felled").take(60)
+            h.mind.drunk = e.f("drunk"); h.mind.tasted = e.optBoolean("tasted"); h.mind.moved = e.optBoolean("moved")
+        } } }
+    g.nextHeroUid = (g.heroes.maxOfOrNull { it.uid } ?: 0) + 1
+    for (e in list("steps")) { val t = e?.pick<HeroType>("t") ?: continue; val k = e.optInt("k", -1); if (k in g.npcs.indices || k - Floors.HOLE in g.holes.indices) g.stairQueue += k to t }
+    o.optJSONArray("siege")?.let { a -> for (i in 0 until minOf(a.length(), 40)) SiegeGear.entries.firstOrNull { it.name == a.optString(i) }?.let { g.siegeQueue += it } }
+    g.spawnTimer = o.f("next").coerceIn(0f, 5f); g.stairTimer = o.f("nextStep").coerceIn(0f, 5f)
+    val units = g.creatures.associateBy { it.id }
+    for (e in list("gear")) { val c = units[e?.optInt("id") ?: continue] ?: continue; c.frenzy = e.f("frenzy"); c.ward = e.f("ward"); c.spears = e.optInt("spears").coerceIn(0, Spears.of(c.body)) }
+    for (e in list("worn", 5000)) { val i = e?.optInt("i", -1) ?: continue; if (i in g.structureHp.indices && g.structureHp[i] > 0f) g.structureHp[i] = e.f("hp", 1f).coerceIn(0.1f, g.structureHp[i]) }
+    // Heere von Mitspielern melden sich weiterhin zurück, wenn sie geschlagen sind
+    for (h in g.heroes) if (h.band >= Warfront.INVADER_BAND) g.invadersFrom += h.band - Warfront.INVADER_BAND
+    o.optJSONObject("show")?.let { s ->
+        g.waveCombo = s.optInt("combo"); g.waveLosses = g.stats.lossEvents - s.optInt("lost"); g.waveHeart = s.f("heart", g.heartHp); g.waveSlain = g.heroesSlain - s.optInt("slain")
+        s.optJSONArray("kinds")?.let { a -> for (i in 0 until minOf(a.length(), 40)) DamageType.entries.firstOrNull { it.name == a.optString(i) }?.let { g.waveKinds += it } }
+    }
+    o.optJSONArray("notes")?.let { a -> g.lichtwacht.readNotes((0 until minOf(a.length(), 3)).map { k -> a.optJSONArray(k)?.let { b -> (0 until b.length()).map { b.optDouble(it, 0.0).toFloat().let { v -> if (v.isFinite()) v else 0f } } } ?: emptyList() }) }
+}
+
+/** Der Stand ohne die laufende Schlacht: Notausgang, falls sie das Spiel zum Absturz bringt. Null, wenn keine drinsteht. */
+fun withoutFight(json: String): String? = JSONObject(json).let { o -> if (o.remove("fight") == null) null else o.toString() }
 
 /** Wer im neuen Stand wer im alten war, damit das Bild nicht springt. */
 class Carried(val heroes: List<Pair<Hero, Hero>>, val creatures: List<Pair<Creature, Creature>>)

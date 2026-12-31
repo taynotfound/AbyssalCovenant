@@ -694,6 +694,11 @@ jeder mit eigener Fähigkeit und einem Ausbruch unter halbem Leben. Die letzte W
 `core/Live.kt`: Der gewöhnliche Spielstand kennt keine laufende Welle. Der Gastgeber schickt sie deshalb zusätzlich mit (`saveLive`), Mitwächter laden ein
 Abbild (`Game.mirror`), das zwischen zwei Ständen weiterrechnet, aber weder Wellen startet noch Sieg oder Niederlage feststellt. `carryOver` übernimmt Figuren vom vorigen Stand.
 
+## Laufende Schlachten im Spielstand
+
+`core/Live.kt` legt eine laufende Welle unter „fight“ in den Spielstand (`fightJson`/`readFight`): Helden, Warteschlangen, Wunden, Schäden an Bauten, Wertung.
+Nach dem Laden geht der Kampf dort weiter. Stürzt die App dabei ab, beginnt die Welle beim nächsten Start von vorn (`MainActivity.safeFight`). Runden im Nachleben beginnen weiterhin neu.
+
 ## PvP nach einem Neustart fortsetzen
 
 `core/MatchSave.kt` ergänzt den Spielstand um alles, was ein PvP-Spiel braucht (Kulte, KI-Dörfer, fremde Gebiete, Taten); `app/MatchFile.kt` hebt ihn samt
