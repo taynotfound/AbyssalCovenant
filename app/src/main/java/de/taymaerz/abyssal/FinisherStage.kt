@@ -51,8 +51,8 @@ class FinisherStage {
     /** Gestalt des Haupthelden aus der Heldenschmiede. */
     var heraldLook: Body = Body.VORBOTE
 
-    private val low = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
-    private val c = Canvas(low)
+    private val low = Bitmap.createBitmap(W * 2, H * 2, Bitmap.Config.ARGB_8888)
+    private val c = Canvas(low).apply { scale(2f, 2f) }
     private val p = Paint(0).apply { isFilterBitmap = false }
     private val shade = Paint(0).apply { isFilterBitmap = false }
     private val dst = RectF()
@@ -73,7 +73,7 @@ class FinisherStage {
         c.save()
         if (rot != 0f) c.rotate(rot, floor(x), floor(feet - h / 2))
         dst.set(floor(x - w / 2), floor(feet - h + 1), floor(x - w / 2) + floor(w), floor(feet - h + 1) + floor(h).coerceAtLeast(1f))
-        c.drawBitmap(b, null, dst, shade)
+        c.drawBitmap(Sprites.fine(b), null, dst, shade)
         c.restore()
         shade.colorFilter = null; shade.alpha = 255
     }

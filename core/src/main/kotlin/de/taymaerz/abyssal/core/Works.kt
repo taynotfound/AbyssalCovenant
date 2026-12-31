@@ -30,7 +30,7 @@ enum class Ware(private val labelRaw: String, val value: Float) {
 enum class Rumour(private val labelRaw: String, private val infoRaw: String, val gold: Int) {
     FUNDORT("Von verborgenen Fundorten|Of hidden sites", "Verrät einen Fundort im Niemandsland samt Ort.|Reveals a site in the no man's land and its place.", 60),
     FEINDESLAND("Vom Feindesland|Of enemy land", "Lüftet 10 Sekunden lang den Nebel über einem fremden Gebiet.|Lifts the fog over a foreign territory for 10 seconds.", 40),
-    WELLE("Von der Lichtwacht|Of the Lightwatch", "Sagt, wer in der nächsten Welle kommt.|Tells who comes in the next wave.", 25);
+    WELLE("Von der Lichtwacht|Of the Lightwatch", "Zählt die nächste Welle genau durch, nachzulesen beim Tippen auf die Wellenuhr oben.|Counts the next wave exactly; tap the wave clock at the top to look it up.", 25);
     val label: String get() = bi(labelRaw)
     val info: String get() = bi(infoRaw)
 }
@@ -201,6 +201,7 @@ fun Game.buyRumour(r: Rumour): Pair<Boolean, String> {
         }
         Rumour.WELLE -> {
             val next = waves.getOrNull(waveIndex) ?: return false to tr("Keine Welle mehr zu erwarten.", "No more waves to expect.")
+            scoutedWave = waveIndex
             val group = next.groupingBy { it }.eachCount().entries.joinToString(", ") { "${it.value}× ${it.key.label}" }
             (twistAt()?.let { "${it.label}. " } ?: "") + tr("„Die nächste Welle? $group – und das sind nur die, von denen ich weiß.“", "“The next wave? $group – and those are just the ones I know of.”")
         }
@@ -241,10 +242,12 @@ internal fun Game.worksJson(): JSONObject = JSONObject().apply {
     put("road", buildString { for (b in road) append(if (b) '1' else '0') })
     put("hatch", waterHatchTimer.toDouble())
     put("guild", guild.toJson())
+    put("scouted", scoutedWave)
 }
 
 internal fun Game.readWorks(o: JSONObject?) {
     if (o == null) return
+    scoutedWave = o.optInt("scouted", -1)
     o.optJSONObject("ships")?.let { s -> for (k in s.keys()) runCatching { ships[ShipType.valueOf(k)] = s.getInt(k) } }
     o.optString("road", "").let { r -> for (i in 0 until min(r.length, road.size)) road[i] = r[i] == '1' }
     waterHatchTimer = o.optDouble("hatch", 0.0).toFloat()

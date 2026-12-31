@@ -577,8 +577,21 @@ kTUTTTTTTTTTTUTk
      * hot/cool (Farbrampe heller/dunkler), purple (Farbtausch Glut → Violett), rotL/rotR (90° gekippt),
      * d1…d7 (Auflösen per Bayer-Raster), breath (Oberkörper ein Pixel tiefer), settle (nur der Kopf schwingt nach), blink (Gesichter blinzeln).
      */
-    fun get(name: String): Bitmap = cache.getOrPut(name) { toBitmap(grid(name), false) }
-    fun getFlipped(name: String): Bitmap = flipped.getOrPut(name) { toBitmap(grid(name), true) }
+    fun get(name: String): Bitmap = cache.getOrPut(name) { toBitmap(grid(name), false).also { from[it] = name to false } }
+    fun getFlipped(name: String): Bitmap = flipped.getOrPut(name) { toBitmap(grid(name), true).also { from[it] = name to true } }
+
+    /** Woher ein Bild stammt, damit es sich später fein zeichnen lässt. */
+    private val from = java.util.IdentityHashMap<Bitmap, Pair<String, Boolean>>()
+    private val fineCache = java.util.IdentityHashMap<Bitmap, Bitmap>()
+
+    /** Die Feinzeichnung zu einem Bild aus [get] oder [getFlipped]: doppelte Auflösung für dieselbe Fläche. Fremde Bilder bleiben, wie sie sind. */
+    fun fine(b: Bitmap): Bitmap {
+        fineCache[b]?.let { return it }
+        val (name, flip) = from[b] ?: return b
+        val g = grid(name); val w = g.maxOf { it.size }
+        val src = if (flip) Array(g.size) { y -> CharArray(w) { x -> g[y].getOrElse(w - 1 - x) { '.' } } } else g
+        return FineArt.render(src).also { fineCache[b] = it }
+    }
     fun has(name: String) = name.substringBefore('#').let { it in SpriteArt.SRC || it in SRC || it in Bestiary.SRC || it in FactionArt.SRC }
 
     private fun grid(name: String): Array<CharArray> {
@@ -589,11 +602,11 @@ kTUTTTTTTTTTTUTk
         return g
     }
 
-    private val LIGHTER = mapOf('e' to 'E', 'E' to 'F', 'F' to 'W', 'g' to 'h', 'h' to 'H', 'H' to 'q', 'z' to 'Z', 'Z' to 'q', 'q' to 'W',
+    internal val LIGHTER = mapOf('e' to 'E', 'E' to 'F', 'F' to 'W', 'g' to 'h', 'h' to 'H', 'H' to 'q', 'z' to 'Z', 'Z' to 'q', 'q' to 'W',
         'r' to 'R', 'R' to 'O', 'o' to 'O', 'O' to 'y', 'y' to 'W', 'u' to 'U', 'U' to 'v', 'v' to 'I', 'I' to 'W',
         'p' to 'P', 'P' to 'c', 'c' to 'W', 'b' to 'B', 'B' to 'j', 'j' to 'W', 'm' to 'M', 'M' to 'W', 'a' to 'A', 'A' to 'w', 'w' to 'W',
         't' to 'T', 'T' to 'N', 's' to 'S', 'S' to 'L', 'L' to 'l', 'l' to 'w', 'n' to 'F', 'N' to 'n')
-    private val DARKER = mapOf('E' to 'e', 'F' to 'E', 'h' to 'g', 'H' to 'h', 'q' to 'Z', 'Z' to 'z', 'R' to 'r', 'O' to 'o', 'y' to 'O',
+    internal val DARKER = mapOf('E' to 'e', 'F' to 'E', 'h' to 'g', 'H' to 'h', 'q' to 'Z', 'Z' to 'z', 'R' to 'r', 'O' to 'o', 'y' to 'O',
         'U' to 'u', 'v' to 'U', 'P' to 'p', 'c' to 'P', 'B' to 'b', 'j' to 'B', 'M' to 'm', 'A' to 'a', 'w' to 'A', 'W' to 'w',
         'T' to 't', 'S' to 's', 'L' to 'S', 'l' to 'L', 'n' to 'N', 'I' to 'v')
     private val PURPLE = mapOf('o' to 'p', 'O' to 'P', 'y' to 'c', 'r' to 'p', 'R' to 'P')

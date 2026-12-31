@@ -851,6 +851,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     }
 
     override fun onMenu() = screens.menu()
+    override fun onWave() = screens.scouting()
 
     // =====================================================================
     // Koop-Kampagne

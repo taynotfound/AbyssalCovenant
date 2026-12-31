@@ -64,6 +64,8 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         fun onDock(d: Dock)
         fun onSpeed()
         fun onMenu()
+        /** Das Wellenfeld in der Kopfzeile: wer kommt? */
+        fun onWave() {}
         fun onSpell(s: Spell)
         /** Buch neben der Zauberleiste. */
         fun onSpellBook() {}
@@ -107,7 +109,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
     var dockTop = 0f; private set
     private val dockRects = Dock.entries.map { RectF() }
     private val speedRect = RectF(); private val menuRect = RectF(); private val objRect = RectF(); private val moodRect = RectF()
-    private val hudRect = RectF(); private val dockRect = RectF(); private val dreamRect = RectF()
+    private val hudRect = RectF(); private val dockRect = RectF(); private val dreamRect = RectF(); private val waveRect = RectF()
     private val modeRect = RectF(); private val modeDoneRect = RectF()
     private val spellRects = List(Spell.SLOTS + 1) { RectF() }
     private val spellBarRect = RectF()
@@ -183,7 +185,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         Px.frame(c, mishapRect, Pal.PANEL, Pal.GOLD)
         val hop = if (age < 1.2f) -kotlin.math.abs(kotlin.math.sin(age * 10f)) * dp(8f) else 0f
         r.set(mishapRect.left + inner, mishapRect.top + inner + hop, mishapRect.left + inner + art, mishapRect.top + inner + art + hop)
-        c.drawBitmap(Sprites.get(mishapSprite(m)), null, r, fill)
+        c.drawBitmap(Sprites.fine(Sprites.get(mishapSprite(m))), null, r, fill)
         val x = mishapRect.left + 2 * inner + art
         text(c, m.label, x, mishapRect.top + inner + dp(11f), 14f, Pal.GOLD, bold = true)
         tp.textSize = 12.5f * d * Pal.textScale; tp.typeface = Pal.SANS; tp.color = Pal.TEXT
@@ -210,7 +212,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         val slide = if (age > 0.8f) (age - 0.8f) * (age - 0.8f) * height * 0.22f else 0f
         val y = height * 0.38f + slide
         frogRect.set(w / 2 - size / 2, y - size / 2, w / 2 + size / 2, y + size / 2)
-        c.drawBitmap(Sprites.get(if (age < 0.8f) "ms_frosch_a" else "ms_frosch"), null, frogRect, fill)
+        c.drawBitmap(Sprites.fine(Sprites.get(if (age < 0.8f) "ms_frosch_a" else "ms_frosch")), null, frogRect, fill)
     }
 
     private var toastText: String? = null
@@ -331,6 +333,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
 
         val waveL = pad + dayW + gap; val waveR = moodRect.left - gap
         r.set(waveL, y, waveR, y + row2)
+        waveRect.set(r)
         val urgent = g.waveActive || (g.secondsToWave in 0f..30f)
         val pulse = 0.5f + 0.5f * sin(time * 6f)
         if (urgent) pill(c, r, Renderer.lerpColor(Color.parseColor("#4A1420"), Color.parseColor("#6A1A28"), pulse), Color.parseColor("#2A0A12"), Pal.DANGER)
@@ -509,7 +512,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         val spr = Sprites.get(bodySpriteName(h.look))
         val k = kotlin.math.max(1f, kotlin.math.floor((size - dp(14f)) / kotlin.math.max(spr.width, spr.height)))
         r.set(heroFaceRect.centerX() - spr.width * k / 2, heroFaceRect.top + dp(3f), heroFaceRect.centerX() + spr.width * k / 2, heroFaceRect.top + dp(3f) + spr.height * k)
-        c.drawBitmap(spr, null, r, spritePaint)
+        c.drawBitmap(Sprites.fine(spr), null, r, spritePaint)
         fun gauge(yy: Float, f: Float, col: Int) {
             fill.color = Color.argb(230, 16, 10, 12); c.drawRect(heroFaceRect.left + dp(4f), yy, heroFaceRect.right - dp(4f), yy + dp(4f), fill)
             fill.color = col; c.drawRect(heroFaceRect.left + dp(4f), yy, heroFaceRect.left + dp(4f) + (heroFaceRect.width() - dp(8f)) * f.coerceIn(0f, 1f), yy + dp(4f), fill)
@@ -686,7 +689,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         val half = bmp.width * k / 2f
         val l = kotlin.math.floor(x - half); val t = kotlin.math.floor(y - half)
         r.set(l, t, l + bmp.width * k, t + bmp.height * k)
-        c.drawBitmap(bmp, null, r, spritePaint)
+        c.drawBitmap(Sprites.fine(bmp), null, r, spritePaint)
         r.set(x - s * 1.25f, y - s * 1.25f, x + s * 1.25f, y + s * 1.25f)
     }
 
@@ -807,6 +810,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         for ((i, rr) in dockRects.withIndex()) if (rr.contains(x, y)) return { host.onDock(Dock.entries[i]) }
         if (speedRect.contains(x, y)) return { host.onSpeed() }
         if (menuRect.contains(x, y)) return { host.onMenu() }
+        if (waveRect.contains(x, y)) return { host.onWave() }
         for ((rr, info) in resRects) if (rr.contains(x, y)) return { toast(info) }
         if (dreamRect.contains(x, y)) return {
             val g = host.game

@@ -114,7 +114,9 @@ object Ui {
     }
 
     fun chip(ctx: Context, label: String, color: Int, fill: Boolean = false) = text(ctx, label, 11.5f, if (fill) Color.parseColor("#1A0E08") else color, bold = true).apply {
-        background = panelBg(ctx, 9f, if (fill) color else Renderer.withAlpha(color, 38), if (fill) color else Renderer.withAlpha(color, 22), Renderer.withAlpha(color, 150), 1f)
+        // Deckend gemischt statt durchscheinend: Sonst liegt der Rahmen unter der ganzen Fläche, und die Schrift versinkt darin.
+        fun mix(t: Float) = Renderer.lerpColor(Color.parseColor("#1C1613"), color, t)
+        background = panelBg(ctx, 9f, if (fill) color else mix(0.16f), if (fill) color else mix(0.09f), mix(0.6f), 1f)
         setPadding(ctx.dp(8f), ctx.dp(3f), ctx.dp(8f), ctx.dp(3f))
     }
 

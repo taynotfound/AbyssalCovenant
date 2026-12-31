@@ -116,7 +116,7 @@ class RaidView(
 
     private fun sprite(c: Canvas, b: Body, x: Float, y: Float, size: Float, flipped: Boolean, alpha: Float) {
         val name = bodySpriteName(b)
-        val bmp = if (flipped) Sprites.getFlipped(name) else Sprites.get(name)
+        val bmp = Sprites.fine(if (flipped) Sprites.getFlipped(name) else Sprites.get(name))
         src.set(0, 0, bmp.width, bmp.height)
         dst.set(x, y, x + size, y + size)
         paint.alpha = (255 * alpha).toInt()

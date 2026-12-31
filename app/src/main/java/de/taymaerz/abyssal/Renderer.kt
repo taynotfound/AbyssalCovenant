@@ -144,7 +144,7 @@ class Renderer {
         val l = snap(left); val t = snap(top)
         dst.set(l, t, l + bmp.width * P * scale, t + bmp.height * P * scale)
         paint.alpha = alpha
-        c.drawBitmap(bmp, null, dst, paint)
+        c.drawBitmap(Sprites.fine(bmp), null, dst, paint)
         paint.alpha = 255
     }
 
@@ -1610,7 +1610,11 @@ class Renderer {
         }
         c.restore()
 
-        drawLighting(c, g, tile, camX, camY, w, h, time)
+        // Das Licht bleibt im groben Raster der Kunstpixel, auch wenn die Welt feiner gezeichnet wird.
+        val fine = max(1, (tile / TP).toInt())
+        c.save(); c.scale(fine.toFloat(), fine.toFloat())
+        drawLighting(c, g, tile / fine, camX / fine, camY / fine, (w + fine - 1) / fine, (h + fine - 1) / fine, time)
+        c.restore()
 
         // Unbeleuchtet: Lichtquellen, Markierungen, Figuren, Effekte – immer gut lesbar
         c.save()
@@ -3130,7 +3134,7 @@ class Renderer {
                     for (k in 0 until 7) { fill.color = Sprites.PALETTE[if (k % 2 == 0) 'w' else 'l']!!; val bx = snap(cp.x - 0.35f + k * 0.1f); val by = snap(y - 0.05f - (k % 3) * 0.06f); c.drawRect(bx, by, bx + 3 * P, by + P, fill) }
                     fill.color = Sprites.PALETTE['w']!!; val sx = snap(cp.x + dir * 0.35f); val sy = snap(y - 0.2f); c.drawRect(sx, sy, sx + 4 * P, sy + 3 * P, fill); pixel(c, sx + P, sy + P, Sprites.PALETTE['k']!!); pixel(c, sx + 3 * P, sy + P, Sprites.PALETTE['k']!!)
                 }
-                cp.cause == de.taymaerz.abyssal.core.Fatality.BRIEFMARKE -> { val b = Sprites.get(name); dst.set(snap(cp.x - 0.62f), snap(y - 0.2f), snap(cp.x + 0.62f), snap(y)); c.drawBitmap(b, null, dst, bmpPaint) }
+                cp.cause == de.taymaerz.abyssal.core.Fatality.BRIEFMARKE -> { val b = Sprites.get(name); dst.set(snap(cp.x - 0.62f), snap(y - 0.2f), snap(cp.x + 0.62f), snap(y)); c.drawBitmap(Sprites.fine(b), null, dst, bmpPaint) }
                 cp.cause == de.taymaerz.abyssal.core.Fatality.KOPFLOS -> {
                     unit(c, "$name#nohead$rot", cp.x, y, cp.left, 1f, bmpPaint); unit(c, "$name#headonly", cp.x + dir * 0.55f, y + 0.25f, cp.left, 1f, bmpPaint)
                 }
@@ -3286,7 +3290,8 @@ class Renderer {
         val nod = if ((time + t.ordinal * 1.7f) % 6f < 0.25f) 1 else 0
         val l = ox - (s.width() / 2) * P; val top = oy - (height + s.height() - 2 - nod) * P
         dst.set(l, top, l + s.width() * P, top + s.height() * P)
-        c.drawBitmap(Sprites.get(t.chief?.sprite ?: "aldric"), s, dst, bmpPaint)
+        src.set(s.left * 2, s.top * 2, s.right * 2, s.bottom * 2)
+        c.drawBitmap(Sprites.fine(Sprites.get(t.chief?.sprite ?: "aldric")), src, dst, bmpPaint)
         dot(c, ox, oy, -2, -height + 2 + nod, 0xFF8E2A22.toInt(), 5, 1); dot(c, ox, oy, 0, -height + 3 + nod, 0xFFD8483A.toInt(), 1, 3)
     }
 

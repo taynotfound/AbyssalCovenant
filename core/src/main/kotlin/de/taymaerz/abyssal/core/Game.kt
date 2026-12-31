@@ -329,6 +329,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     /** Abbild einer fremden Koop-Partie: rechnet Bewegung und Kampf weiter, aber Wellen, Sieg und Niederlage kommen nur vom Gastgeber. */
     var mirror = false
     internal var nextHeroUid = 1
+    /** Für diese Welle hat jemand in der Taverne genau nachgezählt, sonst -1. */
+    var scoutedWave = -1; internal set
     var waveQueue = mutableListOf<HeroType>()
     /** Trupps der Welle, die noch aus den Treppen der Neutren steigen: Nummer des Kults und Heldentyp. */
     /** Nachleben: das Gegenüber, seine wartenden Kopien und die eigenen Gefallenen seit der letzten Runde. */

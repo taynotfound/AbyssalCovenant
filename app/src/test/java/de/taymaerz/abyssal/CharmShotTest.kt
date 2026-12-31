@@ -46,4 +46,19 @@ class CharmShotTest {
         val w = g.show!!; assertNotNull(w); a.screens.show(w); ShadowLooper.idleMainLooper(900, TimeUnit.MILLISECONDS); shot("karten")
         assertEquals(null, g.flipCard(1)); a.screens.show(w); ShadowLooper.idleMainLooper(900, TimeUnit.MILLISECONDS); shot("offen")
     }
+
+    /** Ein Tipp auf die Wellenuhr: wer kommt, und was dagegen hilft. */
+    @Test
+    fun waveClockShowsWhoComes() {
+        val a = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup().get(); Lang.english = false
+        val g = Game(5).also { it.chooseFaction(Faction.BUND); it.waveIndex = 7 }; a.game = g; a.startTemplate = Game(5); a.titleView.visibility = View.GONE; a.gameView.paused = true
+        repeat(3) { g.spawnCreature(Body.ROTZAHN) }
+        val dir = File("build/charm-shots").apply { mkdirs() }
+        fun shot(n: String) { ShadowLooper.idleMainLooper(900, TimeUnit.MILLISECONDS); val r = a.window.decorView; val m = Bitmap.createBitmap(r.width, r.height, Bitmap.Config.ARGB_8888); r.draw(Canvas(m)); File(dir, "$n.png").outputStream().use { m.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        shot("uhr")
+        assertEquals(null, a.sheet)
+        val d = a.resources.displayMetrics.density; val x = a.overlay.width * 0.4f; var y = a.overlay.insetTop + 50f * d
+        while (a.sheet == null && y < a.overlay.insetTop + 100f * d) { for (k in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) a.overlay.onTouchEvent(android.view.MotionEvent.obtain(0L, 0L, k, x, y, 0)); y += 6f * d }
+        assertNotNull(a.sheet); shot("spaeher")
+    }
 }

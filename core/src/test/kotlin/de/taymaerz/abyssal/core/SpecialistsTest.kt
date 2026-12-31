@@ -62,4 +62,27 @@ class SpecialistsTest {
         for (i in 0 until g.waveCount) { g.waveIndex = i; g.cards.clear(); g.introduceSpecialists(); n += g.cards.size }
         assertEquals(2, n)
     }
+
+    /** Wer kommt, ist immer bekannt; die Zahl erst nach dem Gerücht, und das überlebt das Speichern. */
+    @Test
+    fun scoutsKnowWhoTheTavernKnowsHowMany() {
+        val g = Game(5L); g.waveIndex = 4; val today = g.waves[4]
+        val seen = g.expected()
+        assertEquals(today.toSet(), seen.map { it.type }.toSet()); assertTrue(seen.none { it.exact }); assertTrue(seen.none { e -> e.amount.any { it.isDigit() } })
+        g.building[g.idx(g.heartX + 3, g.heartY)] = BuildingType.TAVERNE.ordinal; g.gold = 500f
+        assertTrue(g.buyRumour(Rumour.WELLE).first)
+        assertTrue(g.expected().all { it.exact }); assertEquals(today.size, g.expected().sumOf { it.count })
+        assertEquals(4, SaveGame.load(SaveGame.save(g, 1L)).first.scoutedWave)
+        g.waveIndex = 5; assertTrue(g.expected().none { it.exact }, "Gilt nur für eine Welle")
+    }
+
+    @Test
+    fun scoutingNamesTheRightWeapons() {
+        assertEquals(DamageType.FEUER, ArmorClass.SCHWER.weakTo().first()); assertEquals(DamageType.DUNKEL, ArmorClass.GEIST.weakTo().first())
+        for (a in ArmorClass.entries) assertTrue(a.weakTo().isNotEmpty())
+        val g = Game(5L); g.creatures.clear(); g.spawnCreature(Body.ROTZAHN)
+        for (t in HeroType.entries) for ((b, n) in g.answersTo(t)) { assertEquals(Body.ROTZAHN, b); assertEquals(1, n) }
+        g.waveIndex = g.waveCount - 1; assertEquals("1 ×", g.expected().first().amount, "Aldric kommt immer allein")
+        g.waveIndex = g.waveCount; assertTrue(g.expected().isEmpty())
+    }
 }

@@ -196,7 +196,7 @@ class TitleView(context: Context, private val listener: Listener) : View(context
         val scale = kotlin.math.max(2, (dp(100f) / (hs.width * k)).toInt())
         val hl = heartX - hs.width * scale / 2; val ht = heartY + bob - hs.height * scale / 2
         r.set(hl * k, ht * k, (hl + hs.width * scale) * k, (ht + hs.height * scale) * k)
-        c.drawBitmap(hs, null, r, blit)
+        c.drawBitmap(Sprites.fine(hs), null, r, blit)
         // Runen kreisen als Pixelpunkte, vorne heller als hinten
         val rx = hs.width * scale * 1.15f; val ry = hs.height * scale * 0.38f
         for (j in 0 until 10) {

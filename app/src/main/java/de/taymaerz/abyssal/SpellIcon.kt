@@ -15,5 +15,5 @@ internal fun spellIcon(c: Canvas, motif: String, cx: Float, cy: Float, size: Flo
     val l = round(cx - k / 2); val t = round(cy - k / 2)
     iconRect.set(l, t, l + k, t + k)
     iconPaint.alpha = alpha
-    c.drawBitmap(Sprites.get("s_$motif"), null, iconRect, iconPaint)
+    c.drawBitmap(Sprites.fine(Sprites.get("s_$motif")), null, iconRect, iconPaint)
 }

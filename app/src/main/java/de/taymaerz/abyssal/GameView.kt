@@ -134,7 +134,9 @@ class GameView(context: Context, private val host: Host) : View(context) {
     private var tile = 48f
     /** Gewünschte Zoomstufe; [tile] ist davon das nächste ganze Vielfache von 16 (ein Kunstpixel = S Bildschirmpixel). */
     private var zoom = 48f
-    private fun snapTile(z: Float) = 16f * kotlin.math.max(2, kotlin.math.round(z / 16f).toInt())
+    private fun snapTile(z: Float): Float { val n = z / 16f
+        // Ab Stufe 4 nur gerade: Dann ist auch ein halber Kunstpixel ein ganzer Bildpunkt.
+        return 16f * (if (n < 3.5f) kotlin.math.max(2, kotlin.math.round(n).toInt()) else kotlin.math.round(n / 2f).toInt() * 2) }
     private var camX = 0f
     private var camY = 0f
     private var lastFrame = 0L
@@ -208,8 +210,10 @@ class GameView(context: Context, private val host: Host) : View(context) {
         g.update(simDt, System.currentTimeMillis())
         host.onFrame(dt)
         val time = fixedTime ?: ((nowNs - start) / 1e9f)
-        // Pixelgrafik: Welt in Kunstpixeln (16 je Feld) zeichnen und um ganze Faktoren ohne Filter vergrößern.
-        val px = tile / Renderer.TP
+        // Pixelgrafik: Welt in halben Kunstpixeln (32 je Feld) zeichnen und um ganze Faktoren ohne Filter vergrößern.
+        // Weit herausgezoomt wäre ein halber Kunstpixel kein ganzer Bildpunkt mehr, dann genügt das grobe Raster.
+        val art = tile / Renderer.TP
+        val px = if (art.toInt() % 2 == 0) art / 2 else art
         val lw = (width / px).toInt() + 3; val lh = (height / px).toInt() + 3
         if (low == null || low!!.width != lw || low!!.height != lh) {
             low = android.graphics.Bitmap.createBitmap(lw, lh, android.graphics.Bitmap.Config.ARGB_8888)
@@ -236,6 +240,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
         // Hinweisfelder des Beraters
         val tiles = host.highlightTiles()
         if (tiles.isNotEmpty()) {
+            @Suppress("NAME_SHADOWING") val px = art
             // Pixel-Eckklammern, die im Takt nach innen springen, dazu gerasterte Füllung
             val inset = if ((time * 4f).toInt() % 2 == 0) 0 else 1
             val gold = Color.rgb(255, 220, 120)

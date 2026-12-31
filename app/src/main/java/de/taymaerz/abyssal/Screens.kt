@@ -10,6 +10,10 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import de.taymaerz.abyssal.core.weakTo
+import de.taymaerz.abyssal.core.tactic
+import de.taymaerz.abyssal.core.expected
+import de.taymaerz.abyssal.core.answersTo
 import de.taymaerz.abyssal.core.wantsHoldAdvice
 import de.taymaerz.abyssal.core.Trophy
 import de.taymaerz.abyssal.core.flipCard
@@ -342,16 +346,16 @@ class Screens(private val a: MainActivity) {
             val k = kotlin.math.max(1, kotlin.math.round(w / across).toInt())
             val aw = kotlin.math.ceil(w / k).toInt(); val ah = kotlin.math.ceil(h / k).toInt()
             if (aw <= 0 || ah <= 0) return@PreviewView
-            val b = buf?.takeIf { it.width == aw && it.height == ah } ?: android.graphics.Bitmap.createBitmap(aw, ah, android.graphics.Bitmap.Config.ARGB_8888).also { buf = it }
+            val b = buf?.takeIf { it.width == aw * 2 && it.height == ah * 2 } ?: android.graphics.Bitmap.createBitmap(aw * 2, ah * 2, android.graphics.Bitmap.Config.ARGB_8888).also { buf = it }
             b.eraseColor(Color.TRANSPARENT)
-            val bc = Canvas(b)
+            val bc = Canvas(b); bc.scale(2f, 2f)
             // Ein Feld = 16 Kunstpixel, Feldmitte in die Bildmitte
             bc.translate(((aw - 16) / 2).toFloat(), ((ah - 16) / 2).toFloat())
             bc.scale(16f, 16f)
             draw(bc, t)
             val l = kotlin.math.floor((w - aw * k) / 2); val tp = kotlin.math.floor((h - ah * k) / 2)
             dst.set(l, tp, l + aw * k, tp + ah * k)
-            c.drawBitmap(b, null, dst, blit)
+            c.drawBitmap(Sprites.fine(b), null, dst, blit)
         }
     }
 
@@ -1146,7 +1150,7 @@ class Screens(private val a: MainActivity) {
     /** Reittierhort: die fünf Tiere des Volks, wie viele es gibt und wer sie reitet. */
     private fun trinketPreview(t: de.taymaerz.abyssal.core.Trinket) = PreviewView(a) { c, w, h, _ ->
         Px.halo(c, w / 2, h / 2, w * 0.5f, Renderer.withAlpha(t.color, 70)); val z = w * 0.62f
-        c.drawBitmap(Sprites.get(trinketSpriteName(t)), null, android.graphics.RectF((w - z) / 2, (h - z) / 2, (w + z) / 2, (h + z) / 2), android.graphics.Paint().apply { isFilterBitmap = false })
+        c.drawBitmap(Sprites.fine(Sprites.get(trinketSpriteName(t))), null, android.graphics.RectF((w - z) / 2, (h - z) / 2, (w + z) / 2, (h + z) / 2), android.graphics.Paint().apply { isFilterBitmap = false })
     }
 
     /** Wer das nächste gekaufte oder weitergereichte Artefakt bekommt (Nummer der Kreatur). */
@@ -1191,7 +1195,7 @@ class Screens(private val a: MainActivity) {
             val own = g.mounts.filter { it.kind === k }
             val riders = own.mapNotNull { names[it.rider]?.name }
             s.add(Ui.card(a, PreviewView(a) { c, w, h, _ -> val b = Sprites.get(mountSpriteName(k)); val z = w * 0.86f
-                c.drawBitmap(b, null, android.graphics.RectF((w - z) / 2, (h - z) / 2, (w + z) / 2, (h + z) / 2), android.graphics.Paint().apply { isFilterBitmap = false }) },
+                c.drawBitmap(Sprites.fine(b), null, android.graphics.RectF((w - z) / 2, (h - z) / 2, (w + z) / 2, (h + z) / 2), android.graphics.Paint().apply { isFilterBitmap = false }) },
                 k.label, "${k.trait.label}: ${k.trait.info}" + (if (riders.isEmpty()) "" else tr("\nReiter: ", "\nRiders: ") + riders.joinToString(", ")),
                 state = if (own.isEmpty()) null else stateChip("${own.size}×", Pal.GOLD, fill = true), onClick = null))
         }
@@ -2954,7 +2958,7 @@ class Screens(private val a: MainActivity) {
                 if (n == 0) { r(bx - 2 * u, by - 12 * u, 4 * u, 2 * u, Color.parseColor("#4A3A30")); r(bx + u, by - 11 * u, 2 * u, 4 * u, Color.parseColor("#4A3A30")); r(bx - u, by - 7 * u, 2 * u, 2 * u, Color.parseColor("#4A3A30")); r(bx - u, by - 3 * u, 2 * u, 2 * u, Color.parseColor("#4A3A30")); continue }
                 c.save(); c.translate(bx, by); c.scale(16 * u, 16 * u)
                 if (t.head) pr.drawPike(c, t, 0f, 0f, time, 9)
-                else { val bmp = Sprites.get("tr_" + t.name.lowercase()); trophyRect.set(-0.5f, -0.96f, 0.5f, 0.04f); c.drawBitmap(bmp, null, trophyRect, trophyPix) }
+                else { val bmp = Sprites.get("tr_" + t.name.lowercase()); trophyRect.set(-0.5f, -0.96f, 0.5f, 0.04f); c.drawBitmap(Sprites.fine(bmp), null, trophyRect, trophyPix) }
                 c.restore()
                 for (k in 0 until minOf(n - 1, 5)) r(x + (2 + k * 3) * u, y + 2 * u, 2 * u, 2 * u, Pal.GOLD)
             }
@@ -3094,6 +3098,39 @@ class Screens(private val a: MainActivity) {
                 s.add(Ui.text(a, title, 17f, Pal.GOLD, serif = true).apply { setPadding(dp(4f), dp(14f), 0, dp(4f)) })
                 s.para(text, Pal.TEXT, 14f)
             }
+        }
+    }
+
+    /** Wer in der nächsten Welle kommt und was dagegen hilft. */
+    fun scouting() {
+        if (g.inAfterlife || g.waveIndex >= g.waveCount) { goals(); return }
+        open(null) { s ->
+            val all = g.expected()
+            s.header(Icon.SWORD, tr("Welle ${g.waveIndex + 1} von ${g.waveCount}", "Wave ${g.waveIndex + 1} of ${g.waveCount}"),
+                if (g.waveActive) tr("Wer noch steht", "Who is still standing") else tr("Was die Späher sehen", "What the scouts can see"))
+            if (all.isEmpty()) s.para(tr("Niemand mehr. Schön ruhig hier.", "Nobody left. Nice and quiet."), Pal.DIM, 13f)
+            for (e in all) {
+                val face = de.taymaerz.abyssal.core.Hero(e.type, 0.5f, if (e.type == de.taymaerz.abyssal.core.HeroType.BANNER) 0.76f else 0.62f)
+                if (e.type == de.taymaerz.abyssal.core.HeroType.ALDRIC) face.chief = g.chiefAt(g.waveIndex)
+                val zoom = if (e.type == de.taymaerz.abyssal.core.HeroType.BANNER) 0.72f else 1f
+                val mine = g.answersTo(e.type)
+                val armor = e.type.stats.armor
+                s.add(Ui.card(a, PreviewView(a, animate = true) { c, w, h, t -> c.save(); c.scale(w, h); c.scale(zoom, zoom, 0.5f, 1f); pr.drawHero(c, face, t); c.restore() },
+                    face.chief?.label ?: e.type.label,
+                    e.type.tactic + tr("\nRüstung: ${armor.label}. Es hilft: ${armor.weakTo().joinToString { it.label }}.", "\nArmour: ${armor.label}. What helps: ${armor.weakTo().joinToString { it.label }}.") + "\n" +
+                        (if (mine.isEmpty()) tr("Dagegen hast du noch niemanden.", "You have nobody suited for this yet.")
+                        else tr("Du hast: ", "You have: ") + mine.take(3).joinToString { "${it.second} × ${it.first.label}" } + "."),
+                    state = stateChip(e.amount, if (e.type == de.taymaerz.abyssal.core.HeroType.ALDRIC) Pal.DANGER else Pal.GOLD), sound = false, onClick = null))
+            }
+            if (!g.waveActive) {
+                s.para(if (g.scoutedWave == g.waveIndex) tr("Genau gezählt. Verstärkung in letzter Minute ist trotzdem möglich.", "Counted exactly. Last-minute reinforcements are still possible.")
+                    else tr("Genaue Zahlen kennt nur die Taverne: Gerücht „${de.taymaerz.abyssal.core.Rumour.WELLE.label}“ für ${g.rumourPrice(de.taymaerz.abyssal.core.Rumour.WELLE)} Gold.", "Only the tavern knows exact numbers: rumour “${de.taymaerz.abyssal.core.Rumour.WELLE.label}” for ${g.rumourPrice(de.taymaerz.abyssal.core.Rumour.WELLE)} gold."), Pal.DIM, 13f)
+                if (g.scoutedWave != g.waveIndex && g.buildingCount(BuildingType.TAVERNE) > 0) s.add(Ui.button(a, tr("Genau zählen lassen", "Have them counted")) {
+                    val (ok, text) = g.buyRumour(de.taymaerz.abyssal.core.Rumour.WELLE); if (ok) refresh() else a.toast(text)
+                })
+            }
+            forecastSection(s)
+            grudgeSection(s)
         }
     }
 

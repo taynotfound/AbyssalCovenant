@@ -122,11 +122,12 @@ object Px {
 
     /** Sprite ganzzahlig vergrößert zentriert zeichnen; Größe höchstens [maxSize]. */
     fun sprite(c: Canvas, bmp: android.graphics.Bitmap, cx: Float, cy: Float, maxSize: Float, alpha: Int = 255) {
-        val k = max(1f, floor(maxSize / max(bmp.width, bmp.height)))
+        // Halbe Schritte sind erlaubt, weil die Feinzeichnung doppelt so viele Pixel hat.
+        val k = max(1f, floor(maxSize * 2 / max(bmp.width, bmp.height)) / 2f)
         val l = floor(cx - bmp.width * k / 2); val t = floor(cy - bmp.height * k / 2)
         dst.set(l, t, l + bmp.width * k, t + bmp.height * k)
         bp.alpha = alpha
-        c.drawBitmap(bmp, null, dst, bp)
+        c.drawBitmap(Sprites.fine(bmp), null, dst, bp)
     }
 
     /** Weicher Schein als gerasterte Pixelscheibe in drei Stufen (kein Verlauf). */

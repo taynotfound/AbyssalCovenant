@@ -1,33 +1,28 @@
-**Neue Gegner, eine Trophäenkammer und ein repariertes Mehrspieler-Erlebnis.** Wer noch Version 0.3.0-alpha.114 spielt, sollte aktualisieren: Dort konnte das Pfotenreich bei Adoptionen abstürzen.
+**Schönere Figuren, zwei neue Gegner und ein Blick auf die nächste Welle.**
+
+**Neue Modelle**
+- Alle Figuren, Gebäude, Fallen und Gegenstände haben jetzt die doppelte Auflösung: runde Formen, farbige Konturen, Licht und Schatten, Falten im Stoff, Glanz auf Metall und lebendige Augen
+- Schildritter und Bogenschützen der Lichtwacht sind neu gezeichnet, mit Schwert, Wappenschild, Helmbusch und Köcher
+- Gnome und Zwerge lassen sich an Hut- und Bartfarbe unterscheiden
+- Kleine Schildchen in den Menüs sind besser lesbar
 
 **Neue Gegner**
-- Fünf Hauptleute führen ab Spiellänge „Kurz“ die Bosswellen unterwegs an: Mutter Oberin Walburga, Kanonikus Bumm, der Henker von nebenan, der Glöckner und Minnesänger Konstantin. Bruder Aldric kommt erst zum Schluss
-- Zehn besondere Wellen, vom Betriebsausflug bis zum Goldtransport, mit Ankündigung am Morgen und eigener Taktik
-- Nachtragende Helden: Wer entkommt, kommt zwei Wellen später stärker zurück, mit Spitznamen, Schwäche und Kopfgeld
-- Unter Menü → Siege steht, wer als Nächstes kommt und was dagegen hilft
+- Der Sprengmeister entschärft deine Fallen und bricht Mauern doppelt so schnell. Stirbt er durch Feuer oder Blitz, fliegt sein Fass samt Nachbarn in die Luft
+- Die Bannerträgerin macht alle um sich stärker. Fällt sie, ist ihr Trupp kurz wie gelähmt
 
-**Trophäenkammer**
-- 16 Andenken im Spielerprofil: Köpfe der Anführer und Fundstücke aus besonderen Wellen
-- Die Köpfe der laufenden Partie stecken auf Pfählen neben deinem Herzstein
-- Drei neue Meilensteine
+**Wer kommt da?**
+- Tippe oben auf die Wellenuhr: Du siehst, wer als Nächstes kommt, welcher Schaden hilft und wer von deinen Leuten passt
+- Genaue Zahlen verkauft die Taverne
 
-**Mehrspieler**
-- Koop: Mitwächter sehen jetzt die echte Schlacht mit allen Helden, statt erfundener Wellen und flackernder Figuren. Alle Mitspieler brauchen dafür diese Version
-- PvP: Beendet das Handy die App im Hintergrund, steigst du danach im selben Spiel wieder ein
-
-**Grafik und Bedienung**
-- Jede Etage sieht anders aus: Moos, Pfützen und Zapfen, Glutrisse
-- Schadenszahlen und Sprechblasen liegen nicht mehr übereinander, harte Treffer zeigen größere Zahlen
-- Menüs passen auch auf kleine Handys und zu großer Schrift
-- Meldungen und der Feedback-Knopf verdecken nichts Wichtiges mehr
-
-**Balance**
-- Der Bund der Tiefe ist stärker: Rotzahn, Moosspäher, Grubenhund, Nebelwerfer und Kettenbrecher
-- Söldnerhelden und mythische Artefakte kosten weniger
+**Schlacht und Taktik**
+- Sammelpunkt und „Stellung halten“: Deine Truppe wartet hinter Mauern und Fallen, statt dem Feind entgegenzulaufen
+- Der Schlachtbericht zeigt nach jeder Welle, wer wie viel Schaden gemacht hat
+- Fallen, Türme, Geschütze und jetzt auch Zauber werden mit jeder überstandenen Welle stärker
+- Erfahrene Türme tragen einen Winkel in Bronze, Silber, Gold oder Violett
 
 **Behoben**
-- Absturz bei Adoptionen im Pfotenreich
-- Ein Sieg im Nachleben zählt sofort, die Statistik übersteht das Laden
-- Spielstände sind doppelt gesichert: Ist einer beschädigt, geht es mit der Sicherung vom Tagesbeginn weiter
+- Zerstörte Mauern schaden deiner Basis nicht mehr, und Wiederaufbau bringt zurück, was verloren ging
+- Der Vorbote springt nicht mehr allein in große Gegnergruppen
+- Verwirrte Helden bleiben nicht mehr im Fels stecken, und Priesterinnen halten keine Welle mehr auf
 
 Alpha-Version. APK herunterladen und installieren (unbekannte Quellen erlauben). Enthält derben Humor und Pixelblut.

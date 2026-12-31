@@ -31,6 +31,20 @@ class UnitSheetTest {
         assertTrue(File(dir, "0.png").exists())
     }
 
+    /** Vorher und nachher nebeneinander, dazu die Lichtwacht. */
+    @Test
+    fun fineArt() {
+        val dir = File("build/unit-sheet").apply { mkdirs() }; val p = android.graphics.Paint().apply { isFilterBitmap = false }
+        val heroes = listOf("knappe", "bogen", "schild", "priest", "paladin", "aldric", "sprenger", "banner", "imp", "imp_w1")
+        for ((n, part) in Faction.entries.chunked(8).withIndex()) {
+            val rows = part.map { f -> rosterOf(f).map { bodySpriteName(it) } } + (if (n == 0) listOf(heroes.take(7), heroes.drop(7)) else emptyList())
+            val b = Bitmap.createBitmap(7 * 140, rows.size * 132, Bitmap.Config.ARGB_8888); val c = Canvas(b); c.drawColor(0xFF4A4038.toInt())
+            for ((y, r) in rows.withIndex()) for ((x, u) in r.withIndex()) c.drawBitmap(Sprites.fine(Sprites.get(u)), null, RectF(x * 140f + 6, y * 132f + 2, x * 140f + 134, y * 132f + 130), p)
+            File(dir, "fein$n.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        val a = Sprites.get("knappe"); assertTrue(Sprites.fine(a).width == a.width * 2)
+    }
+
     @Test
     fun choicePicturesDifferAndEveryUnitHasItsOwnShape() {
         val faces = Faction.entries.map { f -> factionFaces(f).also { assertTrue(f.name, it.toSet().size == 3) }.map { bodySpriteName(it) } }
