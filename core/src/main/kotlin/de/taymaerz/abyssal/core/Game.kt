@@ -2344,7 +2344,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             spawnTimer -= dt
             if (echoes.isNotEmpty() && spawnTimer <= 0f) { spawnTimer = 1.4f; releaseEcho() }
             if (waveQueue.isNotEmpty() && spawnTimer <= 0f) {
-                spawnTimer = 1.6f / waveFactor.coerceAtMost(2)
+                spawnTimer = nextEntry(waveQueue.size - 1, 1.6f / waveFactor.coerceAtMost(2))
                 // Im PvP kommen die Wellen aus der Treppe am Herzstein, sonst durchs Tor.
                 val h = if (pvp != null && tiles[idx(stairX, stairY)] == Tile.TREPPE) Hero(waveQueue.removeAt(0), stairX + 0.5f, stairY + 0.5f) else Hero(waveQueue.removeAt(0), gateX + 0.5f, gateY + 0.5f)
                 h.maxHp = h.type.stats.hp * waveHpMult() * (if (bloodMoon) 1.25f else 1f) * (if (h.boss && sealBroken) 1.3f else 1f)
@@ -2395,6 +2395,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (waveActive || waveIndex >= waveCount) return
         waveCallEvents++
         waveActive = true
+        rememberCamps()
         val extra = lichtwacht.reinforcements(waveIndex, rng) + List(extraHeroes) { HeroType.KNAPPE }
         extraHeroes = 0
         val bells = buildingCount(BuildingType.GLOCKE)
@@ -2846,6 +2847,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             if (c.path.isEmpty()) huntTarget(c).takeIf { it >= 0 }?.let { c.path = bfsPath(idx(c.x.toInt(), c.y.toInt()), it, ferryFree(c)).take(8) }
             if (c.path.isEmpty() && keepRank(c, dt, null)) return
             if (c.path.isEmpty()) battalionRallyPoint(c).takeIf { it >= 0 }?.let { c.path = bfsPath(idx(c.x.toInt(), c.y.toInt()), it, ferryFree(c)).take(6) }
+            if (c.path.isEmpty()) c.path = homePath(c)
             if (c.path.isEmpty()) {
                 c.repath -= dt
                 if (c.repath <= 0f) {
@@ -2854,7 +2856,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                     val ty = (c.y.toInt() + rng.nextInt(5) - 2).coerceIn(1, H - 2)
                     if (walkable(tx, ty)) c.path = bfsPath(idx(c.x.toInt(), c.y.toInt()), idx(tx, ty)).take(4)
                 }
-            } else if (moveAlong(c.path.first(), c.speed * 0.5f, dt, c.x, c.y) { x, y -> if (x != c.x) c.facing = if (x > c.x) 1f else -1f; c.x = x; c.y = y }) {
+            } else if (moveAlong(c.path.first(), c.speed * (if (c.camp >= 0) 1f else 0.5f), dt, c.x, c.y) { x, y -> if (x != c.x) c.facing = if (x > c.x) 1f else -1f; c.x = x; c.y = y }) {
                 c.path = c.path.drop(1)
             }
             return
@@ -2958,6 +2960,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         }
         if (h.auto) {
             h.orderTarget = null
+            if (!h.fleeing && staysBehind(c)) { c.path = emptyList(); return true }
             if (!h.fleeing || heroes.any { dist(it.x, it.y, c.x, c.y) <= c.range } && dist(c.x, c.y, heartX + 0.5f, heartY - 1f) < 2.5f) return false
             if (dist(c.x, c.y, heartX + 0.5f, heartY - 1.5f) < 1.2f) return heroes.none { dist(it.x, it.y, c.x, c.y) <= c.range }
             c.repath -= dt

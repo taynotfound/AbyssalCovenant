@@ -694,6 +694,10 @@ jeder mit eigener Fähigkeit und einem Ausbruch unter halbem Leben. Die letzte W
 `core/Live.kt`: Der gewöhnliche Spielstand kennt keine laufende Welle. Der Gastgeber schickt sie deshalb zusätzlich mit (`saveLive`), Mitwächter laden ein
 Abbild (`Game.mirror`), das zwischen zwei Ständen weiterrechnet, aber weder Wellen startet noch Sieg oder Niederlage feststellt. `carryOver` übernimmt Figuren vom vorigen Stand.
 
+## Einmarsch und Heimweg
+
+`core/Homeward.kt`: Helden treten in Trupps ein (`nextEntry`), Einheiten gehen nach der Welle an ihren Platz zurück (`homePath`). Ohne das lagern sie am Tor und erschlagen jeden beim Eintreten.
+
 ## Kettenreaktionen
 
 `core/Reactions.kt`: Gift + Feuer verpufft, Frost + Wucht zersplittert, Feuer + Nässe oder Eis dampft, Nässe + Blitz schließt kurz, Betrunkene brennen.

@@ -434,6 +434,8 @@ object SaveGame {
         g.creatures.filter { it.state == CreatureState.AKTIV }.forEach { it.hp = it.maxHp }
         g.stats.prime(g)
         g.mapVersion++
+        // Erst jetzt stehen Skills, Forschung und Anbauten fest: heile Bauten haben ihr volles Leben.
+        for (i in g.structureHp.indices) if (g.building[i] >= 0) g.structureHp[i] = g.structureMax(i)
         o.optJSONObject("fight")?.let { readFight(g, it) }
         // Kreaturen, die mitten im Kampf verwundet wurden, warten wieder ihre 30 s ab.
         return g to o.getLong("savedAt")

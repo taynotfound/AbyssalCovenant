@@ -18,7 +18,9 @@ class FactionBalanceTest {
         while (!g.gameOver && !g.victory && g.waveIndex < g.waveCount) {
             repeat(if (g.waveIndex == 0) first else g.waveIndex % 2) { g.spawnCreature(line[next++ % line.size]).also { c -> c.x = g.heartX + 0.5f + (next % 5) - 2; c.y = g.heartY - 2.5f } }
             for (c in g.creatures) { c.hp = c.maxHp; c.state = CreatureState.AKTIV; c.timer = 0f }
-            g.food = 200f; g.startWave()
+            // Zeit zwischen den Wellen: Alle gehen heim, sonst stünden sie noch am Tor.
+            repeat(400) { g.food = 200f; g.gold = g.gold.coerceAtMost(200f); g.update(0.1f, 0L) }
+            g.food = 200f; if (!g.waveActive) g.startWave()
             var t = 0f
             while (g.waveActive && !g.gameOver && t < 400f) { g.food = 200f; g.gold = g.gold.coerceAtMost(200f); g.update(0.1f, 0L); t += 0.1f }
             seen += g.grudges; lost += g.creatures.count { it.state == CreatureState.VERWUNDET }; fought += t

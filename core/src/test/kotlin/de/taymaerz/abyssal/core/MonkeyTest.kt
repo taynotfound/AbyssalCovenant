@@ -101,7 +101,7 @@ class MonkeyTest {
                 listen(g, "$fac $at"); g.cards.clear()
                 if (t % 25 == 0) check(g, "$tag0 $at")
                 if (!pvp && t % 250 == 249 && !g.gameOver && !g.victory) {
-                    at = "Speichern $t"; val s = SaveGame.save(g, now); val l = SaveGame.load(s).first; val s2 = SaveGame.save(l, now)
+                    at = "Speichern $t"; g.regroupBattalions(); g.assignMounts(); val s = SaveGame.save(g, now); val l = SaveGame.load(s).first; val s2 = SaveGame.save(l, now)
                     val a = JSONObject(s); val b = JSONObject(s2)
                     for (k in a.keySet() + b.keySet() - RELOADED) diff(a.opt(k), b.opt(k), k)?.let { d -> if (seen.add(k)) note("Spielstand $k", "$tag0 $at: $d") }
                     g = l

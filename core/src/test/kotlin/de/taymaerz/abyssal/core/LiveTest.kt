@@ -14,7 +14,9 @@ class LiveTest {
         g.length = GameLength.MITTEL; g.chooseFaction(Faction.ORKS); g.waveIndex = wave
         repeat(12) { g.spawnCreature(rosterOf(Faction.ORKS)[it % 6]).also { c -> c.x = g.heartX + 0.5f; c.y = g.heartY - 2.5f } }
         g.startWave(); repeat(seconds * 10) { g.food = 200f; g.heartHp = g.heartMax; g.update(0.1f, it * 100L) }
-        assertTrue(g.waveActive && g.heroes.size > 3)
+        // Die Lichtwacht kommt in Trupps: weiter, bis genug von ihnen da sind.
+        var t = seconds * 10; while (g.heroes.size <= 3 && t++ < 600) { g.food = 200f; g.heartHp = g.heartMax; g.update(0.1f, t * 100L) }
+        assertTrue(g.waveActive && g.heroes.size > 3, "${g.heroes.size}")
     }
 
     @Test
@@ -134,5 +136,6 @@ class LiveTest {
         val full = a.maxHp; assertTrue(full > plain * 1.6f, "$full $plain")
         g.spawnCreature(a.body); assertEquals(full, a.maxHp, 0.01f); assertEquals(full, a.hp, 0.01f)
         val b = SaveGame.load(SaveGame.save(g, 0L)).first.creatures.single { it.allied }; assertEquals(full, b.maxHp, 0.05f); assertEquals(full, b.hp, 0.05f); assertEquals(45f, b.xp)
+        a.state = CreatureState.VERWUNDET; a.hp = 0f; assertTrue(SaveGame.load(SaveGame.save(g, 0L)).first.creatures.none { it.allied }, "Gefallene stehen nicht wieder auf")
     }
 }

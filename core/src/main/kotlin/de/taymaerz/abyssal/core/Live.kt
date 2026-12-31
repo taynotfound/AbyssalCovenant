@@ -37,8 +37,8 @@ private fun liveJson(g: Game) = JSONObject().apply {
         h.gear?.let { put("gear", it.name); put("style", h.siegeStyle.name) }; h.trinket?.let { put("trinket", it.name) }
         h.mind.say?.takeIf { h.mind.sayLeft >= 0.01f }?.let { put("say", it.take(120)); put("sayLeft", r(h.mind.sayLeft)) }
     } }))
-    put("units", JSONObject().apply { for (c in g.creatures) if (!c.allied && c.state == CreatureState.AKTIV && c.hp < c.maxHp) put(c.id.toString(), r(c.hp)) })
-    put("allies", JSONArray(g.creatures.filter { it.allied }.take(20).map { JSONObject().put("id", it.id).put("called", it.called).put("b", it.body.name).put("x", r(it.x)).put("y", r(it.y)).put("hp", r(it.hp)).put("xp", r(it.xp)).put("bulwark", r(it.bulwark)) }))
+    put("units", JSONObject().apply { for (c in g.creatures) if (!c.allied && c.state == CreatureState.AKTIV && c.hp < c.maxHp - 0.02f) put(c.id.toString(), r(c.hp)) })
+    put("allies", JSONArray(g.creatures.filter { it.allied && it.fighting && it.hp > 0f }.take(20).map { JSONObject().put("id", it.id).put("called", it.called).put("b", it.body.name).put("x", r(it.x)).put("y", r(it.y)).put("hp", r(it.hp)).put("xp", r(it.xp)).put("bulwark", r(it.bulwark)) }))
 }
 
 private inline fun <reified E : Enum<E>> JSONObject.pick(k: String): E? = optString(k).let { n -> enumValues<E>().firstOrNull { it.name == n } }
@@ -93,7 +93,7 @@ internal fun fightJson(g: Game): JSONObject = liveJson(g).apply {
     } }))
     put("gear", JSONArray(g.creatures.filter { !it.allied && it.state == CreatureState.AKTIV && (it.frenzy > 0f || it.ward > 0f || it.spears != Spears.of(it.body)) }
         .map { JSONObject().put("id", it.id).put("frenzy", r(it.frenzy)).put("ward", r(it.ward)).put("spears", it.spears) }))
-    put("worn", JSONArray(g.structureHp.indices.filter { g.structureHp[it] > 0f && g.repairable(it) }.map { JSONObject().put("i", it).put("hp", r(g.structureHp[it])) }))
+    put("worn", JSONArray(g.structureHp.indices.filter { g.structureHp[it] > 0f && g.structureHp[it] < g.structureMax(it) - 0.02f }.map { JSONObject().put("i", it).put("hp", r(g.structureHp[it])) }))
     put("show", JSONObject().put("combo", g.waveCombo).put("kinds", JSONArray(g.waveKinds.map { it.name })).put("lost", g.stats.lossEvents - g.waveLosses).put("heart", r(g.waveHeart)).put("slain", g.heroesSlain - g.waveSlain))
     if (g.ladders.isNotEmpty()) put("ladders", JSONArray(g.ladders.map { (i, t) -> JSONObject().put("i", i).put("t", r(t)) }))
     if (g.inAfterlife) g.widerpart?.let { w -> put("beyond", JSONObject().put("heart", w.heart.toDouble()).put("before", w.before.toDouble()).put("pending", w.pending.toDouble()).put("losses", w.losses)

@@ -21,6 +21,8 @@ class Creature(val id: Int, val body: Body) : Bearer {
     override var trinketHits = 0
     /** Klebt an Kaugummi oder riecht die Riesensocke: halbes Tempo, so lange. */
     var gummed = 0f
+    /** Feld, zu dem die Einheit nach der Welle zurückkehrt, -1 = keines. */
+    @Transient var camp = -1
     /** Waffe und Rüstung aus der Schmiede (siehe [Gear]) und der Gang dorthin. */
     var arms: Gear? = null
     var mail: Gear? = null
