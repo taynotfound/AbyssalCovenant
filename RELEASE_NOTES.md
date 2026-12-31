@@ -1,35 +1,33 @@
-**Herzstein heißt jetzt Velthar: Battle of the Dungeons.** Die größte Version bisher.
+**Neue Gegner, eine Trophäenkammer und ein repariertes Mehrspieler-Erlebnis.** Wer noch Version 0.3.0-alpha.114 spielt, sollte aktualisieren: Dort konnte das Pfotenreich bei Adoptionen abstürzen.
 
-**Neue Spielarten und Karte**
-- Bis zu vier Etagen mit Treppen, alten Tunneln, Truhen und einer Minimap je Etage
-- Nachleben: Kopien beider Heere fallen beim anderen ein, wer länger lebt, gewinnt
-- Siegbedingung „Alle Gegner vernichten“ und Bündnisse mit Kulten und Mitspielern
-- Einzelspiel mit 0 bis 4 NPCs in den Neutren, mehr Seen, unzerstörbare Treppen
-- Felsnischen, Wasserfallen, Heilkräuter, zuschüttbare Burggräben und Fährkähne
-- Neutrale Gebäude tauchen über Nacht auf und dienen dem, der sie besetzt
+**Neue Gegner**
+- Fünf Hauptleute führen ab Spiellänge „Kurz“ die Bosswellen unterwegs an: Mutter Oberin Walburga, Kanonikus Bumm, der Henker von nebenan, der Glöckner und Minnesänger Konstantin. Bruder Aldric kommt erst zum Schluss
+- Zehn besondere Wellen, vom Betriebsausflug bis zum Goldtransport, mit Ankündigung am Morgen und eigener Taktik
+- Nachtragende Helden: Wer entkommt, kommt zwei Wellen später stärker zurück, mit Spitznamen, Schwäche und Kopfgeld
+- Unter Menü → Siege steht, wer als Nächstes kommt und was dagegen hilft
 
-**Kampf**
-- Hauptheld selbst steuern oder kämpfen lassen, zehn Fähigkeiten mit Schnellleiste. Stirbt er, ist die Partie vorbei
-- Formationen, begrenzte Wurfspeere, Kriegselefanten und fünf Reittiere je Fraktion
-- Mauern besetzen sich selbst, dazu Anbauten, Leitern, Rammböcke und Belagerungstürme
-- Großfallen je Fraktion, zehn Schadensarten, Waffenschmiede mit 25 Stücken
-- Zauberbuch mit 99 Zaubern
-- Kombozähler, Rang von F bis SSS und verdeckte Karten nach jeder Welle
+**Trophäenkammer**
+- 16 Andenken im Spielerprofil: Köpfe der Anführer und Fundstücke aus besonderen Wellen
+- Die Köpfe der laufenden Partie stecken auf Pfählen neben deinem Herzstein
+- Drei neue Meilensteine
 
-**Leben im Berg**
-- Neue Völker: Pfotenreich, Dynastie des Skarabäus und Pfützlinge
-- Eigene Einheitenbilder und Startgeschichten für alle Völker
-- Sprechblasen, Gefühle, Liebespaare, Betrunkene und Überläufer
-- Wochen der Sterndeuter, Glück und Moral
-- Zwischenfälle mit Ziege, Frosch und Wichtelstreik (abbestellbar), Rätselstein und fahrender Artefakthändler
-- Finisher je Todesart, Blut und Leichen, sehr viele derbe Sprüche
+**Mehrspieler**
+- Koop: Mitwächter sehen jetzt die echte Schlacht mit allen Helden, statt erfundener Wellen und flackernder Figuren. Alle Mitspieler brauchen dafür diese Version
+- PvP: Beendet das Handy die App im Hintergrund, steigst du danach im selben Spiel wieder ein
 
-**Spielerprofil**
-- Skilltree, Level, Statistiken und Meilensteine
-- Nach jeder Welle eine von drei Belohnungen
+**Grafik und Bedienung**
+- Jede Etage sieht anders aus: Moos, Pfützen und Zapfen, Glutrisse
+- Schadenszahlen und Sprechblasen liegen nicht mehr übereinander, harte Treffer zeigen größere Zahlen
+- Menüs passen auch auf kleine Handys und zu großer Schrift
+- Meldungen und der Feedback-Knopf verdecken nichts Wichtiges mehr
 
-**Geändert**
-- Der Wirtschaftssieg verlangt 2000 Gold gleichzeitig im Lager
-- Die Oberwelt kostet 1500 statt 5000 Gold
+**Balance**
+- Der Bund der Tiefe ist stärker: Rotzahn, Moosspäher, Grubenhund, Nebelwerfer und Kettenbrecher
+- Söldnerhelden und mythische Artefakte kosten weniger
+
+**Behoben**
+- Absturz bei Adoptionen im Pfotenreich
+- Ein Sieg im Nachleben zählt sofort, die Statistik übersteht das Laden
+- Spielstände sind doppelt gesichert: Ist einer beschädigt, geht es mit der Sicherung vom Tagesbeginn weiter
 
 Alpha-Version. APK herunterladen und installieren (unbekannte Quellen erlauben). Enthält derben Humor und Pixelblut.
