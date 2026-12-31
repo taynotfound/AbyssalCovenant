@@ -30,7 +30,7 @@ import de.taymaerz.abyssal.core.RoomType
 import de.taymaerz.abyssal.core.SaveGame
 import de.taymaerz.abyssal.core.Spell
 import de.taymaerz.abyssal.core.spellBlock
-import de.taymaerz.abyssal.core.spellMight
+import de.taymaerz.abyssal.core.spellInfo
 import de.taymaerz.abyssal.core.Tech
 
 class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listener {
@@ -1084,7 +1084,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
             } ?: tr("Entfernt Raumfelder, ohne Erstattung", "Removes room tiles, no refund")
             is Mode.Build -> "${m.type.basalt} Basalt" + (if (m.type.gold > 0) " · ${m.type.gold} Gold" else "") + " · ${m.type.info}"
             is Mode.Trap -> "${m.type.basalt} Basalt · ${m.type.uses} " + (if (m.type.uses == 1) tr("Ladung", "charge") else tr("Ladungen", "charges")) + " · ${m.type.info}"
-            is Mode.Cast -> tr("${m.spell.essence} Essenz · ${m.spell.info(game.spellMight(m.spell))}", "${m.spell.essence} essence · ${m.spell.info(game.spellMight(m.spell))}")
+            is Mode.Cast -> tr("${m.spell.essence} Essenz · ${game.spellInfo(m.spell)}", "${m.spell.essence} essence · ${game.spellInfo(m.spell)}")
             Mode.Demolish -> tr("Entfernt Bauten und Fallen", "Removes buildings and traps")
             Mode.Hand -> ""
         }

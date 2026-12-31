@@ -105,4 +105,12 @@ class SpellTest {
         assertEquals(setOf(Faction.BAYERN), l.spellSpoils.toSet()); assertEquals(Spell.WATSCHN, l.spellSlots()[0]); assertEquals(2, l.spellLevel(Spell.WATSCHN)); assertEquals(3, l.waveFactor)
     }
 
+
+    /** Fester Zauberschaden war in späten Wellen wirkungslos: Drei Zauber je Welle brachten keinen einzigen Sieg mehr. */
+    @Test
+    fun damageGrowsWithWavesButDurationsDoNot() {
+        fun shown(w: Int, s: Spell) = Game(5L).also { it.waveIndex = w }.spellInfo(s)
+        assertTrue("35" in shown(0, Spell.FUNKENSTURM)); assertTrue("56" in shown(10, Spell.FUNKENSTURM), shown(10, Spell.FUNKENSTURM))
+        assertEquals(shown(0, Spell.SCHATTENSCHLEIER), shown(10, Spell.SCHATTENSCHLEIER)); assertEquals(shown(0, Spell.GOBLINFLUT), shown(10, Spell.GOBLINFLUT))
+    }
 }

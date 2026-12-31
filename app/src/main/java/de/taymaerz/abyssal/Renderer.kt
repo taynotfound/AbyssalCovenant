@@ -1274,6 +1274,16 @@ class Renderer {
     }
 
     /** Risse in einem beschädigten Bauwerk: erst zwei, ab einem Drittel Leben vier. */
+    /** Ein Winkel wie auf einem Ärmel, die Farbe zeigt den Rang: Bronze, Silber, Gold und Violett für Türme, die schon viele Wellen gesehen haben. */
+    private fun drawVeteran(c: Canvas, x: Int, y: Int, rank: Int) {
+        val light = when (rank) { 1 -> col(0xFFD08A4A); 2 -> col(0xFFDCE2EA); 3 -> col(0xFFFFD860); else -> col(0xFFD8A0FF) }
+        val ox = x.toFloat(); val oy = y.toFloat()
+        // Je Spalte zwei Pixel hoch, schwarz umrandet, in der Ecke: So bleibt der Bau selbst frei.
+        for (k in 0..4) dot(c, ox, oy, 11 + k, 11 + (if (k < 3) k else 4 - k) - 1, Color.BLACK, 1, 4)
+        dot(c, ox, oy, 10, 11, Color.BLACK, 1, 2); dot(c, ox, oy, 16, 11, Color.BLACK, 1, 2)
+        for (k in 0..4) dot(c, ox, oy, 11 + k, 11 + (if (k < 3) k else 4 - k), light, 1, 2)
+    }
+
     private fun drawCracks(c: Canvas, x: Int, y: Int, severe: Boolean) {
         val k = Sprites.PALETTE['k']!!
         dot(c, x.toFloat(), y.toFloat(), 7, 9, Pal.BG0); dot(c, x.toFloat(), y.toFloat(), 8, 10, k)
@@ -1575,6 +1585,7 @@ class Renderer {
                 drawBuilding(c, x + 0.5f, y + 0.55f, BuildingType.entries[g.building[i]], time + i)
                 if (g.wallStyleAt(i)) drawWallWork(c, g, x, y, i, time)
                 if (BuildingType.entries[g.building[i]].trampled) drawMoatWork(c, g, x, y, i, time)
+                if (g.craftRank > 0 && BuildingType.entries[g.building[i]].armed) drawVeteran(c, x, y, g.craftRank)
                 // Ausbaustufe eines Wehrbaus: goldene Punkte über dem Bau.
                 val lv = g.engineLevel[i]
                 if (lv > 0) for (n in 0 until lv) { fill.color = Pal.GOLD; rect.set(snap(x + 0.32f + n * 0.14f), snap(y + 0.05f), snap(x + 0.32f + n * 0.14f) + 2 * P, snap(y + 0.05f) + 2 * P); c.drawRect(rect, fill) }

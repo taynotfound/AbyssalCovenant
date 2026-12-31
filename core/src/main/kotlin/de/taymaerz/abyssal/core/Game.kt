@@ -3233,13 +3233,13 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             if (h.burn > 0f) {
                 h.burn -= dt
                 h.burnTick -= dt
-                if (h.burnTick <= 0f) { h.burnTick = 0.5f; dealing(h.lastDealer) { damageHero(h, 5f, DamageType.FEUER, null) } }
+                if (h.burnTick <= 0f) { h.burnTick = 0.5f; dealing(h.lastDealer) { damageHero(h, 5f * craftGrowth, DamageType.FEUER, null) } }
                 if (h !in heroes) continue
             }
             if (h.poison > 0f) {
                 h.poison -= dt
                 h.poisonTick -= dt
-                if (h.poisonTick <= 0f) { h.poisonTick = 1f; dealing(h.lastDealer) { damageHero(h, 3f, DamageType.GIFT, null) } }
+                if (h.poisonTick <= 0f) { h.poisonTick = 1f; dealing(h.lastDealer) { damageHero(h, 3f * craftGrowth, DamageType.GIFT, null) } }
                 if (h !in heroes) continue
             }
             if (h.confused > 0) h.confused -= dt
@@ -3388,6 +3388,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
 
     internal val trapMult: Float get() = (if (hasBoon(Boon.DORNEN)) 1.5f else 1f) * (1f + mods.trap) * craftGrowth
     /** Fallen, Türme und Geschütze lernen mit: Helden werden von Welle zu Welle zäher, fester Schaden wäre bald wirkungslos. */
+    /** Sichtbares Abzeichen an Wehrbauten: eine Stufe je fünf Wellen, höchstens vier. */
+    val craftRank: Int get() = (waveIndex / 5).coerceIn(0, 4)
     val craftGrowth: Float get() = 1f + Balance.CRAFT_PER_WAVE * waveIndex
 
     private var towerTimer = 0f

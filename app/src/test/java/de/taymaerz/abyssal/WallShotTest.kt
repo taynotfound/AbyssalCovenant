@@ -67,5 +67,21 @@ class WallShotTest {
             File(dir, "${f.wallStyleName}.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
     }
+
+    /** Türme und Geschütze nach 5, 10, 15 und 20 Wellen: Der Winkel muss lesbar sein. */
+    @Test
+    fun veteranTowers() {
+        val ctx = RuntimeEnvironment.getApplication(); Pal.init(ctx); Px.init(ctx)
+        val g = Game(5L); g.chooseFaction(Faction.MENSCHEN); g.creatures.clear()
+        for (y in 4..20) for (x in 5..15) { val i = g.idx(x, y); g.tiles[i] = Tile.FLOOR; g.room[i] = -1; g.building[i] = -1; g.trap[i] = -1 }
+        val kinds = listOf(BuildingType.WACHTURM, BuildingType.SPEERSCHLEUDER, BuildingType.STEINWERFER, BuildingType.RUNDTURM, BuildingType.BALLISTE)
+        kinds.forEachIndexed { k, b -> val i = g.idx(7 + k * 2, 10); g.building[i] = b.ordinal; g.structureHp[i] = 900f }
+        val b = Bitmap.createBitmap(1233, 1300, Bitmap.Config.ARGB_8888); val all = Bitmap.createBitmap(1233, 1400, Bitmap.Config.ARGB_8888)
+        val v = GameView(ctx, ShotHost(g)).apply { fixedTime = 1f; paused = true }
+        v.measure(View.MeasureSpec.makeMeasureSpec(1233, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1300, View.MeasureSpec.EXACTLY)); v.layout(0, 0, 1233, 1300)
+        for (n in 0..3) { g.waveIndex = 5 + n * 5; v.focus(11.5f, 10.5f); v.draw(Canvas(b)); v.focus(11.5f, 10.5f); v.draw(Canvas(b))
+            Canvas(all).drawBitmap(b, android.graphics.Rect(0, 450, 1233, 800), android.graphics.Rect(0, n * 350, 1233, n * 350 + 350), null) }
+        File("build/wall-shots/winkel.png").outputStream().use { all.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
     private val Faction.wallStyleName get() = name.lowercase()
 }

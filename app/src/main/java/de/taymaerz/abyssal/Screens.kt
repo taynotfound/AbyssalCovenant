@@ -40,7 +40,7 @@ import de.taymaerz.abyssal.core.Spell
 import de.taymaerz.abyssal.core.pinSpell
 import de.taymaerz.abyssal.core.spellBlock
 import de.taymaerz.abyssal.core.spellLevel
-import de.taymaerz.abyssal.core.spellMight
+import de.taymaerz.abyssal.core.spellInfo
 import de.taymaerz.abyssal.core.spellSlots
 import de.taymaerz.abyssal.core.spellbook
 import de.taymaerz.abyssal.core.waveFactor
@@ -619,11 +619,18 @@ class Screens(private val a: MainActivity) {
         else -> 4
     }
 
+    /** Sagt, um wie viel Fallen, Türme und Zauber durch die überstandenen Wellen schon besser sind. */
+    private fun growthNote(s: Sheet) {
+        val pct = Math.round((g.craftGrowth - 1f) * 100)
+        if (pct > 0) s.para(tr("Erfahrung aus ${g.waveIndex} Wellen: **+$pct % Schaden** auf Fallen, Türme, Geschütze und Zauber.", "Experience from ${g.waveIndex} waves: **+$pct % damage** for traps, towers, engines and spells."), Pal.TEXT, 13f)
+    }
+
     private fun buildTraps(s: Sheet) {
         lastForeign = null
         val workshop = g.roomWorks(RoomType.WERKSTATT)
         s.para(if (workshop) tr("Fallen liegen auf Gangfeldern und lösen bei Helden aus. Wichtel reparieren leere Fallen in der Werkstatt.", "Traps lie on corridor tiles and trigger on heroes. Imps repair spent traps in the workshop.")
         else tr("Fallen brauchen eine Werkstatt mit mindestens $MIN_ROOM_TILES Feldern.", "Traps need a workshop of at least $MIN_ROOM_TILES tiles."), if (workshop) Pal.DIM else Pal.EMBER)
+        growthNote(s)
         var group = 0
         for (t in TrapType.entries.filter { it.faction == null || it.faction in g.ownedFactions() }.sortedBy { trapGroup(it) }) {
             if (trapGroup(t) != group) {
@@ -1903,7 +1910,7 @@ class Screens(private val a: MainActivity) {
                     val next = Spell.MASTERY.getOrNull(lvl - 1)
                     s.add(Ui.card(a, PreviewView(a) { c, w, h, _ -> spellIcon(c, sp.motif, w / 2, h / 2, minOf(w, h) * 0.8f, if (why == null) 255 else 110) },
                         sp.label + (if (lvl > 1) " " + "I".repeat(lvl) else ""),
-                        sp.info(g.spellMight(sp)) + tr("\nUmkreis ${"%.1f".format(sp.radius).replace('.', ',')}", "\nRadius ${"%.1f".format(sp.radius)}") + (if (next != null) tr(" · Meisterschaft $n/$next", " · mastery $n/$next") else tr(" · gemeistert", " · mastered")) +
+                        g.spellInfo(sp) + tr("\nUmkreis ${"%.1f".format(sp.radius).replace('.', ',')}", "\nRadius ${"%.1f".format(sp.radius)}") + (if (next != null) tr(" · Meisterschaft $n/$next", " · mastery $n/$next") else tr(" · gemeistert", " · mastered")) +
                             "\n„${sp.saying}“" + (why?.let { "\n$it" } ?: ""), costs(essence = sp.essence),
                         state = if (sp in bar) stateChip(tr("Leiste", "Bar"), Pal.GOLD) else null, enabled = why == null) {
                         when {

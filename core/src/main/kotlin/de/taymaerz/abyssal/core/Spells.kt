@@ -144,9 +144,9 @@ enum class Spell(
     val requires: Tech? get() = when (circle) { 1 -> null; 2 -> Tech.NEBELKUNDE; else -> Tech.WURZELBUND }
     val calls: Boolean get() = parts.any { it.act == SpellAct.SUMMON }
 
-    /** Wirkung in Worten, mit der Wucht [might] (Meisterschaft). */
-    fun info(might: Float): String = parts.joinToString(" · ") { p ->
-        val n = p.power(might)
+    /** Wirkung in Worten, mit der Wucht [might] (Meisterschaft) und dem Wachstum [growth] (Wellen). */
+    fun info(might: Float, growth: Float = 1f): String = parts.joinToString(" · ") { p ->
+        val n = p.power(might, growth)
         val s = if (n % 1f == 0f) n.toInt().toString() else "%.1f".format(n).let { if (Lang.english) it.replace(',', '.') else it.replace('.', ',') }
         bi(p.act.textRaw).replace("§t", p.type?.label ?: "").replace("§", s)
     }.replaceFirstChar { it.uppercase() }
@@ -174,7 +174,14 @@ enum class Spell(
 }
 
 /** Zähler wie „ruft 3 Kämpfer“ und Schwellen wachsen nicht mit der Meisterschaft. */
-private fun SpellPart.power(might: Float): Float = if (act == SpellAct.SUMMON || act == SpellAct.EXECUTE) n else Math.round(n * might * 10f) / 10f
+private fun SpellPart.power(might: Float, growth: Float): Float = when (act) {
+    SpellAct.SUMMON, SpellAct.EXECUTE -> n
+    // Wie Fallen und Türme: Helden und Einheiten haben von Welle zu Welle mehr Leben, Dauern bleiben gleich.
+    SpellAct.HURT, SpellAct.DRAIN, SpellAct.HEAL, SpellAct.REPAIR -> Math.round(n * might * growth * 10f) / 10f
+    else -> Math.round(n * might * 10f) / 10f
+}
+/** Wirkung in Worten, wie sie jetzt gerade wäre: mit Meisterschaft und Wellen. */
+fun Game.spellInfo(s: Spell): String = s.info(spellMight(s), craftGrowth)
 
 /** Zauber, die im Buch stehen: für alle, das eigene Volk, übernommene Völker und die Beute zerstörter Herzsteine. */
 fun Game.spellbook(): List<Spell> = Spell.entries.filter { it.faction == null || it.faction in ownedFactions() || it.faction in spellSpoils }
@@ -224,7 +231,7 @@ private fun Game.castNow(x: Float, y: Float, spell: Spell): String? {
     val own = creatures.filter { it.fighting && dist(it.x, it.y, x, y) <= spell.radius }
     // Schaden zuletzt: Betäubung, Gold und Hühnerfluch sollen auch zählen, wenn der Treffer tötet.
     for (p in spell.parts.sortedBy { it.act == SpellAct.HURT || it.act == SpellAct.DRAIN }.sortedBy { it.act == SpellAct.EXECUTE }) {
-        val n = p.power(might)
+        val n = p.power(might, craftGrowth)
         when (p.act) {
             SpellAct.HURT -> for (h in foes) if (h in heroes) hurtHero(h, n, p.type!!)
             SpellAct.EXECUTE -> for (h in foes) if (h in heroes && !h.boss && h.hp < h.maxHp * n / 100f) hurtHero(h, h.maxHp * 9f, DamageType.DUNKEL)
@@ -263,7 +270,7 @@ private fun Game.castNow(x: Float, y: Float, spell: Spell): String? {
     if (spellLevel(spell) > level) {
         levelEvents++
         cards.addLast(Card(tr("Meisterschaft: ${spell.label} ${"I".repeat(spellLevel(spell))}", "Mastery: ${spell.label} ${"I".repeat(spellLevel(spell))}"),
-            tr("Übung macht den Hexer: ${spell.info(spellMight(spell))}.", "Practice makes the warlock: ${spell.info(spellMight(spell))}."), CardKind.GOOD, "✦"))
+            tr("Übung macht den Hexer: ${spellInfo(spell)}.", "Practice makes the warlock: ${spellInfo(spell)}."), CardKind.GOOD, "✦"))
     }
     return null
 }

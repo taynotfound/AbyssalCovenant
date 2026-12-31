@@ -406,6 +406,9 @@ enum class BuildingType(
         engine != null || defense != null -> Balance.BASE_DAMAGE_DEFENSE
         else -> Balance.BASE_DAMAGE_BUILDING
     }
+    /** Teilt selbst Schaden aus und wird darum mit jeder Welle besser. */
+    val armed: Boolean get() = this == WACHTURM || engine != null && engine != Engine.WALL && engine != Engine.MOAT && engine != Engine.BRAZIER ||
+        defense != null && defense !in listOf(DefenseKind.TAR, DefenseKind.HEAL, DefenseKind.DREAD, DefenseKind.SHIELD, DefenseKind.GATE, DefenseKind.BRAZIER)
     /** Offenes Feuer, das Pech entzündet: Feuerbecken (Wehr) und Feuerkorb (Burganlagen). */
     val lightsPitch: Boolean get() = engine == Engine.BRAZIER || defense == DefenseKind.BRAZIER
     /** Muss an tiefem Wasser stehen. */
