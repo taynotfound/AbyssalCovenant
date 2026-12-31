@@ -1,5 +1,6 @@
 package de.taymaerz.abyssal
 
+import de.taymaerz.abyssal.core.setRally
 import de.taymaerz.abyssal.core.digStairs
 import de.taymaerz.abyssal.core.floorHeight
 import de.taymaerz.abyssal.core.floorOf
@@ -40,6 +41,7 @@ sealed class Mode(private val labelFn: () -> String) {
     data object Hand : Mode({ tr("Hand des Bundes", "Hand of the Covenant") })
     data object Dig : Mode({ tr("Graben – über Fels wischen", "Dig – swipe over rock") })
     data object Niche : Mode({ tr("Nische – Fels am Gang antippen", "Niche – tap rock by a corridor") })
+    data object Rally : Mode({ tr("Sammelpunkt – Bodenfeld antippen", "Rally point – tap a floor tile") })
     data object Stairs : Mode({ tr("Treppe hinab – Gangfeld antippen", "Stairs down – tap a corridor tile") })
     data class Room(val type: RoomType?) : Mode({ if (type == null) tr("Raum entfernen – über Boden wischen", "Remove room – swipe over floor") else "${type.label} – " + tr("über Boden wischen", "swipe over floor") })
     data class Build(val type: BuildingType) : Mode({ "${type.label} – " + tr("Gangfeld antippen", "tap a corridor tile") })
@@ -312,7 +314,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
                 when (mode) {
                     Mode.Dig -> if (g.inside(wx.toInt(), wy.toInt())) { digValue = !g.digMark[g.idx(wx.toInt(), wy.toInt())]; applyDrag(e.x, e.y) }
                     is Mode.Room -> applyDrag(e.x, e.y)
-                    is Mode.Build, is Mode.Trap, is Mode.Cast, Mode.Demolish, Mode.Niche, Mode.Stairs -> updateCursor(wx, wy)
+                    is Mode.Build, is Mode.Trap, is Mode.Cast, Mode.Demolish, Mode.Niche, Mode.Stairs, Mode.Rally -> updateCursor(wx, wy)
                     else -> {}
                 }
             }
@@ -375,6 +377,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
         cursor = when (val m = mode) {
             is Mode.Cast -> Renderer.Cursor(tx, ty, g.essence >= m.spell.essence, m.spell.radius)
             Mode.Demolish -> Renderer.Cursor(tx, ty, g.building[i] >= 0 || g.trap[i] >= 0 || g.room[i] >= 0 || g.road[i] || g.wallPart(i) != null)
+            Mode.Rally -> Renderer.Cursor(tx, ty, g.own(tx, ty) && g.walkable(i))
             Mode.Stairs -> Renderer.Cursor(tx, ty, g.stairsBlocked(tx, ty) == null)
             Mode.Niche -> Renderer.Cursor(tx, ty, g.tiles[i] == de.taymaerz.abyssal.core.Tile.ROCK && g.own(tx, ty))
             is Mode.Trap -> Renderer.Cursor(tx, ty, if (m.type.water) g.tiles[i] == de.taymaerz.abyssal.core.Tile.WASSER && g.trap[i] < 0 else free)
@@ -502,6 +505,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
             } else g.placeBuilding(tx, ty, m.type)
             is Mode.Trap -> g.placeTrap(tx, ty, m.type)
             Mode.Niche -> if (!g.inside(tx, ty)) return else g.markNiche(tx, ty, !g.nicheMark[g.idx(tx, ty)])
+            Mode.Rally -> g.setRally(tx, ty)
             Mode.Stairs -> g.digStairs(tx, ty)
             is Mode.Cast -> g.castSpell(wx, wy, m.spell)
             Mode.Demolish -> g.locked(tx, ty) ?: (if (g.inside(tx, ty) && g.tiles[g.idx(tx, ty)] == de.taymaerz.abyssal.core.Tile.TREPPE) tr("Die Treppe ist unzerstörbar.", "The stairs are indestructible.") else run { g.demolish(tx, ty); null })
@@ -514,6 +518,7 @@ class GameView(context: Context, private val host: Host) : View(context) {
                 is Mode.Trap -> Coop.send(Coop.trap(tx, ty, m.type))
                 Mode.Niche -> Coop.send(Coop.niche(tx, ty, g.nicheMark[g.idx(tx, ty)]))
                 is Mode.Cast -> Coop.send(Coop.cast(wx, wy, m.spell))
+                Mode.Rally -> Coop.send(Coop.rally(tx, ty))
                 Mode.Stairs -> Coop.send(Coop.stairs(tx, ty))
                 Mode.Demolish -> Coop.send(Coop.demolish(tx, ty))
                 else -> {}

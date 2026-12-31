@@ -151,7 +151,7 @@ internal fun Game.updateHeroSkills(dt: Float) {
     if (heroes.isEmpty()) { h.fleeing = false; return }
     // Selbstständig: Schwer verwundet zieht er sich zum Herzstein zurück und kommt erst erholt wieder.
     val life = c.hp / c.maxHp
-    h.fleeing = h.auto && (if (h.fleeing) life < 0.7f else life < 0.35f)
+    h.fleeing = h.auto && (if (h.fleeing) life < 0.75f else life < 0.5f)
     if (c.x > heartX - 3f && c.x < heartX + 4f && c.y > heartY - 4f && c.y < heartY + 4f) c.hp = min(c.maxHp, c.hp + c.maxHp * 0.015f * dt)
     h.think -= dt
     if (!h.auto || h.think > 0f) return

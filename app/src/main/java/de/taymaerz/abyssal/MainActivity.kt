@@ -1075,6 +1075,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         val g = game
         return when (val m = mode) {
             Mode.Dig -> tr("${g.digMark.count { it }} Felder markiert · ${g.imps.size} Wichtel graben", "${g.digMark.count { it }} tiles marked · ${g.imps.size} imps digging")
+            Mode.Rally -> if (g.rally < 0) tr("Hier sammelt sich deine Truppe zwischen den Wellen.", "Your troops gather here between waves.") else tr("Nochmal auf die Fahne tippen nimmt sie weg.", "Tap the flag again to remove it.")
             Mode.Stairs -> (de.taymaerz.abyssal.core.Floors).let { fl -> val f = gameView.floor + 1; if (f >= g.floors) tr("Tiefer geht es nicht.", "There is nothing below.") else tr("Etage ${f + 1}: ${fl.gold(f).toInt()} Gold, ${fl.basalt(f).toInt()} Basalt", "Floor ${f + 1}: ${fl.gold(f).toInt()} gold, ${fl.basalt(f).toInt()} basalt") }
             Mode.Niche -> tr("${g.nicheMark.count { it }} Nischen in Arbeit · danach mit der Hand antippen und bestücken", "${g.nicheMark.count { it }} niches in progress · then tap them with the hand to fit them out")
             is Mode.Room -> m.type?.let { t ->

@@ -210,4 +210,17 @@ class BattleShotTest {
         } }
         File("build/leiden.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }; assertTrue("${seen.size}", seen.size == states.size)
     }
+
+    /** Sammelpunkt: Fahne auf der Karte, Schalter unter Kreaturen. */
+    @Test
+    fun rallyFlagShows() {
+        val old = ProxySelector.getDefault(); ProxySelector.setDefault(NoNet)
+        try {
+            val a = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup().get(); val g = Game(1); g.chooseFaction(Faction.ORKS); g.cards.clear(); a.game = g; a.enterGame(); g.cards.clear(); a.sheet?.close()
+            val i = g.tiles.indices.filter { g.own(it % g.W, it / g.W) && g.walkable(it) && g.dist(it % g.W + 0f, it / g.W + 0f, g.heartX + 0f, g.heartY + 0f) in 3f..7f }.first { g.setRally(it % g.W, it / g.W) == null }
+            a.setMode(Mode.Rally); a.gameView.focus(i % g.W + 0.5f, i / g.W + 0.5f)
+            fun shot(n: String): Bitmap { ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS); val r = a.window.decorView; val m = Bitmap.createBitmap(r.width, r.height, Bitmap.Config.ARGB_8888); r.draw(Canvas(m)); r.draw(Canvas(m)); File("build/sammel-$n.png").outputStream().use { m.compress(Bitmap.CompressFormat.PNG, 100, it) }; return m }
+            shot("karte"); g.holdLine = true; shot("halten"); a.setMode(Mode.Hand); a.screens.creatures(); shot("kreaturen"); assertTrue(a.sheet != null)
+        } finally { ProxySelector.setDefault(old) }
+    }
 }

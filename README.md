@@ -697,6 +697,7 @@ Abbild (`Game.mirror`), das zwischen zwei Ständen weiterrechnet, aber weder Wel
 ## Einmarsch und Heimweg
 
 `core/Homeward.kt`: Helden treten in Trupps ein (`nextEntry`), Einheiten gehen nach der Welle an ihren Platz zurück (`homePath`). Ohne das lagern sie am Tor und erschlagen jeden beim Eintreten.
+Dazu der Sammelpunkt (`setRally`) und „Stellung halten“ (`holdLine`, wirkt in `holdPost`).
 
 ## Kettenreaktionen
 

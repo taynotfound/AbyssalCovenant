@@ -246,12 +246,18 @@ internal fun Game.dutyGuard(c: Creature): Float =
 
 /** Ein Verteidigungs-Bataillon wartet am Herzstein, bis der Feind nahe genug ist. true: Zug erledigt. */
 internal fun Game.holdPost(c: Creature, dt: Float): Boolean {
-    if (heroes.isEmpty() || battalionOf(c)?.duty != Duty.VERTEIDIGUNG) return false
-    val hx = heartX + 0.5f; val hy = heartY + 0.5f
-    if (heroes.any { dist(it.x, it.y, hx, hy) <= Duty.HOLD || dist(it.x, it.y, c.x, c.y) <= maxOf(Duty.ALERT, c.range) }) return false
+    val guard = battalionOf(c)?.duty == Duty.VERTEIDIGUNG
+    if (heroes.isEmpty() || !guard && !holdLine || patience.gone || c.isHerald && !herald.auto) return false
+    val place = linePlace(c); val hx = place % W + 0.5f; val hy = place / W + 0.5f
+    // Am Herzstein hilft jeder, egal wo er wartet.
+    if (heroes.any { dist(it.x, it.y, heartX + 0.5f, heartY + 0.5f) <= Duty.HOLD || !guard && dist(it.x, it.y, hx, hy) <= RALLY_ALERT || dist(it.x, it.y, c.x, c.y) <= maxOf(Duty.ALERT, c.range) }) {
+        // Auch aus der Stellung heraus stürmt der Hauptheld nicht als Erster los.
+        if (!c.isHerald || !staysBehind(c)) return false
+        c.path = emptyList(); return true
+    }
     if (dist(c.x, c.y, hx, hy) > 4f) {
         c.repath -= dt
-        if (c.repath <= 0f || c.path.isEmpty()) { c.repath = 1f; c.path = bfsPath(tileOf(c.x, c.y), sail = ferryFree(c), to = idx(heartX, heartY - 2)) }
+        if (c.repath <= 0f || c.path.isEmpty()) { c.repath = 1f; c.path = bfsPath(tileOf(c.x, c.y), sail = ferryFree(c), to = place) }
         if (c.path.isNotEmpty() && moveAlong(c.path.first(), c.speed, dt, c.x, c.y) { x, y -> if (x != c.x) c.facing = if (x > c.x) 1f else -1f; c.x = x; c.y = y }) c.path = c.path.drop(1)
     } else c.path = emptyList()
     return true

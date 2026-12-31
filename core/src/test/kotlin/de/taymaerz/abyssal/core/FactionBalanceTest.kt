@@ -13,6 +13,7 @@ class FactionBalanceTest {
 
     private fun play(f: Faction, seed: Long): Run {
         val g = Game(seed); g.difficulty = Difficulty.valueOf(System.getenv("BALANCE_LEVEL") ?: "SCHWER"); g.length = GameLength.valueOf(System.getenv("BALANCE_LENGTH") ?: "MITTEL"); g.chooseFaction(f); g.creatures.removeAll { !it.isHerald }
+        g.holdLine = System.getenv("BALANCE_HOLD") != null
         val line = rosterOf(f).filter { it.stats.role != Role.BELAGERER }
         var next = seed.toInt(); var fought = 0f; val seen = HashSet<Grudge>(); var lost = 0; var ranks = 0
         while (!g.gameOver && !g.victory && g.waveIndex < g.waveCount) {

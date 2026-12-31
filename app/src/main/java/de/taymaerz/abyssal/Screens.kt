@@ -911,6 +911,19 @@ class Screens(private val a: MainActivity) {
         CreatureState.EXPEDITION -> tr("auf Expedition", "on expedition") to Pal.BLUE
     }
 
+    /** Sammelpunkt und Verhalten der ganzen Truppe. */
+    private fun rallySection(s: Sheet) {
+        s.section(tr("Aufstellung", "Deployment"))
+        s.add(Ui.card(a, iconPreview(Icon.SHIELD), tr("Sammelpunkt", "Rally point"),
+            tr("Hier wartet deine Truppe zwischen den Wellen. Am besten hinter Mauern und Fallen.", "Your troops wait here between waves. Best behind walls and traps."),
+            state = if (g.rally >= 0) stateChip(tr("gesetzt", "set"), Pal.GOOD) else null) {
+            pick(Mode.Rally, tr("Tippe auf ein Bodenfeld in deinem Berg.", "Tap a floor tile in your mountain."))
+        })
+        s.add(Ui.segmented(a, listOf(tr("Entgegenlaufen", "Charge"), tr("Stellung halten", "Hold the line")), if (g.holdLine) 1 else 0) { g.holdLine = it == 1; if (Coop.guest) Coop.send(Coop.hold(g.holdLine)); refresh() })
+        s.para(if (g.holdLine) tr("Sie warten, bis der Feind nah ist. So arbeiten erst Fallen und Türme.", "They wait until the enemy is close, so traps and towers go first.")
+            else tr("Sie laufen dem Feind entgegen, sobald er den Berg betritt.", "They run to meet the enemy as soon as it enters the mountain."), Pal.MUTED, 12f)
+    }
+
     /** Bataillone: Stärke, Formation, Fähigkeiten zum Auslösen und der Automatik-Schalter. */
     private fun battalionSection(s: Sheet) {
         if (g.battalions.isEmpty()) {
@@ -986,6 +999,7 @@ class Screens(private val a: MainActivity) {
 
     private fun creatureList(s: Sheet) {
         labSection(s)
+        rallySection(s)
         battalionSection(s)
         dwellerSection(s)
         val altar = g.roomWorks(RoomType.ALTAR)
@@ -1004,7 +1018,7 @@ class Screens(private val a: MainActivity) {
                 if (!c.isHerald) append(tr("\nZufriedenheit: ${c.mind.cheer.toInt()} von 100", "\nContentment: ${c.mind.cheer.toInt()} of 100") + (if (c.mind.cheer < 30f) tr(" – murrt", " – grumbling") else "") + (if (c.mind.drunk > 0f) tr(" · betrunken", " · drunk") else "") + (if (c.mind.rage > 0f) tr(" · Blutrage", " · blood rage") else ""))
                 c.trait?.let { append(tr("\nMerkmal: ${it.label}", "\nTrait: ${it.label}")) }
                 append(tr("\nLeben ${c.hp.toInt()}/${c.maxHp.toInt()} · Angriff ${c.attack.toInt()} · Instabilität ${c.instability}/${g.binding}", "\nHealth ${c.hp.toInt()}/${c.maxHp.toInt()} · attack ${c.attack.toInt()} · instability ${c.instability}/${g.binding}"))
-                if (c.isHerald) append(tr("\nVorbote Stufe ${g.herald.level} · ${g.herald.abilities.joinToString(", ") { it.label }}", "\nHerald level ${g.herald.level} · ${g.herald.abilities.joinToString(", ") { it.label }}"))
+                if (c.isHerald) append(tr("\nVorbote Stufe ${g.herald.level}", "\nHerald level ${g.herald.level}") + g.herald.abilities.joinToString("") { " · ${it.label}" })
             }
             // Der Altar öffnet auch die Einheiten-Verschmelzung – Aspekte dürfen schon voll sein.
             val canFuse = altar && c.available && !c.isHerald

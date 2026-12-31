@@ -50,4 +50,53 @@ class HomewardTest {
         troop.take(4).forEach { it.x = foe.x; it.y = foe.y + 2f }; assertTrue(!g.staysBehind(c)); troop.forEach { it.x = c.x; it.y = c.y }
         foe.x = c.x; foe.y = c.y - 2f; assertTrue(!g.staysBehind(c), "steht der Feind vor ihm, kämpft er")
     }
+
+    /** Schlüpft oder kommt jemand dazu, heilt das den Haupthelden nicht. */
+    @Test
+    fun newUnitsDoNotHealTheHerald() {
+        val g = game(); g.herald.level = 8; g.applyChampionStats(); val c = g.champion!!; c.hp = c.maxHp * 0.7f; val hp = c.hp
+        g.spawnCreature(rosterOf(Faction.ORKS).first()); assertEquals(hp, c.hp, 0.01f); g.applyUnitUpgrades(); assertEquals(hp, c.hp, 0.01f)
+    }
+
+    private fun Game.spot(): Int = tiles.indices.filter { own(it % W, it / W) && walkable(it) && hypot(it % W - heartX.toFloat(), it / W - heartY.toFloat()) in 9f..14f && bfsPath(idx(heartX, heartY - 2), it).isNotEmpty() }.maxBy { hypot(it % W - heartX.toFloat(), it / W - heartY.toFloat()) }
+
+    @Test
+    fun troopsGatherAtTheFlagAndHoldTheLine() {
+        val g = game(); g.creatures.removeAll { !it.isHerald }; repeat(6) { g.spawnCreature(rosterOf(Faction.ORKS)[it % 3]) }
+        val troop = g.creatures.filter { !it.isHerald }; val i = g.spot(); assertEquals(null, g.setRally(i % g.W, i / g.W)); fun off(c: Creature) = hypot(c.x - i % g.W - 0.5f, c.y - i / g.W - 0.5f)
+        repeat(400) { g.food = 200f; g.update(0.1f, 0L) }; assertTrue(troop.all { off(it) < RALLY_ROOM + 3f }, "${troop.map { off(it) }}")
+        // Feind am Tor: Wer hält, bleibt stehen, sonst laufen sie los.
+        val foe = Hero(HeroType.KNAPPE, g.gateX + 0.5f, g.gateY + 0.5f).also { it.maxHp = 9000f; it.hp = 9000f; it.stun = 99f }; g.heroes += foe; g.holdLine = true
+        repeat(80) { g.food = 200f; g.update(0.1f, 0L) }; assertTrue(troop.all { off(it) < RALLY_ROOM + 3f }, "${troop.map { off(it) }}")
+        g.holdLine = false; repeat(120) { g.food = 200f; g.update(0.1f, 0L) }; assertTrue(troop.count { off(it) > RALLY_ROOM + 3f } >= 4, "${troop.map { off(it) }}")
+    }
+
+    @Test
+    fun heartInDangerCallsEveryone() {
+        val g = game(); val i = g.spot(); g.setRally(i % g.W, i / g.W); g.holdLine = true; val c = g.spawnCreature(rosterOf(Faction.ORKS).first()); c.x = i % g.W + 0.5f; c.y = i / g.W + 0.5f
+        g.heroes += Hero(HeroType.KNAPPE, g.gateX + 0.5f, g.gateY + 0.5f); assertTrue(g.holdPost(c, 0.1f)); g.heroes[0].x = g.heartX + 0.5f; g.heroes[0].y = g.heartY + 2.5f; assertTrue(!g.holdPost(c, 0.1f))
+    }
+
+    @Test
+    fun theFlagIsSavedAndRefusedAtTheGate() {
+        val g = game(); assertTrue(g.setRally(g.gateX, g.gateY) != null); assertTrue(g.setRally(-1, 5) != null); val i = g.spot(); g.setRally(i % g.W, i / g.W); g.holdLine = true
+        val l = SaveGame.load(SaveGame.save(g, 0L)).first; assertEquals(i, l.rally); assertTrue(l.holdLine); g.setRally(i % g.W, i / g.W); assertEquals(-1, g.rally)
+    }
+
+    /** Bleiben von einer Welle nur Priesterinnen, rücken sie trotzdem vor, sonst endet die Welle nie. */
+    @Test
+    fun lonelyPriestessesKeepComing() {
+        val g = game(); g.creatures.removeAll { !it.isHerald }; repeat(6) { g.spawnCreature(rosterOf(Faction.ORKS)[it % 3]) }; g.holdLine = true
+        g.waveActive = true; repeat(3) { g.heroes += Hero(HeroType.PRIESTERIN, g.gateX + 0.5f, g.gateY + 0.5f) }
+        var t = 0; while (g.heroes.isNotEmpty() && t++ < 2000) { g.food = 200f; g.heartHp = g.heartMax; g.update(0.1f, 0L) }
+        assertTrue(g.heroes.isEmpty(), "${g.heroes.map { it.x to it.y }}")
+    }
+
+    @Test
+    fun patienceRunsOut() {
+        val g = game(); g.creatures.removeAll { !it.isHerald }; repeat(6) { g.spawnCreature(rosterOf(Faction.ORKS)[it % 3]) }; g.holdLine = true; g.waveActive = true
+        val h = Hero(HeroType.KNAPPE, g.gateX + 0.5f, g.gateY + 0.5f).also { it.stun = 999f }; g.heroes += h; val c = g.creatures.first { !it.isHerald }
+        repeat(100) { g.food = 200f; g.update(0.1f, 0L) }; assertTrue(!g.patience.gone && g.holdPost(c, 0.1f)); repeat(80) { g.food = 200f; g.update(0.1f, 0L) }
+        assertTrue(g.patience.gone && !g.holdPost(c, 0.1f)); g.heroes.clear(); g.update(0.1f, 0L); assertTrue(!g.patience.gone)
+    }
 }

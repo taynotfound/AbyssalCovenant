@@ -469,6 +469,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         pill(c, modeRect, Color.parseColor("#382F28"), Color.parseColor("#231D18"), Pal.BORDER_HI, dp(14f))
         val icon = when (val m = host.mode) {
             Mode.Dig, Mode.Niche, Mode.Stairs -> Icon.PICK
+            Mode.Rally -> Icon.SHIELD
             is Mode.Room -> roomIcon(m.type)
             is Mode.Build -> Icon.CANDLE
             is Mode.Trap -> Icon.TRAP

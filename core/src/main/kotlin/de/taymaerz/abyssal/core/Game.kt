@@ -318,6 +318,11 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     var dayTime = 0f
     var waveIndex = 0              // Anzahl abgeschlossener Wellen
     var waveActive = false
+    /** Sammelpunkt der Truppe als Feld, -1 = keiner. [holdLine]: Sie wartet dort, statt dem Feind entgegenzulaufen. */
+    var rally = -1
+        internal set
+    var holdLine = false
+    internal val patience = Patience()
     /** Abbild einer fremden Koop-Partie: rechnet Bewegung und Kampf weiter, aber Wellen, Sieg und Niederlage kommen nur vom Gastgeber. */
     var mirror = false
     internal var nextHeroUid = 1
@@ -932,6 +937,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     fun applyUnitUpgrades() {
         val owned = unitUpgrades.mapNotNull { UnitUpgrades.byId(it) }.groupBy { it.body }
         for (c in creatures) {
+            // Der Hauptheld hat eigene Werte; ihn kurz auf Grundwerte zu setzen, würde ihn heilen.
+            if (c === champion) continue
             c.upHp = 1f; c.upDamage = 1f; c.upSpeed = 1f; c.upRange = 0f
             for (u in owned[c.body].orEmpty()) {
                 c.upHp *= 1f + u.hp
@@ -1917,6 +1924,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         updateGuards(dt)
         updateDefenses(dt)
         updateHeroes(dt)
+        patience.tick(this, dt)
         updateTowers(dt)
         updateEngines(dt)
         updateGrandTraps(dt)
@@ -2960,7 +2968,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         }
         if (h.auto) {
             h.orderTarget = null
-            if (!h.fleeing && staysBehind(c)) { c.path = emptyList(); return true }
+            if (!h.fleeing && !holdLine && staysBehind(c)) { c.path = emptyList(); return true }
             if (!h.fleeing || heroes.any { dist(it.x, it.y, c.x, c.y) <= c.range } && dist(c.x, c.y, heartX + 0.5f, heartY - 1f) < 2.5f) return false
             if (dist(c.x, c.y, heartX + 0.5f, heartY - 1.5f) < 1.2f) return heroes.none { dist(it.x, it.y, c.x, c.y) <= c.range }
             c.repath -= dt
@@ -3152,7 +3160,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     }
 
     /** 0 = am Tor, 1 = am Herzstein. */
-    private fun progressOf(h: Hero): Float {
+    internal fun progressOf(h: Hero): Float {
         val d = fieldFor(0f).getOrNull(tileOf(h.x, h.y)) ?: return 0f
         return if (d == Float.MAX_VALUE) 0f else (1f - d / gateDistance).coerceIn(0f, 1f)
     }
@@ -3293,7 +3301,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             // Heiler bleibt hinter der Front, Verwundete ziehen sich zum Heiler zurück.
             val prog = progressOf(h)
             val groupProgress = squads[squadOf(h)] ?: prog
-            if (h.type == HeroType.PRIESTERIN && heroes.size > 1 && prog > groupProgress - 0.03f) continue
+            // Nur solange noch jemand vorangeht: Sonst stünden die letzten Priesterinnen für immer herum.
+            if (h.type == HeroType.PRIESTERIN && heroes.any { it.type != HeroType.PRIESTERIN && squadOf(it) == squadOf(h) } && prog > groupProgress - 0.03f) continue
             if (healer != null && healer !== h && h.hp < stats.hp * 0.3f && dist(healer.x, healer.y, h.x, h.y) > 1.5f) {
                 val r = retreatTile(tile, 2 * h.x - healer.x, 2 * h.y - healer.y)
                 if (r >= 0) { stepHero(h, r, speed, dt); continue }

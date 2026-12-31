@@ -76,6 +76,7 @@ object SaveGame {
         o.put("charm", g.charmJson()); o.put("grudges", g.grudgeJson())
         o.put("armory", g.armory.toJson())
         g.afterlifeJson()?.let { o.put("afterlife", it) }
+        g.rallyJson()?.let { o.put("rally", it) }
         o.put("winRule", g.winRule.name); o.put("alliedVictory", g.alliedVictory)
         if (g.versus) { o.put("allySeats", JSONArray(g.allySeats.toList())); o.put("alliedBy", JSONArray(g.alliedBy.toList())); o.put("allyBroken", JSONObject().also { m -> for ((s, d) in g.allyBroken) m.put(s.toString(), d) }) }
         o.put("spellSpoils", JSONArray(g.spellSpoils.map { it.name })); o.put("quickSpells", JSONArray(g.quickSpells.map { it.name })); o.put("heartsBroken", g.heartsBroken)
@@ -415,6 +416,7 @@ object SaveGame {
         g.readWilds(o.optJSONArray("wilds")?.takeIf { it.length() <= MAX_LIST })
         g.readTrinkets(o.optJSONObject("trinkets"), dx, dy)
         g.readPuzzle(o.optJSONObject("puzzle"), dx, dy)
+        g.readRally(o.optJSONObject("rally"), dx, dy)
         g.readMishaps(o.optJSONObject("mishap"))
         g.readWonders(o.optJSONObject("wonders"), dx, dy)
         g.readCharm(o.optJSONObject("charm")); g.readGrudges(o.optJSONObject("grudges"))

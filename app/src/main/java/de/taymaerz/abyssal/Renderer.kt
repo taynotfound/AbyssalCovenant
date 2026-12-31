@@ -1560,6 +1560,7 @@ class Renderer {
         drawDigCracks(c, g)
         if (Settings.blood) drawGore(c, g, tx0, ty0, tx1, ty1)
         drawGate(c, g)
+        if (g.rally >= 0) drawRally(c, g.rally % g.W + 0.5f, g.rally / g.W + 0.5f, g.faction.color, g.holdLine, time)
         for (y in ty0..ty1) for (x in tx0..tx1) {
             val i = g.idx(x, y)
             if (g.trap[i] >= 0) TrapType.entries[g.trap[i]].let { t ->
@@ -3015,6 +3016,19 @@ class Renderer {
     }
 
     /** Gefallener Held: Aufblitzen, umkippen, liegen, zu Staub zerfallen. */
+    /** Fahne am Sammelpunkt: weht in der Farbe des Volks, beim Halten lehnt ein Schild daran. */
+    private fun drawRally(c: Canvas, x: Float, y: Float, color: Int, hold: Boolean, time: Float) {
+        val k = Sprites.PALETTE['k']!!; val ox = x - 2 * P; val foot = y + 5 * P
+        shadow(c, x, y + 0.3f, 0.25f)
+        for (n in 0..17) { pixel(c, ox - P, foot - n * P, k); pixel(c, ox + P, foot - n * P, k); pixel(c, ox, foot - n * P, col(if (n % 5 == 0) 0xFFC89858 else 0xFF8A6236)) }
+        pixel(c, ox, foot - 18 * P, Pal.GOLD, 2)
+        for (n in 1..9) {
+            val wave = (sin(time * 5f - n * 0.8f) * (0.4f + n * 0.12f) + 0.5f).toInt(); val len = if (n > 7) 3 else 5
+            for (m in 0..len) pixel(c, ox + n * P, foot - (16 - m - wave) * P, if (m == 0 || m == len || n == 9) k else if (n in 3..5 && m in 2..3) Pal.GOLD else color)
+        }
+        if (hold) { val sx = x + 2 * P; for (m in 0..5) { val half = if (m < 4) 3 else 5 - m + 1; for (n in -half..half) pixel(c, sx + n * P, foot - (6 - m) * P, if (n == -half || n == half || m == 0) k else if (n == 0) Pal.GOLD else col(0xFF9AA4B4)) } }
+    }
+
     /** Was einem Helden anhaftet: Flammen, Giftblasen, Eis, Tropfen, Pech und gesperrte Heilung. */
     private fun drawAilments(c: Canvas, h: Hero, top: Float, time: Float) {
         val feet = h.y + 0.36f; val tall = feet - top

@@ -31,7 +31,9 @@ class MonkeyTest {
         // Meist nahe an begehbarem Boden, damit etwas passiert.
         val near = (0 until 30).map { r.nextInt(g.W * g.H) }.firstOrNull { g.walkable(it) && g.own(it % g.W, it / g.W) && g.floorOf(it / g.W) == f } ?: i
         val x = (near % g.W + r.nextInt(-2, 3)).coerceIn(-1, g.W); val y = (near / g.W + r.nextInt(-2, 3)).coerceIn(-1, g.H); val wx = x + r.nextFloat(); val wy = y + r.nextFloat()
-        when (r.nextInt(44)) {
+        when (r.nextInt(46)) {
+            44 -> { g.setRally(x, y); if (r.nextInt(4) == 0) g.clearRally() }
+            45 -> g.holdLine = r.nextBoolean()
             0, 1, 2, 3 -> repeat(6) { if (g.inside(x + it, y)) g.markPath(x + it, y, true) }
             4, 5 -> { val t = RoomType.entries.random(r); for (a in 0..2) for (b in 0..2) g.paintRoom(x + a, y + b, t) }
             6, 7, 8 -> g.placeBuilding(x, y, BuildingType.entries.random(r))
@@ -81,6 +83,8 @@ class MonkeyTest {
         a is JSONObject && b is JSONObject -> (a.keySet() + b.keySet()).firstNotNullOfOrNull { k -> diff(a.opt(k), b.opt(k), "$path/$k") }
         a is org.json.JSONArray && b is org.json.JSONArray -> if (a.length() != b.length()) "$path Länge ${a.length()}→${b.length()}" else (0 until a.length()).firstNotNullOfOrNull { diff(a.opt(it), b.opt(it), "$path/#") }
         a is Number && b is Number -> if (kotlin.math.abs(a.toDouble() - b.toDouble()) > 0.02 + kotlin.math.abs(a.toDouble()) * 1e-4) "$path $a→$b" else null
+        // Auf 0 gerundete Restzeiten fehlen danach.
+        a is Number && b == null && kotlin.math.abs(a.toDouble()) < 0.01 -> null
         else -> if (a.toString() == b.toString()) null else "$path ${a.toString().take(60)}→${b.toString().take(60)}"
     }
 
@@ -103,7 +107,7 @@ class MonkeyTest {
                 if (!pvp && t % 250 == 249 && !g.gameOver && !g.victory) {
                     at = "Speichern $t"; g.regroupBattalions(); g.assignMounts(); val s = SaveGame.save(g, now); val l = SaveGame.load(s).first; val s2 = SaveGame.save(l, now)
                     val a = JSONObject(s); val b = JSONObject(s2)
-                    for (k in a.keySet() + b.keySet() - RELOADED) diff(a.opt(k), b.opt(k), k)?.let { d -> if (seen.add(k)) note("Spielstand $k", "$tag0 $at: $d") }
+                    for (k in a.keySet() + b.keySet() - RELOADED - (if (g.heroes.isNotEmpty()) setOf("mounts") else emptySet() /* Reittiere wechseln in der Schlacht nicht, beim Laden schon */)) diff(a.opt(k), b.opt(k), k)?.let { d -> if (seen.add(k)) note("Spielstand $k", "$tag0 $at: $d") }
                     g = l
                 }
             }

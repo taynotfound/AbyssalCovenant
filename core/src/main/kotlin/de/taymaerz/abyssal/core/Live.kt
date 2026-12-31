@@ -63,7 +63,7 @@ private fun readLive(g: Game, o: JSONObject) {
         if (e.has("say")) { h.mind.say = e.optString("say").take(120); h.mind.sayLeft = e.f("sayLeft").coerceIn(0f, 10f) }
         g.heroes += h
     } }
-    o.optJSONObject("units")?.let { u -> for (c in g.creatures) if (u.has(c.id.toString())) c.hp = u.f(c.id.toString(), c.hp).coerceIn(1f, c.maxHp) }
+    o.optJSONObject("units")?.let { u -> for (c in g.creatures) if (u.has(c.id.toString())) c.hp = u.f(c.id.toString(), c.hp).coerceIn(0.01f, c.maxHp) }
     o.optJSONArray("allies")?.let { a -> for (i in 0 until minOf(a.length(), 20)) {
         val e = a.optJSONObject(i) ?: continue
         val body = e.pick<Body>("b") ?: continue
@@ -74,7 +74,7 @@ private fun readLive(g: Game, o: JSONObject) {
         val c = g.spawnCreature(body); c.allied = true; c.called = e.optBoolean("called")
         if (id != null) g.nextCreatureId = next
         g.hatchEvents = hatched
-        if (g.inside(e.f("x").toInt(), e.f("y").toInt())) { c.x = e.f("x"); c.y = e.f("y") }; c.xp = e.f("xp").coerceAtLeast(0f); c.bulwark = e.f("bulwark", 1f).coerceIn(1f, 2f); c.hp = e.f("hp", c.maxHp).coerceIn(1f, c.maxHp)
+        if (g.inside(e.f("x").toInt(), e.f("y").toInt())) { c.x = e.f("x"); c.y = e.f("y") }; c.xp = e.f("xp").coerceAtLeast(0f); c.bulwark = e.f("bulwark", 1f).coerceIn(1f, 2f); c.hp = e.f("hp", c.maxHp).coerceIn(0.01f, c.maxHp)
     } }
 }
 
