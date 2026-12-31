@@ -41,6 +41,8 @@ class CharmShotTest {
         a.gameView.focus(h.x, h.y); ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS); shot("kombo")
         g.waveQueue.clear(); g.stairQueue.clear(); t = 0
         while (g.show == null && t++ < 6000) { g.waveQueue.clear(); g.heroes.clear(); g.update(0.1f, 1L) }
+        floatArrayOf(620f, 240f, 10f, 20f, 90f, 25f).forEachIndexed { i, v -> g.tally.last[i] = v; g.tally.total[i] = v * (6 - i) }; g.waveIndex = 5
+        g.tiles.indices.filter { g.tiles[it] == de.taymaerz.abyssal.core.Tile.FLOOR && g.building[it] < 0 }.take(3).forEach { g.trap[it] = 0; g.trapUses[it] = 3 }
         val w = g.show!!; assertNotNull(w); a.screens.show(w); ShadowLooper.idleMainLooper(900, TimeUnit.MILLISECONDS); shot("karten")
         assertEquals(null, g.flipCard(1)); a.screens.show(w); ShadowLooper.idleMainLooper(900, TimeUnit.MILLISECONDS); shot("offen")
     }

@@ -10,6 +10,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import de.taymaerz.abyssal.core.wantsHoldAdvice
 import de.taymaerz.abyssal.core.Trophy
 import de.taymaerz.abyssal.core.flipCard
 import de.taymaerz.abyssal.core.canSpin
@@ -743,7 +744,38 @@ class Screens(private val a: MainActivity) {
             }
             s.add(row, 6f)
             if (w.picked >= 0) s.add(Ui.button(a, tr("Einstecken", "Pocket it")) { a.sheet?.close() }, 10f)
+            tallyBars(s, tr("Wer hat gekämpft?", "Who did the fighting?"), g.tally.last)
+            if (g.tally.star.isNotEmpty()) s.para(tr("Beste Einheit: **${g.tally.star}** mit ${g.tally.starDamage} Schaden", "Best unit: **${g.tally.star}** with ${g.tally.starDamage} damage"), Pal.TEXT, 13f)
+            if (g.wantsHoldAdvice()) {
+                s.para(tr("Grubba: „Deine Fallen und Türme langweilen sich! Die Leute kämpfen **davor**. Lass sie warten, dann läuft der Feind erst hinein.“", "Grubba: \"Your traps and towers are bored! Your people fight **in front** of them. Make them wait, and the enemy walks in first.\""), Pal.TEXT, 13f)
+                s.add(Ui.button(a, tr("Stellung halten", "Hold the line")) { g.holdLine = true; if (Coop.guest) Coop.send(Coop.hold(true)); refresh() }, 6f)
+            }
+            if (g.waveIndex > 1) tallyBars(s, tr("Ganze Partie", "Whole match"), g.tally.total)
         }
+    }
+
+    /** Je Quelle ein Balken mit Anteil am Schaden. */
+    private fun tallyBars(s: Sheet, title: String, sums: FloatArray) {
+        val shares = de.taymaerz.abyssal.core.Tally.shares(sums)
+        if (shares.isEmpty()) return
+        s.section(title)
+        val v = PreviewView(a, false) { c, cw, ch, _ ->
+            val rowH = ch / shares.size; val u = a.dp(3f).toFloat()
+            val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = a.dp(12f) * Pal.textScale; typeface = Pal.SANS_BOLD }
+            val left = cw * 0.44f; val right = cw - p.measureText("100 %") - u * 2
+            val top = shares.maxOf { it.second }.coerceAtLeast(1)
+            shares.forEachIndexed { i, (d, pct) ->
+                val y = i * rowH; val base = y + rowH / 2 - (p.ascent() + p.descent()) / 2
+                p.color = Pal.TEXT; c.drawText(d.label, a.dp(3f).toFloat(), base, p)
+                val w0 = ((right - left) * pct / top / u).toInt().coerceAtLeast(1) * u; val h0 = y + rowH * 0.2f; val h1 = y + rowH * 0.8f
+                p.color = Color.BLACK; c.drawRect(left - 2, h0 - 2, left + w0 + 2, h1 + 2, p)
+                p.color = d.color; c.drawRect(left, h0, left + w0, h1, p)
+                p.color = Renderer.withAlpha(Color.WHITE, 70); c.drawRect(left, h0, left + w0, h0 + u, p)
+                p.color = Pal.MUTED; c.drawText("$pct %", left + w0 + u * 2, base, p)
+            }
+        }
+        v.contentDescription = shares.joinToString { "${it.first.label} ${it.second} %" }
+        s.add(Ui.column(a).apply { addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, a.dp(24f * Pal.textScale * shares.size))) }, 2f)
     }
 
     // ---------- Rätselstein ----------

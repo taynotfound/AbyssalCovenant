@@ -195,6 +195,8 @@ class Hero(val type: HeroType, override var x: Float, override var y: Float) : B
     var hexed = 0f
     var lastTile = -1
     var wanderTarget = -1
+    /** Wer ihn zuletzt erwischt hat: Brennen und Gift gehen auf dessen Konto. */
+    @Transient var lastDealer = Dealer.REST
     var stun = 0f
     var facing = 1f
     var attackAnim = 0f

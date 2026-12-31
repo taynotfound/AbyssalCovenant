@@ -73,7 +73,7 @@ object SaveGame {
         o.put("puzzle", g.puzzleJson())
         o.put("mishap", g.mishapJson())
         o.put("wonders", g.wondersJson())
-        o.put("charm", g.charmJson()); o.put("grudges", g.grudgeJson())
+        o.put("charm", g.charmJson()); o.put("tally", g.tally.json()); o.put("grudges", g.grudgeJson())
         o.put("armory", g.armory.toJson())
         g.afterlifeJson()?.let { o.put("afterlife", it) }
         g.rallyJson()?.let { o.put("rally", it) }
@@ -419,7 +419,7 @@ object SaveGame {
         g.readRally(o.optJSONObject("rally"), dx, dy)
         g.readMishaps(o.optJSONObject("mishap"))
         g.readWonders(o.optJSONObject("wonders"), dx, dy)
-        g.readCharm(o.optJSONObject("charm")); g.readGrudges(o.optJSONObject("grudges"))
+        g.readCharm(o.optJSONObject("charm")); g.tally.read(o.optJSONObject("tally")); g.readGrudges(o.optJSONObject("grudges"))
         g.readWorks(o.optJSONObject("works"))
         g.designs.clear()
         o.optJSONArray("designs")?.let { a -> for (i in 0 until count(a)) CreatureDesign.fromJson(a.getJSONObject(i))?.let { g.designs += it } }

@@ -340,7 +340,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
             g.victory -> tr("Sieg!", "Victory!")
             g.gameOver -> tr("Gefallen", "Fallen")
             g.waveActive && g.inAfterlife -> tr("${g.heroes.size + g.echoes.size} Kopien", "${g.heroes.size + g.echoes.size} copies")
-            g.waveActive -> tr("${g.heroes.size + g.waveQueue.size + g.stairQueue.size} Helden", "${g.heroes.size + g.waveQueue.size + g.stairQueue.size} heroes")
+            g.waveActive -> (g.heroes.size + g.waveQueue.size + g.stairQueue.size).let { n -> if (n == 1) tr("1 Held", "1 hero") else tr("$n Helden", "$n heroes") }
             g.secondsToWave >= 0 -> fmt(g.secondsToWave)
             else -> tr("Ruhe", "Calm")
         }

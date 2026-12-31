@@ -323,6 +323,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         internal set
     var holdLine = false
     internal val patience = Patience()
+    val tally = Tally()
     /** Schläge gegen Bauten: Wer noch an der Mauer hämmert, steht nicht herum. */
     internal var blows = 0
     /** Abbild einer fremden Koop-Partie: rechnet Bewegung und Kampf weiter, aber Wellen, Sieg und Niederlage kommen nur vom Gastgeber. */
@@ -1928,12 +1929,12 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         updateGuild(dt)
         updateSortie(dt)
         updateGuards(dt)
-        updateDefenses(dt)
+        dealing(Dealer.BAUTEN) { updateDefenses(dt) }
         updateHeroes(dt)
         patience.tick(this, dt)
         updateTowers(dt)
-        updateEngines(dt)
-        updateGrandTraps(dt)
+        dealing(Dealer.BAUTEN) { updateEngines(dt) }
+        dealing(Dealer.FALLEN) { updateGrandTraps(dt) }
         updateWells(dt)
     }
 
@@ -2412,6 +2413,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (waveActive || waveIndex >= waveCount) return
         waveCallEvents++
         waveActive = true
+        tally.begin()
         rememberCamps()
         val extra = lichtwacht.reinforcements(waveIndex, rng) + List(extraHeroes) { HeroType.KNAPPE }
         extraHeroes = 0
@@ -2443,6 +2445,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         // Verbündete eines Marionettenstaats ziehen nach der Welle wieder ab.
         creatures.removeAll { it.allied }
         waveDoneToday = true
+        tally.finish(creatures)
         judgeWave()
         collectTrophy()
         val loot = 40f + 30f * waveIndex + (if (twistAt() != null) WaveTwist.PRIZE else 0f)
@@ -2456,7 +2459,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         waveIndex++
         for (c in creatures.filter { it.fighting }) { c.mind.cheer = min(100f, c.mind.cheer + 8f); if (moodRng.nextInt(3) == 0) rejoice(c) }
         addRenown(2)
-        cards.addLast(Card(if (inAfterlife) tr("Runde $waveIndex überstanden", "Round $waveIndex survived") else tr("Welle $waveIndex abgewehrt", "Wave $waveIndex repelled"), tr("+${loot.toInt()} Gold, +10 Essenz", "+${loot.toInt()} gold, +10 essence"), CardKind.GOOD, "🛡"))
+        cards.addLast(Card(if (inAfterlife) tr("Runde $waveIndex überstanden", "Round $waveIndex survived") else tr("Welle $waveIndex abgewehrt", "Wave $waveIndex repelled"), tr("+${loot.toInt()} Gold, +10 Essenz", "+${loot.toInt()} gold, +10 essence") + tallyLine(), CardKind.GOOD, "🛡"))
         if (waveIndex < waveCount) cards.addLast(if (inAfterlife) Card(tr("Nachricht von drüben", "News From Beyond"), report, CardKind.INFO, "👻") else Card(tr("Die Lichtwacht lernt", "The Lightwatch Learns"), report, CardKind.INFO, "🧠"))
         story?.let { (title, text) -> cards.addLast(Card(title, text, if (waveIndex >= waveCount) CardKind.MAJOR else CardKind.STORY)) }
         heartHp = min(heartMax, heartHp + 150f)
@@ -3003,8 +3006,14 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     internal fun hurtHero(h: Hero, amount: Float, type: DamageType) = damageHero(h, amount, type, null)
 
     private fun damageHero(h: Hero, amount: Float, type: DamageType, source: Creature?) {
+        if (source == null) hitHero(h, amount, type, null)
+        else dealing(if (source.isHerald) Dealer.HAUPTHELD else Dealer.TRUPPE) { hitHero(h, amount, type, source) }
+    }
+
+    private fun hitHero(h: Hero, amount: Float, type: DamageType, source: Creature?) {
         val dmg = amount * DamageTable.factor(type, h.type.stats.armor) * biomeAt(h.x, h.y).damage(type) * trinketStrike(source, h) * grudgeFactor(h, type) * twistFactor(h, type)
         if (dmg <= 0f) return
+        tallyHit(h, dmg, source)
         h.hp -= dmg
         countHit(dmg, type, source)
         if (dmg >= 5f && looseRng.nextInt(3) == 0) stain(h.x, h.y, Gore.of(h), 1)
@@ -3114,7 +3123,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (source != null) lichtwacht.recordDealt(source.type, dmg)
         if (source != null) {
             effects += Effect(EffectKind.HIT, source.x, source.y, c.x, c.y, 0xFFE0E8FF.toInt(), 0.2f, type = source.type.stats.damageType)
-            if (c.reflect > 0f && dist(source.x, source.y, c.x, c.y) < 1.6f) damageHero(source, dmg * c.reflect, DamageType.FEUER, null)
+            if (c.reflect > 0f && dist(source.x, source.y, c.x, c.y) < 1.6f) dealing(if (c.isHerald) Dealer.HAUPTHELD else Dealer.TRUPPE) { damageHero(source, dmg * c.reflect, DamageType.FEUER, null) }
         }
         effects += Effect(EffectKind.TEXT, c.x + rng.nextFloat() * 0.4f - 0.2f, c.y - 0.4f, 0f, 0f, 0xFFFF6060.toInt(), 0.7f, 0f, dmg.toInt().coerceAtLeast(1).toString())
         if (c.hp <= 0f && c.body == Body.LEG_PHOENIX && !c.revived) {
@@ -3224,13 +3233,13 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             if (h.burn > 0f) {
                 h.burn -= dt
                 h.burnTick -= dt
-                if (h.burnTick <= 0f) { h.burnTick = 0.5f; damageHero(h, 5f, DamageType.FEUER, null) }
+                if (h.burnTick <= 0f) { h.burnTick = 0.5f; dealing(h.lastDealer) { damageHero(h, 5f, DamageType.FEUER, null) } }
                 if (h !in heroes) continue
             }
             if (h.poison > 0f) {
                 h.poison -= dt
                 h.poisonTick -= dt
-                if (h.poisonTick <= 0f) { h.poisonTick = 1f; damageHero(h, 3f, DamageType.GIFT, null) }
+                if (h.poisonTick <= 0f) { h.poisonTick = 1f; dealing(h.lastDealer) { damageHero(h, 3f, DamageType.GIFT, null) } }
                 if (h !in heroes) continue
             }
             if (h.confused > 0) h.confused -= dt
@@ -3346,7 +3355,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (trapUses[i] <= 0) mapVersion++
         effects += Effect(EffectKind.SPELL, i % W + 0.5f, i / W + 0.5f, 0f, 0f, 0xFFFFA040.toInt(), 0.4f, 0.7f)
         val m = trapMult * t.power
-        blaming(Fatality.of(t.effect)) { when (t.effect) {
+        dealing(Dealer.FALLEN) { blaming(Fatality.of(t.effect)) { when (t.effect) {
             TrapEffect.SPIKES -> damageHero(h, 30f * m, DamageType.STICH, null)
             TrapEffect.SPARK -> { h.slow = 3f; damageHero(h, 8f * m, DamageType.FEUER, null) }
             TrapEffect.MIST -> { h.confused = 4f; h.wanderTarget = -1 }
@@ -3365,7 +3374,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             }
             TrapEffect.GRAND -> {}
             TrapEffect.FROST -> { h.stun = max(h.stun, 1f); h.slow = max(h.slow, 4f); damageHero(h, 8f * m, DamageType.FROST, null) }
-        } }
+        } } }
     }
 
     /** Steht ein Feuerkorb oder Feuerbecken in Reichweite [r] von (x, y)? */
@@ -3393,7 +3402,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             val h = heroes.minByOrNull { dist(it.x, it.y, x, y) } ?: return
             if (dist(h.x, h.y, x, y) <= 3.5f) {
                 effects += Effect(EffectKind.HIT, x, y, h.x, h.y, 0xFFB060FF.toInt(), 0.25f)
-                damageHero(h, 6f, DamageType.DUNKEL, null)
+                dealing(Dealer.BAUTEN) { damageHero(h, 6f * craftGrowth, DamageType.DUNKEL, null) }
             }
         }
     }

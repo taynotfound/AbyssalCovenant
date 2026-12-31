@@ -203,7 +203,9 @@ fun Game.pinSpell(s: Spell) {
     quickSpells.clear(); quickSpells += (listOf(s) + now).take(Spell.SLOTS)
 }
 
-fun Game.castSpell(x: Float, y: Float, spell: Spell): String? {
+fun Game.castSpell(x: Float, y: Float, spell: Spell): String? = dealing(Dealer.ZAUBER) { castNow(x, y, spell) }
+
+private fun Game.castNow(x: Float, y: Float, spell: Spell): String? {
     if (x >= 0f && y >= 0f) locked(x.toInt(), y.toInt())?.let { return it }
     spellBlock(spell)?.let { return it }
     if (spell.calls) {
