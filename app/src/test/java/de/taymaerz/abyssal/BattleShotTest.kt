@@ -104,4 +104,18 @@ class BattleShotTest {
             shot("karte"); a.screens.goals(); shot("ziele")
         } finally { ProxySelector.setDefault(old) }
     }
+
+    /** Köpfe am Herzstein und das Regal im Profil. */
+    @Test
+    fun trophiesOnDisplay() {
+        val old = ProxySelector.getDefault(); ProxySelector.setDefault(NoNet)
+        try {
+            val a = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup().get()
+            val g = Game(3).also { it.length = GameLength.MITTEL; it.chooseFaction(Faction.ORKS) }; a.game = g; a.startTemplate = Game(3); a.titleView.visibility = View.GONE; a.gameView.paused = true
+            for (t in Trophy.entries) if (t != Trophy.LINKER_STIEFEL) g.stats.trophies[t] = 1 + t.ordinal % 3
+            g.creatures.clear(); a.gameView.focus(g.heartX + 0.5f, g.heartY - 1f); a.inGame = true
+            fun shot(n: String) { ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS); val r = a.window.decorView; val m = Bitmap.createBitmap(r.width, r.height, Bitmap.Config.ARGB_8888); r.draw(Canvas(m)); r.draw(Canvas(m)); File("build/trophy-$n.png").outputStream().use { m.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+            shot("karte"); a.screens.profile(3); shot("regal")
+        } finally { ProxySelector.setDefault(old) }
+    }
 }

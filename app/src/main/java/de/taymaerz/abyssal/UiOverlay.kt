@@ -102,6 +102,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
     // Layout-Ergebnisse
     var hudBottom = 0f; private set
     /** Unterkante der Kopfzeile samt Lebensleiste des Endgegners: Ab hier beginnen Meldungen. */
+    private val LINES = Regex("\\s*\\n+\\s*")
     private var newsTop = 0f
     var dockTop = 0f; private set
     private val dockRects = Dock.entries.map { RectF() }
@@ -735,7 +736,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
             val title = TextUtils.ellipsize(b.card.title, tp, b.rect.width() - dp(56f), TextUtils.TruncateAt.END).toString()
             text(c, title, b.rect.left + dp(44f), b.rect.top + dp(19f), 13f, Renderer.withAlpha(Pal.TEXT, a), bold = true)
             tp.textSize = 11f * d * Pal.textScale; tp.typeface = Pal.SANS
-            val body = TextUtils.ellipsize(b.card.text.replace("\n", " · "), tp, b.rect.width() - dp(56f), TextUtils.TruncateAt.END).toString()
+            val body = TextUtils.ellipsize(b.card.text.trim().replace(LINES, " · "), tp, b.rect.width() - dp(56f), TextUtils.TruncateAt.END).toString()
             text(c, body, b.rect.left + dp(44f), b.rect.top + dp(35f), 11f, Renderer.withAlpha(Pal.DIM, a))
             y += h + dp(6f)
         }

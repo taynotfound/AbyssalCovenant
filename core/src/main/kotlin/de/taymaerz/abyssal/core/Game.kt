@@ -2417,6 +2417,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         creatures.removeAll { it.allied }
         waveDoneToday = true
         judgeWave()
+        collectTrophy()
         val loot = 40f + 30f * waveIndex + (if (twistAt() != null) WaveTwist.PRIZE else 0f)
         gold += loot
         essence += 10f
@@ -2562,7 +2563,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         val mins = (s / 60f).toInt()
         val card = Card(
             tr("Während du weg warst ($mins min)", "While you were away ($mins min)"),
-            tr("Die Pilzfarm, der Tempel und der Zehnt liefen gedrosselt weiter.\n\n", "The mushroom farm, temple and tithe kept running at half pace.\n\n") +
+            tr("Nahrung, Tempel und Zehnt liefen gedrosselt weiter.\n\n", "Food, temple and tithe kept running at a reduced pace.\n\n") +
                 tr("+${(gold - gold0).toInt()} Gold\n+${(food - food0).toInt()} Nahrung\n+${(essence - ess0).toInt()} Essenz", "+${(gold - gold0).toInt()} gold\n+${(food - food0).toInt()} food\n+${(essence - ess0).toInt()} essence"),
             CardKind.GOOD, "🌙",
         )

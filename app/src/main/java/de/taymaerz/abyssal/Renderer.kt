@@ -10,6 +10,8 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
+import de.taymaerz.abyssal.core.Trophy
+import de.taymaerz.abyssal.core.Chief
 import de.taymaerz.abyssal.core.floorOf
 import de.taymaerz.abyssal.core.wallPart
 import de.taymaerz.abyssal.core.afloat
@@ -94,6 +96,7 @@ class Renderer {
         }
         fun withAlpha(c: Int, a: Int) = (c and 0x00ffffff) or (a.coerceIn(0, 255) shl 24)
 
+        private val PIKES = floatArrayOf(-1.1f, 1.1f, -1.7f, 1.7f, -2.3f, 2.3f)
         private const val P = 1f / TP // ein Kunstpixel in Feldeinheiten
         private fun snap(v: Float) = floor(v * TP) / TP
         private fun col(v: Long) = v.toInt()
@@ -3186,7 +3189,33 @@ class Renderer {
         }
     }
 
+    /** Ausschnitt mit dem Kopf im Bild eines Anführers: links, oben, rechts, unten. */
+    private fun headOf(t: Trophy): Rect = when (t.chief) {
+        Chief.OBERIN -> Rect(2, 1, 11, 9); Chief.KANONIKUS -> Rect(4, 1, 12, 7); Chief.HENKER -> Rect(2, 1, 9, 7)
+        Chief.GLOECKNER -> Rect(6, 1, 13, 7); Chief.MINNESAENGER -> Rect(3, 0, 12, 8); null -> Rect(4, 0, 11, 6)
+    }
+
+    /** Ein Kopf auf dem Pfahl; (x, y) ist der Fuß. Ab und zu blinzelt er noch. */
+    fun drawPike(c: Canvas, t: Trophy, x: Float, y: Float, time: Float, height: Int = 13) {
+        val s = headOf(t); val ox = snap(x); val oy = snap(y)
+        shadow(c, x, y, 0.14f)
+        dot(c, ox, oy, -1, -height, 0xFF140C0A.toInt(), 3, height); dot(c, ox, oy, 0, -height, 0xFF8F5E34.toInt(), 1, height - 1)
+        val nod = if ((time + t.ordinal * 1.7f) % 6f < 0.25f) 1 else 0
+        val l = ox - (s.width() / 2) * P; val top = oy - (height + s.height() - 2 - nod) * P
+        dst.set(l, top, l + s.width() * P, top + s.height() * P)
+        c.drawBitmap(Sprites.get(t.chief?.sprite ?: "aldric"), s, dst, bmpPaint)
+        dot(c, ox, oy, -2, -height + 2 + nod, 0xFF8E2A22.toInt(), 5, 1); dot(c, ox, oy, 0, -height + 3 + nod, 0xFFD8483A.toInt(), 1, 3)
+    }
+
+    /** Die Köpfe der in dieser Partie gefallenen Hauptleute stehen um den Herzstein. */
+    private fun drawPikes(c: Canvas, g: Game, time: Float) {
+        g.stats.trophies.keys.filter { it.head }.forEachIndexed { i, t ->
+            drawPike(c, t, g.heartX + 0.5f + PIKES[i % PIKES.size], g.heartY + (if (i < 2) 0.1f else -0.25f), time)
+        }
+    }
+
     private fun drawHeart(c: Canvas, g: Game, time: Float) {
+        drawPikes(c, g, time)
         drawHeartAt(c, time, g.heartX, g.heartY, (g.heartHp / Balance.HEART_HP).coerceIn(0f, 1f), "", factionRecolor('h', g.faction))
         // PvP: die Herzsteine der Mitspieler und der kalt glimmende des feindlichen Kults.
         g.pvp?.let { l -> for (s in l.rivals) {

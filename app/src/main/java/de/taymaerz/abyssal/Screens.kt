@@ -7,8 +7,10 @@ import android.graphics.RectF
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import de.taymaerz.abyssal.core.Trophy
 import de.taymaerz.abyssal.core.flipCard
 import de.taymaerz.abyssal.core.canSpin
 import de.taymaerz.abyssal.core.claimWonder
@@ -2868,14 +2870,57 @@ class Screens(private val a: MainActivity) {
                 0 -> profileMatches(s, p)
                 1 -> profileSkills(s, p)
                 2 -> { s.section(tr("Alle Partien", "All games")); statTable(s, listOf(tr("Partien", "Games") to "${p.wins + p.losses}", tr("Siegquote", "Win rate") to (if (p.wins + p.losses == 0) "–" else "${p.wins * 100 / (p.wins + p.losses)} %"), tr("Gespielte Völker", "Peoples played") to "${p.factionsPlayed.size}") + de.taymaerz.abyssal.core.Stat.entries.map { it.label to "${p.total(it)}" }) }
-                3 -> for (m in de.taymaerz.abyssal.core.Milestone.entries.sortedByDescending { it in p.milestones }) {
+                3 -> { trophyRoom(s, p); s.section(tr("Meilensteine", "Milestones")); for (m in de.taymaerz.abyssal.core.Milestone.entries.sortedByDescending { it in p.milestones }) {
                     val done = m in p.milestones
                     s.add(Ui.card(a, iconPreview(if (done) Icon.STAR else Icon.LOCK), m.label, m.info, state = stateChip(if (done) tr("erreicht", "done") else "${m.value(p).coerceAtMost(m.goal)}/${m.goal}", if (done) Pal.GOLD else Pal.MUTED), enabled = done, onClick = null))
-                }
+                } }
                 else -> profileList(s)
             }
         }
     }
+
+    private var trophyOpen = -1
+
+    /** Trophäenkammer: ein Regal mit 16 Plätzen. Antippen zeigt, was da steht oder woher es kommt. */
+    private fun trophyRoom(s: Sheet, p: de.taymaerz.abyssal.core.PlayerProfile) {
+        // Die laufende Partie zählt erst am Ende zum Profil, zu sehen ist ihre Beute sofort.
+        val live = if (a.inGame && !g.stats.recorded) g.stats.trophies else emptyMap()
+        fun count(t: Trophy) = (p.trophies[t] ?: 0) + (live[t] ?: 0)
+        val all = Trophy.entries; val cols = 4; val rows = all.size / cols
+        s.section(tr("Trophäenkammer", "Trophy Room") + " · ${all.count { count(it) > 0 }}/${all.size}")
+        val shelf = PreviewView(a, animate = true) { c, w, h, time ->
+            val cw = w / cols; val ch = h / rows; val u = minOf(cw, ch) / 26f
+            fun r(x: Float, y: Float, rw: Float, rh: Float, col: Int) { trophyPaint.color = col; c.drawRect(x, y, x + rw, y + rh, trophyPaint) }
+            r(0f, 0f, w, h, Color.parseColor("#1B1310"))
+            for ((i, t) in all.withIndex()) {
+                val x = i % cols * cw; val y = i / cols * ch; val n = count(t)
+                if (i == trophyOpen) r(x, y, cw, ch, Color.parseColor("#3A2418"))
+                r(x, y + ch - 4 * u, cw, 3 * u, Color.parseColor("#5A3A22")); r(x, y + ch - 4 * u, cw, u, Color.parseColor("#8F5E34")); r(x + cw - u, y, u, ch, Color.parseColor("#2B1E19"))
+                val bx = x + cw / 2; val by = y + ch - 4 * u
+                if (n == 0) { r(bx - 2 * u, by - 12 * u, 4 * u, 2 * u, Color.parseColor("#4A3A30")); r(bx + u, by - 11 * u, 2 * u, 4 * u, Color.parseColor("#4A3A30")); r(bx - u, by - 7 * u, 2 * u, 2 * u, Color.parseColor("#4A3A30")); r(bx - u, by - 3 * u, 2 * u, 2 * u, Color.parseColor("#4A3A30")); continue }
+                c.save(); c.translate(bx, by); c.scale(16 * u, 16 * u)
+                if (t.head) pr.drawPike(c, t, 0f, 0f, time, 9)
+                else { val bmp = Sprites.get("tr_" + t.name.lowercase()); trophyRect.set(-0.5f, -0.96f, 0.5f, 0.04f); c.drawBitmap(bmp, null, trophyRect, trophyPix) }
+                c.restore()
+                for (k in 0 until minOf(n - 1, 5)) r(x + (2 + k * 3) * u, y + 2 * u, 2 * u, 2 * u, Pal.GOLD)
+            }
+        }
+        shelf.contentDescription = tr("Trophäenregal", "Trophy shelf")
+        shelf.setOnTouchListener { v, e ->
+            if (e.actionMasked == android.view.MotionEvent.ACTION_UP) { trophyOpen = (e.y / v.height * rows).toInt().coerceIn(0, rows - 1) * cols + (e.x / v.width * cols).toInt().coerceIn(0, cols - 1); Sfx.ui(Sfx.S.TAB); v.performClick(); refresh() }
+            true
+        }
+        s.add(FrameLayout(a).apply { addView(shelf, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(260f).toInt())) }, 4f)
+        val t = all.getOrNull(trophyOpen)
+        when {
+            t == null -> s.para(tr("Köpfe der Anführer und Fundstücke aus besonderen Wellen. Tippe auf einen Platz.", "Heads of leaders and finds from special waves. Tap a slot."), Pal.DIM, 13f)
+            count(t) > 0 -> s.para("**${t.label}** ×${count(t)}\n${t.story}", Pal.TEXT, 14f)
+            else -> s.para(tr("Noch leer. Zu holen bei: **${t.source}**.", "Still empty. To be won from: **${t.source}**."), Pal.DIM, 14f)
+        }
+    }
+    private val trophyPaint = android.graphics.Paint()
+    private val trophyPix = android.graphics.Paint().apply { isFilterBitmap = false }
+    private val trophyRect = android.graphics.RectF()
 
     private fun statTable(s: Sheet, rows: List<Pair<String, String>>) {
         for ((k, v) in rows) {

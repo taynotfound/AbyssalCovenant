@@ -79,6 +79,7 @@ enum class Stat(private val raw: String, val best: Boolean = false) {
 /** Zähler einer Partie. Ereigniszähler der Simulation beginnen nach dem Laden bei null, daher die Differenzen. */
 class MatchStats {
     val values = IntArray(Stat.entries.size)
+    val trophies = linkedMapOf<Trophy, Int>()
     /** Die Partie steht schon im Spielerprofil. */
     var recorded = false
     internal var lossEvents = 0
@@ -104,8 +105,8 @@ class MatchStats {
     }
     /** Nach dem Laden: Was beim Wiederaufbau der Partie schon gezählt wurde, ist nichts Neues. */
     internal fun prime(g: Game) { val kept = values.copyOf(); lastGold = g.gold; tally(g); for (s in COUNTED) values[s.ordinal] = kept[s.ordinal]; values[Stat.GOLD.ordinal] = kept[Stat.GOLD.ordinal] }
-    fun toJson(): JSONObject = JSONObject().apply { putStats(this, values); put("recorded", recorded) }
-    internal fun read(o: JSONObject?) { o ?: return; readStats(o, values); recorded = o.optBoolean("recorded") }
+    fun toJson(): JSONObject = JSONObject().apply { putStats(this, values); put("recorded", recorded); put("trophies", trophyJson(trophies)) }
+    internal fun read(o: JSONObject?) { o ?: return; readStats(o, values); recorded = o.optBoolean("recorded"); readTrophies(o.optJSONObject("trophies"), trophies) }
 }
 
 private fun putStats(o: JSONObject, v: IntArray) { for (s in Stat.entries) if (v[s.ordinal] != 0) o.put(s.name, v[s.ordinal]) }
@@ -153,7 +154,10 @@ enum class Milestone(private val labelRaw: String, private val infoRaw: String, 
     STUFE_30("Alter Hase|Old Hand", "Erreiche Spielerlevel 30.|Reach player level 30.", 30, { it.level }),
     TAGWERK("Ein ganzer Arbeitstag|A Full Working Day", "Spiele insgesamt 8 Stunden.|Play for 8 hours in total.", 480, { it.total(Stat.MINUTEN) }),
     RATEFUCHS("Ratefuchs|Riddle Fox", "Löse 10 Rätsel des Rätselsteins.|Solve 10 of the riddle stone's riddles.", 10, { it.total(Stat.RAETSEL) }),
-    STEINFLUESTERER("Steinflüsterer|Stone Whisperer", "Löse 100 Rätsel des Rätselsteins.|Solve 100 of the riddle stone's riddles.", 100, { it.total(Stat.RAETSEL) });
+    STEINFLUESTERER("Steinflüsterer|Stone Whisperer", "Löse 100 Rätsel des Rätselsteins.|Solve 100 of the riddle stone's riddles.", 100, { it.total(Stat.RAETSEL) }),
+    KOPFJAEGER("Kopfjäger|Headhunter", "Stelle die Köpfe aller Anführer der Lichtwacht aus.|Put the heads of all Lightwatch leaders on display.", 6, { p -> p.trophies.keys.count { it.head } }),
+    KURATOR("Kurator des Grauens|Curator of Horrors", "Fülle die Trophäenkammer.|Fill the trophy room.", 16, { it.trophies.size }),
+    INKASSO("Inkassobüro|Debt Collectors", "Begleiche 25 Rechnungen mit nachtragenden Helden.|Settle 25 debts with grudge-bearing heroes.", 25, { it.total(Stat.GROLL) });
 
     val label: String get() = bi(labelRaw)
     val info: String get() = bi(infoRaw)
@@ -172,6 +176,7 @@ class PlayerProfile(var name: String) {
     val matches = mutableListOf<MatchRecord>()
     val milestones = linkedSetOf<Milestone>()
     val factionsPlayed = linkedSetOf<Faction>()
+    val trophies = linkedMapOf<Trophy, Int>()
 
     /** Spielerlevel: eins, plus eins je verteiltem Punkt. */
     val level: Int get() = 1 + skills.values.sum()
@@ -186,6 +191,7 @@ class PlayerProfile(var name: String) {
         g.stats.tally(g)
         for (s in Stat.entries) totals[s.ordinal] = if (s.best) maxOf(totals[s.ordinal], g.stats[s]) else totals[s.ordinal] + g.stats[s]
         factionsPlayed += g.faction
+        for ((t, n) in g.stats.trophies) trophies[t] = (trophies[t] ?: 0) + n
         if (g.victory) { wins++; points++ } else losses++
         matches.add(0, MatchRecord(g.victory, g.faction, g.difficulty, g.winKind.takeIf { g.victory }, g.versus, nowMs, g.stats.values.copyOf()))
         while (matches.size > KEEP) matches.removeAt(matches.size - 1)
@@ -213,7 +219,7 @@ class PlayerProfile(var name: String) {
         put("name", name); put("points", points); put("wins", wins); put("losses", losses)
         put("skills", JSONObject().apply { for ((s, n) in skills) put(s.name, n) })
         put("offer", JSONArray(offer.map { it.name })); put("milestones", JSONArray(milestones.map { it.name })); put("factions", JSONArray(factionsPlayed.map { it.name }))
-        put("totals", JSONObject().also { putStats(it, totals) }); put("matches", JSONArray(matches.map { it.toJson() }))
+        put("trophies", trophyJson(trophies)); put("totals", JSONObject().also { putStats(it, totals) }); put("matches", JSONArray(matches.map { it.toJson() }))
     }
 
     companion object {
@@ -226,6 +232,7 @@ class PlayerProfile(var name: String) {
             offer = names("offer").mapNotNull { n -> PlayerSkill.entries.firstOrNull { it.name == n } }.filter { open(it) }
             milestones += names("milestones").mapNotNull { n -> Milestone.entries.firstOrNull { it.name == n } }
             factionsPlayed += names("factions").mapNotNull { n -> Faction.entries.firstOrNull { it.name == n } }
+            readTrophies(o.optJSONObject("trophies"), trophies)
             o.optJSONObject("totals")?.let { readStats(it, totals) }
             o.optJSONArray("matches")?.let { a -> for (i in 0 until a.length()) MatchRecord.read(a.getJSONObject(i))?.let { matches += it } }
             rollOffer()

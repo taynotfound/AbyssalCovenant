@@ -57,7 +57,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     var sheet: Sheet? = null
     var sheetDock: Dock? = null
     var inGame = false
-        private set
+        internal set
     private var storyOpen = false
     private var endShown = false
     private var appPaused = false
