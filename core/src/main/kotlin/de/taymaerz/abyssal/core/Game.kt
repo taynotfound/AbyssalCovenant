@@ -1959,7 +1959,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (building[i] < 0 && room[i] < 0) return
         if (structureHp[i] <= 0f) structureHp[i] = structureMax(i)
         structureHp[i] -= amount / biomeAt(i).structure
-        effects += Effect(EffectKind.HIT, i % W + 0.5f, i / W + 0.5f, 0f, 0f, 0xFFFFC040.toInt(), 0.25f)
+        effects += Effect(EffectKind.HIT, i % W + 0.5f, i / W + 0.5f, i % W + 0.5f, i / W + 0.5f, 0xFFFFC040.toInt(), 0.25f, type = DamageType.WUCHT)
         if (structureHp[i] > 0f) return
         structureHp[i] = 0f
         val x = i % W + 0.5f; val y = i / W + 0.5f
@@ -2991,7 +2991,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (h.hp <= 0f && heroes.contains(h)) trinketSaves(h)
         lichtwacht.recordHit(tileOf(h.x, h.y), dmg)
         val color = type.color
-        if (source != null) effects += Effect(EffectKind.HIT, source.x, source.y, h.x, h.y, color, 0.2f)
+        if (source != null) effects += Effect(EffectKind.HIT, source.x, source.y, h.x, h.y, color, 0.2f, type = type, missile = if (type == DamageType.STICH && (Spears.isThrower(source.body) || Spears.isVolley(source.body))) Missile.SPEER else null)
         effects += Effect(EffectKind.TEXT, h.x + rng.nextFloat() * 0.4f - 0.2f, h.y - 0.4f, 0f, 0f, color, 0.7f, 0f, dmg.toInt().coerceAtLeast(1).toString())
         if (source != null && heroes.contains(h)) gainXp(source, dmg)
         if (source != null && h.hp > 0f) sideEffect(h, dmg, type)
@@ -3052,7 +3052,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             DamageType.WUCHT -> if (!h.boss && rng.nextInt(8) == 0) h.stun = max(h.stun, 0.6f)
             DamageType.SCHALL -> if (!h.boss && rng.nextInt(12) == 0) h.confused = max(h.confused, 1f)
             DamageType.BLITZ -> heroes.filter { it !== h && dist(it.x, it.y, h.x, h.y) < 1.8f }.minByOrNull { dist(it.x, it.y, h.x, h.y) }?.let {
-                effects += Effect(EffectKind.HIT, h.x, h.y, it.x, it.y, type.color, 0.25f)
+                effects += Effect(EffectKind.HIT, h.x, h.y, it.x, it.y, type.color, 0.25f, type = type)
                 damageHero(it, dmg * 0.35f, type, null)
             }
             else -> {}
@@ -3089,7 +3089,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         }
         if (source != null) lichtwacht.recordDealt(source.type, dmg)
         if (source != null) {
-            effects += Effect(EffectKind.HIT, source.x, source.y, c.x, c.y, 0xFFE0E8FF.toInt(), 0.2f)
+            effects += Effect(EffectKind.HIT, source.x, source.y, c.x, c.y, 0xFFE0E8FF.toInt(), 0.2f, type = source.type.stats.damageType)
             if (c.reflect > 0f && dist(source.x, source.y, c.x, c.y) < 1.6f) damageHero(source, dmg * c.reflect, DamageType.FEUER, null)
         }
         effects += Effect(EffectKind.TEXT, c.x + rng.nextFloat() * 0.4f - 0.2f, c.y - 0.4f, 0f, 0f, 0xFFFF6060.toInt(), 0.7f, 0f, dmg.toInt().coerceAtLeast(1).toString())

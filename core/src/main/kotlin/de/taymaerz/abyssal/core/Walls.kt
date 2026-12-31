@@ -260,7 +260,7 @@ internal fun Game.manWall(c: Creature, dt: Float): Boolean {
     c.attackAnim = 0.25f
     val banner = building.indices.any { wallPart(it) == WallPart.BANNER && dist(it % W + 0.5f, it / W + 0.5f, x, y) <= 3f }
     val stone = thrower && dist(t.x, t.y, x, y) > c.range
-    if (stone) effects += Effect(EffectKind.HIT, x, y - 0.4f, t.x, t.y, 0xFFB0A898.toInt(), 0.3f)
+    if (stone) effects += Effect(EffectKind.HIT, x, y - 0.4f, t.x, t.y, 0xFFB0A898.toInt(), 0.3f, missile = Missile.STEIN)
     strikeHero(t, c.attack * hitMight(c) * (if (stone) 0.5f else 1f) * (if (banner) 1.15f else 1f), if (stone) DamageType.HIEB else c.damageType, c)
     return true
 }
@@ -327,7 +327,7 @@ internal fun Game.wallPartActs(i: Int, span: Float, mult: Float, fire: Boolean) 
         WallPart.KATAPULTTURM -> if (wallCd[i] <= 0f && manned(i)) {
             val h = heroes.filter { dist(it.x, it.y, x, y) in 2.5f..9.5f }.maxByOrNull { o -> heroes.count { dist(it.x, it.y, o.x, o.y) < 1.4f } } ?: return
             wallCd[i] = if (style == WallStyle.MECHANIK) 3f else 4f
-            effects += Effect(EffectKind.HIT, x, y - 0.8f, h.x, h.y, style.accent, 0.45f)
+            effects += Effect(EffectKind.HIT, x, y - 0.8f, h.x, h.y, style.accent, 0.45f, missile = Missile.STEIN)
             effects += Effect(EffectKind.IMPACT, h.x, h.y, 0f, 0f, 0xFF8E7660.toInt(), 0.5f, 1.4f)
             for (o in heroes.toList()) if (dist(o.x, o.y, h.x, h.y) < 1.4f) { o.stun = max(o.stun, 0.4f); blaming(Fatality.KEGELN) { hit(o, 18f * mult, DamageType.WUCHT) } }
         }

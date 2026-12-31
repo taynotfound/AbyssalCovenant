@@ -3355,14 +3355,19 @@ class Renderer {
         }
     }
 
-    /** Pfeil als Pixellinie in beliebiger Richtung: Spitze, Schaft, Federn. */
-    private fun arrow(c: Canvas, x: Float, y: Float, dx: Float, dy: Float) {
-        val n = 7
-        for (s in 0 until n) {
-            val px = x - dx * s * P; val py = y - dy * s * P
-            val col = when { s < 2 -> Sprites.PALETTE['M']!!; s < 5 -> Sprites.PALETTE['l']!!; else -> Sprites.PALETTE['w']!! }
-            pixel(c, px, py, col)
-        }
+    private var shotCanvas: Canvas? = null
+    private val missiles = Missiles(P, { x, y, col, s -> shotCanvas?.let { pixel(it, x, y, col, s) } }, { n, x, y -> shotCanvas?.let { c -> val b = Sprites.get(n); blit(c, b, x - b.width * P / 2f, y - b.height * P / 2f) } })
+    private fun shots(c: Canvas): Missiles { shotCanvas = c; return missiles }
+
+    private val slashes = HashMap<Long, Bitmap>()
+
+    /** Hiebbogen, eingefärbt nach der Schadensart. */
+    private fun slash(n: Int, color: Int, left: Boolean): Bitmap = slashes.getOrPut((color.toLong() and 0xffffffffL) or (n.toLong() shl 32) or ((if (left) 1L else 0L) shl 40)) {
+        val b = if (left) Sprites.getFlipped("slash$n") else Sprites.get("slash$n")
+        if (color == Color.WHITE) return@getOrPut b
+        val px = IntArray(b.width * b.height); b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+        for (i in px.indices) if (px[i] ushr 24 != 0) px[i] = lerpColor(color, Color.WHITE, if (Color.red(px[i]) > 240) 0.55f else 0f)
+        Bitmap.createBitmap(px, b.width, b.height, Bitmap.Config.ARGB_8888)
     }
 
     private fun drawEffects(c: Canvas, g: Game, time: Float) {
@@ -3381,25 +3386,21 @@ class Renderer {
             }
             when (e.kind) {
                 EffectKind.HIT -> {
-                    val d = hypot(e.x2 - e.x, e.y2 - e.y)
-                    if (d > 1.6f) {
-                        val px = e.x + (e.x2 - e.x) * k; val py = e.y - 0.3f + (e.y2 - e.y) * k
-                        val ux = (e.x2 - e.x) / d; val uy = (e.y2 - e.y) / d
-                        val r = Color.red(e.color); val gg = Color.green(e.color); val b = Color.blue(e.color)
-                        when {
-                            r > 200 && gg > 200 && b > 200 -> arrow(c, px, py, ux, uy)
-                            r > 200 && b < 120 -> blit(c, Sprites.get(if (((time * 16f).toInt() and 1) == 0) "fire1" else "fire2"), px - 3 * P, py - 3 * P)
-                            else -> blit(c, Sprites.get((if (((time * 16f).toInt() and 1) == 0) "fire1" else "fire2") + "#purple"), px - 3 * P, py - 3 * P)
-                        }
-                        if (k > 0.8f) blit(c, Sprites.get("spark1"), e.x2 - 4 * P, e.y2 - 0.3f - 4 * P)
+                    val look = Missiles.look(e); val ty = e.y2 - 0.3f
+                    if (Missiles.far(e)) {
+                        if (k < 0.85f || look == Missiles.Look.BLITZ) shots(c).fly(e, k / 0.85f, look, time)
+                        if (k > 0.75f) shots(c).impact(e.x2, ty, look, (k - 0.75f) * 4f, time)
                     } else {
-                        // Hieb: Bogen in drei Bildern, dann Funke am Ziel
+                        // Hieb in drei Bildern in der Farbe der Schadensart, dann der Einschlag am Ziel
                         val f = (k * 3).toInt().coerceIn(0, 2)
-                        val left = e.x2 < e.x
-                        val b = if (left) Sprites.getFlipped("slash${f + 1}") else Sprites.get("slash${f + 1}")
-                        blit(c, b, e.x2 - 6 * P, e.y2 - 0.3f - 6 * P)
-                        if (f >= 1) blit(c, Sprites.get(if (f == 1) "spark1" else "spark2"), e.x2 - 4 * P, e.y2 - 0.3f - 4 * P)
+                        when (look) {
+                            Missiles.Look.STICH -> shots(c).thrust(e, k)
+                            Missiles.Look.WUCHT -> {}
+                            else -> blit(c, slash(f + 1, if (look == Missiles.Look.HIEB) Color.WHITE else Missiles.chip(look), e.x2 < e.x), e.x2 - 6 * P, ty - 6 * P)
+                        }
+                        if (f >= 1 || look == Missiles.Look.WUCHT) shots(c).impact(e.x2, ty, look, if (look == Missiles.Look.WUCHT) k else (k - 0.33f) * 1.5f, time)
                     }
+                    if (first && Settings.particles && !Missiles.far(e) && particles.size < 250) burst(e.x2, ty, Missiles.chip(look), 3, 1.1f, gravity = 2f, glow = Missiles.glow(look) != null)
                 }
                 EffectKind.SPELL -> {
                     if (first) burst(e.x, e.y, e.color, if (e.radius > 1f) 22 else 8, e.radius * 1.4f, glow = true)
@@ -3644,6 +3645,11 @@ class Renderer {
         for (imp in g.imps) lightAt(imp.x, imp.y, 1.0f, col(0xFFFFB070), 0.3f)
         for (e in g.effects) if (e.kind == EffectKind.SPELL || e.kind == EffectKind.SLAP || e.kind == EffectKind.IMPACT)
             lightAt(e.x, e.y, e.radius * 2.2f + 1f, e.color, e.ttl / e.maxTtl)
+        // Leuchtende Geschosse nehmen ihr Licht mit
+        var lit = 0
+        for (e in g.effects) if (e.kind == EffectKind.HIT && lit < 24 && Missiles.far(e)) Missiles.glow(Missiles.look(e))?.let { col ->
+            val (x, y) = missiles.at(e, 1f - e.ttl / e.maxTtl, Missiles.look(e)); lightAt(x, y, 1.6f, col, 0.7f); lit++
+        }
 
         // Je Pixel: bilinear zwischen Zellen, dann gerastert auf feste Stufen
         val inv = 1f / cell

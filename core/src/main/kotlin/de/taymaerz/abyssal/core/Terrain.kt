@@ -190,7 +190,7 @@ internal fun Game.updateNiches(span: Float) {
             val x = i % W + 0.5f; val y = i / W + 0.5f
             val h = heroes.filter { it.hp > 0f && dist(it.x, it.y, x, y) <= Terrain.WATER_REACH }.minByOrNull { dist(it.x, it.y, x, y) } ?: continue
             wallCd[i] = Terrain.WATER_COOLDOWN
-            effects += Effect(EffectKind.HIT, x, y, h.x, h.y, 0xFF60C0E0.toInt(), 0.3f)
+            effects += Effect(EffectKind.HIT, x, y, h.x, h.y, 0xFF60C0E0.toInt(), 0.3f, missile = Missile.WASSER)
             triggerTrap(h, i)
         }
         else -> {}

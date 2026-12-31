@@ -96,7 +96,7 @@ internal fun Game.updateEngines(dt: Float) {
                 engineTimers[i] = 2.2f
                 val load = loadAmmo(true); load.afterHit(h)
                 val fire = lit(i)
-                effects += Effect(EffectKind.HIT, x, y, h.x, h.y, if (fire) 0xFFFF8030.toInt() else 0xFFB39A7C.toInt(), 0.3f)
+                effects += Effect(EffectKind.HIT, x, y, h.x, h.y, if (fire) 0xFFFF8030.toInt() else 0xFFB39A7C.toInt(), 0.3f, missile = if (fire) null else Missile.STEIN)
                 blaming(Fatality.ANGENAGELT) { hurtHero(h, 24f * load.might() * towerMult * lvl * (if (fire) 1.25f else 1f), if (fire) DamageType.FEUER else DamageType.STICH) }
                 // Der Bolzen fährt durch: wer dicht dahinter steht, bekommt den Rest ab.
                 heroes.firstOrNull { it !== h && dist(it.x, it.y, h.x, h.y) < 0.9f }?.let { hurtHero(it, 10f * towerMult * lvl, DamageType.STICH) }
@@ -106,7 +106,7 @@ internal fun Game.updateEngines(dt: Float) {
                 val h = inReach.maxByOrNull { o -> heroes.count { dist(it.x, it.y, o.x, o.y) < 1.4f } } ?: continue
                 engineTimers[i] = 4f
                 val load = loadAmmo(true)
-                effects += Effect(EffectKind.HIT, x, y, h.x, h.y, 0xFF8E7660.toInt(), 0.45f)
+                effects += Effect(EffectKind.HIT, x, y, h.x, h.y, 0xFF8E7660.toInt(), 0.45f, missile = Missile.STEIN)
                 effects += Effect(EffectKind.DEATH, h.x, h.y, 0f, 0f, 0xFF8E7660.toInt(), 0.5f, 0.8f)
                 for (o in heroes.toList()) if (dist(o.x, o.y, h.x, h.y) < 1.4f) {
                     o.stun = max(o.stun, 0.5f); load.afterHit(o)

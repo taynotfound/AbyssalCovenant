@@ -175,4 +175,26 @@ class BattleShotTest {
             val c = start(); assertTrue(c.get().game.waveActive); c.pause(); assertTrue("ordentlich verlassen", start().get().game.waveActive)
         } finally { ProxySelector.setDefault(old) }
     }
+
+    /** Jede Schadensart fliegt und trifft anders. */
+    @Test
+    fun everyDamageTypeLooksDifferent() {
+        val types = de.taymaerz.abyssal.core.DamageType.entries; val g = Game(3).also { it.chooseFaction(Faction.ORKS) }
+        for (y in 4..18) for (x in 2..14) g.tiles[g.idx(x, y)] = de.taymaerz.abyssal.core.Tile.FLOOR
+        fun frame(far: Boolean, k: Float, sheet: Boolean, only: Int = -1): Bitmap {
+            val r = Renderer(); g.effects.clear(); g.heroes.clear()
+            types.forEachIndexed { i, t -> if (only >= 0 && i != only) return@forEachIndexed; val y = if (only >= 0) 10f else 5.5f + i * 1.1f; g.effects += Effect(EffectKind.HIT, 4f, y, if (far) 10f else 5f, y, 0xFFE0E8FF.toInt(), 1f, type = t).also { it.ttl = 1f - k } }
+            if (far && sheet) de.taymaerz.abyssal.core.Missile.entries.forEachIndexed { i, m -> g.effects += Effect(EffectKind.HIT, 11f, 6f + i * 2f, 14f, 6f + i * 2f, -1, 1f, missile = m).also { it.ttl = 1f - k } }
+            val b = Bitmap.createBitmap(16 * 14, 16 * 14, Bitmap.Config.ARGB_8888); val c = Canvas(b); c.scale(16f, 16f); c.translate(-2f, -4f)
+            Renderer::class.java.getDeclaredMethod("drawEffects", Canvas::class.java, Game::class.java, Float::class.java).also { it.isAccessible = true }.invoke(r, c, g, 0.3f); return b
+        }
+        // Jede Zeile hat ihr eigenes Bild, im Flug wie im Nahkampf
+        for (far in listOf(true, false)) {
+            val rows = types.indices.map { i -> val b = frame(far, 0.5f, false, i); val px = IntArray(b.width * b.height); b.getPixels(px, 0, b.width, 0, 0, b.width, b.height); px.toList() }
+            assertTrue("nichts leer", rows.all { r -> r.any { it != 0 } }); if (!far) assertTrue("alle verschieden", rows.toSet().size == rows.size) else assertTrue("nur Hieb und Stich teilen den Pfeil", rows.toSet().size >= rows.size - 1)
+        }
+        val out = Bitmap.createBitmap(224 * 4 * 2, 224 * 4 * 2, Bitmap.Config.ARGB_8888); val c = Canvas(out); c.drawColor(0xFF3A302A.toInt())
+        listOf(true to 0.35f, true to 0.9f, false to 0.45f, false to 0.85f).forEachIndexed { n, (far, k) -> c.drawBitmap(frame(far, k, true), null, android.graphics.RectF(n % 2 * 896f, n / 2 * 896f, n % 2 * 896f + 896f, n / 2 * 896f + 896f), android.graphics.Paint().apply { isFilterBitmap = false }) }
+        File("build/geschosse.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
 }

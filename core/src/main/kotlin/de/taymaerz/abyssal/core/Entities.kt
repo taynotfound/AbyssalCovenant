@@ -216,7 +216,14 @@ class Hero(val type: HeroType, override var x: Float, override var y: Float) : B
 /** MOTIF: Bilder „s_<text>“ regnen auf den Umkreis (Zauber). */
 enum class EffectKind { HIT, SPELL, DIG, TEXT, SLAP, IMPACT, DEATH, MOTIF }
 
-class Effect(val kind: EffectKind, val x: Float, val y: Float, val x2: Float, val y2: Float, val color: Int, var ttl: Float, val radius: Float = 0f, val text: String = "") {
+/** Was bei einem Treffer fliegt, wenn die Schadensart allein es nicht sagt. */
+enum class Missile { SPEER, STEIN, WASSER }
+
+/** [type] und [missile] bestimmen bei HIT Geschoss und Einschlag; ohne sie entscheidet die Farbe. */
+class Effect(
+    val kind: EffectKind, val x: Float, val y: Float, val x2: Float, val y2: Float, val color: Int, var ttl: Float, val radius: Float = 0f, val text: String = "",
+    val type: DamageType? = null, val missile: Missile? = null,
+) {
     val maxTtl = ttl
 }
 

@@ -322,7 +322,7 @@ private fun Game.updateGuards(n: Npc, dt: Float) {
                     val dealt = st.attack * DamageTable.factor(st.damageType, foe.armor)
                     foe.hp -= if (shield != null) dealt * 0.5f else dealt
                     if (shield != null) { shield.tower = max(0f, shield.tower - dealt * 0.5f); if (shield.tower <= 0f) log(tr("${faction.siegeTowerName} ist zerschlagen.", "${faction.siegeTowerName} is smashed.")) }
-                    effects += Effect(EffectKind.HIT, gd.x, gd.y, foe.x, foe.y, 0xFFFFE080.toInt(), 0.2f)
+                    effects += Effect(EffectKind.HIT, gd.x, gd.y, foe.x, foe.y, 0xFFFFE080.toInt(), 0.2f, type = st.damageType)
                 }
                 continue
             }
@@ -343,7 +343,7 @@ internal fun Game.intruders(): List<Creature> =
 internal fun Game.strikeGuard(n: Npc, gd: Guard, amount: Float, type: DamageType, source: Creature?): Boolean {
     val dmg = amount * DamageTable.factor(type, gd.type.stats.armor)
     gd.hp -= dmg
-    if (source != null) effects += Effect(EffectKind.HIT, source.x, source.y, gd.x, gd.y, 0xFFFFFFFF.toInt(), 0.2f)
+    if (source != null) effects += Effect(EffectKind.HIT, source.x, source.y, gd.x, gd.y, 0xFFFFFFFF.toInt(), 0.2f, type = type)
     effects += Effect(EffectKind.TEXT, gd.x, gd.y - 0.4f, 0f, 0f, 0xFFFFFFFF.toInt(), 0.7f, 0f, dmg.toInt().coerceAtLeast(1).toString())
     if (gd.hp > 0f) return false
     n.guards.remove(gd)

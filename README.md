@@ -694,6 +694,11 @@ jeder mit eigener Fähigkeit und einem Ausbruch unter halbem Leben. Die letzte W
 `core/Live.kt`: Der gewöhnliche Spielstand kennt keine laufende Welle. Der Gastgeber schickt sie deshalb zusätzlich mit (`saveLive`), Mitwächter laden ein
 Abbild (`Game.mirror`), das zwischen zwei Ständen weiterrechnet, aber weder Wellen startet noch Sieg oder Niederlage feststellt. `carryOver` übernimmt Figuren vom vorigen Stand.
 
+## Geschosse und Einschläge
+
+`app/Missiles.kt` zeichnet zu jeder Schadensart ein eigenes Geschoss und einen eigenen Einschlag. Treffer tragen dafür ihre Schadensart (`Effect.type`);
+Speere, Steine und Wasser sagen es über `Effect.missile`. Treffer ohne beides werden nach ihrer Farbe eingeordnet.
+
 ## Laufende Schlachten im Spielstand
 
 `core/Live.kt` legt eine laufende Welle unter „fight“ in den Spielstand (`fightJson`/`readFight`): Helden, Warteschlangen, Wunden, Schäden an Bauten, Wertung.

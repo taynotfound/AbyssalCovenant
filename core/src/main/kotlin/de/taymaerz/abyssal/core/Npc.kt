@@ -456,7 +456,7 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1, val index: I
             val x = t % g.W + 0.5f; val y = t / g.W + 0.5f
             val h = g.heroes.filter { g.dist(it.x, it.y, x, y) <= TOWER_RANGE }.minByOrNull { g.dist(it.x, it.y, x, y) } ?: continue
             towerCd[t] = TOWER_PAUSE
-            g.effects += Effect(EffectKind.HIT, x, y, h.x, h.y, 0xFFB39A7C.toInt(), 0.3f)
+            g.effects += Effect(EffectKind.HIT, x, y, h.x, h.y, 0xFFB39A7C.toInt(), 0.3f, missile = Missile.STEIN)
             g.hurtHero(h, TOWER_DAMAGE, DamageType.HIEB)
         }
     }
