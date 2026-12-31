@@ -90,15 +90,18 @@ internal fun Game.readRally(o: JSONObject?, dx: Int, dy: Int) {
 
 /** Steht der Feind herum und niemand kämpft, verliert die Truppe nach [LIMIT] Sekunden die Geduld und rückt aus. */
 internal class Patience {
-    private var quiet = 0f; private var best = 0f; private var life = 0f; private var hits = 0
+    private var quiet = 0f; private var best = 0f; private var low = Float.MAX_VALUE; private var count = 0; private var hits = 0
     var gone = false
         private set
 
     fun tick(g: Game, dt: Float) {
-        if (g.heroes.isEmpty()) { quiet = 0f; best = 0f; life = 0f; gone = false; return }
+        if (g.heroes.isEmpty()) { quiet = 0f; best = 0f; low = Float.MAX_VALUE; count = 0; gone = false; return }
+        if (g.heroes.size > count) low = Float.MAX_VALUE
+        count = g.heroes.size
         val far = g.heroes.maxOf { g.progressOf(it) }; val now = g.heroes.sumOf { it.hp.toDouble() }.toFloat()
-        if (far > best + 0.01f || now != life && now < life - 0.01f || g.baseHitEvents != hits) { quiet = 0f; best = maxOf(best, far) } else quiet += dt
-        life = now; hits = g.baseHitEvents
+        // Es zählt nur ein neuer Tiefstand: Heilt ihre Priesterin weg, was ein Turm anrichtet, geht nichts voran.
+        if (far > best + 0.01f || now < low - 1f || g.blows != hits) quiet = 0f else quiet += dt
+        best = maxOf(best, far); low = minOf(low, now); hits = g.blows
         if (quiet > LIMIT) gone = true
     }
     companion object { const val LIMIT = 15f }

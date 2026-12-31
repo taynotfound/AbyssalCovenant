@@ -323,6 +323,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         internal set
     var holdLine = false
     internal val patience = Patience()
+    /** Schläge gegen Bauten: Wer noch an der Mauer hämmert, steht nicht herum. */
+    internal var blows = 0
     /** Abbild einer fremden Koop-Partie: rechnet Bewegung und Kampf weiter, aber Wellen, Sieg und Niederlage kommen nur vom Gastgeber. */
     var mirror = false
     internal var nextHeroUid = 1
@@ -1258,9 +1260,13 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         structureHp[i] = structureMax(i)
         // Wiederaufbau auf zerstörtem Grund bessert die Basis aus.
         if (structureLost[i]) {
+            // Zurück kommt höchstens, was hier verloren ging – sonst wäre ein billiger Zaun die beste Reparatur.
+            val worth = BuildingType.entries.getOrNull(lostBuilding[i])?.baseWorth ?: Balance.BASE_DAMAGE_ROOM
             structureLost[i] = false; lostBuilding[i] = -1; lostRoom[i] = -1
-            repairBase(Balance.BASE_DAMAGE_BUILDING)
-            log(tr("${type.label} wieder aufgebaut: Basis +${Balance.BASE_DAMAGE_BUILDING.toInt()} Integrität.", "${type.label} rebuilt: base +${Balance.BASE_DAMAGE_BUILDING.toInt()} integrity."))
+            if (worth > 0f) {
+                repairBase(worth)
+                log(tr("${type.label} wieder aufgebaut: Basis +${worth.toInt()} Integrität.", "${type.label} rebuilt: base +${worth.toInt()} integrity."))
+            }
         }
         mapVersion++
         buildEvents++
@@ -1968,6 +1974,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (building[i] < 0 && room[i] < 0) return
         if (structureHp[i] <= 0f) structureHp[i] = structureMax(i)
         structureHp[i] -= amount / biomeAt(i).structure
+        blows++
         effects += Effect(EffectKind.HIT, i % W + 0.5f, i / W + 0.5f, i % W + 0.5f, i / W + 0.5f, 0xFFFFC040.toInt(), 0.25f, type = DamageType.WUCHT)
         if (structureHp[i] > 0f) return
         structureHp[i] = 0f
@@ -1977,7 +1984,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             lostBuilding[i] = building[i]
             building[i] = -1
             wallFalls(i)
-            baseIntegrity = (baseIntegrity - Balance.BASE_DAMAGE_BUILDING).coerceAtLeast(0f)
+            baseIntegrity = (baseIntegrity - b.baseWorth).coerceAtLeast(0f)
             log(tr("${b.label} zerstört!", "${b.label} destroyed!"))
         } else {
             lostRoom[i] = room[i]
@@ -2078,6 +2085,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             val b = BuildingType.entries[building[i]]
             val kind = b.defense ?: continue
             val p = b.power
+            /** Schaden wächst mit, Reichweiten bleiben. */
+            val might = p * craftGrowth
             val x = i % W + 0.5f; val y = i / W + 0.5f
             /** Feuert nur jeden [n]-ten Takt; benachbarte Bauten feuern versetzt. */
             fun every(n: Int) = (defenseTick + i) % n == 0
@@ -2085,7 +2094,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             when (kind) {
                 DefenseKind.THORNS -> heroes.filter { dist(it.x, it.y, x, y) < 1.6f }.forEach {
                     effects += Effect(EffectKind.HIT, x, y, it.x, it.y, 0xFFFF8040.toInt(), 0.2f)
-                    damageHero(it, 6f * p * span, DamageType.HIEB, null)
+                    damageHero(it, 6f * might * span, DamageType.HIEB, null)
                 }
                 DefenseKind.TAR -> heroes.filter { dist(it.x, it.y, x, y) < 3f * p }.forEach { it.slow = max(it.slow, 1.2f) }
                 DefenseKind.HEAL -> creatures.filter { it.fighting && !sheltered(it) && dist(it.x, it.y, x, y) < 2.5f }
@@ -2094,7 +2103,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                     val h = nearest(4.5f + max(0f, p - 1f) * 1.5f)
                     if (h != null) {
                         effects += Effect(EffectKind.HIT, x, y, h.x, h.y, 0xFFB060FF.toInt(), 0.25f)
-                        damageHero(h, 4f * p * span, DamageType.DUNKEL, null)
+                        damageHero(h, 4f * might * span, DamageType.DUNKEL, null)
                     }
                 }
                 DefenseKind.DREAD -> heroes.filter { dist(it.x, it.y, x, y) < 3.5f * p }.forEach {
@@ -2105,13 +2114,13 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                 DefenseKind.OIL -> if (every(4)) {
                     val near = heroes.filter { dist(it.x, it.y, x, y) < 2f }
                     if (near.isNotEmpty()) effects += Effect(EffectKind.SPELL, x, y, 0f, 0f, 0xFF3A2418.toInt(), 0.6f, 2f)
-                    near.forEach { it.burn = max(it.burn, 3f); it.burnTick = 0f; damageHero(it, 10f * p, DamageType.FEUER, null) }
+                    near.forEach { it.burn = max(it.burn, 3f); it.burnTick = 0f; damageHero(it, 10f * might, DamageType.FEUER, null) }
                 }
                 DefenseKind.SIEGE -> if (every(6)) {
                     val h = nearest(6.5f + (p - 1f) * 2f, 2f)
                     if (h != null) {
                         effects += Effect(EffectKind.IMPACT, h.x, h.y, 0f, 0f, 0xFFB8B8C4.toInt(), 0.5f, 1.3f)
-                        heroes.filter { dist(it.x, it.y, h.x, h.y) < 1.3f }.let { hit -> val load = loadAmmo(true); hit.forEach { damageHero(it, 18f * p * load.might(), DamageType.HIEB, null); load.afterHit(it) } }
+                        heroes.filter { dist(it.x, it.y, h.x, h.y) < 1.3f }.let { hit -> val load = loadAmmo(true); hit.forEach { damageHero(it, 18f * might * load.might(), DamageType.HIEB, null); load.afterHit(it) } }
                     }
                 }
                 DefenseKind.BOLT, DefenseKind.FIREBOLT -> if (every(4)) {
@@ -2120,14 +2129,14 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                         val fire = kind == DefenseKind.FIREBOLT
                         val load = loadAmmo(true); load.afterHit(h)
                         effects += Effect(EffectKind.HIT, x, y, h.x, h.y, if (fire) 0xFFFF8030.toInt() else 0xFFE8DCC2.toInt(), 0.3f)
-                        if (fire) { h.burn = max(h.burn, 3f); h.burnTick = 0f; damageHero(h, 10f * p * load.might(), DamageType.FEUER, null) }
-                        else damageHero(h, 16f * p * load.might(), DamageType.HIEB, null)
+                        if (fire) { h.burn = max(h.burn, 3f); h.burnTick = 0f; damageHero(h, 10f * might * load.might(), DamageType.FEUER, null) }
+                        else damageHero(h, 16f * might * load.might(), DamageType.HIEB, null)
                     }
                 }
                 DefenseKind.HOUNDS -> heroes.filter { dist(it.x, it.y, x, y) < 2.5f }.sortedBy { dist(it.x, it.y, x, y) }.take(2).forEach {
                     effects += Effect(EffectKind.HIT, x, y, it.x, it.y, 0xFFD8483A.toInt(), 0.2f)
                     it.slow = max(it.slow, 0.6f)
-                    damageHero(it, 5f * p * span, DamageType.HIEB, null)
+                    damageHero(it, 5f * might * span, DamageType.HIEB, null)
                 }
                 DefenseKind.GATE -> if (every(6)) heroes.filter { dist(it.x, it.y, x, y) < 1.4f }.forEach {
                     effects += Effect(EffectKind.IMPACT, x, y, 0f, 0f, 0xFF6E6E78.toInt(), 0.4f, 0.8f)
@@ -2139,7 +2148,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                 }
                 DefenseKind.LIGHTNING -> if (every(4)) {
                     var from = x to y
-                    var dmg = 12f * p
+                    var dmg = 12f * might
                     val hit = mutableSetOf<Hero>()
                     repeat(3) {
                         val h = heroes.filter { it !in hit && dist(it.x, it.y, from.first, from.second) <= (if (hit.isEmpty()) 5f else 3f) }
@@ -2151,7 +2160,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                 }
                 DefenseKind.FROST -> heroes.filter { dist(it.x, it.y, x, y) < 3f }.forEach {
                     it.slow = max(it.slow, 1.5f)
-                    damageHero(it, 2.5f * p * span, DamageType.DUNKEL, null)
+                    damageHero(it, 2.5f * might * span, DamageType.DUNKEL, null)
                 }
                 DefenseKind.BREATH -> if (every(6)) {
                     val h = nearest(5f)
@@ -2160,18 +2169,18 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                         effects += Effect(EffectKind.HIT, x, y, h.x, h.y, 0xFFFFB347.toInt(), 0.4f)
                         heroes.filter { dist(it.x, it.y, h.x, h.y) < 1.6f }.forEach {
                             it.burn = max(it.burn, 3f); it.burnTick = 0f
-                            damageHero(it, 14f * p, DamageType.FEUER, null)
+                            damageHero(it, 14f * might, DamageType.FEUER, null)
                         }
                     }
                 }
                 DefenseKind.CURSE -> heroes.filter { dist(it.x, it.y, x, y) < 3.5f }.forEach {
                     it.healBlock = max(it.healBlock, 2f)
-                    damageHero(it, 1.5f * p * span, DamageType.DUNKEL, null)
+                    damageHero(it, 1.5f * might * span, DamageType.DUNKEL, null)
                 }
                 DefenseKind.DRAIN -> {
                     val h = nearest(4f)
                     if (h != null) {
-                        val amount = 5f * p * span
+                        val amount = 5f * might * span
                         effects += Effect(EffectKind.HIT, h.x, h.y, x, y, 0xFF8E2A22.toInt(), 0.25f)
                         damageHero(h, amount, DamageType.DUNKEL, null)
                         creatures.filter { it.fighting && !sheltered(it) && it.hp < it.maxHp && dist(it.x, it.y, x, y) < 2.5f }
@@ -3167,6 +3176,15 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
 
     internal fun tileOf(x: Float, y: Float) = idx(x.toInt().coerceIn(0, W - 1), y.toInt().coerceIn(0, H - 1))
 
+    /** Das nächste begehbare Feld für jemanden, der im Fels steckt. Sonst käme niemand an ihn heran und die Welle endete nie. */
+    internal fun outOfRock(x: Float, y: Float): Int? {
+        val cx = x.toInt(); val cy = y.toInt()
+        for (r in 1..8) (cy - r..cy + r).flatMap { ny -> (cx - r..cx + r).map { it to ny } }
+            .filter { (nx, ny) -> max(abs(nx - cx), abs(ny - cy)) == r && walkable(nx, ny) && floorOf(ny) == floorOf(cy) }
+            .minByOrNull { (nx, ny) -> dist(nx + 0.5f, ny + 0.5f, x, y) }?.let { (nx, ny) -> return idx(nx, ny) }
+        return null
+    }
+
     private fun stepHero(h: Hero, target: Int, speed: Float, dt: Float) =
         moveAlong(target, speed, dt, h.x, h.y) { x, y -> if (x != h.x) h.facing = if (x > h.x) 1f else -1f; h.x = x; h.y = y }
 
@@ -3227,12 +3245,14 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                 heroes.filter { dist(it.x, it.y, h.x, h.y) < 3f }.minByOrNull { it.hp / it.maxHp }
                     ?.let { it.hp = min(it.maxHp, it.hp + h.type.healPerSec * dt * heroHealFactor) }
             }
+            if (!walkable(tileOf(h.x, h.y))) outOfRock(h.x, h.y)?.let { h.x = it % W + 0.5f; h.y = it / W + 0.5f; h.wanderTarget = -1 }
             val tile = tileOf(h.x, h.y)
             if (tile != h.lastTile) { h.lastTile = tile; triggerTrap(h, tile) }
             if (h !in heroes) continue
             val speed = stats.speed * (h.gear?.speed ?: 1f) * (if (h.slow > 0) 0.5f else 1f) * (if (h.enraged) 1.3f else 1f) * (h.twist?.speed ?: h.chief?.speed ?: 1f) * trinketPace(h) * h.mind.haste
             if (h.confused > 0f) {
-                if (h.wanderTarget < 0 || !walkable(h.wanderTarget)) {
+                // Ein Ziel aus einer früheren Verwirrung läge weit weg, und der Weg dorthin führte quer durch den Fels.
+                if (h.wanderTarget < 0 || !walkable(h.wanderTarget) || abs(h.wanderTarget % W - tile % W) + abs(h.wanderTarget / W - tile / W) > 1) {
                     val opts = neighbors(tile % W, tile / W).map { idx(it.first, it.second) }.filter { walkable(it) }
                     h.wanderTarget = if (opts.isEmpty()) tile else opts[rng.nextInt(opts.size)]
                 }
@@ -3357,7 +3377,9 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         return false
     }
 
-    internal val trapMult: Float get() = (if (hasBoon(Boon.DORNEN)) 1.5f else 1f) * (1f + mods.trap)
+    internal val trapMult: Float get() = (if (hasBoon(Boon.DORNEN)) 1.5f else 1f) * (1f + mods.trap) * craftGrowth
+    /** Fallen, Türme und Geschütze lernen mit: Helden werden von Welle zu Welle zäher, fester Schaden wäre bald wirkungslos. */
+    val craftGrowth: Float get() = 1f + Balance.CRAFT_PER_WAVE * waveIndex
 
     private var towerTimer = 0f
     private fun updateTowers(dt: Float) {

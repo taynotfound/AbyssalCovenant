@@ -62,7 +62,7 @@ internal fun Game.updateEngines(dt: Float) {
         val x = i % W + 0.5f; val y = i / W + 0.5f
         return braziers.any { dist(it % W + 0.5f, it / W + 0.5f, x, y) <= Defenses.BRAZIER_REACH }
     }
-    val towerMult = 1f + mods.tower
+    val towerMult = (1f + mods.tower) * craftGrowth
     for (i in building.indices) {
         val b = building[i]
         if (b < 0) continue

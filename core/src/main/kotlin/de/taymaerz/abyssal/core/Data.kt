@@ -397,6 +397,15 @@ enum class BuildingType(
     val trampled: Boolean get() = engine == Engine.MOAT || this == BURGGRABEN
     /** Wird nicht als Bauwerk auf ein Feld gesetzt, sondern verändert das Feld (Brücke) oder legt sich darüber (Straße). */
     val overlay: Boolean get() = this == BRUECKE || this == STRASSE
+    /**
+     * Was die Basis verliert, wenn der Bau fällt. Mauern und Tore sind zum Einreißen da und kosten nichts:
+     * Vorher brachten acht zerschlagene Mauerstücke die ganze Basis zu Fall, und wer Mauern baute, verlor schneller.
+     */
+    val baseWorth: Float get() = when {
+        engine == Engine.WALL || engine == Engine.GATEHOUSE || engine == Engine.MOAT || defense == DefenseKind.GATE -> 0f
+        engine != null || defense != null -> Balance.BASE_DAMAGE_DEFENSE
+        else -> Balance.BASE_DAMAGE_BUILDING
+    }
     /** Offenes Feuer, das Pech entzündet: Feuerbecken (Wehr) und Feuerkorb (Burganlagen). */
     val lightsPitch: Boolean get() = engine == Engine.BRAZIER || defense == DefenseKind.BRAZIER
     /** Muss an tiefem Wasser stehen. */
@@ -1104,6 +1113,10 @@ object Balance {
     const val BASE_LIVES = 3
     const val BASE_DAMAGE_BUILDING = 14f
     const val BASE_DAMAGE_ROOM = 3f
+    /** So viel mehr Schaden machen Fallen, Türme und Geschütze je überstandener Welle. */
+    const val CRAFT_PER_WAVE = 0.06f
+    /** Türme, Geschütze und andere Wehrbauten stehen draußen, damit sie die Schläge abbekommen. */
+    const val BASE_DAMAGE_DEFENSE = 4f
     /** Aufbau pro Tag: Die Basis heilt langsam von selbst. */
     const val BASE_REPAIR_PER_DAY = 8f
     /** Basalt, den ein Wichtel für die Reparatur einer Falle oder eines Bauwerks verbraucht. */

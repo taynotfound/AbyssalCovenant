@@ -99,4 +99,38 @@ class HomewardTest {
         repeat(100) { g.food = 200f; g.update(0.1f, 0L) }; assertTrue(!g.patience.gone && g.holdPost(c, 0.1f)); repeat(80) { g.food = 200f; g.update(0.1f, 0L) }
         assertTrue(g.patience.gone && !g.holdPost(c, 0.1f)); g.heroes.clear(); g.update(0.1f, 0L); assertTrue(!g.patience.gone)
     }
+
+    /** Der Hauptheld sprang allein mitten in 16 Gegner, während seine ganze Truppe noch wartete. */
+    @Test
+    fun heraldDoesNotLeapAloneIntoACrowd() {
+        val g = game(); g.creatures.removeAll { !it.isHerald }; val c = g.champion!!
+        repeat(10) { g.heroes += Hero(HeroType.PALADIN, c.x + 5f + it % 3 * 0.3f, c.y) }
+        assertTrue(!g.leapIsSafe(c), "zehn Paladine")
+        repeat(8) { g.spawnCreature(rosterOf(Faction.ORKS)[it % 3]).also { o -> o.x = c.x + 4f; o.y = c.y } }
+        assertTrue(g.leapIsSafe(c), "mit seinen Leuten springt er")
+    }
+
+    /** Heilt die Priesterin weg, was ein Turm anrichtet, darf die Welle trotzdem nicht ewig dauern. */
+    @Test
+    fun healedDamageIsNoProgress() {
+        val g = game(); g.creatures.removeAll { !it.isHerald }; val p = Patience()
+        val h = Hero(HeroType.PALADIN, g.gateX + 0.5f, g.gateY + 0.5f); g.heroes += h; val full = h.hp
+        repeat(200) { h.hp = if (it % 2 == 0) full - 20f else full; p.tick(g, 0.1f) }
+        assertTrue(p.gone)
+        val q = Patience(); repeat(400) { g.blows += if (it % 10 == 0) 1 else 0; q.tick(g, 0.1f) }
+        assertTrue(!q.gone, "wer an der Mauer hämmert, steht nicht herum")
+    }
+
+    /** Ein zweimal verwirrter Held lief quer durch den Fels zu seinem alten Ziel und blieb darin stecken: Die Welle endete nie. */
+    @Test
+    fun confusedHeroesStayOutOfTheRock() {
+        val g = game(); g.creatures.removeAll { !it.isHerald }
+        val h = Hero(HeroType.PALADIN, g.gateX + 0.5f, g.gateY + 1.5f); g.heroes += h
+        val far = g.bfsPath(g.idx(g.gateX, g.gateY), g.idx(g.heartX, g.heartY - 2)).let { it[it.size / 2] }
+        h.confused = 9f; h.wanderTarget = far
+        repeat(60) { g.food = 200f; g.update(0.1f, 0L); assertTrue(g.walkable(h.x.toInt(), h.y.toInt()), "${h.x},${h.y}") }
+        val rock = g.tiles.indices.first { g.tiles[it] == Tile.ROCK && g.outOfRock(it % g.W + 0.5f, it / g.W + 0.5f) != null }
+        h.confused = 0f; h.x = rock % g.W + 0.5f; h.y = rock / g.W + 0.5f; g.update(0.1f, 0L)
+        assertTrue(g.walkable(h.x.toInt(), h.y.toInt()), "aus dem Fels befreit")
+    }
 }

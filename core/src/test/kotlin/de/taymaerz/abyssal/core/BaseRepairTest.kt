@@ -76,4 +76,22 @@ class BaseRepairTest {
         assertNull(g.placeBuilding(12, 3, BuildingType.MAHNMAL))
         assertEquals(Balance.BASE_INTEGRITY, g.baseIntegrity, 0.01f)
     }
+
+    /** Acht zerschlagene Mauerstücke brachten die Basis zu Fall: Wer Mauern baute, verlor schneller. */
+    @Test
+    fun wallsAreMeantToBreak() {
+        val g = game(5L); val i = g.idx(12, 5); g.tiles[i] = Tile.FLOOR; g.room[i] = -1
+        fun smash(b: BuildingType) { g.building[i] = b.ordinal; g.structureHp[i] = 1f; g.damageStructure(i, 999f, null) }
+        repeat(10) { smash(BuildingType.QUADERMAUER) }
+        assertEquals(Balance.BASE_INTEGRITY, g.baseIntegrity, 0.01f); assertEquals(Balance.BASE_LIVES, g.baseLives)
+        smash(BuildingType.SPEERSCHLEUDER)
+        assertEquals(Balance.BASE_INTEGRITY - Balance.BASE_DAMAGE_DEFENSE, g.baseIntegrity, 0.01f)
+    }
+
+    @Test
+    fun trapsGrowWithTheWaves() {
+        fun hurt(wave: Int): Float { val g = game(5L); g.waveIndex = wave; val i = g.idx(12, 5); g.trap[i] = TrapType.SPIESS.ordinal; g.trapUses[i] = 3
+            val h = Hero(HeroType.KNAPPE, i % g.W + 0.5f, i / g.W + 0.5f).also { it.maxHp = 9999f; it.hp = 9999f }; g.heroes += h; g.triggerTrap(h, i); return 9999f - h.hp }
+        assertEquals(1f + 10 * Balance.CRAFT_PER_WAVE, hurt(10) / hurt(0), 0.02f)
+    }
 }

@@ -163,7 +163,7 @@ internal fun Game.updateHeroSkills(dt: Float) {
         val want = when (s) {
             HeroSkill.SPALTHIEB -> close(2.2f) >= 2
             HeroSkill.KRIEGSRUF -> close(6f) >= 2
-            HeroSkill.STURMSPRUNG -> !h.fleeing && life > 0.6f && close(2f) == 0 && close(7f) >= 2
+            HeroSkill.STURMSPRUNG -> !h.fleeing && life > 0.6f && close(2f) == 0 && close(7f) >= 2 && leapIsSafe(c)
             HeroSkill.LEBENSQUELL -> life < 0.5f || hurt >= 3
             HeroSkill.KETTENBLITZ -> close(6.5f) >= 2
             HeroSkill.STEINHAUT -> life < 0.6f && close(3f) >= 1
@@ -174,6 +174,14 @@ internal fun Game.updateHeroSkills(dt: Float) {
         }
         if (want && useHeroSkill(s) == null) break
     }
+}
+
+/** Allein springt niemand in einen Pulk: Am Ziel müssen fast so viele eigene Leute stehen wie Feinde, oder es sind nur wenige. */
+internal fun Game.leapIsSafe(c: Creature): Boolean {
+    val t = enemyCluster(c, 7f, 1.8f) ?: return false
+    val foes = heroes.count { dist(it.x, it.y, t.x, t.y) <= 3.5f }
+    val friends = creatures.count { it !== c && it.fighting && dist(it.x, it.y, t.x, t.y) <= 3.5f }
+    return foes <= friends + 3
 }
 
 /** Selbstständig kämpfen oder deinen Befehlen folgen. */
