@@ -94,6 +94,9 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         Music.init()
         setupWindow()
         Profiles.load(prefs)
+        // Baut Android nur das Fenster neu auf, läuft die Verbindung noch, das Spiel dazu ist aber weg.
+        if (Pvp.inMatch) Pvp.forget()
+        if (Coop.active) Coop.leave()
         game = loadGame() ?: Game()
         startTemplate = templateOf(game)
         screens = Screens(this)
@@ -148,7 +151,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         setContentView(root)
         refreshPause()
         root.post { handleLink(intent) }
-        root.post { tellSaveTrouble() }
+        root.post { tellSaveTrouble(); offerMatch() }
         // Nach dem Start einmal still nach einem neueren Build fragen.
         root.postDelayed({ checkForUpdates(silent = true) }, 1500L)
         // Feedback, das beim letzten Mal kein Netz hatte
@@ -213,7 +216,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
 
     fun save() {
         // Als Mitwächter gehört der Stand dem Gastgeber, im PvP dem Match – der eigene Spielstand bleibt unberührt.
-        if (foreignGame) return
+        if (foreignGame) { keepMatch(); return }
         if (!inGame || game.gameOver || game.victory) return
         val json = SaveGame.save(game, System.currentTimeMillis())
         val e = prefs.edit().putString("save", json)
@@ -222,10 +225,46 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         e.apply()
     }
 
+    /** PvP: Stand und Zugang aufheben, damit das Spiel einen Neustart der App übersteht. */
+    private fun keepMatch(wait: Boolean = false) {
+        if (game.pvp == null || !game.versus) return
+        val s = Pvp.session()
+        if (s == null || game.gameOver || game.victory) { MatchFile.clear(filesDir); return }
+        MatchFile.write(filesDir, s, SaveGame.save(game, System.currentTimeMillis()), System.currentTimeMillis(), wait)
+    }
+
+    /** Nach dem Start: Liegt noch ein laufendes PvP-Spiel hier, zurück hinein? */
+    private fun offerMatch() {
+        if (Pvp.active || sheet != null || MatchFile.read(filesDir, System.currentTimeMillis()) == null) return
+        screens.resumeMatch()
+    }
+
+    fun keptMatch(): MatchFile.Kept? = if (Pvp.active) null else MatchFile.read(filesDir, System.currentTimeMillis())
+    fun dropMatch() {
+        val k = keptMatch() ?: return
+        Pvp.resume(k.session) { err, _ -> if (err == null) Pvp.leave() }
+        MatchFile.clear(filesDir)
+    }
+
+    /** Zurück ins PvP-Spiel, das beim letzten Mal unterbrochen wurde. */
+    fun resumeMatch(done: (String?) -> Unit) {
+        val k = keptMatch() ?: return done(tr("Dieses PvP-Spiel ist beendet.", "This PvP game has ended."))
+        val g = runCatching { SaveGame.load(k.save).first }.getOrNull()?.takeIf { it.versus } ?: run { MatchFile.clear(filesDir); return done(tr("Der Stand des PvP-Spiels ist nicht lesbar.", "The PvP game's save cannot be read.")) }
+        Pvp.resume(k.session) { err, gone ->
+            if (err != null) { if (gone) MatchFile.clear(filesDir); done(err); return@resume }
+            if (Coop.active) leaveCoop()
+            save()
+            enterPvp(g)
+            startTemplate = Game(g.layoutSeed, g.pvp!!.players, g.pvp!!.seat, g.villages.size)
+            toast(tr("Willkommen zurück im PvP-Spiel.", "Welcome back to the PvP game."))
+            done(null)
+        }
+    }
+
     override fun onPause() {
         super.onPause()
         TurnAlerts.foreground = false
-        save()
+        if (foreignGame) keepMatch(wait = true) else save()
         pausedAt = System.currentTimeMillis()
         appPaused = true
         Music.pause()
@@ -720,6 +759,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
             fresh.joinToString("") { tr("\nMeilenstein: ${it.label}", "\nMilestone: ${it.label}") }
         titleView.scene = TitleView.Scene.End(game.victory, card.title, card.text + stats + gain)
         Music.jingle(if (game.victory) Music.Jingle.VICTORY else Music.Jingle.DEFEAT)
+        if (foreignGame && game.versus) MatchFile.clear(filesDir)
         // Endet ein PvP-Spiel, bleibt der eigene Bund davon unberührt.
         if (!foreignGame) prefs.edit().remove("save").remove("saveDay").apply()
         refreshPause()
@@ -838,6 +878,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     /** Der Gastgeber oder der Server hat die Partie beendet: zurück zum eigenen Bund wie beim Verlassen. */
     private fun sessionEnded() {
         if (!foreignGame) return
+        if (game.versus) MatchFile.clear(filesDir)
         sheet?.close()
         restoreOwnGame()
     }
@@ -883,6 +924,16 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         syncDesigns()
         g.bringLabCreatures()
         startTemplate = Game(seed, players, seat, start.ai)
+        enterPvp(g)
+        toast(tr("PvP beginnt! Violett sind die Neutren der NPCs, die Pfeile am Rand führen hin.", "PvP begins! Purple marks the NPCs' Neutrums, the arrows at the edge lead there."))
+        if (faction == null) screens.factionChoice()
+    }
+
+    /** Die Oberfläche auf ein PvP-Spiel umstellen, ob neu oder wieder aufgenommen. */
+    private fun enterPvp(g: Game) {
+        foreignGame = true
+        game = g
+        syncEvents(g)
         advisorQueue.clear()
         lastObjective = -1
         endShown = false
@@ -892,14 +943,13 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         gameView.focus(game.heartX + 0.5f, game.heartY - 3f)
         sheet?.close()
         refreshPause()
-        toast(tr("PvP beginnt! Violett sind die Neutren der NPCs, die Pfeile am Rand führen hin.", "PvP begins! Purple marks the NPCs' Neutrums, the arrows at the edge lead there."))
-        if (faction == null) screens.factionChoice()
     }
 
     /** PvP verlassen: der eigene normale Spielstand kommt zurück. */
     fun leavePvp() {
         val wasMatch = Pvp.inMatch
         Pvp.leave()
+        if (wasMatch) MatchFile.clear(filesDir)
         if (wasMatch) restoreOwnGame()
     }
 

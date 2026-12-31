@@ -2427,6 +2427,7 @@ class Screens(private val a: MainActivity) {
                     s.add(Ui.button(a, tr("Partie verlassen und zum eigenen Bund", "Leave the match and return to your Covenant")) { a.leavePvp(); a.sheet?.close() }, 6f)
                 }
                 Pvp.Phase.NONE -> {
+                    if (a.keptMatch() != null) s.add(Ui.button(a, tr("Zurück ins laufende Spiel", "Back to the running game")) { resumeMatch() }, 6f)
                     s.section(tr("Dein Name", "Your name"))
                     s.add(field(name, tr("Name (zählt für die Rangliste)", "Name (counts for the leaderboard)"), 20, false) { name = it })
                     s.section(tr("Spiellänge", "Game length"))
@@ -3483,6 +3484,17 @@ class Screens(private val a: MainActivity) {
             s.header(Icon.SKULL, title, null)
             s.para(text, Pal.TEXT, 15f)
             s.add(buttons(Ui.button(a, tr("Verstanden", "Got it")) { a.sheet?.close() }), 12f)
+        }
+    }
+
+    /** Unterbrochenes PvP-Spiel: weiterspielen oder aufgeben. */
+    fun resumeMatch() {
+        open(null) { s ->
+            s.header(Icon.SWORD, tr("Dein PvP-Spiel läuft noch", "Your PvP Game Is Still On"), null)
+            s.para(tr("Die App wurde mittendrin beendet. Dein Dorf ist so aufgehoben, wie du es verlassen hast; eine laufende Welle beginnt noch einmal von vorn.", "The app was closed halfway through. Your village is kept as you left it; a wave in progress starts over."), Pal.TEXT, 15f)
+            s.add(Ui.button(a, tr("Weiterspielen", "Resume")) { a.resumeMatch { err -> if (err != null) { a.toast(err); Sfx.play(Sfx.S.DENY); if (a.keptMatch() == null) a.sheet?.close() } } }, 10f)
+            s.add(Ui.button(a, tr("Aufgeben", "Forfeit"), primary = false) { a.sheet?.close(); a.dropMatch() }, 6f)
+            s.para(tr("Du kannst auch später über „Mehrspieler“ zurück, der Server wartet knapp zwei Stunden.", "You can also return later via “Multiplayer”; the server waits just under two hours."), Pal.DIM, 13f)
         }
     }
 

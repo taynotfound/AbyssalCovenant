@@ -694,6 +694,11 @@ jeder mit eigener Fähigkeit und einem Ausbruch unter halbem Leben. Die letzte W
 `core/Live.kt`: Der gewöhnliche Spielstand kennt keine laufende Welle. Der Gastgeber schickt sie deshalb zusätzlich mit (`saveLive`), Mitwächter laden ein
 Abbild (`Game.mirror`), das zwischen zwei Ständen weiterrechnet, aber weder Wellen startet noch Sieg oder Niederlage feststellt. `carryOver` übernimmt Figuren vom vorigen Stand.
 
+## PvP nach einem Neustart fortsetzen
+
+`core/MatchSave.kt` ergänzt den Spielstand um alles, was ein PvP-Spiel braucht (Kulte, KI-Dörfer, fremde Gebiete, Taten); `app/MatchFile.kt` hebt ihn samt
+Zugang in `pvp-match.gz` auf (alle 30 s und beim Verlassen der App). Beim nächsten Start bietet die App den Wiedereinstieg an, solange der Server das Spiel hält (zwei Stunden).
+
 ## Trophäenkammer
 
 `core/Trophies.kt`: Jede abgewehrte Boss- oder besondere Welle hinterlässt eins von 16 Andenken, gezählt je Partie (`MatchStats.trophies`) und je

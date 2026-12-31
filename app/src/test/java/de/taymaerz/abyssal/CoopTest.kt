@@ -163,4 +163,31 @@ class CoopTest {
         assertEquals(Coop.Role.NONE, Coop.role)
         assertTrue(notes.any { "beendet" in it || "ended" in it })
     }
+
+    /** Android beendet die App mitten im PvP: Nach dem Neustart geht es im selben Spiel weiter. */
+    @Test
+    fun pvpSurvivesAnAppRestart() {
+        Pvp.synchronous = true
+        fun <T> field(a: MainActivity, n: String): T { @Suppress("UNCHECKED_CAST") return MainActivity::class.java.getDeclaredField(n).also { it.isAccessible = true }.get(a) as T }
+        try {
+            var a = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup().get()
+            Pvp.create(url, "Tay") {}; val code = Pvp.code
+            val mia = Online.request(url, "POST", "/pvp/$code/join", JSONObject().put("name", "Mia")); assertEquals(1, mia.getInt("seat"))
+            Pvp.start {}
+            val begin = MainActivity::class.java.getDeclaredMethod("beginPvp", Pvp.Start::class.java).also { it.isAccessible = true }
+            Pvp.tick(9f, { a.game }, { begin.invoke(a, it) }, {}); assertTrue(Pvp.inMatch && a.game.versus)
+            if (!a.game.factionChosen) a.game.chooseFaction(Faction.BUND)
+            a.game.gold = 432f; val seed = a.game.layoutSeed
+            MainActivity::class.java.getDeclaredMethod("onPause").also { it.isAccessible = true }.invoke(a)
+            // Neustart: Die Verbindung im Speicher ist weg, nur die Datei bleibt
+            Pvp.forget(); a = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup().get()
+            assertFalse(a.game.versus); assertNotNull(a.keptMatch()); assertNotNull("Angebot offen", a.sheet)
+            var err: String? = "offen"; a.resumeMatch { err = it }
+            assertEquals(null, err); assertTrue(Pvp.inMatch && a.game.versus && field<Boolean>(a, "foreignGame"))
+            assertEquals(432f, a.game.gold, 0.01f); assertEquals(seed, a.game.layoutSeed); assertEquals(0, Pvp.seat)
+            Pvp.tick(9f, { a.game }, {}, {}); assertEquals(null, Pvp.problem); assertEquals(2, Pvp.players.size)
+            // Verlassen räumt auf, danach gibt es nichts mehr aufzunehmen
+            a.leavePvp(); assertEquals(null, a.keptMatch()); assertFalse(a.game.versus)
+        } finally { Pvp.leave(); Pvp.synchronous = false }
+    }
 }

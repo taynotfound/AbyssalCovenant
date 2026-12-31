@@ -28,7 +28,7 @@ object SaveGame {
                 o.put("soloNpcs", l.soloNpcs); o.put("npcs", JSONArray(g.npcs.map { it.toJson() }))
                 o.put("npcDug", g.npcDug.joinToString("") { if (it) "1" else "0" })
                 o.put("rivalRoom", JSONArray(g.rivalRoom.toList())); o.put("rivalBuilding", JSONArray(g.rivalBuilding.toList()))
-            } else { o.put("pvpPlayers", l.players); o.put("pvpSeat", l.seat) }
+            } else { o.put("pvpPlayers", l.players); o.put("pvpSeat", l.seat); o.put("match", matchJson(g)) }
         }
 
         if (g.floors > 1) o.put("floors", g.floorsJson())
@@ -172,7 +172,10 @@ object SaveGame {
         // Lage und Volk der Neutren hängen am Startwert: Die Karte entsteht noch einmal genauso, dann kommt der Stand darüber.
         val floors = o.optJSONObject("floors")?.optInt("n", 1)?.coerceIn(1, Floors.MAX) ?: 1
         val g = if (soloNpcs > 0) Game(o.optLong("layoutSeed", 0L), soloNpcs = soloNpcs, floors = floors).also { it.rng = kotlin.random.Random(System.nanoTime()) }
-        else o.optInt("pvpPlayers", 0).coerceIn(0, PvpLayout.MAX_PLAYERS).let { n -> Game(pvpPlayers = n, pvpSeat = o.optInt("pvpSeat", 0).coerceIn(0, maxOf(0, n - 1)), floors = floors) }
+        else o.optInt("pvpPlayers", 0).coerceIn(0, PvpLayout.MAX_PLAYERS).let { n -> val m = o.optJSONObject("match")
+            // Die gemeinsame Karte samt Kulten und KI-Dörfern hängt am Startwert.
+            if (n > 0 && m != null) Game(o.optLong("layoutSeed", 0L), n, o.optInt("pvpSeat", 0).coerceIn(0, n - 1), m.optInt("ai").coerceIn(0, n - 1), floors = floors).also { it.rng = kotlin.random.Random(System.nanoTime()) }
+            else Game(pvpPlayers = n, pvpSeat = o.optInt("pvpSeat", 0).coerceIn(0, maxOf(0, n - 1)), floors = floors) }
         // Ältere Spielstände haben die Karte 24 × 24 (ohne „w“/„h“): sie kommen als unterer Teil auf die
         // größere Karte, Herzstein auf Herzstein, ein gerader Gang führt vom neuen Tor hinunter.
         val ow = o.optInt("w", 24); val oh = o.optInt("h", 24)
@@ -224,6 +227,7 @@ object SaveGame {
             kinds("rivalRoom", g.rivalRoom, RoomType.entries.size); kinds("rivalBuilding", g.rivalBuilding, BuildingType.entries.size)
             o.optJSONArray("npcs")?.let { a -> for (k in 0 until minOf(a.length(), g.npcs.size)) a.optJSONObject(k)?.let { g.npcs[k].readJson(g, it) } }
         }
+        if (g.versus && !legacy) o.optJSONObject("match")?.let { readMatch(g, it) }
         val dm = o.getString("digMark"); for (oi in dm.indices) { val i = target(oi); if (i >= 0) g.digMark[i] = dm[oi] == '1' }
         fun marks(key: String, into: BooleanArray) { val s = o.optString(key, ""); if (s.length == ow * oh) for (oi in s.indices) { val i = target(oi); if (i >= 0) into[i] = s[oi] == '1' } }
         marks("nicheMark", g.nicheMark); marks("fillMark", g.fillMark)

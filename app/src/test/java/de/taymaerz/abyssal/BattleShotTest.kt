@@ -145,4 +145,19 @@ class BattleShotTest {
             File("build/coop-gast.png").outputStream().use { m.compress(Bitmap.CompressFormat.PNG, 100, it) }
         } finally { ProxySelector.setDefault(old) }
     }
+
+    @Test
+    fun interruptedMatchIsOffered() {
+        val old = ProxySelector.getDefault(); ProxySelector.setDefault(NoNet)
+        try {
+            val dir = org.robolectric.RuntimeEnvironment.getApplication().filesDir
+            val g = Game(42, 4, 0, 2).also { it.chooseFaction(Faction.ORKS) }
+            val t0 = System.nanoTime(); val save = de.taymaerz.abyssal.core.SaveGame.save(g, 0L); println("MATCH ${save.length} Zeichen, ${(System.nanoTime() - t0) / 1000000} ms")
+            MatchFile.write(dir, org.json.JSONObject().put("server", "http://127.0.0.1:9").put("code", "ABCD").put("token", "x"), save, System.currentTimeMillis(), true)
+            val a = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup().get()
+            ShadowLooper.idleMainLooper(600, TimeUnit.MILLISECONDS); assertTrue(a.sheet != null)
+            val r = a.window.decorView; val m = Bitmap.createBitmap(r.width, r.height, Bitmap.Config.ARGB_8888); r.draw(Canvas(m)); r.draw(Canvas(m)); File("build/match-angebot.png").outputStream().use { m.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            MatchFile.write(dir, org.json.JSONObject(), "x", System.currentTimeMillis() - MatchFile.KEEP_MS - 1000L, true); assertTrue(a.keptMatch() == null)
+        } finally { ProxySelector.setDefault(old) }
+    }
 }

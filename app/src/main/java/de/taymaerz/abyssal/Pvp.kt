@@ -196,6 +196,29 @@ object Pvp {
         reset()
     }
 
+    /** Zugang zum laufenden Spiel, damit die App nach einem Neustart zurückfindet (nur auf dem Gerät gespeichert). */
+    fun session(): JSONObject? = if (phase != Phase.MATCH) null else
+        JSONObject().put("server", server).put("token", token).put("code", code).put("seat", seat).put("ai", ai).put("length", length).put("reported", reported)
+
+    /** Vergisst das Spiel, ohne es für die anderen zu verlassen. */
+    fun forget() = reset()
+
+    /** Zurück in ein laufendes Spiel. [done] bekommt null oder den Grund, warum es nicht geht; [gone] heißt endgültig vorbei. */
+    fun resume(o: JSONObject, done: (error: String?, gone: Boolean) -> Unit) = bg {
+        val s = o.optString("server"); val c = o.optString("code"); val t = o.optString("token")
+        val r = runCatching { Online.request(s, "GET", "/pvp/$c", null, t).let { if (it.has("you")) it else Online.request(s, "GET", "/pvp/$c?token=$t", null) } }
+        ui {
+            r.onSuccess { v ->
+                val me = v.optInt("you", -1)
+                val left = v.optJSONArray("players")?.let { a -> (0 until a.length()).any { a.getJSONObject(it).let { p -> p.optInt("seat") == me && p.optBoolean("left") } } } == true
+                if (me < 0 || left || v.optBoolean("closed") || !v.optBoolean("started")) { done(tr("Dieses PvP-Spiel ist beendet.", "This PvP game has ended."), true); return@ui }
+                reset(); server = s; token = t; code = c; seat = me; ai = v.optInt("ai"); length = v.optString("length", "normal")
+                reported = o.optBoolean("reported"); players = readPlayers(v); phase = Phase.MATCH; timer = SYNC_EVERY
+                done(null, false)
+            }.onFailure { done(why(it), it is Online.Failure && it.status == 404) }
+        }
+    }
+
     private fun reset() {
         phase = Phase.NONE; code = ""; token = ""; seat = 0; players = emptyList(); problem = null
         since = 0L; failures = 0; busy = false; timer = 0f
