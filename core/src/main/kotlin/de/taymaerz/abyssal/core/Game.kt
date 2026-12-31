@@ -766,6 +766,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         c.y = heartY - 1.5f
         creatures += c
         applyUnitUpgrades()
+        applyBoonStats()
         c.hp = c.maxHp
         hatchEvents++
         return c
@@ -2995,6 +2996,9 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         effects += Effect(EffectKind.TEXT, h.x + rng.nextFloat() * 0.4f - 0.2f, h.y - 0.4f, 0f, 0f, color, 0.7f, 0f, dmg.toInt().coerceAtLeast(1).toString())
         if (source != null && heroes.contains(h)) gainXp(source, dmg)
         if (source != null && h.hp > 0f) sideEffect(h, dmg, type)
+        val reaction = reactionOf(h, type)
+        if (type == DamageType.FROST) h.chill = Reaction.CHILL
+        if (reaction != null && h in heroes) react(h, reaction, dmg)
         if (h.hp <= 0f && heroes.contains(h) && escapes(h, type)) return
         if (h.hp <= 0f && heroes.contains(h)) {
             lichtwacht.recordDeath(tileOf(h.x, h.y))
@@ -3185,6 +3189,9 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             if (h.slow > 0) h.slow -= dt
             if (h.healBlock > 0) h.healBlock -= dt
             if (h.hexed > 0) h.hexed -= dt
+            if (h.chill > 0) h.chill -= dt
+            if (h.wet > 0) h.wet -= dt
+            if (h.react > 0) h.react -= dt
             if (h.burn > 0f) {
                 h.burn -= dt
                 h.burnTick -= dt

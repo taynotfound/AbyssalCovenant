@@ -197,4 +197,17 @@ class BattleShotTest {
         listOf(true to 0.35f, true to 0.9f, false to 0.45f, false to 0.85f).forEachIndexed { n, (far, k) -> c.drawBitmap(frame(far, k, true), null, android.graphics.RectF(n % 2 * 896f, n / 2 * 896f, n % 2 * 896f + 896f, n / 2 * 896f + 896f), android.graphics.Paint().apply { isFilterBitmap = false }) }
         File("build/geschosse.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
+
+    /** Man sieht jedem Helden an, was ihm anhaftet. */
+    @Test
+    fun ailmentsShow() {
+        val states = listOf<(Hero) -> Unit>({}, { it.burn = 3f }, { it.poison = 3f }, { it.chill = 3f }, { it.wet = 3f }, { it.slow = 3f }, { it.healBlock = 3f })
+        val out = Bitmap.createBitmap(1400, 600, Bitmap.Config.ARGB_8888); val c = Canvas(out); c.drawColor(0xFF4A4038.toInt()); val seen = HashSet<List<Int>>()
+        states.forEachIndexed { i, set -> for ((row, type) in listOf(HeroType.KNAPPE, HeroType.PALADIN, HeroType.PRIESTERIN).withIndex()) {
+            val h = Hero(type, 1f, 1f).also(set); val b = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888); val k = Canvas(b); k.scale(16f, 16f); Renderer().drawHero(k, h, 0.1f)
+            c.drawBitmap(b, null, android.graphics.RectF(i * 200f, row * 200f, i * 200f + 200f, row * 200f + 200f), android.graphics.Paint().apply { isFilterBitmap = false })
+            if (row == 0) { val px = IntArray(1024); b.getPixels(px, 0, 32, 0, 0, 32, 32); seen += px.toList() }
+        } }
+        File("build/leiden.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }; assertTrue("${seen.size}", seen.size == states.size)
+    }
 }

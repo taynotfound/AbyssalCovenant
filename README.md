@@ -694,6 +694,11 @@ jeder mit eigener Fähigkeit und einem Ausbruch unter halbem Leben. Die letzte W
 `core/Live.kt`: Der gewöhnliche Spielstand kennt keine laufende Welle. Der Gastgeber schickt sie deshalb zusätzlich mit (`saveLive`), Mitwächter laden ein
 Abbild (`Game.mirror`), das zwischen zwei Ständen weiterrechnet, aber weder Wellen startet noch Sieg oder Niederlage feststellt. `carryOver` übernimmt Figuren vom vorigen Stand.
 
+## Kettenreaktionen
+
+`core/Reactions.kt`: Gift + Feuer verpufft, Frost + Wucht zersplittert, Feuer + Nässe oder Eis dampft, Nässe + Blitz schließt kurz, Betrunkene brennen.
+Ausgelöst wird in `Game.damageHero`, also von jeder Schadensquelle. Der Zustand jedes Helden ist an der Figur zu sehen (`Renderer.drawAilments`).
+
 ## Geschosse und Einschläge
 
 `app/Missiles.kt` zeichnet zu jeder Schadensart ein eigenes Geschoss und einen eigenen Einschlag. Treffer tragen dafür ihre Schadensart (`Effect.type`);

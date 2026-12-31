@@ -72,7 +72,8 @@ enum class Stat(private val raw: String, val best: Boolean = false) {
     BEKEHRT("Helden bekehrt|Heroes converted"), SPIONE("Spione ausgesandt|Spies sent"),
     SERIE("Beste Siegesserie|Best streak", true), TAGE("Tage|Days"), MINUTEN("Spielzeit (Minuten)|Play time (minutes)"), RAETSEL("Rätsel gelöst|Riddles solved"),
     KOMBO("Längste Kombo|Longest combo", true),
-    GROLL("Rechnungen beglichen|Grudges settled");
+    GROLL("Rechnungen beglichen|Grudges settled"),
+    REAKTIONEN("Kettenreaktionen|Chain reactions");
     val label: String get() = bi(raw)
 }
 
@@ -84,8 +85,9 @@ class MatchStats {
     var recorded = false
     internal var lossEvents = 0
     internal var spellEvents = 0
+    internal var reactionEvents = 0
     private val seen = HashMap<Stat, Int>()
-    private val COUNTED = listOf(Stat.GEBAEUDE, Stat.RAEUME, Stat.FALLEN, Stat.AUSGEBRUETET, Stat.FUSIONEN, Stat.BEKEHRT, Stat.SPIONE, Stat.VERLUSTE, Stat.ZAUBER)
+    private val COUNTED = listOf(Stat.GEBAEUDE, Stat.RAEUME, Stat.FALLEN, Stat.AUSGEBRUETET, Stat.FUSIONEN, Stat.BEKEHRT, Stat.SPIONE, Stat.VERLUSTE, Stat.ZAUBER, Stat.REAKTIONEN)
     private var lastGold = -1f
     private var goldRest = 0f
 
@@ -95,7 +97,7 @@ class MatchStats {
         fun step(s: Stat, now: Int) { val old = seen.put(s, now) ?: 0; if (now > old) values[s.ordinal] += now - old }
         step(Stat.GEBAEUDE, g.buildEvents); step(Stat.RAEUME, g.roomEvents); step(Stat.FALLEN, g.trapEvents)
         step(Stat.AUSGEBRUETET, g.hatchEvents); step(Stat.FUSIONEN, g.fuseEvents); step(Stat.BEKEHRT, g.convertEvents)
-        step(Stat.SPIONE, g.spiesSent); step(Stat.VERLUSTE, lossEvents); step(Stat.ZAUBER, spellEvents)
+        step(Stat.SPIONE, g.spiesSent); step(Stat.VERLUSTE, lossEvents); step(Stat.ZAUBER, spellEvents); step(Stat.REAKTIONEN, reactionEvents)
         if (lastGold >= 0f && g.gold > lastGold) { goldRest += g.gold - lastGold; val n = goldRest.toInt(); goldRest -= n; values[Stat.GOLD.ordinal] += n }
         lastGold = g.gold
         values[Stat.WELLEN.ordinal] = g.waveIndex; values[Stat.HELDEN.ordinal] = g.heroesSlain
@@ -157,7 +159,8 @@ enum class Milestone(private val labelRaw: String, private val infoRaw: String, 
     STEINFLUESTERER("Steinflüsterer|Stone Whisperer", "Löse 100 Rätsel des Rätselsteins.|Solve 100 of the riddle stone's riddles.", 100, { it.total(Stat.RAETSEL) }),
     KOPFJAEGER("Kopfjäger|Headhunter", "Stelle die Köpfe aller Anführer der Lichtwacht aus.|Put the heads of all Lightwatch leaders on display.", 6, { p -> p.trophies.keys.count { it.head } }),
     KURATOR("Kurator des Grauens|Curator of Horrors", "Fülle die Trophäenkammer.|Fill the trophy room.", 16, { it.trophies.size }),
-    INKASSO("Inkassobüro|Debt Collectors", "Begleiche 25 Rechnungen mit nachtragenden Helden.|Settle 25 debts with grudge-bearing heroes.", 25, { it.total(Stat.GROLL) });
+    INKASSO("Inkassobüro|Debt Collectors", "Begleiche 25 Rechnungen mit nachtragenden Helden.|Settle 25 debts with grudge-bearing heroes.", 25, { it.total(Stat.GROLL) }),
+    CHEMIE("Chemieunterricht|Chemistry Class", "Löse 100 Kettenreaktionen aus. Ohne Schutzbrille.|Trigger 100 chain reactions. Without goggles.", 100, { it.total(Stat.REAKTIONEN) });
 
     val label: String get() = bi(labelRaw)
     val info: String get() = bi(infoRaw)

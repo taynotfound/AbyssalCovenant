@@ -2900,7 +2900,7 @@ class Renderer {
         val lunge = if (attacking) h.facing * 2 * P else 0f
         var flip = h.facing < 0
         // Helden-Blödsinn im Stand: Haare richten, posieren, stolpern
-        val calm = !moving && !attacking && h.stun <= 0f && h.blind <= 0f && h.confused <= 0f && !h.boss
+        val calm = !moving && !attacking && h.stun <= 0f && h.blind <= 0f && h.confused <= 0f && h.burn <= 0f && h.poison <= 0f && !h.boss
         val hid = System.identityHashCode(h)
         if (farts.isNotEmpty()) farts.removeAll { time - it[2] > 0.25f || it[2] > time }
         val stink = farts.firstOrNull { abs(it[0] - h.x) + abs(it[1] - h.y) < 1.6f }
@@ -3001,6 +3001,7 @@ class Renderer {
                 }
             }
         }
+        drawAilments(c, h, oy + Sprites.top(base) * P, time + (hid and 63) * 0.13f)
         h.twist?.let { drawTwist(c, it, ox, oy, Sprites.top(base), flip, time + hid * 0.37f, moving = h.attackAnim <= 0f) }
         h.grudge?.let { gr ->
             // Schräger Verband um den Kopf mit einem Fleck in der Farbe seiner Wunde, darüber je Groll-Stufe ein Zornzeichen
@@ -3014,6 +3015,28 @@ class Renderer {
     }
 
     /** Gefallener Held: Aufblitzen, umkippen, liegen, zu Staub zerfallen. */
+    /** Was einem Helden anhaftet: Flammen, Giftblasen, Eis, Tropfen, Pech und gesperrte Heilung. */
+    private fun drawAilments(c: Canvas, h: Hero, top: Float, time: Float) {
+        val feet = h.y + 0.36f; val tall = feet - top
+        if (h.burn > 0f) for (n in 0 until 11) {
+            val u = (time * 1.5f + n * 0.37f) % 1f; val x = h.x + ((n * 5) % 11 - 5.5f) * 1.2f * P * (1f - u * 0.4f) + sin(time * 9f + n * 2f) * P
+            pixel(c, x, feet - 2 * P - u * tall * 0.9f, if (u < 0.3f) Sprites.PALETTE['y']!! else if (u < 0.65f) Sprites.PALETTE['O']!! else col(0xFFB03818), if (u < 0.65f) 2 else 1)
+        }
+        if (h.poison > 0f) for (n in 0 until 3) {
+            val u = (time * 0.7f + n * 0.33f) % 1f; val x = h.x + ((n * 5) % 7 - 3) * 1.4f * P + sin(time * 4f + n) * P; val y = top + 4 * P - u * 8 * P
+            if (u < 0.85f) { pixel(c, x, y, col(0xFF80E040), if (u > 0.4f) 2 else 1); if (u > 0.4f) pixel(c, x, y, col(0xFFD8FFB0)) } else { pixel(c, x - P, y, col(0xFF3E8A28)); pixel(c, x + 2 * P, y - P, col(0xFF3E8A28)) }
+        }
+        if (h.chill > 0f) for (n in 0 until 4) {
+            // Eiszapfen wachsen um die Füße
+            val x = h.x + (n * 3.2f - 5f) * P; val tallIce = 2 + (n * 7) % 3
+            for (k in 0 until tallIce) pixel(c, x, feet - k * P, if (k == tallIce - 1) Color.WHITE else col(0xFF90D8FF)); pixel(c, x + P, feet, col(0xFF58B0E8))
+        } else if (h.slow > 0f && h.burn <= 0f) {
+            for (n in 0 until 4) pixel(c, h.x + (n * 3 - 5) * P, feet + (n and 1) * P, col(0xFF241A2A), 2)
+        }
+        if (h.wet > 0f) for (n in 0 until 3) { val u = (time * 1.1f + n * 0.4f) % 1f; pixel(c, h.x + (n * 4 - 4) * P, top + 3 * P + u * tall * 0.8f, if (n == 1) col(0xFFC8F0FF) else col(0xFF60C0E0)) }
+        if (h.healBlock > 0f) { val x = h.x + 6 * P; val y = top - (if (sin(time * 3f) > 0f) P else 0f); val v = col(0xFFB060FF); pixel(c, x - P, y, v); pixel(c, x + P, y, v); pixel(c, x - P, y + P, v); pixel(c, x + P, y + P, v); pixel(c, x, y + 2 * P, v) }
+    }
+
     private fun drawCorpse(c: Canvas, cp: Corpse) {
         val rot = if (cp.flip) "#rotR" else "#rotL"
         when {

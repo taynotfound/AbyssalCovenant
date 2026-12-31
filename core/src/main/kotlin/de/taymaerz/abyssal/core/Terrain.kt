@@ -180,7 +180,7 @@ internal fun Game.updateNiches(span: Float) {
         // Der Burggraben bremst wie bisher weit um sich; im Graben selbst wird gewatet, gestochen und geschaufelt.
         Tile.FLOOR -> if (building[i] == BuildingType.BURGGRABEN.ordinal) {
             val waders = heroes.filter { tileOf(it.x, it.y) == i }
-            for (h in waders) h.cooldown = max(h.cooldown, 0.35f)
+            for (h in waders) { h.cooldown = max(h.cooldown, 0.35f); h.wet = Reaction.WET }
             moatActs(i, span, mult, waders)
         }
         Tile.NISCHE -> if (wallParts[i] > 0) wallPartActs(i, span, mult, braziers(i % W + 0.5f, i / W + 0.5f, Defenses.BRAZIER_REACH))
@@ -191,6 +191,7 @@ internal fun Game.updateNiches(span: Float) {
             val h = heroes.filter { it.hp > 0f && dist(it.x, it.y, x, y) <= Terrain.WATER_REACH }.minByOrNull { dist(it.x, it.y, x, y) } ?: continue
             wallCd[i] = Terrain.WATER_COOLDOWN
             effects += Effect(EffectKind.HIT, x, y, h.x, h.y, 0xFF60C0E0.toInt(), 0.3f, missile = Missile.WASSER)
+            h.wet = Reaction.WET
             triggerTrap(h, i)
         }
         else -> {}

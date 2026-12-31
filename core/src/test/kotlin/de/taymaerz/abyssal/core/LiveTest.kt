@@ -124,4 +124,15 @@ class LiveTest {
             assertTrue(l.creatures.none { it.state == CreatureState.EXPEDITION }, "$bad")
         }
     }
+
+    /** Verbündete behalten Segen, Bollwerk und Erfahrung, beim Laden wie beim Schlüpfen anderer. */
+    @Test
+    fun alliesKeepTheirStrength() {
+        val g = Game(5); g.chooseFaction(Faction.ORKS); val plain = g.spawnCreature(Body.entries.first { it.faction == Faction.ORKS && it.tier == 1 }).maxHp
+        g.boons += Boon.ZAEHE; g.heroes += Hero(HeroType.KNAPPE, g.heartX + 3f, g.heartY - 3f); g.waveActive = true
+        val a = g.spawnCreature(Body.entries.first { it.faction == Faction.ORKS && it.tier == 1 }); a.allied = true; a.bulwark = 1.4f; a.xp = 45f; a.hp = a.maxHp
+        val full = a.maxHp; assertTrue(full > plain * 1.6f, "$full $plain")
+        g.spawnCreature(a.body); assertEquals(full, a.maxHp, 0.01f); assertEquals(full, a.hp, 0.01f)
+        val b = SaveGame.load(SaveGame.save(g, 0L)).first.creatures.single { it.allied }; assertEquals(full, b.maxHp, 0.05f); assertEquals(full, b.hp, 0.05f); assertEquals(45f, b.xp)
+    }
 }

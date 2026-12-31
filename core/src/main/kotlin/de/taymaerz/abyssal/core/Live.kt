@@ -32,12 +32,13 @@ private fun liveJson(g: Game) = JSONObject().apply {
         if (h.npc) put("npc", true); if (h.echo) put("echo", true); if (h.enraged) put("mad", true)
         if (h.stair != -1) put("stair", h.stair); if (h.band != -1) put("band", h.band)
         if (h.stun > 0f) put("stun", r(h.stun)); if (h.blind > 0f) put("blind", r(h.blind)); if (h.hexed > 0f) put("hex", r(h.hexed)); if (h.slow > 0f) put("slow", r(h.slow))
+        if (h.burn > 0f) put("burn", r(h.burn)); if (h.poison > 0f) put("poison", r(h.poison)); if (h.chill > 0f) put("chill", r(h.chill)); if (h.wet > 0f) put("wet", r(h.wet))
         h.look?.let { put("look", it.name) }; h.chief?.let { put("chief", it.name) }; h.twist?.let { put("twist", it.name) }; h.grudge?.let { put("grudge", it.first) }
         h.gear?.let { put("gear", it.name); put("style", h.siegeStyle.name) }; h.trinket?.let { put("trinket", it.name) }
         h.mind.say?.takeIf { h.mind.sayLeft >= 0.01f }?.let { put("say", it.take(120)); put("sayLeft", r(h.mind.sayLeft)) }
     } }))
     put("units", JSONObject().apply { for (c in g.creatures) if (!c.allied && c.state == CreatureState.AKTIV && c.hp < c.maxHp) put(c.id.toString(), r(c.hp)) })
-    put("allies", JSONArray(g.creatures.filter { it.allied }.take(20).map { JSONObject().put("id", it.id).put("called", it.called).put("b", it.body.name).put("x", r(it.x)).put("y", r(it.y)).put("hp", r(it.hp)) }))
+    put("allies", JSONArray(g.creatures.filter { it.allied }.take(20).map { JSONObject().put("id", it.id).put("called", it.called).put("b", it.body.name).put("x", r(it.x)).put("y", r(it.y)).put("hp", r(it.hp)).put("xp", r(it.xp)).put("bulwark", r(it.bulwark)) }))
 }
 
 private inline fun <reified E : Enum<E>> JSONObject.pick(k: String): E? = optString(k).let { n -> enumValues<E>().firstOrNull { it.name == n } }
@@ -56,6 +57,7 @@ private fun readLive(g: Game, o: JSONObject) {
         h.npc = e.optBoolean("npc"); h.echo = e.optBoolean("echo"); h.enraged = e.optBoolean("mad")
         h.stair = e.optInt("stair", -1); h.band = e.optInt("band", -1)
         h.stun = e.f("stun"); h.blind = e.f("blind"); h.hexed = e.f("hex"); h.slow = e.f("slow")
+        h.burn = e.f("burn"); h.poison = e.f("poison"); h.chill = e.f("chill"); h.wet = e.f("wet")
         h.look = e.pick<Body>("look"); h.chief = e.pick<Chief>("chief"); h.twist = e.pick<WaveTwist>("twist"); h.grudge = g.grudges.firstOrNull { it.first == e.optString("grudge") }
         h.gear = e.pick<SiegeGear>("gear"); h.siegeStyle = e.pick<Faction>("style") ?: Faction.MENSCHEN; h.trinket = e.pick<Trinket>("trinket")
         if (e.has("say")) { h.mind.say = e.optString("say").take(120); h.mind.sayLeft = e.f("sayLeft").coerceIn(0f, 10f) }
@@ -72,7 +74,7 @@ private fun readLive(g: Game, o: JSONObject) {
         val c = g.spawnCreature(body); c.allied = true; c.called = e.optBoolean("called")
         if (id != null) g.nextCreatureId = next
         g.hatchEvents = hatched
-        if (g.inside(e.f("x").toInt(), e.f("y").toInt())) { c.x = e.f("x"); c.y = e.f("y") }; c.hp = e.f("hp", c.maxHp).coerceIn(1f, c.maxHp)
+        if (g.inside(e.f("x").toInt(), e.f("y").toInt())) { c.x = e.f("x"); c.y = e.f("y") }; c.xp = e.f("xp").coerceAtLeast(0f); c.bulwark = e.f("bulwark", 1f).coerceIn(1f, 2f); c.hp = e.f("hp", c.maxHp).coerceIn(1f, c.maxHp)
     } }
 }
 
@@ -85,7 +87,7 @@ internal fun fightJson(g: Game): JSONObject = liveJson(g).apply {
     put("siege", JSONArray(g.siegeQueue.map { it.name })); put("next", r(g.spawnTimer.coerceAtLeast(0f))); put("nextStep", r(g.stairTimer.coerceAtLeast(0f)))
     put("more", JSONArray(g.heroes.take(MAX_LIVE).map { h -> JSONObject().apply {
         put("cd", r(h.cooldown)); put("pulse", r(h.pulseTimer)); put("tile", h.lastTile)
-        if (h.confused > 0f) put("conf", r(h.confused)); if (h.burn > 0f) put("burn", r(h.burn)); if (h.poison > 0f) put("poison", r(h.poison)); if (h.healBlock > 0f) put("noheal", r(h.healBlock))
+        if (h.confused > 0f) put("conf", r(h.confused)); if (h.react > 0f) put("react", r(h.react)); if (h.healBlock > 0f) put("noheal", r(h.healBlock))
         if (h.docked != -1) put("dock", h.docked); if (h.climb > 0f) put("climb", r(h.climb)); h.felled?.let { put("felled", it) }
         if (h.mind.drunk > 0f) put("drunk", r(h.mind.drunk)); if (h.mind.tasted) put("tasted", true); if (h.mind.moved) put("moved", true)
     } }))
@@ -117,7 +119,7 @@ internal fun readFight(g: Game, o: JSONObject) {
     o.optJSONArray("heroes")?.let { a -> list("more").forEachIndexed { i, e -> val h = known[a.optJSONObject(i)?.optInt("u") ?: 0]
         if (e != null && h != null) {
             h.cooldown = e.f("cd", 0.5f); h.pulseTimer = e.f("pulse", 6f); h.lastTile = e.optInt("tile", -1)
-            h.confused = e.f("conf"); h.burn = e.f("burn"); h.poison = e.f("poison"); h.healBlock = e.f("noheal")
+            h.confused = e.f("conf"); h.react = e.f("react"); h.healBlock = e.f("noheal")
             h.docked = e.optInt("dock", -1).takeIf { it in g.tiles.indices } ?: -1; h.climb = e.f("climb"); if (e.has("felled")) h.felled = e.optString("felled").take(60)
             h.mind.drunk = e.f("drunk"); h.mind.tasted = e.optBoolean("tasted"); h.mind.moved = e.optBoolean("moved")
         } } }

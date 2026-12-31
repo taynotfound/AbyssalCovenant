@@ -85,6 +85,8 @@ class Creature(val id: Int, val body: Body) : Bearer {
     var speedMult = 1f
     /** Gekaufte Verbesserungen dieser Einheit (siehe [UnitUpgrades]). */
     var upHp = 1f
+    /** Verbündete vom Schlag „Bollwerk“ halten mehr aus; bleibt, wenn Verbesserungen neu verteilt werden. */
+    var bulwark = 1f
     var upDamage = 1f
     var upSpeed = 1f
     var upRange = 0f
@@ -114,7 +116,7 @@ class Creature(val id: Int, val body: Body) : Bearer {
         if (aspects.isNotEmpty()) append(tr(" mit ", " with ")).append(aspects.joinToString(", ") { it.label })
     }
 
-    val maxHp: Float get() = (stats.hp + (craft?.itemHp ?: 0f) + (if (Aspect.HORNSCHAEDEL in aspects) 25f else 0f)) * (1f + gift(GiftKind.LEBEN)) * levelMult * hpMult * upHp * hybridHp * (1f + (arms?.hp ?: 0f) + (mail?.hp ?: 0f)) * (mount?.trait?.hp ?: 1f)
+    val maxHp: Float get() = (stats.hp + (craft?.itemHp ?: 0f) + (if (Aspect.HORNSCHAEDEL in aspects) 25f else 0f)) * (1f + gift(GiftKind.LEBEN)) * levelMult * hpMult * upHp * bulwark * hybridHp * (1f + (arms?.hp ?: 0f) + (mail?.hp ?: 0f)) * (mount?.trait?.hp ?: 1f)
     val armor: ArmorClass get() = if (Aspect.HORNSCHAEDEL in aspects) ArmorClass.SCHWER else stats.armor
     val speed: Float get() = (stats.speed + (if (Aspect.ASCHENSCHWINGEN in aspects) 0.6f else 0f)) * speedMult * upSpeed * (1f + (arms?.spd ?: 0f) + (mail?.spd ?: 0f)) * (mount?.trait?.speed ?: 1f) *
         (1f + gift(GiftKind.FLINK) + (craft?.itemSpd ?: 0f)).coerceAtLeast(0.3f) * trinketPace(this) * (if (gummed > 0f) 0.5f else 1f) * mind.haste
@@ -181,6 +183,10 @@ class Hero(val type: HeroType, override var x: Float, override var y: Float) : B
     /** Gift: wirkt so lange nach, Schaden im Sekundentakt. */
     var poison = 0f
     var poisonTick = 0f
+    /** Vereist und nass: ohne eigene Wirkung, aber Zutaten für [Reaction]. [react] ist die Pause bis zur nächsten. */
+    var chill = 0f
+    var wet = 0f
+    var react = 0f
     /** Seelennetz: Heilung ist so lange gesperrt. */
     var healBlock = 0f
     /** Hühnerfluch: gackert so lange und schlägt kaum zu. */

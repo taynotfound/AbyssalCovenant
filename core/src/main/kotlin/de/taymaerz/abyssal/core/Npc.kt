@@ -472,7 +472,7 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1, val index: I
         repeat(n) {
             val c = g.spawnCreature(body)
             c.allied = true
-            if (style == Style.BOLLWERK) { c.upHp *= 1.4f; c.hp = c.maxHp }
+            if (style == Style.BOLLWERK) { c.bulwark = 1.4f; c.hp = c.maxHp }
         }
         g.log(tr("$name schickt $n Verbündete.", "$name sends $n allies."))
     }
