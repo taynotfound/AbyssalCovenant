@@ -11,7 +11,7 @@ import org.json.JSONObject
 /** Zufällige Eingaben für alle Völker, Etagen und Spielarten: kein Absturz, keine kaputten Werte, Spielstände bleiben gleich. */
 class MonkeyTest {
     /** Beim Laden absichtlich anders: Aktive sind geheilt, Feldzüge kehren heim, Gefahren sind gerundet. */
-    private val RELOADED = setOf("creatures", "sortie", "lwDanger")
+    private val RELOADED = setOf("creatures", "lwDanger")
     private val found = ConcurrentHashMap<String, String>()
     private fun note(kind: String, where: String) { found.putIfAbsent(kind, where) }
 

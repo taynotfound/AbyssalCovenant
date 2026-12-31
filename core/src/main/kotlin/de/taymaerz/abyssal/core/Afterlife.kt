@@ -24,7 +24,7 @@ class Widerpart(val faction: Faction, val name: String) {
     val army = mutableListOf<Body>()
     /** Schaden, der in der laufenden Runde noch auf ihn zukommt. */
     var pending = 0f; internal set
-    /** Stand vor der Runde: Wird mitten darin gespeichert, beginnt sie nach dem Laden von vorn. */
+    /** Stand vor der Runde: Lässt sich die laufende Runde nicht wieder aufstellen, beginnt sie von hier. */
     internal var before = 100f
     internal var losses = 0
     /** Was in der letzten Runde drüben geschah. */

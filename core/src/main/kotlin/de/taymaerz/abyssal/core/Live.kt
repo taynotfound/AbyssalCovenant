@@ -34,7 +34,7 @@ private fun liveJson(g: Game) = JSONObject().apply {
         if (h.stun > 0f) put("stun", r(h.stun)); if (h.blind > 0f) put("blind", r(h.blind)); if (h.hexed > 0f) put("hex", r(h.hexed)); if (h.slow > 0f) put("slow", r(h.slow))
         h.look?.let { put("look", it.name) }; h.chief?.let { put("chief", it.name) }; h.twist?.let { put("twist", it.name) }; h.grudge?.let { put("grudge", it.first) }
         h.gear?.let { put("gear", it.name); put("style", h.siegeStyle.name) }; h.trinket?.let { put("trinket", it.name) }
-        h.mind.say?.takeIf { h.mind.sayLeft > 0f }?.let { put("say", it.take(120)); put("sayLeft", r(h.mind.sayLeft)) }
+        h.mind.say?.takeIf { h.mind.sayLeft >= 0.01f }?.let { put("say", it.take(120)); put("sayLeft", r(h.mind.sayLeft)) }
     } }))
     put("units", JSONObject().apply { for (c in g.creatures) if (!c.allied && c.state == CreatureState.AKTIV && c.hp < c.maxHp) put(c.id.toString(), r(c.hp)) })
     put("allies", JSONArray(g.creatures.filter { it.allied }.take(20).map { JSONObject().put("id", it.id).put("called", it.called).put("b", it.body.name).put("x", r(it.x)).put("y", r(it.y)).put("hp", r(it.hp)) }))
@@ -76,8 +76,8 @@ private fun readLive(g: Game, o: JSONObject) {
     } }
 }
 
-/** Steht gerade eine Schlacht auf der Karte, die der Spielstand mitnehmen kann? Runden im Nachleben beginnen neu. */
-internal fun fighting(g: Game) = !g.mirror && !g.inAfterlife && (g.waveActive || g.heroes.isNotEmpty())
+/** Steht gerade eine Schlacht auf der Karte, die der Spielstand mitnehmen kann? */
+internal fun fighting(g: Game) = !g.mirror && (g.waveActive || g.heroes.isNotEmpty())
 
 /** [liveJson] und dazu alles, was nur braucht, wer selbst weiterspielt. */
 internal fun fightJson(g: Game): JSONObject = liveJson(g).apply {
@@ -93,6 +93,9 @@ internal fun fightJson(g: Game): JSONObject = liveJson(g).apply {
         .map { JSONObject().put("id", it.id).put("frenzy", r(it.frenzy)).put("ward", r(it.ward)).put("spears", it.spears) }))
     put("worn", JSONArray(g.structureHp.indices.filter { g.structureHp[it] > 0f && g.repairable(it) }.map { JSONObject().put("i", it).put("hp", r(g.structureHp[it])) }))
     put("show", JSONObject().put("combo", g.waveCombo).put("kinds", JSONArray(g.waveKinds.map { it.name })).put("lost", g.stats.lossEvents - g.waveLosses).put("heart", r(g.waveHeart)).put("slain", g.heroesSlain - g.waveSlain))
+    if (g.ladders.isNotEmpty()) put("ladders", JSONArray(g.ladders.map { (i, t) -> JSONObject().put("i", i).put("t", r(t)) }))
+    if (g.inAfterlife) g.widerpart?.let { w -> put("beyond", JSONObject().put("heart", w.heart.toDouble()).put("before", w.before.toDouble()).put("pending", w.pending.toDouble()).put("losses", w.losses)
+        .put("echoes", JSONArray(g.echoes.map { JSONObject().put("b", it.body.name).put("hp", r(it.hp)).put("atk", r(it.attack)) }))) }
     put("notes", JSONArray(g.lichtwacht.waveNotes().map { a -> JSONArray(a.map { r(it) }) }))
 }
 
@@ -100,8 +103,15 @@ internal fun fightJson(g: Game): JSONObject = liveJson(g).apply {
 internal fun readFight(g: Game, o: JSONObject) {
     fun JSONObject.f(k: String, d: Float = 0f) = optDouble(k, d.toDouble()).toFloat().let { if (it.isFinite()) it else d }
     fun list(k: String, max: Int = MAX_LIVE): List<JSONObject?> = o.optJSONArray(k)?.let { a -> (0 until minOf(a.length(), max)).map { a.optJSONObject(it) } } ?: emptyList()
-    if (g.inAfterlife) return
+    val beyond = o.optJSONObject("beyond"); val w = g.widerpart
+    if (g.inAfterlife && (beyond == null || w == null)) return
     readLive(g, o)
+    if (g.inAfterlife && beyond != null && w != null) {
+        w.before = beyond.f("before", 100f).coerceIn(1f, 100f); w.heart = beyond.f("heart", w.before).coerceIn(0.01f, 100f)
+        w.pending = beyond.f("pending").coerceIn(0f, Afterlife.MAX_HURT); w.losses = beyond.optInt("losses").coerceIn(0, maxOf(0, w.army.size - 1))
+        beyond.optJSONArray("echoes")?.let { a -> for (i in 0 until minOf(a.length(), MAX_LIVE)) { val e = a.optJSONObject(i) ?: continue; g.echoes += Echo(e.pick<Body>("b") ?: continue, e.f("hp", 1f).coerceAtLeast(1f), e.f("atk").coerceAtLeast(0f)) } }
+    }
+    for (e in list("ladders")) { val i = e?.optInt("i", -1) ?: continue; if (i in g.tiles.indices) g.ladders[i] = e.f("t").coerceIn(0.01f, Walls.LADDER_STAYS) }
     if (g.waveIndex >= g.waveCount) g.waveActive = false
     val known = g.heroes.associateBy { it.uid }
     o.optJSONArray("heroes")?.let { a -> list("more").forEachIndexed { i, e -> val h = known[a.optJSONObject(i)?.optInt("u") ?: 0]

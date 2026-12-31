@@ -51,11 +51,15 @@ class AfterlifeTest {
     }
 
     @Test
-    fun savedMidRoundItStartsOver() {
+    fun savedMidRoundItGoesOn() {
         val g = game(); val w = g.meetWiderpart()!!; repeat(12) { g.spawnCreature(Body.ROTZAHN) }; w.heart = 80f; g.shades += Body.ROTZAHN
         g.startWave(); repeat(100) { g.update(0.05f, 1L) }; assertTrue(w.heart < 80f)
         val l = SaveGame.load(SaveGame.save(g, 1_800_000_000_000L)).first
-        assertTrue(l.inAfterlife); assertEquals(80f, l.widerpart!!.heart); assertEquals(w.army, l.widerpart!!.army); assertTrue(Body.ROTZAHN in l.shades); assertFalse(l.waveActive)
+        assertTrue(l.inAfterlife && l.waveActive); assertEquals(w.heart, l.widerpart!!.heart, 0.01f); assertEquals(w.pending, l.widerpart!!.pending, 0.01f); assertEquals(w.losses, l.widerpart!!.losses)
+        assertEquals(g.echoes.map { it.body }, l.echoes.map { it.body }); assertEquals(g.heroes.map { it.look to it.echo }, l.heroes.map { it.look to it.echo })
+        val i = l.waveIndex; var n = 0; while (l.waveActive && n++ < 4000) { l.heartHp = l.heartMax; l.food = 200f; l.heroes.forEach { it.hp -= 2f }; l.update(0.1f, n * 100L) }; assertEquals(i + 1, l.waveIndex)
+        // Notausgang: die Runde beginnt mit dem Stand davor
+        val o = SaveGame.load(withoutFight(SaveGame.save(g, 1_800_000_000_000L))!!).first; assertEquals(80f, o.widerpart!!.heart); assertEquals(w.army, o.widerpart!!.army); assertTrue(Body.ROTZAHN in o.shades); assertFalse(o.waveActive)
         assertNull(Game(3).also { it.chooseFaction(Faction.BUND) }.meetWiderpart())
     }
 

@@ -697,7 +697,7 @@ Abbild (`Game.mirror`), das zwischen zwei Ständen weiterrechnet, aber weder Wel
 ## Laufende Schlachten im Spielstand
 
 `core/Live.kt` legt eine laufende Welle unter „fight“ in den Spielstand (`fightJson`/`readFight`): Helden, Warteschlangen, Wunden, Schäden an Bauten, Wertung.
-Nach dem Laden geht der Kampf dort weiter. Stürzt die App dabei ab, beginnt die Welle beim nächsten Start von vorn (`MainActivity.safeFight`). Runden im Nachleben beginnen weiterhin neu.
+Nach dem Laden geht der Kampf dort weiter. Stürzt die App dabei ab, beginnt die Welle beim nächsten Start von vorn (`MainActivity.safeFight`). Runden im Nachleben, Feldzüge, Raubzüge samt Ziel und die Wachen der Kulte gehören dazu.
 
 ## PvP nach einem Neustart fortsetzen
 

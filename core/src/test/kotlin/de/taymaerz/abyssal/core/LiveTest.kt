@@ -103,4 +103,25 @@ class LiveTest {
         f.put("more", JSONObject.NULL).put("steps", JSONObject("""{"a":1}""")).put("siege", org.json.JSONArray("[5,\"X\"]")).put("gear", org.json.JSONArray("[1,{\"id\":-4}]")).put("worn", org.json.JSONArray("[{\"i\":-3},{\"i\":99999999,\"hp\":3}]")).put("next", 1e30).put("notes", org.json.JSONArray("[[1,2],5]")).put("show", 7)
         val g = SaveGame.load(o.toString()).first; assertTrue(g.waveActive); repeat(50) { g.update(0.1f, it * 100L) }
     }
+
+    /** Feldzug, Raubzug und Wachen überstehen das Laden, und zwar gegen dasselbe Ziel. */
+    @Test
+    fun campaignsKeepMarching() {
+        val g = Game(8, pvpPlayers = 2, pvpSeat = 0, pvpAi = 1); val v = g.villages.single(); v.digHallNow(g); g.chooseFaction(Faction.ORKS); v.attackTimer = 1e9f
+        val team = List(4) { g.spawnCreature(Body.ROTZAHN) }; assertNull(g.marchOnNpc(team, v)); g.sortie!!.tower = 40f
+        repeat(150) { g.heartHp = g.heartMax; g.update(0.1f, it * 100L) }; team[0].hp = 7f
+        g.guild.raid = Raid(v.name).also { it.siege = true; it.foe = v; it.phase = RaidPhase.SIEGE; it.members += Creature(-1, Body.ROTZAHN).also { c -> c.x = v.heartX + 1.5f; c.y = v.heartY + 0.5f } }
+        val r = g.sortie!!; assertTrue(v.guards.isNotEmpty())
+        val b = SaveGame.load(SaveGame.save(g, 0L)).first; val s = assertNotNull(b.sortie)
+        assertTrue(s.own && s.siege && s.foe === b.villages[0]); assertEquals(r.phase, s.phase); assertEquals(r.goal, s.goal); assertEquals(r.tower, s.tower, 0.01f)
+        assertEquals(r.members.map { it.id to it.hp }, s.members.map { it.id to it.hp }); assertTrue(s.members.all { m -> b.creatures.any { it === m } && m.state == CreatureState.EXPEDITION })
+        assertTrue(b.guild.raid!!.foe === b.villages[0], "die Söldner behalten ihr Ziel"); assertEquals(v.guards.map { it.type to it.hp }, b.villages[0].guards.map { it.type to it.hp })
+        assertNull(b.recallSortie()); repeat(1500) { b.heartHp = b.heartMax; b.update(0.1f, it * 100L) }; assertNull(b.sortie); assertTrue(b.creatures.none { it.state == CreatureState.EXPEDITION })
+        // Ältere oder beschädigte Stände: alle stehen wieder zu Hause
+        for (bad in listOf<Any?>(null, JSONObject("""{"ids":[1,"x"],"foe":77}"""), JSONObject("""{"ids":5}"""), JSONObject("""{"ids":[],"goal":99999999}"""))) {
+            val o = JSONObject(SaveGame.save(g, 0L)); if (bad == null) o.remove("campaign") else o.put("campaign", bad)
+            val l = SaveGame.load(o.toString()).first; repeat(1500) { l.heartHp = l.heartMax; l.update(0.1f, it * 100L); if (l.sortie == null) return@repeat }
+            assertTrue(l.creatures.none { it.state == CreatureState.EXPEDITION }, "$bad")
+        }
+    }
 }

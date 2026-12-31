@@ -68,7 +68,7 @@ object SaveGame {
         o.put("works", g.worksJson())
         o.put("designs", org.json.JSONArray(g.designs.map { it.toJson() }))
         // Ein laufender Feldzug wird nicht gesichert: Beim Laden stehen seine Kreaturen wieder daheim.
-        g.sortie?.let { r -> o.put("sortie", JSONArray(r.members.map { it.id })) }
+        g.sortie?.let { r -> o.put("sortie", JSONArray(r.members.map { it.id })); o.put("campaign", g.campaignJson()) }
         o.put("trinkets", g.trinketsJson())
         o.put("puzzle", g.puzzleJson())
         o.put("mishap", g.mishapJson())
@@ -425,7 +425,9 @@ object SaveGame {
         g.dwellersMet.clear(); o.optJSONArray("dwellersMet")?.let { a -> for (i in 0 until count(a)) g.dwellersMet += a.getString(i) }
         g.applyBoonStats()
         g.applyChampionStats()
-        o.optJSONArray("sortie")?.let { ids ->
+        g.guild.raid?.let { g.rejoinRaid(it) }
+        // Der Feldzug zieht weiter; ältere Stände kennen nur die Teilnehmer, die dann wieder zu Hause stehen.
+        if (o.optJSONObject("campaign")?.let { g.readCampaign(it) } != true) o.optJSONArray("sortie")?.let { ids ->
             val set = (0 until count(ids)).map { ids.getInt(it) }.toSet()
             g.creatures.filter { it.id in set && it.state == CreatureState.EXPEDITION }.forEach { it.state = CreatureState.AKTIV; it.x = g.heartX + 0.5f; it.y = g.heartY - 1.5f }
         }

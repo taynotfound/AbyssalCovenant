@@ -524,6 +524,7 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1, val index: I
         put("state", state.name); put("heart", heartHp.toDouble()); put("strength", strength.toDouble()); put("garrison", garrison)
         put("dug", dug); put("attack", attackTimer.toDouble()); put("raids", raids); put("assaultDay", assaultDay); put("giftDay", giftDay)
         put("loyalty", loyalty); regard?.let { put("regard", it) }; put("pactDay", pactDay); put("pleaded", pleaded); put("hall", hallDone); put("towers", JSONArray(towers))
+        if (guards.isNotEmpty()) put("guards", JSONArray(guards.filter { it.hp > 0f }.map { JSONObject().put("t", it.type.name).put("x", it.x.toDouble()).put("y", it.y.toDouble()).put("hp", it.hp.toDouble()).put("px", it.postX.toDouble()).put("py", it.postY.toDouble()) }))
         style?.let { put("style", it.name) }; ruler?.let { put("ruler", it) }; founder?.let { put("founder", it.name) }
     }
 
@@ -540,6 +541,13 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1, val index: I
         founder = Founder.entries.firstOrNull { it.name == o.optString("founder") }
         ruler = o.optString("ruler").ifEmpty { null }
         val mine = cells(g).toHashSet()
+        guards.clear()
+        o.optJSONArray("guards")?.let { a -> for (k in 0 until min(a.length(), MAX_GARRISON + 10)) {
+            val e = a.optJSONObject(k) ?: continue; val t = HeroType.entries.firstOrNull { it.name == e.optString("t") } ?: continue
+            fun at(k: String) = e.optDouble(k, -1.0).toFloat()
+            if (listOf("x" to "y", "px" to "py").all { (x, y) -> at(x) >= 0f && at(y) >= 0f && g.inside(at(x).toInt(), at(y).toInt()) })
+                guards += Guard(t, at("x"), at("y"), at("px"), at("py")).also { it.hp = at("hp").coerceIn(1f, it.maxHp) }
+        } }
         towers.clear()
         o.optJSONArray("towers")?.let { a -> for (k in 0 until min(a.length(), MAX_TOWERS)) a.optInt(k, -1).let { if (it in mine) towers += it } }
         hallSize = dug + plan.take(hallSize).count { g.tiles[it] == Tile.NEUTRUM }

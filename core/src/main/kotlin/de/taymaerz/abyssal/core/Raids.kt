@@ -41,8 +41,10 @@ class Raid(val target: String) {
     var own = false
     /** Schaden am Herzstein des Kults. */
     var heartDealt = 0f
-    /** Welcher Kult oder welches Dorf belagert wird (nicht gesichert; ohne Angabe der Kult im Neutrum). */
+    /** Welcher Kult oder welches Dorf belagert wird (ohne Angabe der Kult im Neutrum). */
     var foe: Npc? = null
+    /** Nur beim Laden: Kennung von [foe] ([Npc.band]), bis die Kulte stehen. */
+    internal var foeBand: Int? = null
     /** Rest des mitgeführten Belagerungsturms (0: keiner). */
     var tower = 0f
 
@@ -53,7 +55,7 @@ class Raid(val target: String) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("target", target); put("phase", phase.name); put("kills", kills); put("buildings", buildings)
         put("value", value.toDouble()); put("away", awayLeft.toDouble()); put("heroes", heroes); put("seat", seat)
-        put("goal", goal); put("siege", siege); put("heart", heartDealt.toDouble()); put("tower", tower.toDouble())
+        put("goal", goal); put("siege", siege); put("heart", heartDealt.toDouble()); put("tower", tower.toDouble()); foe?.let { put("foe", it.band) }
         put("members", JSONArray(members.filter { it.hp > 0f }.map { c ->
             JSONObject().apply {
                 put("body", c.body.name); put("x", c.x.toDouble()); put("y", c.y.toDouble()); put("hp", c.hp.toDouble()); put("xp", c.xp.toDouble())
@@ -69,6 +71,7 @@ class Raid(val target: String) {
             r.kills = o.optInt("kills"); r.buildings = o.optInt("buildings"); r.heroes = o.optInt("heroes"); r.seat = o.optInt("seat", -1)
             r.value = o.optDouble("value", 0.0).toFloat(); r.awayLeft = o.optDouble("away", 0.0).toFloat()
             r.goal = o.optInt("goal", -1); r.siege = o.optBoolean("siege"); r.heartDealt = o.optDouble("heart", 0.0).toFloat(); r.tower = o.optDouble("tower", 0.0).toFloat()
+            if (o.has("foe")) r.foeBand = o.optInt("foe")
             val a = o.optJSONArray("members") ?: JSONArray()
             for (i in 0 until a.length()) {
                 val m = a.getJSONObject(i)
@@ -83,6 +86,27 @@ class Raid(val target: String) {
             return r
         }
     }
+}
+
+/** Verbindet geladene Trupps wieder mit ihrem Ziel. Gibt es das nicht mehr, kehren sie um. */
+internal fun Game.rejoinRaid(r: Raid) {
+    val band = r.foeBand ?: return
+    r.foeBand = null; r.foe = (npcs + villages).firstOrNull { it.band == band }
+    if (r.foe == null && r.phase != RaidPhase.HOME) { r.phase = RaidPhase.HOME; r.stuck = 0f }
+}
+
+/** Der eigene Feldzug: wie ein Raubzug, nur stehen die Leute schon bei den Kreaturen und zählen über ihre Kennung. */
+internal fun Game.campaignJson(): JSONObject? = sortie?.let { r -> r.toJson().apply { remove("members"); put("ids", JSONArray(r.members.map { it.id })) } }
+
+/** Liest [campaignJson]; true, wenn der Feldzug weitergeht. */
+internal fun Game.readCampaign(o: JSONObject): Boolean {
+    val ids = o.optJSONArray("ids")?.let { a -> (0 until min(a.length(), 200)).map { a.optInt(it, -1) }.toSet() } ?: return false
+    val byId = creatures.associateBy { it.id }
+    val team = ids.mapNotNull { byId[it] }.filter { it.state == CreatureState.EXPEDITION && inside(it.x.toInt(), it.y.toInt()) }
+    val r = runCatching { Raid.read(o) }.getOrNull() ?: return false
+    if (team.isEmpty() || r.goal >= tiles.size || (r.seat < 0 && r.foeBand == null)) return false
+    r.own = true; r.members += team; rejoinRaid(r); sortie = r
+    return true
 }
 
 object Raids {
