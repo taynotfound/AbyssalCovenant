@@ -116,6 +116,21 @@ class CoopTest {
         assertTrue(Online.request(url, "GET", "/coop/$code", null).getBoolean("closed"))
     }
 
+    /** Früher fehlten beim Mitwächter alle Helden: Der Spielstand kennt keine laufende Welle. */
+    @Test
+    fun watcherSeesHeroesDuringAWave() {
+        Coop.synchronous = true
+        val g = hostGame(); g.startWave(); repeat(80) { g.update(0.1f, it * 100L) }
+        assertTrue(g.waveActive && g.heroes.isNotEmpty())
+        Coop.host(url, "Tay") {}
+        Coop.tick(Coop.HOST_EVERY, { g }, {}, {})
+        val state = Online.request(url, "GET", "/coop/${Coop.code}?since=0", null).getString("state")
+        assertTrue("klein genug: ${state.length}", state.length < 30_000)
+        val m = Coop.unpack(state)
+        assertTrue(m.mirror && m.waveActive); assertEquals(g.heroes.size, m.heroes.size)
+        assertEquals(g.heroes[0].x, m.heroes[0].x, 0.02f)
+    }
+
     @Test
     fun watcherReceivesStateAndSendsCommands() {
         Coop.synchronous = true

@@ -208,6 +208,8 @@ class Hero(val type: HeroType, override var x: Float, override var y: Float) : B
     var twist: WaveTwist? = null
     /** Hauptmann einer Bosswelle; null bei Bruder Aldric selbst und allen anderen. */
     var chief: Chief? = null
+    /** Kennung für Mitwächter im Koop, 0 bis zum ersten Abgleich. */
+    internal var uid = 0
     internal var felled: String? = null
 }
 

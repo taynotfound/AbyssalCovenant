@@ -1934,6 +1934,13 @@ class Renderer {
     /** Wo gerade jemand eine Wolke fahren lässt (x, y, Zeit) – Helden daneben halten sich die Nase zu. */
     private val farts = ArrayList<FloatArray>()
 
+    /** Koop: Ein neuer Stand bringt neue Objekte für dieselben Figuren. Ohne Übergabe würde jede neu auftauchen. */
+    fun carry(m: de.taymaerz.abyssal.core.Carried, g: Game) {
+        for ((o, n) in m.heroes) seenHeroes.remove(o)?.let { seenHeroes[n] = it }
+        for ((o, n) in m.creatures) seenCreatures.remove(o)?.let { seenCreatures[n] = it }
+        if (m.heroes.isEmpty() && m.creatures.isEmpty() && seenCreatures.keys.none { it in g.creatures }) { seenHeroes.clear(); seenCreatures.clear(); seenImps.clear(); tracking = false }
+    }
+
     private fun track(g: Game, dt: Float) {
         world = g
         if (wasWave && !g.waveActive && g.heroes.isEmpty() && !g.gameOver) celebrate = 6f

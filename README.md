@@ -689,6 +689,11 @@ Menü → Siege. Nicht in den ersten drei Wellen, nicht in Bosswellen, nicht kla
 `core/Chiefs.kt`: Ab 25 Wellen führen Hauptleute die Wellen 13, 25, 38, 50 … an (Mutter Oberin, Kanonikus Bumm, Henker, Glöckner, Minnesänger),
 jeder mit eigener Fähigkeit und einem Ausbruch unter halbem Leben. Die letzte Welle gehört immer Bruder Aldric. Reihenfolge aus dem Startwert.
 
+## Koop-Abgleich
+
+`core/Live.kt`: Der gewöhnliche Spielstand kennt keine laufende Welle. Der Gastgeber schickt sie deshalb zusätzlich mit (`saveLive`), Mitwächter laden ein
+Abbild (`Game.mirror`), das zwischen zwei Ständen weiterrechnet, aber weder Wellen startet noch Sieg oder Niederlage feststellt. `carryOver` übernimmt Figuren vom vorigen Stand.
+
 ## Trophäenkammer
 
 `core/Trophies.kt`: Jede abgewehrte Boss- oder besondere Welle hinterlässt eins von 16 Andenken, gezählt je Partie (`MatchStats.trophies`) und je

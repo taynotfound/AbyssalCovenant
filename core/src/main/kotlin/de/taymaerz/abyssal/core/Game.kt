@@ -318,6 +318,9 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     var dayTime = 0f
     var waveIndex = 0              // Anzahl abgeschlossener Wellen
     var waveActive = false
+    /** Abbild einer fremden Koop-Partie: rechnet Bewegung und Kampf weiter, aber Wellen, Sieg und Niederlage kommen nur vom Gastgeber. */
+    var mirror = false
+    internal var nextHeroUid = 1
     var waveQueue = mutableListOf<HeroType>()
     /** Trupps der Welle, die noch aus den Treppen der Neutren steigen: Nummer des Kults und Heldentyp. */
     /** Nachleben: das Gegenüber, seine wartenden Kopien und die eigenen Gefallenen seit der letzten Runde. */
@@ -1858,12 +1861,13 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     fun update(dt: Float, nowMs: Long) {
         lastNowMs = nowMs
         if (gameOver || victory) return
-        checkVictory()
+        if (!mirror) checkVictory()
         if (victory) return
         accumulator += min(dt, 1f)
         while (accumulator >= STEP) {
             accumulator -= STEP
             step(STEP, nowMs)
+            if (mirror) { gameOver = false; victory = false; if (heartHp <= 0f) heartHp = 1f }
             if (gameOver || victory) break
         }
         effects.forEach { it.ttl -= dt }
@@ -2013,6 +2017,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
 
     /** Die Basis ist gefallen: eine Belagerung geht verloren, die Helden ziehen ab, du baust neu auf. */
     private fun baseFalls() {
+        if (mirror) return
         baseLives--
         baseDownEvents++
         baseIntegrity = Balance.BASE_INTEGRITY
@@ -2332,6 +2337,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     }
 
     private fun updateDay(dt: Float) {
+        if (mirror) { if (!waveActive) dayTime = min(dayTime + dt, Balance.DAY_SECONDS); return }
         updateAfterlife(dt)
         if (waveActive) {
             spawnTimer -= dt
@@ -2382,6 +2388,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     }
 
     fun startWave() {
+        if (mirror) return
         if (!waveActive) beginShow()
         if (inAfterlife) { startExchange(); return }
         if (waveActive || waveIndex >= waveCount) return
@@ -2411,6 +2418,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     }
 
     internal fun finishWave() {
+        if (mirror) return
         waveActive = false
         if (champion != null) herald.waves++
         // Verbündete eines Marionettenstaats ziehen nach der Welle wieder ab.
@@ -2455,6 +2463,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
 
     /** Der Bund hat gewonnen – egal auf welchem der drei Wege. */
     fun win(kind: WinKind) {
+        if (mirror) return
         if (victory || gameOver) return
         // Im Mehrspieler entscheidet nur die Eroberung eines Dorfs.
         if (versus && kind != WinKind.CONQUEST) return

@@ -16,7 +16,7 @@ object SaveGame {
     /** Länge einer Liste im Spielstand, gedeckelt auf [MAX_LIST]. */
     private fun count(a: JSONArray): Int = minOf(a.length(), MAX_LIST)
 
-    fun save(g: Game, nowMs: Long): String {
+    fun save(g: Game, nowMs: Long, more: (JSONObject) -> Unit = {}): String {
         val o = JSONObject()
         o.put("version", VERSION)
         o.put("savedAt", nowMs)
@@ -161,6 +161,7 @@ object SaveGame {
         o.put("marketOrders", JSONArray(g.marketOrders.map { m ->
             JSONObject().apply { put("artifact", m.artifact.name); put("price", m.price.toDouble()); put("days", m.daysLeft) }
         }))
+        more(o)
         return o.toString()
     }
 

@@ -3,6 +3,7 @@ package de.taymaerz.abyssal
 import de.taymaerz.abyssal.core.applySkills
 import de.taymaerz.abyssal.core.setHeroAuto
 import de.taymaerz.abyssal.core.useHeroSkill
+import de.taymaerz.abyssal.core.carryOver
 import de.taymaerz.abyssal.core.tr
 import android.app.Activity
 import android.graphics.Color
@@ -611,6 +612,33 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     private var spellBarAutoOpened = false
     /** Eine offene Wahl (Traum, Ereignis) öffnet sich erst wieder nach dieser Zeit, wenn man sie weggeklickt hat. */
     var choiceSnoozeUntil = 0L
+    /** Zählerstände eines frisch geladenen Spiels sind keine neuen Ereignisse. */
+    private fun syncEvents(g: Game) {
+        lastStreakEv = g.streakEvents
+        lastLevelEv = g.levelEvents
+        lastVeinEv = g.veinEvents
+        lastPulseEv = g.pulseEvents
+        lastBuildEv = g.buildEvents
+        lastRoomEv = g.roomEvents
+        lastTrapEv = g.trapEvents
+        lastHatchEv = g.hatchEvents
+        lastForgeEv = g.forgeEvents
+        lastEquipEv = g.equipEvents
+        lastFuseEv = g.fuseEvents
+        lastFrog = g.frogOnScreen
+        lastHeraldEv = g.heraldEvents
+        lastBattalionEv = g.battalionEvents
+        lastDwellerEv = g.dwellerEvents
+        lastBaseHitEv = g.baseHitEvents
+        lastBaseDownEv = g.baseDownEvents
+        lastRepairEv = g.repairEvents
+        lastDayEv = g.dayEvents
+        lastWaveCallEv = g.waveCallEvents
+        lastLegendEv = g.legendEvents
+        lastConvertEv = g.convertEvents
+        lastSpyEv = g.spyEvents
+        lastSpyCaughtEv = g.spyCaughtEvents
+    }
     private var lastStreakEv = 0; private var lastLevelEv = 0; private var lastVeinEv = 0; private var lastPulseEv = 0
     private var lastBuildEv = 0; private var lastRoomEv = 0; private var lastTrapEv = 0; private var lastHatchEv = 0
     private var lastForgeEv = 0; private var lastEquipEv = 0
@@ -777,8 +805,12 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         if (gameView.holding) return
         val wasOver = game.gameOver || game.victory
         g.cards.clear()
+        val old = game.takeIf { foreignGame && it.mirror }
         foreignGame = true
+        gameView.renderer.carry(if (old != null) g.carryOver(old) else de.taymaerz.abyssal.core.Carried(emptyList(), emptyList()), g)
         game = g
+        syncEvents(g)
+        if (g.waveActive && old?.waveActive == false) { Sfx.play(Sfx.S.WAVE_CALL, 400); toast(tr("Welle ${g.waveIndex + 1}: Die Lichtwacht greift an!", "Wave ${g.waveIndex + 1}: the Lightwatch attacks!")) }
         if (!wasOver && (g.gameOver || g.victory)) toast(if (g.victory) tr("Sieg! Der Herzstein steht.", "Victory! The Heartstone stands.") else tr("Der Herzstein ist gefallen.", "The Heartstone has fallen."))
     }
 

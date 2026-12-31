@@ -6,7 +6,8 @@ import de.taymaerz.abyssal.core.digStairs
 import de.taymaerz.abyssal.core.BuildingType
 import de.taymaerz.abyssal.core.Game
 import de.taymaerz.abyssal.core.RoomType
-import de.taymaerz.abyssal.core.SaveGame
+import de.taymaerz.abyssal.core.loadLive
+import de.taymaerz.abyssal.core.saveLive
 import de.taymaerz.abyssal.core.Spell
 import de.taymaerz.abyssal.core.castSpell
 import de.taymaerz.abyssal.core.markNiche
@@ -65,7 +66,7 @@ object Coop {
     /** Spielstand als gzip+Base64 („gz:…“), damit der Abgleich mobil kaum Daten kostet. */
     fun pack(g: Game): String {
         val bytes = java.io.ByteArrayOutputStream()
-        java.util.zip.GZIPOutputStream(bytes).use { it.write(SaveGame.save(g, System.currentTimeMillis()).toByteArray()) }
+        java.util.zip.GZIPOutputStream(bytes).use { it.write(saveLive(g, System.currentTimeMillis()).toByteArray()) }
         return "gz:" + java.util.Base64.getEncoder().encodeToString(bytes.toByteArray())
     }
 
@@ -86,7 +87,7 @@ object Coop {
             }
             String(out.toByteArray(), Charsets.UTF_8)
         } else state
-        return SaveGame.load(json).first
+        return loadLive(json)
     }
 
     // ------------------------------------------------------------------ Befehle

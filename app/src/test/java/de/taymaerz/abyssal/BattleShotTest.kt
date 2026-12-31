@@ -118,4 +118,31 @@ class BattleShotTest {
             shot("karte"); a.screens.profile(3); shot("regal")
         } finally { ProxySelector.setDefault(old) }
     }
+
+    /** Mitwächter im Koop: Stand um Stand wird ausgetauscht, niemand taucht dabei neu auf. */
+    @Test
+    fun watcherPictureIsSteady() {
+        val old = ProxySelector.getDefault(); ProxySelector.setDefault(NoNet)
+        try {
+            val a = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup().get()
+            val g = Game(3).also { it.length = GameLength.MITTEL; it.chooseFaction(Faction.ORKS); it.waveIndex = 12 }
+            g.startWave(); var n = 0; fun host(s: Int) = repeat(s * 10) { g.heartHp = g.heartMax; g.update(0.1f, n++ * 100L) }
+            host(16); assertTrue(g.waveActive && g.heroes.size > 3)
+            a.titleView.visibility = View.GONE; a.gameView.paused = true; a.inGame = true
+            val swap = MainActivity::class.java.getDeclaredMethod("replaceCoopGame", Game::class.java).also { it.isAccessible = true }
+            val sounds = ArrayList<String>(); val m = Bitmap.createBitmap(900, 1600, Bitmap.Config.ARGB_8888)
+            fun frame() { ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS); a.gameView.draw(Canvas(m)) }
+            swap.invoke(a, Coop.unpack(Coop.pack(g))); frame(); frame()
+            val was = a.gameView.renderer.onSound; a.gameView.renderer.onSound = { sounds += it }
+            for (k in 0 until 4) {
+                val before = g.heroes.size; repeat(10) { a.game.update(0.1f, k * 1000L + it * 100L); g.heartHp = g.heartMax; g.update(0.1f, n++ * 100L) }
+                val fresh = (g.heroes.size - before).coerceAtLeast(0) + 1
+                sounds.clear(); swap.invoke(a, Coop.unpack(Coop.pack(g))); frame()
+                assertTrue("Stand $k: $sounds", sounds.count { it == "hero" } <= fresh + 1 && sounds.count { it == "spawn" } <= 1)
+            }
+            a.gameView.renderer.onSound = was
+            a.gameView.focus(g.heroes[0].x, g.heroes[0].y); frame()
+            File("build/coop-gast.png").outputStream().use { m.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        } finally { ProxySelector.setDefault(old) }
+    }
 }
