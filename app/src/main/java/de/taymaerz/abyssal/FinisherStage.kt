@@ -383,4 +383,5 @@ class FinisherStage {
 internal fun heroSpriteName(t: HeroType): String = when (t) {
     HeroType.KNAPPE -> "knappe"; HeroType.BOGEN -> "bogen"; HeroType.SCHILDRITTER -> "schild"
     HeroType.PRIESTERIN -> "priest"; HeroType.PALADIN -> "paladin"; HeroType.ALDRIC -> "aldric"
+    HeroType.SPRENGMEISTER -> "sprenger"; HeroType.BANNER -> "banner"
 }

@@ -136,6 +136,9 @@ class Lichtwacht(private val w: Int = Game.TW, private val h: Int = Game.TH) {
             HeroType.PRIESTERIN -> 1.2f
             HeroType.PALADIN -> 0.15f
             HeroType.ALDRIC -> 0.1f
+            // Fallen sind sein Beruf, sie soll keine suchen.
+            HeroType.SPRENGMEISTER -> 0f
+            HeroType.BANNER -> 0.8f
         }
     }
 }

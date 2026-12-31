@@ -1965,7 +1965,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     /** Belagerungsschaden: prozentualer Anteil, wellenabhängig und nach Stärke des Helden skaliert. */
     internal fun siegeDamage(i: Int, h: Hero): Float {
         val max = if (i in building.indices && building[i] >= 0) Balance.STRUCTURE_HP_BUILDING else Balance.STRUCTURE_HP_ROOM
-        val scale = (h.type.stats.attack / 10f).coerceIn(0.6f, 1.8f)
+        val scale = (h.type.stats.attack / 10f).coerceIn(0.6f, 1.8f) * (if (h.type == HeroType.SPRENGMEISTER) Specialists.BLAST_SIEGE else 1f)
         return max * (siegeHitFraction() * scale).coerceAtMost(0.6f)
     }
 
@@ -2427,6 +2427,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (extra.isNotEmpty()) log(tr("Verstärkung: ${extra.joinToString { it.label }}", "Reinforcements: ${extra.joinToString { it.label }}"))
         spawnTimer = 0f
         siegeQueue.clear(); siegeQueue += siegeTrain(waveIndex, wallCount())
+        introduceSpecialists()
         for (n in npcs) n.sendAllies(this)
         // Aus jeder Treppe steigt eine Welle: Auch aus den Neutren an deinem Gebiet kommt je ein Trupp der Lichtwacht.
         stairQueue.clear()
@@ -3036,6 +3037,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             fallenHero(h, type, source)
             grudgeEnds(h, source)
             twistFall(h)
+            specialistFalls(h, type)
             chiefFalls(h)
             witnessDeath(h)
             trinketFall(h, source)
@@ -3221,6 +3223,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         val healer = heroes.firstOrNull { it.type.healPerSec > 0f && it.type == HeroType.PRIESTERIN }
         // „Katze“: Kreaturen unter Dach (auf Raumfeldern) sind für Helden nicht erreichbar.
         val fighters = creatures.filter { it.fighting && !sheltered(it) }
+        val banners = heroes.filter { it.type == HeroType.BANNER }
         for (h in heroes.toList()) {
             if (h !in heroes) continue
             h.cooldown -= dt * h.mind.haste
@@ -3248,7 +3251,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             if (h.blind > 0) { h.blind -= dt; continue }
             val stats = h.type.stats
             if (h.boss) { updateAldric(h, dt); if (h !in heroes) continue }
-            val atk = stats.attack * h.atk * wonderFoeMight() * (if (h.enraged) 1.5f else 1f) * (if (h.hexed > 0f) 0.1f else 1f)
+            val inspired = underBanner(h, banners)
+            val atk = stats.attack * h.atk * wonderFoeMight() * (if (inspired) Specialists.BANNER_MIGHT else 1f) * (if (h.enraged) 1.5f else 1f) * (if (h.hexed > 0f) 0.1f else 1f)
             val cd = stats.cooldown * (if (h.enraged) 0.7f else 1f)
             if (h.type.healPerSec > 0f && h.healBlock <= 0f) {
                 heroes.filter { dist(it.x, it.y, h.x, h.y) < 3f }.minByOrNull { it.hp / it.maxHp }
@@ -3258,7 +3262,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             val tile = tileOf(h.x, h.y)
             if (tile != h.lastTile) { h.lastTile = tile; triggerTrap(h, tile) }
             if (h !in heroes) continue
-            val speed = stats.speed * (h.gear?.speed ?: 1f) * (if (h.slow > 0) 0.5f else 1f) * (if (h.enraged) 1.3f else 1f) * (h.twist?.speed ?: h.chief?.speed ?: 1f) * trinketPace(h) * h.mind.haste
+            val speed = stats.speed * (h.gear?.speed ?: 1f) * (if (h.slow > 0) 0.5f else 1f) * (if (h.enraged) 1.3f else 1f) * (h.twist?.speed ?: h.chief?.speed ?: 1f) * trinketPace(h) * h.mind.haste * (if (inspired) Specialists.BANNER_PACE else 1f)
             if (h.confused > 0f) {
                 // Ein Ziel aus einer früheren Verwirrung läge weit weg, und der Weg dorthin führte quer durch den Fels.
                 if (h.wanderTarget < 0 || !walkable(h.wanderTarget) || abs(h.wanderTarget % W - tile % W) + abs(h.wanderTarget / W - tile / W) > 1) {
@@ -3351,6 +3355,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (trap[i] < 0 || trapUses[i] <= 0) return
         val t = TrapType.entries[trap[i]]
         if (t.grand != null) return
+        if (h.type == HeroType.SPRENGMEISTER) { disarm(h, i); return }
         trapUses[i]--
         if (trapUses[i] <= 0) mapVersion++
         effects += Effect(EffectKind.SPELL, i % W + 0.5f, i / W + 0.5f, 0f, 0f, 0xFFFFA040.toInt(), 0.4f, 0.7f)
@@ -3387,9 +3392,9 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     }
 
     internal val trapMult: Float get() = (if (hasBoon(Boon.DORNEN)) 1.5f else 1f) * (1f + mods.trap) * craftGrowth
-    /** Fallen, Türme und Geschütze lernen mit: Helden werden von Welle zu Welle zäher, fester Schaden wäre bald wirkungslos. */
     /** Sichtbares Abzeichen an Wehrbauten: eine Stufe je fünf Wellen, höchstens vier. */
     val craftRank: Int get() = (waveIndex / 5).coerceIn(0, 4)
+    /** Fallen, Türme, Geschütze und Zauber lernen mit: Helden werden von Welle zu Welle zäher, fester Schaden wäre bald wirkungslos. */
     val craftGrowth: Float get() = 1f + Balance.CRAFT_PER_WAVE * waveIndex
 
     private var towerTimer = 0f

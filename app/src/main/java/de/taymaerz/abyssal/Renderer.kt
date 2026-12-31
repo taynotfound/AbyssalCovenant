@@ -2894,11 +2894,37 @@ class Renderer {
         }
     }
 
+    /** Das Tuch der Bannerträgerin: weht in drei Wellen über ihr, Sonne auf Blau. */
+    private fun drawBannerCloth(c: Canvas, ox: Float, oy: Float, flip: Boolean, t: Float) {
+        for (n in -9..0) dot(c, ox, oy, 14, n, if (n == -9) 0xFFFFE89A.toInt() else 0xFF8F5E34.toInt(), 1, 1, flip)
+        for (n in 0..9) {
+            val y = -8 + Math.round(sin(t * 5f - n * 0.7f) * (0.4f + n * 0.09f)); val x = 13 - n
+            val h = if (n == 9) 4 else 6
+            dot(c, ox, oy, x, y - 1, Color.BLACK, 1, h + 2, flip)
+            dot(c, ox, oy, x, y, if (n % 4 == 3) 0xFF4A78B8.toInt() else 0xFF5F8FD0.toInt(), 1, h, flip)
+            if (n in 3..6) dot(c, ox, oy, x, y + (if (n == 3 || n == 6) 2 else 1), 0xFFFFD860.toInt(), 1, if (n == 3 || n == 6) 2 else 4, flip)
+        }
+        dot(c, ox, oy, 3, -8 + Math.round(sin(t * 5f - 6.3f)), Color.BLACK, 1, 4, flip)
+    }
+
+    /** Die Lunte am Fass: Sie glimmt immer, sicher ist hier nichts. */
+    private fun drawFuse(c: Canvas, ox: Float, oy: Float, flip: Boolean, t: Float) {
+        dot(c, ox, oy, 2, 1, 0xFFB39A7C.toInt(), 1, 1, flip); dot(c, ox, oy, 1, 0, 0xFFB39A7C.toInt(), 1, 1, flip)
+        val k = (t * 9f).toInt()
+        dot(c, ox, oy, 1, -1, if (k % 2 == 0) 0xFFFFE45A.toInt() else 0xFFE0701E.toInt(), 1, 1, flip)
+        if (k % 3 == 0) dot(c, ox, oy, (k / 3) % 3, -2 - (k / 3) % 2, 0xFFFFB347.toInt(), 1, 1, flip)
+    }
+
     fun drawHero(c: Canvas, h: Hero, time: Float) {
         if (h.gear == de.taymaerz.abyssal.core.SiegeGear.LEITER) {
             val lx = snap(h.x - 0.75f); val ly = snap(h.y - (if (h.climb > 0f) 0.9f else 0.62f))
             if (h.climb > 0f) { for (n in 0..5) dot(c, lx, ly, 10, n * 4, 0xFFC89858.toInt(), 5, 1); dot(c, lx, ly, 9, -1, 0xFF8A6236.toInt(), 1, 24); dot(c, lx, ly, 15, -1, 0xFF8A6236.toInt(), 1, 24) }
             else { dot(c, lx, ly, 0, 0, 0xFF8A6236.toInt(), 24, 1); dot(c, lx, ly, 0, 4, 0xFF8A6236.toInt(), 24, 1); for (n in 0..5) dot(c, lx, ly, 1 + n * 4, 1, 0xFFC89858.toInt(), 1, 3) }
+        }
+        if (h.type == HeroType.BANNER && h.stun <= 0f && h.confused <= 0f) {
+            // So weit reicht ihr Zuspruch: ein ruhiger Kreis aus Punkten auf dem Boden.
+            for (n in 0 until 20) { val a = n * 0.31416f + time * 0.15f; val r = de.taymaerz.abyssal.core.Specialists.BANNER_RADIUS
+                pixel(c, h.x + cos(a) * r, h.y + 0.3f + sin(a) * r, Color.argb(if ((time * 3f + n).toInt() % 5 == 0) 190 else 90, 255, 224, 128)) }
         }
         val big = h.type == HeroType.PALADIN || h.boss
         val base = h.chief?.sprite ?: heroSprite(h.type)
@@ -3015,6 +3041,8 @@ class Renderer {
         }
         drawAilments(c, h, oy + Sprites.top(base) * P, time + (hid and 63) * 0.13f)
         h.twist?.let { drawTwist(c, it, ox, oy, Sprites.top(base), flip, time + hid * 0.37f, moving = h.attackAnim <= 0f) }
+        if (h.type == HeroType.BANNER) drawBannerCloth(c, ox, oy, flip, time + hid * 0.21f)
+        if (h.type == HeroType.SPRENGMEISTER) drawFuse(c, ox, oy, flip, time + hid * 0.21f)
         h.grudge?.let { gr ->
             // Schräger Verband um den Kopf mit einem Fleck in der Farbe seiner Wunde, darüber je Groll-Stufe ein Zornzeichen
             val top = Sprites.top(base)

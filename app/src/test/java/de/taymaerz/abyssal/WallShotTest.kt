@@ -83,5 +83,19 @@ class WallShotTest {
             Canvas(all).drawBitmap(b, android.graphics.Rect(0, 450, 1233, 800), android.graphics.Rect(0, n * 350, 1233, n * 350 + 350), null) }
         File("build/wall-shots/winkel.png").outputStream().use { all.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
+    /** Sprengmeister und Bannerträgerin zwischen den anderen: Man muss sie auf einen Blick erkennen. */
+    @Test
+    fun specialistsStandOut() {
+        val ctx = RuntimeEnvironment.getApplication(); Pal.init(ctx); Px.init(ctx)
+        val g = Game(5L); g.chooseFaction(Faction.MENSCHEN); g.creatures.clear()
+        for (y in 4..20) for (x in 5..15) { val i = g.idx(x, y); g.tiles[i] = Tile.FLOOR; g.room[i] = -1; g.building[i] = -1; g.trap[i] = -1 }
+        HeroType.entries.filter { it != HeroType.ALDRIC }.forEachIndexed { k, t -> g.heroes += Hero(t, 8f + k * 1.1f, 10.4f); g.heroes += Hero(t, 8f + k * 1.1f, 12.2f).also { it.facing = -1f; it.attackAnim = 0.2f } }
+        val v = GameView(ctx, ShotHost(g)).apply { fixedTime = 1f; paused = true }
+        v.measure(View.MeasureSpec.makeMeasureSpec(1233, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1300, View.MeasureSpec.EXACTLY)); v.layout(0, 0, 1233, 1300)
+        val b = Bitmap.createBitmap(1233, 1300, Bitmap.Config.ARGB_8888)
+        v.focus(11.5f, 11f); v.draw(Canvas(b)); v.focus(11.5f, 11f); v.draw(Canvas(b))
+        File("build/wall-shots/fachleute.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
     private val Faction.wallStyleName get() = name.lowercase()
 }

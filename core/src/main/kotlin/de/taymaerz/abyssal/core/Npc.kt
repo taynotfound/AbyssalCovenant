@@ -615,7 +615,7 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1, val index: I
 
         /** Die Boni eines Helden aus den Wellen oder vom Kult. */
         fun styleOf(t: HeroType): Style = when (t) {
-            HeroType.KNAPPE, HeroType.ALDRIC -> Style.HEERSCHAR
+            HeroType.KNAPPE, HeroType.ALDRIC, HeroType.SPRENGMEISTER, HeroType.BANNER -> Style.HEERSCHAR
             HeroType.SCHILDRITTER, HeroType.PALADIN -> Style.BOLLWERK
             HeroType.BOGEN -> Style.FURCHT
             HeroType.PRIESTERIN -> Style.HEILER

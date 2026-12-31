@@ -876,7 +876,11 @@ enum class HeroType(private val labelRaw: String, val stats: UnitStats, val heal
     PRIESTERIN("Priesterin|Priestess", UnitStats(45f, 0.8f, 4f, DamageType.HEILIG, 3f, ArmorClass.GEIST, Role.STUETZE, 1.5f), 5f),
     PALADIN("Paladin|Paladin", UnitStats(280f, 0.6f, 14f, DamageType.WUCHT, 1.2f, ArmorClass.SCHWER, Role.FRONT, 1.4f), 2f),
     /** Der Anführer der Lichtwacht: Lichtstoß heilt seine Leute, unter halbem Leben schwört er Rache. */
-    ALDRIC("Bruder Aldric|Brother Aldric", UnitStats(560f, 0.55f, 18f, DamageType.HEILIG, 1.3f, ArmorClass.SCHWER, Role.FRONT, 1.3f));
+    ALDRIC("Bruder Aldric|Brother Aldric", UnitStats(560f, 0.55f, 18f, DamageType.HEILIG, 1.3f, ArmorClass.SCHWER, Role.FRONT, 1.3f)),
+    /** Entschärft Fallen und sprengt Bauten; Feuer oder Blitz zünden sein Fass. Siehe Specialists.kt. */
+    SPRENGMEISTER("Sprengmeister|Sapper", UnitStats(60f, 0.8f, 8f, DamageType.WUCHT, 1.1f, ArmorClass.LEICHT, Role.FRONT, 1.4f)),
+    /** Wer um sie herum kämpft, kämpft besser; fällt das Banner, stockt der Trupp. Siehe Specialists.kt. */
+    BANNER("Bannerträgerin|Banner Bearer", UnitStats(70f, 0.75f, 4f, DamageType.HIEB, 1.1f, ArmorClass.LEICHT, Role.STUETZE, 1.4f));
     val label: String get() = bi(labelRaw)
 }
 
@@ -886,10 +890,10 @@ object Waves {
         List(4) { HeroType.KNAPPE } + HeroType.BOGEN,
         List(2) { HeroType.SCHILDRITTER } + List(3) { HeroType.KNAPPE },
         listOf(HeroType.PRIESTERIN) + List(3) { HeroType.SCHILDRITTER } + List(2) { HeroType.BOGEN },
-        listOf(HeroType.PALADIN, HeroType.PRIESTERIN, HeroType.SCHILDRITTER, HeroType.SCHILDRITTER, HeroType.KNAPPE, HeroType.KNAPPE, HeroType.BOGEN),
+        listOf(HeroType.PALADIN, HeroType.PRIESTERIN, HeroType.SCHILDRITTER, HeroType.SCHILDRITTER, HeroType.KNAPPE, HeroType.SPRENGMEISTER, HeroType.BOGEN),
         List(2) { HeroType.PALADIN } + List(2) { HeroType.PRIESTERIN } + List(3) { HeroType.SCHILDRITTER } + List(2) { HeroType.BOGEN } + HeroType.KNAPPE,
-        List(3) { HeroType.PALADIN } + List(3) { HeroType.PRIESTERIN } + List(4) { HeroType.SCHILDRITTER } + List(2) { HeroType.BOGEN },
-        List(2) { HeroType.PALADIN } + List(3) { HeroType.PRIESTERIN } + List(4) { HeroType.SCHILDRITTER } + List(3) { HeroType.BOGEN } + HeroType.ALDRIC,
+        List(3) { HeroType.PALADIN } + List(3) { HeroType.PRIESTERIN } + HeroType.BANNER + List(3) { HeroType.SCHILDRITTER } + List(2) { HeroType.BOGEN },
+        List(2) { HeroType.PALADIN } + List(3) { HeroType.PRIESTERIN } + HeroType.BANNER + HeroType.SPRENGMEISTER + List(3) { HeroType.SCHILDRITTER } + List(2) { HeroType.BOGEN } + HeroType.ALDRIC,
     )
     val lessons: List<String> get() = listOf(
         tr("Grundlagen, Fallen", "Basics, traps"), tr("Fernkämpfer erkennen", "Spot the ranged fighters"),
@@ -921,6 +925,7 @@ object Waves {
         if (length == GameLength.KLASSISCH && difficulty == Difficulty.NORMAL) return list
         val n = length.waves
         val r = kotlin.random.Random(seed xor 0x57A7E5L)
+        val specials = kotlin.random.Random(seed xor 0x5A99E5L)
         return List(n) { i ->
             val p = if (n <= 1) 1f else i / (n - 1f)
             // Grundgröße wie die Kampagne (3 → 12), dazu sanftes Wachstum über lange Partien.
@@ -938,6 +943,7 @@ object Waves {
                 var x = r.nextFloat() * total
                 weights.first { (_, w) -> x -= w; x <= 0f }.first
             }
+            enlist(wave, p, specials)
             if (isBossWave(i, n)) wave += HeroType.ALDRIC
             wave
         }
