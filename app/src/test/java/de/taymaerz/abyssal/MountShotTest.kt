@@ -179,7 +179,7 @@ class MountShotTest {
         a.screens.goals(); shot("siegwege.png")
         a.prefs.edit().putString("newRule", "VERNICHTUNG").apply()
         a.screens.newGameSetup { _, _, _, _, _, _ -> }; scrollTo(a, "SIEGBEDINGUNG"); shot("neues_spiel.png")
-        a.screens.cells(); scrollTo(a, "NEUTRUM 1 VON 2"); shot("diplomatie.png")
+        a.screens.foes(); scrollTo(a, "NEUTRUM 1 VON 2"); shot("diplomatie.png")
     }
 
     private fun scrollTo(a: MainActivity, text: String) {
@@ -190,7 +190,7 @@ class MountShotTest {
     }
 
     private fun find(v: View, text: String): View? {
-        if (v is android.widget.TextView && v.text.toString().trim() == text) return v
+        if (v is android.widget.TextView && v.text.toString().trim().let { it == text || it.trimStart('+', '–', ' ').substringBefore(" · ") == text }) return v
         if (v is android.view.ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i), text)?.let { return it }
         return null
     }

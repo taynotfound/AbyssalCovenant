@@ -87,7 +87,12 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         fun viewRect(): RectF = RectF()
         val viewFloor: Int get() = 0
         fun onMapJump(wx: Float, wy: Float) {}
+        /** Was auf eine Entscheidung wartet. */
+        fun pending(): List<Pending> = emptyList()
     }
+
+    class Pending(val icon: Icon, val label: String, val open: () -> Unit)
+    private val pendingRects = ArrayList<Pair<RectF, Pending>>()
 
     val floorMaps = FloorMaps(context.resources.displayMetrics.density)
     var insetTop = 0
@@ -122,7 +127,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
 
     fun pushBanner(card: Card) {
         banners += Banner(card, System.currentTimeMillis())
-        while (banners.size > 2) banners.removeAt(0)
+        while (banners.size > if (Settings.calm) 1 else 2) banners.removeAt(0)
     }
 
     // ---------------------------------------------------------------- Zwischenfälle
@@ -136,11 +141,11 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
     /** Geräusch immer, das kleine Fenster nur, wenn es nicht abbestellt ist. */
     fun showMishap(m: de.taymaerz.abyssal.core.Mishap) {
         Sfx.play(mishapSound(m), 0)
-        if (Settings.mishapInfo && m.name !in Settings.mishapMuted) { mishap = m; mishapAt = System.currentTimeMillis() }
+        if (!Settings.calm && Settings.mishapInfo && m.name !in Settings.mishapMuted) { mishap = m; mishapAt = System.currentTimeMillis() }
     }
 
     /** Der Frosch hat dich gemeint. */
-    fun showFrog() { frogAt = System.currentTimeMillis(); Sfx.play(Sfx.S.SLAP, 0); Sfx.play(Sfx.S.CROAK, 0) }
+    fun showFrog() { if (Settings.calm) return; frogAt = System.currentTimeMillis(); Sfx.play(Sfx.S.SLAP, 0); Sfx.play(Sfx.S.CROAK, 0) }
 
     internal val mishapOpen: Boolean get() = mishap != null
     internal fun mishapMuteCenter() = mishapMuteRect.centerX() to mishapMuteRect.centerY()
@@ -155,7 +160,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         if (n < 5 || mishap != null) return
         val pop = 1f + 0.35f * (1f - ((time - comboAt) / 0.18f).coerceIn(0f, 1f))
         val col = when { n >= 120 -> Pal.DANGER; n >= 50 -> Color.parseColor("#FF9A40"); n >= 25 -> Pal.GOLD; else -> Pal.TEXT }
-        val x = w - dp(14f); val y = newsTop + dp(8f) + banners.size * dp(52f) + dp(34f)
+        val x = w - dp(14f); val y = newsTop + dp(8f) + banners.size * bannerStep() + pendingRects.size * dp(56f) + dp(34f)
         fun out(s: String, yy: Float, size: Float, color: Int) {
             for ((dx, dy) in OUTLINE) text(c, s, x + dx * dp(1.5f), yy + dy * dp(1.5f), size, Color.BLACK, bold = true, align = Paint.Align.RIGHT)
             text(c, s, x, yy, size, color, bold = true, align = Paint.Align.RIGHT)
@@ -179,7 +184,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         val textW = (w - dp(32f) - 3 * inner - art).toInt().coerceAtLeast(10)
         tp.textSize = 12.5f * d * Pal.textScale; tp.typeface = Pal.SANS; tp.color = Pal.TEXT
         val body = StaticLayout.Builder.obtain(m.info, 0, m.info.length, tp, textW).setLineSpacing(0f, 1.08f).build()
-        val top = newsTop + dp(8f) + banners.size * dp(52f); val btnH = dp(34f)
+        val top = newsTop + dp(8f) + banners.size * bannerStep(); val btnH = dp(34f)
         val h = inner + dp(20f) + body.height + dp(10f) + btnH + inner
         mishapRect.set(dp(16f), top, w - dp(16f), top + h)
         Px.frame(c, mishapRect, Pal.PANEL, Pal.GOLD)
@@ -240,6 +245,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
         if (adv != null) y = drawAdvisor(c, w, y, adv) - dp(8f)
         else if (g.objective != null && host.mode == Mode.Hand && !g.waveActive) y = drawQuest(c, g, w, y) - dp(8f)
         if (g.factionChosen) floorMaps.draw(c, g, dp(8f), hudBottom + dp(8f), y - dp(6f), host.viewRect(), host.viewFloor, time) else floorMaps.bounds.setEmpty()
+        drawPending(c, w)
         drawCombo(c, g, w)
         drawBanners(c, w)
         drawMishap(c, w)
@@ -713,6 +719,22 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
 
     // ---------------------------------------------------------------- Meldungen
 
+    private fun bannerStep() = if (Settings.calm) dp(40f) else dp(52f)
+
+    /** Kleine Zeichen am rechten Rand: Hier wartet etwas auf dich. */
+    private fun drawPending(c: Canvas, w: Float) {
+        pendingRects.clear()
+        var y = newsTop + dp(8f) + banners.size * bannerStep()
+        for (p in host.pending()) {
+            val rr = RectF(w - dp(66f), y, w - dp(10f), y + dp(50f))
+            Px.frame(c, rr, Pal.PANEL, Renderer.lerpColor(Pal.BORDER_HI, Pal.GOLD, 0.5f + 0.5f * sin(time * 3f)))
+            Icons.draw(c, p.icon, rr.centerX(), rr.top + dp(18f), dp(22f))
+            text(c, p.label, rr.centerX(), rr.bottom - dp(8f), 10f, Pal.GOLD, bold = true, align = Paint.Align.CENTER)
+            pendingRects += rr to p
+            y += dp(56f)
+        }
+    }
+
     private fun drawBanners(c: Canvas, w: Float) {
         val now = System.currentTimeMillis()
         banners.removeAll { now - it.born > 4200 }
@@ -724,7 +746,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
             val inT = min(1f, age / 0.25f)
             val outT = if (age > 3.7f) (age - 3.7f) / 0.5f else 0f
             val a = (255 * (1f - outT)).toInt().coerceIn(0, 255)
-            val h = dp(46f)
+            val h = if (Settings.calm) dp(34f) else dp(46f)
             val off = (1f - inT) * -dp(24f)
             b.rect.set(left, y + off, w - dp(16f), y + off + h)
             val accent = when (b.card.kind) {
@@ -735,7 +757,13 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
             }
             Px.frame(c, b.rect, Pal.PANEL, accent, a)
             val icon = iconFor(b.card)
-            Icons.draw(c, icon, b.rect.left + dp(24f), b.rect.centerY(), dp(22f), alpha = a)
+            Icons.draw(c, icon, b.rect.left + dp(24f), b.rect.centerY(), if (Settings.calm) dp(18f) else dp(22f), alpha = a)
+            if (Settings.calm) {
+                // Eine schmale Zeile; wer mehr wissen will, tippt darauf.
+                tp.textSize = 12.5f * d * Pal.textScale; tp.typeface = Pal.SANS_BOLD
+                text(c, TextUtils.ellipsize(b.card.title, tp, b.rect.width() - dp(56f), TextUtils.TruncateAt.END).toString(), b.rect.left + dp(44f), b.rect.centerY() + dp(4.5f), 12.5f, Renderer.withAlpha(Pal.TEXT, a), bold = true)
+                y += h + dp(6f); continue
+            }
             tp.textSize = 13f * d * Pal.textScale; tp.typeface = Pal.SANS_BOLD
             val title = TextUtils.ellipsize(b.card.title, tp, b.rect.width() - dp(56f), TextUtils.TruncateAt.END).toString()
             text(c, title, b.rect.left + dp(44f), b.rect.top + dp(19f), 13f, Renderer.withAlpha(Pal.TEXT, a), bold = true)
@@ -781,7 +809,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
                 downSkill = !heroBarRect.isEmpty && heroSkillRects.any { it.contains(x, y) }
                 if (downTarget != null) Sfx.ui(Sfx.S.PRESS)
                 downInside = downTarget != null || heroBarRect.contains(x, y) || hudRect.contains(x, y) || dockRect.contains(x, y) ||
-                    modeRect.contains(x, y) || spellBarRect.contains(x, y) || advisorRect.contains(x, y) || mishapRect.contains(x, y) || frogRect.contains(x, y) || objRect.contains(x, y) || floorMaps.bounds.contains(x, y) || banners.any { it.rect.contains(x, y) }
+                    pendingRects.any { it.first.contains(x, y) } || modeRect.contains(x, y) || spellBarRect.contains(x, y) || advisorRect.contains(x, y) || mishapRect.contains(x, y) || frogRect.contains(x, y) || objRect.contains(x, y) || floorMaps.bounds.contains(x, y) || banners.any { it.rect.contains(x, y) }
                 return downInside
             }
             MotionEvent.ACTION_UP -> {
@@ -831,6 +859,7 @@ class UiOverlay(context: Context, private val host: Host) : View(context) {
             if (!advisorActionRect.isEmpty && advisorActionRect.contains(x, y)) return { host.onAdvisorAction() }
             if (advisorOkRect.contains(x, y)) return { host.onAdvisorDismiss() }
         }
+        pendingRects.firstOrNull { it.first.contains(x, y) }?.let { return it.second.open }
         for (b in banners.reversed()) if (b.rect.contains(x, y)) return { banners.remove(b); host.onBanner(b.card) }
         if (floorMaps.bounds.contains(x, y)) return floorMaps.hit(host.game, x, y, { wx, wy -> host.onMapJump(wx, wy) }) { f ->
             toast(tr("Etage ${f + 1} ist noch verschlossen. Bauen → Graben → Treppe hinab.", "Floor ${f + 1} is still sealed. Build → Dig → Stairs down."))

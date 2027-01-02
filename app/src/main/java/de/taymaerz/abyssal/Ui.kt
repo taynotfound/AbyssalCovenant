@@ -132,6 +132,13 @@ object Ui {
 
     fun column(ctx: Context) = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
 
+    /** Ab so vielen Zeichen klappt der Text einer Karte ein. */
+    private const val LONG_TEXT = 110
+    /** Kurze Menüs: Abschnitte zu, lange Texte gekürzt. Nur der Texttest schaltet das ab, um alles zu lesen. */
+    internal var brief = true
+    /** Merkmal hervorgehobener Karten: Ihr Abschnitt bleibt offen. */
+    const val HIGHLIGHT = "hervorgehoben"
+
     fun section(ctx: Context, title: String) = text(ctx, title.uppercase(), 12f, Pal.GOLD, bold = true).apply {
         letterSpacing = 0.12f
         setPadding(ctx.dp(4f), ctx.dp(14f), 0, ctx.dp(6f))
@@ -174,7 +181,19 @@ object Ui {
         }
         val col = column(ctx)
         col.addView(text(ctx, title, 15.5f, Pal.TEXT, bold = true).apply { maxLines = 3; ellipsize = TextUtils.TruncateAt.END })
-        desc?.let { col.addView(text(ctx, it, 12.5f, Pal.DIM).apply { setPadding(0, ctx.dp(2f), 0, 0) }) }
+        desc?.takeIf { it.isNotEmpty() }?.let {
+            val t = text(ctx, it, 12.5f, Pal.DIM).apply { setPadding(0, ctx.dp(2f), 0, 0) }
+            col.addView(t)
+            // Lange Erklärungen zeigen erst zwei Zeilen; wer es wissen will, tippt auf „mehr“.
+            if (brief && it.length > LONG_TEXT && !highlighted) {
+                t.maxLines = 2; t.ellipsize = TextUtils.TruncateAt.END
+                col.addView(text(ctx, de.taymaerz.abyssal.core.tr("mehr …", "more …"), 11.5f, Pal.GOLD).apply {
+                    setPadding(0, ctx.dp(4f), ctx.dp(24f), ctx.dp(4f))
+                    setOnClickListener { Sfx.ui(Sfx.S.TAB); t.maxLines = Int.MAX_VALUE; visibility = View.GONE }
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+        }
+        if (highlighted) root.tag = HIGHLIGHT
         if (costs.isNotEmpty()) col.addView(row(ctx, *costs.toTypedArray()).apply { setPadding(0, ctx.dp(6f), 0, 0) })
         root.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         state?.let {
@@ -251,6 +270,11 @@ class Sheet(context: Context, private val host: FrameLayout, private val bottomI
         private set
     /** Wahr nur beim ersten Füllen, nicht bei Aktualisierungen. */
     var isNew = true
+    /** Lange Seiten zeigen ihre Abschnitte zugeklappt. */
+    var folding = false
+    /** Überschrift des Blatts ohne Zahlen: Schlüssel für gemerkte Abschnitte. */
+    var page = ""
+        private set
 
     init {
         setBackgroundColor(Color.argb(160, 6, 4, 2))
@@ -284,6 +308,7 @@ class Sheet(context: Context, private val host: FrameLayout, private val bottomI
     }
 
     fun header(icon: Icon, title: String, subtitle: String?) {
+        page = title.filterNot { it.isDigit() }
         header.removeAllViews()
         header.addView(IconView(context, icon), LinearLayout.LayoutParams(context.dp(34f), context.dp(34f)).apply { rightMargin = context.dp(10f) })
         val col = Ui.column(context)

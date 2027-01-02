@@ -17,7 +17,7 @@ import kotlin.math.sqrt
  * K ist so gewählt, dass ein Rotzahn ohne Fähigkeiten genau [REFERENCE] BP hat.
  */
 object BalancePoints {
-    /** BP eines nackten Rotzahns (70 Leben, 8 Hieb alle 1,2 s, leicht, Tempo 1). */
+    /** BP eines nackten Rotzahns (82 Leben, 9 Hieb alle 1,2 s, leicht, Tempo 1). */
     const val REFERENCE = 20f
 
     /** Bezugsdauer eines Gefechts in Sekunden: so lange wirken Heilung und Dauerfähigkeiten. */
@@ -76,62 +76,11 @@ object BalancePoints {
 
     // ------------------------------------------------------------------ Fähigkeiten
 
-    /**
-     * Eine Fähigkeit mit ihrem Wert in BP. [points] rechnet für eine bestimmte Einheit; [nominal] ist der Wert
-     * für eine typische Trägerin ([sample]) und steht so in den Tabellen.
-     */
-    enum class Ability(private val labelRaw: String, private val ruleRaw: String, val points: (UnitStats) -> Float) {
-        HEILEN("Heilen|Heal", "Unterstützer: 4 Leben/s an den schwächsten Verbündeten im Umkreis 2,5|Support: 4 health/s to the weakest ally within 2.5",
-            { 4f * FIGHT_SECONDS * perHealedHp }),
-        FLAECHE("Flächenschaden|Area damage", "Belagerer: halber Schaden an alle Helden im Umkreis 1,2 (im Schnitt 0,8 weitere)|Besieger: half damage to every hero within 1.2 (0.8 more on average)",
-            { boost(it, dpsMult = 1f + 0.5f * 0.8f) }),
-        ABSTAND("Abstand halten|Keep distance", "Fernkämpfer ab Reichweite 3 weichen Nahkämpfern aus: etwa ein Viertel weniger Treffer|Ranged from range 3 back off from melee: about a quarter fewer hits",
-            { boost(it, ehpMult = 1.25f) }),
-        GENUEGSAM("Genügsam|Frugal", "Halber Nahrungsunterhalt (0,015 statt 0,03 je s): spart 4,5 Nahrung am Tag|Half food upkeep: saves 4.5 food a day",
-            { 3f }),
-        LICHTHEILUNG("Heilende Aura|Healing aura", "Einhorn: 9 Leben/s an alle Verletzten im Umkreis 3,5 (im Schnitt 3)|Unicorn: 9 health/s to every wounded ally within 3.5 (3 on average)",
-            { 9f * 3f * FIGHT_SECONDS * perHealedHp }),
-        WUNSCH("Essenzquell|Essence spring", "Dschinn: 0,35 Essenz/s, gut 100 am Tag|Genie: 0.35 essence/s, about 100 a day",
-            { 30f }),
-        AUFERSTEHUNG("Auferstehung|Rebirth", "Phönix: steht einmal mit 60 % Leben wieder auf|Phoenix: rises once with 60 % health",
-            { boost(it, ehpMult = 1.6f) }),
-        BEKEHREN("Bekehren|Convert", "Bekehrer: dreht geschwächte Helden auf die eigene Seite|Converter: turns weakened heroes to your side",
-            { 15f });
-
-        val label: String get() = bi(labelRaw)
-        val rule: String get() = bi(ruleRaw)
-        val sample: Body get() = when (this) {
-            HEILEN, GENUEGSAM -> Body.SCHLACKENHAND
-            FLAECHE -> Body.SCHLEUDER
-            ABSTAND -> Body.MOOSSPAEHER
-            LICHTHEILUNG -> Body.LEG_EINHORN
-            WUNSCH -> Body.LEG_DSCHINN
-            AUFERSTEHUNG -> Body.LEG_PHOENIX
-            BEKEHREN -> Body.BEKEHRER
-        }
-        val nominal: Float get() = points(sample.stats)
-    }
-
-    /** Welche Fähigkeiten eine Einheit wirklich im Spiel hat (Rolle, Sonderkörper). */
-    fun abilitiesOf(b: Body): List<Ability> = buildList {
-        val s = b.stats
-        if (s.role == Role.STUETZE) add(Ability.HEILEN)
-        if (s.role == Role.BELAGERER) add(Ability.FLAECHE)
-        if (s.range >= 3f) add(Ability.ABSTAND)
-        when (b) {
-            Body.SCHLACKENHAND -> add(Ability.GENUEGSAM)
-            Body.LEG_EINHORN -> add(Ability.LICHTHEILUNG)
-            Body.LEG_DSCHINN -> add(Ability.WUNSCH)
-            Body.LEG_PHOENIX -> add(Ability.AUFERSTEHUNG)
-            Body.BEKEHRER -> add(Ability.BEKEHREN)
-            else -> {}
-        }
-    }
-
-    fun abilityPoints(b: Body): Float = abilitiesOf(b).sumOf { it.points(b.stats).toDouble() }.toFloat()
+    /** Was die Kräfte einer Kreatur zusammen wert sind (siehe [Power]). */
+    fun powerPoints(b: Body): Float = b.powers.sumOf { it.points(b.stats).toDouble() }.toFloat()
 
     /** Gesamt-BP einer Einheit. */
-    fun of(b: Body): Float = core(b.stats) + abilityPoints(b)
+    fun of(b: Body): Float = core(b.stats) + powerPoints(b)
 
     // ------------------------------------------------------------------ Kosten
 
@@ -193,6 +142,12 @@ object BalancePoints {
             BattalionAbility.BOMBARDEMENT -> boost(base, dpsMult = 1f + 1.4f / hitsPerCooldown)
             BattalionAbility.STELLUNG -> timed(dps = 1.4f)
             BattalionAbility.UNERSCHUETTERLICH -> timed(ehp = 2f)
+            BattalionAbility.GIFTWOLKE, BattalionAbility.FLAMMENWAND -> boost(base, dpsMult = 1f + 2f / hitsPerCooldown)
+            BattalionAbility.KLINGENSTURM -> boost(base, dpsMult = 1f + 1.5f / hitsPerCooldown)
+            BattalionAbility.EISSTURM, BattalionAbility.SCHRECKENSRUF -> boost(base, ehpMult = 1f + 3f / a.cooldown)
+            BattalionAbility.BLUTMAHL -> 0.2f * base.hp * perHealedHp * (FIGHT_SECONDS / a.cooldown) + boost(base, dpsMult = 1f + 1f / hitsPerCooldown)
+            BattalionAbility.VERSTEINERN -> timed(ehp = 3f)
+            BattalionAbility.SCHATTENSCHRITT -> timed(ehp = 2f)
         }
     }
 }

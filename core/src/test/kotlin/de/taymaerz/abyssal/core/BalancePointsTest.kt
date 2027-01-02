@@ -35,6 +35,7 @@ class BalancePointsTest {
 
     @Test fun supportersAreWorthTheirHealing() {
         assertTrue(BalancePoints.of(Body.SCHLACKENHAND) > BalancePoints.core(Body.SCHLACKENHAND.stats) + 10f)
+        assertEquals(BalancePoints.perHealedHp, HP_POINTS, 0.002f)
     }
 
     /** BALANCE=1 schreibt die Tabelle aller Einheiten nach build/balance-points.md. */
@@ -42,11 +43,11 @@ class BalancePointsTest {
         if (System.getenv("BALANCE") == null) return
         val sb = StringBuilder("| Einheit | Fraktion | Stufe | Rolle | Kern | Fähigkeiten | BP | Nahrung | Gold | Brutzeit |\n|---|---|---|---|---|---|---|---|---|---|\n")
         for (b in Body.entries) {
-            val ab = BalancePoints.abilitiesOf(b).joinToString(", ") { "${it.name} ${"%.1f".format(it.points(b.stats))}" }
+            val ab = b.powers.joinToString(", ") { "${it.name} ${"%.1f".format(it.points(b.stats))}" }
             sb.append("| ${b.name} | ${b.faction} | ${b.tier} | ${b.stats.role} | ${"%.1f".format(BalancePoints.core(b.stats))} | $ab | ${"%.1f".format(BalancePoints.of(b))} | ${BalancePoints.hatchFood(b).toInt()} | ${BalancePoints.hatchGold(b).toInt()} | ${BalancePoints.hatchSeconds(b).toInt()} s |\n")
         }
         sb.append("\nFähigkeiten (auf Rotzahn):\n")
-        for (a in BalancePoints.Ability.entries) sb.append("${a.name} ${"%.1f".format(a.nominal)}\n")
+        for (a in Power.entries) sb.append("${a.name} ${"%.1f".format(a.points(Body.ROTZAHN.stats))}\n")
         for (a in Aspect.entries) sb.append("${a.name} ${"%.1f".format(BalancePoints.aspectPoints(a))}\n")
         for (t in Trait.entries) sb.append("${t.name} ${"%.1f".format(BalancePoints.traitPoints(t))}\n")
         for (a in BattalionAbility.entries) sb.append("${a.name} ${"%.1f".format(BalancePoints.battalionPoints(a))}\n")

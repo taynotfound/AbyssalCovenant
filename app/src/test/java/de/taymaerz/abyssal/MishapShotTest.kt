@@ -25,7 +25,7 @@ class MishapShotTest {
     fun windowCanBeMutedPerKind() {
         val a = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup().get(); Lang.english = false
         a.game = Game(5).also { it.chooseFaction(de.taymaerz.abyssal.core.Faction.BUND) }
-        Settings.setMishapInfo(true)
+        Settings.setMishapInfo(true); Settings.setCalm(false) // Das große Fenster gibt es nur ohne „Ruhige Meldungen“.
         val o = a.overlay; val dir = File("build/mishap-shots").apply { mkdirs() }
         fun shot(name: String): Bitmap { val b = Bitmap.createBitmap(1233, 2673, Bitmap.Config.ARGB_8888); o.layout(0, 0, 1233, 2673); val c = Canvas(b); c.drawColor(0xFF4A4038.toInt()); o.draw(c); File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }; return b }
         for (m in Mishap.entries) { assertTrue(Sprites.has(mishapSprite(m))); o.showMishap(m); shot(m.name) }
@@ -36,7 +36,7 @@ class MishapShotTest {
         o.showMishap(Mishap.ZIEGE); shot("stumm"); assertFalse(o.mishapOpen)
         o.showMishap(Mishap.SCHWEIN); shot("schwein2"); assertTrue(o.mishapOpen)
         o.showFrog(); Thread.sleep(300); shot("frosch_scheibe")
-        Settings.setMishapInfo(true); assertTrue(Settings.mishapMuted.isEmpty())
+        Settings.setMishapInfo(true); Settings.setCalm(true); assertTrue(Settings.mishapMuted.isEmpty())
     }
 
     @Test

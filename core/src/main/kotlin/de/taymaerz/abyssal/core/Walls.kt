@@ -261,7 +261,9 @@ internal fun Game.manWall(c: Creature, dt: Float): Boolean {
     val banner = building.indices.any { wallPart(it) == WallPart.BANNER && dist(it % W + 0.5f, it / W + 0.5f, x, y) <= 3f }
     val stone = thrower && dist(t.x, t.y, x, y) > c.range
     if (stone) effects += Effect(EffectKind.HIT, x, y - 0.4f, t.x, t.y, 0xFFB0A898.toInt(), 0.3f, missile = Missile.STEIN)
-    strikeHero(t, c.attack * hitMight(c) * (if (stone) 0.5f else 1f) * (if (banner) 1.15f else 1f), if (stone) DamageType.HIEB else c.damageType, c)
+    val force = c.attack * hitMight(c) * (if (stone) 0.5f else powerMight(c, t)) * (if (banner) 1.15f else 1f)
+    strikeHero(t, force, if (stone) DamageType.HIEB else c.damageType, c)
+    if (!stone) powerStrike(c, t, force)
     return true
 }
 

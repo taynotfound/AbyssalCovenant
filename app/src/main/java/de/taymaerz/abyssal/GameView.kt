@@ -439,12 +439,12 @@ class GameView(context: Context, private val host: Host) : View(context) {
     /** Neutren außerhalb des Bilds bekommen am Rand einen Pfeil mit Entfernung, sichtbare ihren Namen über dem Herzstein. */
     private fun drawNpcMarkers(c: Canvas, g: Game) {
         markerRects.clear()
-        if (g.npcs.isEmpty() || floor > 0) return
+        if (g.npcs.isEmpty() && g.neighbour == null || floor > 0) return
         val d = resources.displayMetrics.density
         val top = host.viewportTop() + 26 * d; val bottom = host.viewportBottom() - 26 * d
         val left = 26 * d; val right = width - 26 * d
         val cx = width / 2f; val cy = (top + bottom) / 2f
-        for (n in g.npcs) {
+        for (n in g.npcs + listOfNotNull(g.neighbour?.takeIf { it.hostile })) {
             if (n.yours) continue
             val sx = (n.heartX + 0.5f) * tile - camX; val sy = (n.heartY + 0.5f) * tile - camY
             val color = if (n.state == de.taymaerz.abyssal.core.Npc.State.ALLY) Pal.GOOD else Renderer.ownerColor(if (n.state == de.taymaerz.abyssal.core.Npc.State.PUPPET) g.pvp!!.seat else Game.OWNER_NEUTRUM)
@@ -583,9 +583,13 @@ class GameView(context: Context, private val host: Host) : View(context) {
                 }
                 g.sites.firstOrNull { it.found && it.x == tx && it.y == ty }?.let { st -> host.toast("${st.kind.label}: ${st.kind.story}"); return }
             }
+            if (k >= 0 && g.solo) { g.neighbour?.let { host.toast(npcLine(it)) }; return }
             host.toast(if (k >= 0) tr("Gebiet von ${Pvp.nameOf(k)}. Hier hast du nichts zu sagen.", "${Pvp.nameOf(k)}'s territory. You have no say here.")
                 else g.locked(tx, ty) ?: return)
             return
+        }
+        g.clutches.firstOrNull { it.tile == i }?.let { k ->
+            host.toast(tr("${k.kind.label}: ${k.body.label}, noch ${k.left.toInt()} s. Helden können es zertreten!", "${k.kind.label}: ${k.body.label}, ${k.left.toInt()} s left. Heroes can trample it!")); return
         }
         when {
             g.room[i] >= 0 -> {

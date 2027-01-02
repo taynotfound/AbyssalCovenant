@@ -257,7 +257,8 @@ class FactionTest {
         for (f in Faction.entries) {
             val sieges = rosterOf(f).filter { it.stats.role == Role.BELAGERER }
             assertTrue(sieges.isNotEmpty(), "${f.name} braucht einen Belagerer")
-            assertTrue(sieges.all { it.stats.range >= 4f })
+            // Rammbock und Elefant arbeiten aus der Nähe, alle brechen Reihen oder Mauern.
+            assertTrue(sieges.all { Power.FLAECHE in it.powers || Power.MAUERBRECHER in it.powers })
             assertTrue(sieges.all { it.tier == 3 })
         }
     }
@@ -285,7 +286,7 @@ class FactionTest {
         val g = Game(50)
         g.day = 3; g.gold = 500f
         g.waveIndex = 2
-        g.eventsSeen += listOf("ueberlaeufer", "spitzel", "erdbeben")
+        g.eventsSeen += listOf("ueberlaeufer", "spitzel", "erdbeben") + Animal.events.map { it.key }
         run(g, 55f)
         assertEquals("soeldner", g.pendingEvent)
         val n = g.creatures.size

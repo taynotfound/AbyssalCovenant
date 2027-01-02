@@ -16,11 +16,20 @@ import kotlin.random.Random
  *
  * Im Einzelspiel ([soloNpcs] > 0) liegen 1–[MAX_SOLO] Neutren links und rechts am normalen Gebiet, ohne Niemandsland.
  */
-class PvpLayout(val players: Int, val seat: Int = 0, seed: Long = 0L, val soloNpcs: Int = 0) {
-    init { require(players in 1..MAX_PLAYERS && seat in 0 until players && soloNpcs in 0..MAX_SOLO && (soloNpcs == 0 || players == 1)) }
+class PvpLayout(val players: Int, val seat: Int = 0, seed: Long = 0L, val soloNpcs: Int = 0, val behind: Boolean = false) {
+    init { require(players in 1..MAX_PLAYERS && seat in 0 until players && soloNpcs in 0..MAX_SOLO && (soloNpcs == 0 || players == 1) && (!behind || soloNpcs > 0)) }
 
     /** Einzelspiel mit angebauten Neutren (kein Mehrspieler). */
     val solo: Boolean get() = soloNpcs > 0
+
+    /** Mit [behind] liegt im Einzelspiel hinter den Neutren ein zweites Gebiet, so groß wie deins und gespiegelt: der Gegner. */
+    val foe: Rect? get() = territories.getOrNull(1).takeIf { behind }
+
+    /** Herzstein eines Gebiets (Mitte). */
+    fun heartOf(t: Rect): Pair<Int, Int> = t.x0 + Game.HEART_X to (if (behind && t.id != seat) t.y1 - 1 - Game.HEART_Y else t.y0 + Game.HEART_Y)
+
+    /** Vorhof zwischen deinem Tor, den Neutren und dem Tor des Gegners. */
+    fun forecourt(x: Int, y: Int): Boolean = behind && zoneId(x, y) == OUTSIDE && y >= foe!!.y1 && y < own.y0
 
     /** Kernrechteck einer Zone; [id] ist ihre Kennung in der Zonenkarte. */
     data class Rect(val x0: Int, val y0: Int, val x1: Int, val y1: Int, val id: Int = -1) {
@@ -46,7 +55,16 @@ class PvpLayout(val players: Int, val seat: Int = 0, seed: Long = 0L, val soloNp
             rects[id] = Rect(x, y, x + w, y + h, id)
         }
         val n = if (solo) soloNpcs else neutrumCount(players)
-        if (solo) {
+        if (behind) {
+            // Von oben nach unten: Gegner, Vorhof, Neutren in einer Reihe, Vorhof, dein Gebiet. Alles kommt durch dein Tor.
+            size = maxOf(Game.TW, n * NEUTRUM) + 2
+            val tx = (size - Game.TW) / 2; val nx = (size - n * NEUTRUM) / 2
+            val ny = 1 + Game.TH + COURT
+            put(1, tx, 1)
+            for (k in 0 until n) put(NEUTRUM_ID + k, nx + k * NEUTRUM, ny)
+            put(0, tx, ny + NEUTRUM + COURT)
+            height = ny + NEUTRUM + COURT + Game.TH + 1
+        } else if (solo) {
             // Erst die beiden unteren Plätze neben dem Herzstein, dann die oberen. Welche Seite zuerst, wird ausgelost.
             val leftFirst = r.nextBoolean()
             val hasLeft = leftFirst || n >= 2
@@ -77,7 +95,7 @@ class PvpLayout(val players: Int, val seat: Int = 0, seed: Long = 0L, val soloNp
                 y += Game.TH + SPACING
             }
         }
-        territories = (0 until players).map { rects.getValue(it) }
+        territories = (0 until (if (behind) 2 else players)).map { rects.getValue(it) }
         neutra = (0 until n).map { rects.getValue(NEUTRUM_ID + it) }
         mask = IntArray(size * height) { if (solo) OUTSIDE else NIEMAND }
         // Erst alle Kernrechtecke, dann die Umrisse: So wächst keine Zone in ihre angebauten Nachbarn hinein.
@@ -86,7 +104,7 @@ class PvpLayout(val players: Int, val seat: Int = 0, seed: Long = 0L, val soloNp
     }
 
     /** Die Neutren, die direkt an das Gebiet von Sitz [s] angebaut sind. */
-    fun attached(s: Int): List<Rect> = territories[s].let { t -> neutra.filter { touches(it, t) } }
+    fun attached(s: Int): List<Rect> = if (behind) neutra else territories[s].let { t -> neutra.filter { touches(it, t) } }
 
     private fun touches(a: Rect, b: Rect) = (a.x1 == b.x0 || b.x1 == a.x0) && a.y0 < b.y1 && b.y0 < a.y1
 
@@ -213,7 +231,7 @@ class PvpLayout(val players: Int, val seat: Int = 0, seed: Long = 0L, val soloNp
     val own: Rect get() = territories[seat]
 
     /** Die Sitze der Mitspieler. */
-    val rivals: List<Int> get() = (0 until players).filter { it != seat }
+    val rivals: List<Int> get() = territories.indices.filter { it != seat }
 
     /** Alle Neutren in fester Reihenfolge – für jeden Spieler dieselbe. */
     fun neutraBySeat(): List<Rect> = neutra
@@ -225,6 +243,8 @@ class PvpLayout(val players: Int, val seat: Int = 0, seed: Long = 0L, val soloNp
         const val NEUTRUM = 20
         /** Ein Neutrum sitzt auf Höhe des Herzsteins am Gebiet: so viele Felder unter dessen Oberkante. */
         const val ATTACH_Y = 16
+        /** Tiefe des Vorhofs vor und hinter den Neutren. */
+        const val COURT = 3
         /** Höchstzahl der NPCs im Einzelspiel. */
         const val MAX_SOLO = 4
         const val MAX_PLAYERS = 4

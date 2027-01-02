@@ -11,6 +11,18 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import de.taymaerz.abyssal.core.weakTo
+import de.taymaerz.abyssal.core.ClutchKind
+import de.taymaerz.abyssal.core.Garrison
+import de.taymaerz.abyssal.core.entrances
+import de.taymaerz.abyssal.core.garrisonNeed
+import de.taymaerz.abyssal.core.garrisonProblem
+import de.taymaerz.abyssal.core.sentries
+import de.taymaerz.abyssal.core.postSentries
+import de.taymaerz.abyssal.core.nests
+import de.taymaerz.abyssal.core.troopCap
+import de.taymaerz.abyssal.core.troopCount
+import de.taymaerz.abyssal.core.train
+import de.taymaerz.abyssal.core.powers
 import de.taymaerz.abyssal.core.tactic
 import de.taymaerz.abyssal.core.expected
 import de.taymaerz.abyssal.core.answersTo
@@ -180,7 +192,7 @@ import de.taymaerz.abyssal.core.Discipline
 import de.taymaerz.abyssal.core.HeroTrait
 import de.taymaerz.abyssal.core.HeroDesign
 import de.taymaerz.abyssal.core.Battalion
-import de.taymaerz.abyssal.core.BattalionAbility
+import de.taymaerz.abyssal.core.drills
 import de.taymaerz.abyssal.core.Duty
 import de.taymaerz.abyssal.core.Mounts
 import de.taymaerz.abyssal.core.assignMounts
@@ -243,7 +255,9 @@ class Screens(private val a: MainActivity) {
             live.clear(); liveViews.clear()
             s.content.removeAllViews()
             fill(s)
+            if (s.folding) fold(s)
         }
+        s.folding = dock != null
         rebuild!!()
         s.isNew = false
         s.show()
@@ -262,6 +276,7 @@ class Screens(private val a: MainActivity) {
         liveTimer = 0f
         live.forEach { (t, f) -> t.text = f() }
         liveViews.forEach { it.invalidate() }
+        if (a.sheetDock == Dock.CREATURES && creatureTab == 2 && broodSeen.isNotEmpty() && a.sheet?.page == tr("Kreaturen", "Creatures") && broodState() != broodSeen) refresh()
     }
 
     private fun act(result: String?, ok: String? = null, close: Boolean = false) {
@@ -275,7 +290,42 @@ class Screens(private val a: MainActivity) {
         content.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(topDp) })
     }
 
-    private fun Sheet.section(t: String) = add(Ui.section(a, t))
+    /** Überschrift eines Abschnitts. Auf langen Seiten lässt er sich auf- und zuklappen; [open]: von Anfang an offen. */
+    private class Section(val title: String, val open: Boolean)
+    private fun Sheet.section(t: String, open: Boolean = false) = add(Ui.section(a, t).apply { tag = Section(t, open) })
+    private val folds = HashMap<String, Boolean>()
+
+    /** Lange Blätter werden kurz: Jeder Abschnitt schrumpft auf seine Überschrift, nur der erste steht offen. */
+    private fun fold(s: Sheet) {
+        val kids = (0 until s.content.childCount).map { s.content.getChildAt(it) }
+        val heads = kids.indices.filter { kids[it].tag is Section }
+        if (!Ui.brief || heads.size < 2 || kids.size <= 9) return
+        for ((n, h) in heads.withIndex()) {
+            val sec = kids[h].tag as Section; val head = kids[h] as TextView
+            val body = kids.subList(h + 1, heads.getOrNull(n + 1) ?: kids.size).filter { it.tag != FREE }
+            if (body.isEmpty()) continue
+            val key = s.page + "/" + sec.title.substringBefore(" · ").filterNot { it.isDigit() }
+            fun paint(open: Boolean) {
+                head.text = (if (open) "–  " else "+  ") + sec.title.uppercase()
+                body.forEach { it.visibility = if (open) View.VISIBLE else View.GONE }
+            }
+            head.background = Ui.panelBg(a, 10f, Color.parseColor("#2A231D"), Color.parseColor("#211B16"), Pal.BORDER, 1f)
+            head.setPadding(dp(12f), dp(12f), dp(12f), dp(12f))
+            (head.layoutParams as LinearLayout.LayoutParams).apply { topMargin = dp(6f); bottomMargin = dp(6f) }
+            Ui.pressFeedback(head)
+            var open = folds[key] ?: (sec.open || h == 0 || body.any { it.tag == Ui.HIGHLIGHT })
+            paint(open)
+            head.setOnClickListener { open = !open; folds[key] = open; Sfx.ui(Sfx.S.TAB); paint(open) }
+        }
+    }
+
+    internal var showSecrets = false
+    /** Was noch verborgen ist, wird nur gezählt. Ein Tipp verrät, was es freilegt. */
+    private fun secrets(s: Sheet, n: Int) {
+        if (n == 0 && !showSecrets) return
+        s.add(Ui.card(a, iconPreview(Icon.EYE, null, Pal.VIOLET), if (showSecrets) tr("Geheimnisse wieder verbergen", "Hide the secrets again") else if (n == 1) tr("1 Geheimnis", "1 secret") else tr("$n Geheimnisse", "$n secrets"),
+            if (showSecrets) "" else tr("Forschung und Ausbau legen sie frei.", "Research and expansion reveal them."), state = stateChip(if (showSecrets) "–" else "?", Pal.VIOLET), sound = false) { showSecrets = !showSecrets; refresh() }.apply { tag = FREE }, 4f)
+    }
     private fun Sheet.para(t: CharSequence, color: Int = Pal.DIM, sp: Float = 13.5f) = add(Ui.text(a, t, sp, color).apply { setPadding(dp(4f), dp(2f), dp(4f), dp(6f)) })
 
     private fun liveText(f: () -> String, sp: Float = 13f, color: Int = Pal.DIM, bold: Boolean = false) =
@@ -431,10 +481,12 @@ class Screens(private val a: MainActivity) {
     private fun buildRooms(s: Sheet) {
         lastForeign = null
         s.para(tr("Räume malst du auf freien Boden. Sie arbeiten erst ab $MIN_ROOM_TILES Feldern – größer ist besser. Gestrichelte Ränder zeigen: noch zu klein.", "Paint rooms on open floor. They only work from $MIN_ROOM_TILES tiles – bigger is better. Dashed edges mean: still too small."))
+        var hidden = 0
         val objRoom = when (g.objectiveIndex) { 1 -> RoomType.FARM; 5 -> RoomType.BRUT; 9 -> RoomType.ALTAR; else -> null }
         for (t in RoomType.entries.filter { it.faction == null || it.faction in g.ownedFactions() }.sortedBy { if (it.faction == null || it.faction == g.faction) 0 else 1 }) {
-            foreignHeader(s, t.faction)
             val locked = t.needsHall && g.settlementLevel < 2
+            if (locked && !showSecrets && t != objRoom && g.roomTiles(t) == 0) { hidden++; continue }
+            foreignHeader(s, t.faction)
             val n = g.roomTiles(t)
             val state = when {
                 locked -> stateChip(tr("Halle nötig", "Hall needed"), Pal.MUTED)
@@ -448,6 +500,7 @@ class Screens(private val a: MainActivity) {
             })
         }
         s.para(tr("Kosten je Feld.", "Cost per tile."), Pal.MUTED, 12f)
+        secrets(s, hidden)
     }
 
     private fun buildBuildings(s: Sheet) {
@@ -455,8 +508,10 @@ class Screens(private val a: MainActivity) {
         s.para(tr("Bauten stehen auf einem freien Gangfeld und wirken sofort: Unterhaltung hebt die Hingabe, Abschreckung die Furcht.", "Buildings stand on a free corridor tile and work at once: entertainment raises devotion, intimidation raises fear."))
         val houses = worksTypes.filter { g.buildingCount(it) > 0 }
         if (houses.isNotEmpty()) s.add(buttons(*houses.map { h -> Ui.button(a, h.label, primary = false) { works(h) } }.toTypedArray()))
-        var group = 0
+        var group = 0; var hidden = 0
         for (b in BuildingType.entries.filter { it.engine == null && (it.faction == null || it.faction in g.ownedFactions()) }.sortedBy { buildingGroup(it) }) {
+            val locked = b.requires?.let { !g.has(it) } ?: false
+            if (locked && !showSecrets && g.buildingCount(b) == 0) { hidden++; continue }
             if (buildingGroup(b) != group) {
                 group = buildingGroup(b)
                 when (group) {
@@ -465,7 +520,6 @@ class Screens(private val a: MainActivity) {
                 }
             }
             foreignHeader(s, b.faction)
-            val locked = b.requires?.let { !g.has(it) } ?: false
             val count = when (b) {
                 BuildingType.BRUECKE -> g.tiles.count { it == de.taymaerz.abyssal.core.Tile.BRUECKE }
                 BuildingType.STRASSE -> g.road.count { it }
@@ -487,14 +541,17 @@ class Screens(private val a: MainActivity) {
                 })
             })
         }
+        secrets(s, hidden)
     }
 
     /** Wehr: Mauern, Tore und Geschütze. Mauern und Gräben zieht man als Linie. */
     private fun buildDefences(s: Sheet) {
         s.para(tr("Helden müssen Mauern und Tore erst einreißen. Kreaturen direkt an einer Mauer kämpfen vom Wehrgang: mehr Reichweite, weniger Schaden. Antippen eines Wehrbaus baut ihn aus (bis Stufe ${de.taymaerz.abyssal.core.Defenses.MAX_LEVEL + 1}).",
             "Heroes must tear down walls and gates first. Creatures right at a wall fight from the wall-walk: more range, less damage. Tap a defence to upgrade it (up to level ${de.taymaerz.abyssal.core.Defenses.MAX_LEVEL + 1})."), Pal.DIM, 12f)
+        var hidden = 0
         for (b in BuildingType.entries.filter { it.engine != null }) {
             val locked = b.requires?.let { !g.has(it) } ?: false
+            if (locked && !showSecrets && g.buildingCount(b) == 0) { hidden++; continue }
             val count = g.buildingCount(b)
             val line = b.engine == de.taymaerz.abyssal.core.Engine.WALL || b.engine == de.taymaerz.abyssal.core.Engine.MOAT
             s.add(Ui.card(a, buildingPreview(b), b.label,
@@ -508,6 +565,7 @@ class Screens(private val a: MainActivity) {
             })
         }
         s.para(tr("Feuerbecken entzünden Pechkessel, Speerschleudern und Torpfeile in ${de.taymaerz.abyssal.core.Defenses.BRAZIER_REACH.toInt()} Feldern Umkreis. Pech brennt auch neben einem Feuerkorb.", "Fire baskets ignite pitch cauldrons, bolt throwers and gate arrows within ${de.taymaerz.abyssal.core.Defenses.BRAZIER_REACH.toInt()} tiles. Pitch also burns next to a brazier."), Pal.MUTED, 12f)
+        secrets(s, hidden)
     }
 
     /** Ein Wehrbau: Stufe, Leben, Ausbau. */
@@ -635,8 +693,9 @@ class Screens(private val a: MainActivity) {
         s.para(if (workshop) tr("Fallen liegen auf Gangfeldern und lösen bei Helden aus. Wichtel reparieren leere Fallen in der Werkstatt.", "Traps lie on corridor tiles and trigger on heroes. Imps repair spent traps in the workshop.")
         else tr("Fallen brauchen eine Werkstatt mit mindestens $MIN_ROOM_TILES Feldern.", "Traps need a workshop of at least $MIN_ROOM_TILES tiles."), if (workshop) Pal.DIM else Pal.EMBER)
         growthNote(s)
-        var group = 0
+        var group = 0; var hidden = 0
         for (t in TrapType.entries.filter { it.faction == null || it.faction in g.ownedFactions() }.sortedBy { trapGroup(it) }) {
+            if (!g.has(t.requires) && !showSecrets && g.trap.none { it == t.ordinal }) { hidden++; continue }
             if (trapGroup(t) != group) {
                 group = trapGroup(t)
                 when (group) {
@@ -661,6 +720,7 @@ class Screens(private val a: MainActivity) {
                 else pick(Mode.Trap(t), if (t.water) tr("Tippe auf tiefes Wasser nahe dem Weg der Helden.", "Tap deep water near the heroes' path.") else tr("Tippe auf ein freies Gangfeld im Weg der Helden.", "Tap a free corridor tile in the heroes' path."))
             })
         }
+        secrets(s, hidden)
     }
 
     // =====================================================================
@@ -877,8 +937,20 @@ class Screens(private val a: MainActivity) {
 
     fun creatures() {
         open(Dock.CREATURES) { s ->
-            s.header(Icon.CREATURE, tr("Kreaturen", "Creatures"), tr("${g.creatures.size} Kreaturen · ${g.food.toInt()} ${g.faction.food}", "${g.creatures.size} creatures · ${g.food.toInt()} ${g.faction.food}"))
-            s.setTabs(listOf(tr("Schar", "Horde"), tr("Fusion", "Fusion"), tr("Brut", "Brood"), tr("Reittiere", "Mounts"), tr("Ausbau", "Upgrades"), tr("Artefakte", "Artefacts"), tr("Kleider", "Wardrobe")), creatureTab) { creatureTab = it; refresh(); s.scrollToTop() }
+            s.header(Icon.CREATURE, tr("Kreaturen", "Creatures"), tr("${g.troopCount()}/${g.troopCap()} Kreaturen · ${g.food.toInt()} ${g.faction.food}", "${g.troopCount()}/${g.troopCap()} creatures · ${g.food.toInt()} ${g.faction.food}"))
+            // Reiter erscheinen erst, wenn es dort etwas zu tun gibt.
+            val tabs = listOf(
+                0 to tr("Truppe", "Troops"), 2 to tr("Ausbilden", "Train"),
+                1 to tr("Fusion", "Fusion"), 3 to tr("Reittiere", "Mounts"), 4 to tr("Ausbau", "Upgrades"), 5 to tr("Artefakte", "Artefacts"), 6 to tr("Kleider", "Wardrobe"),
+            ).filter { (k, _) -> k == creatureTab || when (k) {
+                1 -> g.settlementLevel >= 2 || g.roomTiles(RoomType.ALTAR) > 0 || g.designs.isNotEmpty()
+                3 -> g.mounts.isNotEmpty() || g.roomTiles(RoomType.REITTIERHORT) > 0
+                4 -> g.waveIndex >= 1
+                5 -> g.trinketTraderHere || g.creatures.any { it.trinket != null }
+                6 -> g.waveIndex >= 2
+                else -> true
+            } }
+            s.setTabs(tabs.map { it.second }, tabs.indexOfFirst { it.first == creatureTab }) { creatureTab = tabs[it].first; refresh(); s.scrollToTop() }
             when (creatureTab) {
                 0 -> creatureList(s)
                 1 -> fusionHub(s)
@@ -997,11 +1069,11 @@ class Screens(private val a: MainActivity) {
             }
             if (de.taymaerz.abyssal.core.Spears.of(b.body) > 0) s.para(tr("Wurfspeere: ${de.taymaerz.abyssal.core.Spears.of(b.body)} je Kopf und Welle, danach Nahkampf.", "Throwing spears: ${de.taymaerz.abyssal.core.Spears.of(b.body)} each per wave, then melee."), Pal.DIM, 12f)
             val row = Ui.column(a)
-            for (ab in BattalionAbility.entries.filter { it.role == null || it.role == b.role }) {
+            for (ab in b.body.drills) {
                 val has = ab in b.abilities
                 val cd = (b.cooldowns[ab] ?: 0f).toInt()
                 val label = when {
-                    !has -> tr("${ab.label} (ab ${ab.minSize})", "${ab.label} (from ${ab.minSize})")
+                    !has -> tr("${ab.label} (ab ${b.sizeFor(ab)})", "${ab.label} (from ${b.sizeFor(ab)})")
                     b.isActive(ab) -> tr("${ab.label} – wirkt", "${ab.label} – active")
                     cd > 0 -> "${ab.label} – $cd s"
                     else -> ab.label
@@ -1040,20 +1112,49 @@ class Screens(private val a: MainActivity) {
             state = stateChip(tr("Gefährte", "companion"), Pal.GOLD, fill = true), onClick = null))
     }
 
+    private var openTroop: String? = null
+
+    /** Was eine Einheit kann: ihre mythischen Kräfte, kurz. */
+    private fun powerLine(b: Body) = b.powers.joinToString(" · ") { it.label }
+    private fun powerRules(b: Body) = b.powers.joinToString("\n") { "${it.label}: ${it.rule}" }
+
+    /** Grundgarnison: erst Wachen an jeden Eingang, dann darf der Rest angreifen. */
+    private fun garrisonSection(s: Sheet) {
+        val doors = g.entrances().size; val need = g.garrisonNeed(); val now = g.sentries().size
+        val free = (g.creatures.count { it.available && !it.isHerald && !it.allied } - need).coerceAtLeast(0)
+        s.section(tr("Grundgarnison · $now/$need", "Base garrison · $now/$need"))
+        s.add(Ui.segmented(a, (0..Garrison.MAX).map { "$it" }, g.sentriesPerGate) { g.sentriesPerGate = it; g.postSentries(); refresh() })
+        s.para(if (need == 0) tr("Niemand bewacht die Eingänge. Alle dürfen angreifen.", "Nobody guards the entrances. Everyone may attack.")
+            else tr("Wachen je Eingang ($doors). Sie bleiben, auch wenn du angreifst. Für einen Feldzug frei: $free.", "Guards per entrance ($doors). They stay even when you attack. Free for a campaign: $free."),
+            if (now < need) Pal.EMBER else Pal.DIM, 12.5f)
+    }
+
     private fun creatureList(s: Sheet) {
+        garrisonSection(s)
+        val altar = g.roomWorks(RoomType.ALTAR)
+        s.section(tr("Deine Truppe · ${g.creatures.size}", "Your troops · ${g.creatures.size}"), open = true)
+        if (g.creatures.none { !it.isHerald }) s.add(Ui.card(a, iconPreview(Icon.EGG), tr("Noch niemand da", "Nobody here yet"), tr("Bilde deine ersten Kreaturen aus.", "Train your first creatures."), highlighted = true) { creatureTab = 2; refresh(); s.scrollToTop() })
+        // Gleiche stehen zusammen: eine Zeile je Art, ein Tipp zeigt die Einzelnen.
+        for ((key, list) in g.creatures.groupBy { if (it.isHerald || it.craft != null || it.hybrid != null) "#${it.id}" else it.body.name }) {
+            val c = list.first()
+            if (list.size == 1) { troopCard(s, c, altar); continue }
+            val ready = list.count { it.available }; val posted = list.count { it.sentry >= 0 }
+            s.add(Ui.card(a, bodyPreview(c.body), "${list.size}× ${c.body.label}", powerLine(c.body) + "\n" + tr("$ready bereit", "$ready ready") + (if (posted > 0) tr(" · $posted auf Wache", " · $posted on guard") else ""),
+                state = stateChip(if (openTroop == key) "–" else "+", Pal.GOLD), highlighted = openTroop == key) { openTroop = if (openTroop == key) null else key; refresh() })
+            if (openTroop == key) { s.para(powerRules(c.body), Pal.TEXT, 12.5f); for (one in list) troopCard(s, one, altar) }
+        }
         labSection(s)
         rallySection(s)
         battalionSection(s)
         dwellerSection(s)
-        val altar = g.roomWorks(RoomType.ALTAR)
-        if (g.creatures.isEmpty()) {
-            s.para(tr("Noch keine Kreaturen. Eine Brutkammer ($MIN_ROOM_TILES Felder) lässt Goblins schlüpfen – je 10 Nahrung.", "No creatures yet. A brood chamber ($MIN_ROOM_TILES tiles) hatches goblins – 10 food each."), Pal.EMBER)
-            return
-        }
-        s.para(if (altar) tr("Tippe eine Kreatur an, um sie am Fusionsaltar zu verbessern.", "Tap a creature to improve it at the fusion altar.") else tr("Ein Fusionsaltar (braucht die Halle) gibt deinen Goblins Dämonen-Aspekte.", "A fusion altar (needs the Hall) gives your goblins demonic aspects."))
-        for (c in g.creatures) {
+        conversionSection(s, altar)
+    }
+
+    private fun troopCard(s: Sheet, c: Creature, altar: Boolean) {
             val (st, col) = stateLabel(c)
             val desc = buildString {
+                if (c.body.powers.isNotEmpty()) append(powerLine(c.body) + "\n")
+                if (c.sentry >= 0) append(tr("Auf Wache am Eingang\n", "On guard at the entrance\n"))
                 append(tr("${c.body.stats.role.label} · ${c.damageType.label} · Rüstung ${c.armor.label}", "${c.body.stats.role.label} · ${c.damageType.label} · armour ${c.armor.label}"))
                 c.mount?.let { append(tr("\nReitet: ${it.label} (${it.trait.info})", "\nRides: ${it.label} (${it.trait.info})")) }
                 c.trinket?.let { append(tr("\nArtefakt: ${it.label}", "\nArtefact: ${it.label}")) }
@@ -1070,7 +1171,10 @@ class Screens(private val a: MainActivity) {
                 else if (c.available) { a.sheet?.close(); a.gameView.focus(c.x, c.y) }
                 else a.toast(tr("${c.body.label} ist gerade $st.", "${c.body.label} is $st right now."))
             })
-        }
+    }
+
+    private fun conversionSection(s: Sheet, altar: Boolean) {
+        if (!g.converterPulpit() && !g.has(BuildingType.KANZEL.requires!!) && !altar) return
         s.section(tr("Bekehrung", "Conversion"))
         if (!g.converterPulpit()) {
             s.para(tr("Eine Bekehrungskanzel (${BuildingType.KANZEL.basalt} Basalt, ${BuildingType.KANZEL.gold} Gold, Forschung ${BuildingType.KANZEL.requires?.label}) wirbt Bekehrer an. Sie überreden Helden unter ${(Balance.CONVERT_PERCENT * 100).toInt()} % Leben: Die laufen über und kämpfen für die Höhle.",
@@ -1201,33 +1305,60 @@ class Screens(private val a: MainActivity) {
         }
     }
 
+    private var broodSeen = ""
+    private fun broodState() = g.clutches.joinToString { "${it.id}" } + "|" + g.trainQueue.size + "|" + g.nests()
+
+    /** Ausbilden: Nahrung und Gold nach Balancepunkten zahlen, dann liegt ein Ei (Baby, Grab, Kokon …) in der Brutkammer. */
     private fun brood(s: Sheet) {
-        val n = g.roomTiles(RoomType.BRUT)
-        s.para(if (n >= MIN_ROOM_TILES) tr("Die Brutkammer ($n Felder) lässt regelmäßig eine Einheit schlüpfen. Was sie kostet und wie lange sie braucht, richtet sich nach ihren Balancepunkten (BP): je stärker, desto teurer. Wähle, welcher Körper als Nächstes kommt.", "The brood chamber ($n tiles) hatches a unit now and then. Its cost and time follow its balance points (BP): the stronger, the dearer. Choose which body comes next.")
-        else tr("Baue eine Brutkammer mit mindestens $MIN_ROOM_TILES Feldern. Dann schlüpfen hier Goblins.", "Build a brood chamber of at least $MIN_ROOM_TILES tiles. Goblins will hatch here."), if (n >= MIN_ROOM_TILES) Pal.DIM else Pal.EMBER)
-        for (b in g.roster()) {
-            val st = b.stats
-            val unlocked = g.unitUnlocked(b)
-            val bp = de.taymaerz.abyssal.core.BalancePoints
-            val gold = bp.hatchGold(b).toInt()
-            val cost = tr("${bp.of(b).toInt()} BP · ${bp.hatchFood(b).toInt()} Nahrung${if (gold > 0) " · $gold Gold" else ""} · ${bp.hatchSeconds(b).toInt()} s",
-                "${bp.of(b).toInt()} BP · ${bp.hatchFood(b).toInt()} food${if (gold > 0) " · $gold gold" else ""} · ${bp.hatchSeconds(b).toInt()} s")
-            s.add(Ui.card(a, bodyPreview(b), b.label, tr("${b.info}\n${st.role.label} · Leben ${st.hp.toInt()} · Angriff ${st.attack.toInt()} · ${st.damageType.label}\n$cost", "${b.info}\n${st.role.label} · health ${st.hp.toInt()} · attack ${st.attack.toInt()} · ${st.damageType.label}\n$cost") +
-                if (unlocked) "" else tr("\nGesperrt: ${g.tierName(b.tier)} · Forschung ${b.requires?.label ?: "—"}", "\nLocked: ${g.tierName(b.tier)} · research ${b.requires?.label ?: "—"}"),
-                state = when {
-                    g.broodBody == b -> stateChip(tr("gewählt", "chosen"), Pal.GOLD, fill = true)
-                    !unlocked -> IconView(a, Icon.LOCK, Pal.MUTED).apply { layoutParams = LinearLayout.LayoutParams(dp(22f), dp(22f)) }
-                    else -> stateChip(g.tierName(b.tier), Pal.DIM)
-                }, enabled = unlocked, highlighted = g.broodBody == b) {
-                if (!unlocked) a.toast(tr("Erst Forschung und Gebäude freischalten.", "Unlock the research and building first."))
-                else { g.broodBody = b; refresh() }
-            })
+        broodSeen = broodState()
+        val kind = ClutchKind.of(g.faction); val nests = g.nests()
+        if (nests == 0) s.add(Ui.card(a, roomPreview(RoomType.BRUT), tr("Erst eine Brutkammer", "First a brood chamber"), tr("Mindestens $MIN_ROOM_TILES Felder. Tippen zum Bauen.", "At least $MIN_ROOM_TILES tiles. Tap to build."), highlighted = true) { build(1) })
+        else {
+            s.para(tr("Nester ${g.clutches.size}/$nests · Platz ${g.troopCount()}/${g.troopCap()}", "Nests ${g.clutches.size}/$nests · room ${g.troopCount()}/${g.troopCap()}") +
+                (if (g.trainQueue.isNotEmpty()) tr(" · vorgemerkt: ", " · queued: ") + g.trainQueue.joinToString { it.label } else ""), Pal.GOLD, 13f)
+            for (k in g.clutches) {
+                val box = Ui.column(a).apply { background = Ui.panelBg(a, 12f); setPadding(dp(12f), dp(8f), dp(12f), dp(10f)) }
+                box.addView(liveText({ "${k.kind.label}: ${k.body.label} · ${k.left.toInt().coerceAtLeast(0)} s" }, 13.5f, Pal.TEXT, bold = true))
+                box.addView(liveBar({ k.progress }, Pal.GOLD, 8f), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(8f)).apply { topMargin = dp(6f) })
+                s.add(box, 4f)
+            }
+            if (g.trainQueue.isNotEmpty()) s.add(Ui.button(a, tr("Vormerkungen streichen", "Clear the queue"), primary = false) { g.trainQueue.clear(); refresh() }, 4f)
+            s.add(Ui.segmented(a, listOf(tr("Nachschub von selbst", "Automatic reinforcements"), tr("Nur auf Befehl", "On command only")), if (g.autoTrain) 0 else 1) { g.autoTrain = it == 0; refresh() }, 6f)
+            if (g.autoTrain) s.para(tr("Freie Nester füllt: ${g.broodBody.label}. Halte eine Karte gedrückt, um das zu ändern.", "Free nests are filled with: ${g.broodBody.label}. Press and hold a card to change it."), Pal.MUTED, 12f)
+            s.para(tr("Helden zertreten, was in der Brutkammer liegt. Schütze sie!", "Heroes trample whatever lies in the brood chamber. Protect it!"), Pal.MUTED, 12f)
         }
+        var hidden = 0
+        for (b in g.roster()) {
+            val unlocked = g.unitUnlocked(b)
+            if (!unlocked && !showSecrets) { hidden++; continue }
+            val st = b.stats; val bp = de.taymaerz.abyssal.core.BalancePoints
+            s.add(Ui.card(a, bodyPreview(b), b.label, powerRules(b) + "\n" + b.info + "\n" + tr("${st.role.label} · Leben ${st.hp.toInt()} · Angriff ${st.attack.toInt()} · ${st.damageType.label} · ${bp.of(b).toInt()} BP · ${bp.hatchSeconds(b).toInt()} s",
+                "${st.role.label} · health ${st.hp.toInt()} · attack ${st.attack.toInt()} · ${st.damageType.label} · ${bp.of(b).toInt()} BP · ${bp.hatchSeconds(b).toInt()} s") +
+                if (unlocked) "" else tr("\nForschung ${b.requires?.label ?: "—"} · Gebäude ${b.needsBuilding?.label ?: "—"}", "\nResearch ${b.requires?.label ?: "—"} · building ${b.needsBuilding?.label ?: "—"}"),
+                costs(food = bp.hatchFood(b).toInt(), gold = bp.hatchGold(b).toInt()),
+                state = when {
+                    !unlocked -> IconView(a, Icon.LOCK, Pal.MUTED).apply { layoutParams = LinearLayout.LayoutParams(dp(22f), dp(22f)) }
+                    g.autoTrain && g.broodBody == b -> stateChip(tr("Nachschub", "auto"), Pal.GOLD, fill = true)
+                    else -> stateChip(tr("Ausbilden", "Train"), Pal.GOOD)
+                }, enabled = unlocked) {
+                if (!unlocked) a.toast(tr("Noch nicht entdeckt.", "Not discovered yet."))
+                else {
+                    val waiting = g.trainQueue.size
+                    val err = g.train(b)
+                    if (err != null) { a.toast(err); Sfx.play(Sfx.S.DENY) } else {
+                        Sfx.play(Sfx.S.COIN)
+                        a.toast(if (g.trainQueue.size > waiting) tr("${b.label} ist vorgemerkt.", "${b.label} is queued.") else "${kind.label}: ${b.label}"); refresh()
+                    }
+                }
+            }.apply { setOnLongClickListener { if (unlocked) { g.broodBody = b; g.autoTrain = true; Sfx.ui(Sfx.S.SELECT); refresh() }; true } })
+        }
+        secrets(s, hidden)
     }
 
     private fun fusion(c: Creature) {
         val chosen = mutableListOf<Aspect>()
         open(Dock.CREATURES) { s ->
+            s.folding = false
             s.header(Icon.FUSION, tr("Fusionsaltar", "Fusion Altar"), c.name)
             val top = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             val preview = Creature(0, c.body).apply { aspects += c.aspects; aspects += chosen; trait = c.trait }
@@ -1513,12 +1644,63 @@ class Screens(private val a: MainActivity) {
     private var exStance = Stance.AUSGEWOGEN
     private val exTeam = mutableSetOf<Int>()
     /** Für einen Feldzug gegen den Kult dürfen mehr mit als auf eine Expedition. */
-    private val teamCap: Int get() = if (g.pvp != null || g.npcs.any { it.hostile && g.npcLinked(it) }) de.taymaerz.abyssal.core.Warfront.SORTIE_MAX else 3
+    private val teamCap: Int get() = if (cellTab == 0) 3 else if (g.pvp != null || g.npcs.any { it.hostile && g.npcLinked(it) }) de.taymaerz.abyssal.core.Warfront.SORTIE_MAX else 3
+
+    private var cellTab = 0
+    /** Der Reiter „Gegner“: Feldzüge gegen Kulte, Nachbarn und Mitspieler. */
+    fun foes() { cellTab = 1; cells() }
+
+    /** Antippbare Reihe: Wer geht mit? */
+    private fun teamStrip(s: Sheet, avail: List<Creature>) {
+        if (avail.isEmpty()) { s.para(tr("Keine Kreatur ist frei.", "No creature is free."), Pal.EMBER); return }
+        val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
+        for (c in avail) {
+            val on = c.id in exTeam
+            val cell = Ui.column(a).apply {
+                gravity = Gravity.CENTER_HORIZONTAL; isClickable = true; setPadding(dp(4f), dp(4f), dp(4f), dp(4f))
+                if (on) background = Ui.panelBg(a, 12f, Color.parseColor("#443A32"), Color.parseColor("#332A23"), Pal.GOLD, 1.6f)
+                setOnClickListener {
+                    if (on) exTeam.remove(c.id) else if (exTeam.size < teamCap) exTeam += c.id else a.toast(tr("Höchstens $teamCap Kreaturen.", "$teamCap creatures at most."))
+                    Sfx.ui(Sfx.S.SELECT); refresh()
+                }
+            }
+            cell.addView(LinearLayoutFrame(creaturePreview(c)), LinearLayout.LayoutParams(dp(60f), dp(60f)))
+            cell.addView(Ui.text(a, c.name, 10.5f, if (on) Pal.GOLD else Pal.TEXT).apply { gravity = Gravity.CENTER; maxLines = 2 }, LinearLayout.LayoutParams(dp(70f), ViewGroup.LayoutParams.WRAP_CONTENT))
+            cell.addView(Ui.text(a, tr("Stärke ${c.power}", "Strength ${c.power}") + (if (c.sentry >= 0) " · " + tr("Wache", "guard") else ""), 9.5f, Pal.DIM).apply { gravity = Gravity.CENTER })
+            row.addView(cell, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6f) })
+        }
+        s.add(android.widget.HorizontalScrollView(a).apply { isHorizontalScrollBarEnabled = false; addView(row) }, 4f)
+        val strike = avail.filter { g.battalionOf(it)?.duty == Duty.ANGRIFF }.sortedByDescending { it.mount != null }.take(teamCap)
+        if (strike.isNotEmpty()) s.add(Ui.button(a, tr("Angriffs-Bataillone wählen (${strike.size})", "Pick attack battalions (${strike.size})"), primary = false) {
+            exTeam.clear(); exTeam += strike.map { it.id }; refresh()
+        }, 4f)
+        if (cellTab == 1 && g.garrisonNeed() > 0) s.add(Ui.button(a, tr("Alle außer der Grundgarnison", "Everyone but the base garrison"), primary = false) {
+            exTeam.clear(); exTeam += avail.filter { it.sentry < 0 }.sortedByDescending { it.power }.take(minOf(teamCap, (avail.size - g.garrisonNeed()).coerceAtLeast(0))).map { it.id }; refresh()
+        }, 4f)
+    }
+
+    /** Lage am Feind: Kulte, der Nachbar hinter dem Neutrum, Mitspieler, Niemandsland. */
+    private fun foeTab(s: Sheet) {
+        val avail = g.creatures.filter { it.available && !it.isHerald }
+        teamStrip(s, avail)
+        val team = g.creatures.filter { it.id in exTeam }
+        if (team.isNotEmpty()) g.garrisonProblem(team)?.let { s.para(it, Pal.EMBER, 12.5f) }
+        rivalSection(s, team)
+        frontSection(s, team)
+        for (n in g.npcs) { npcSection(s, team, n); diplomacy(s, n) }
+        noMansSection(s, team)
+    }
+
+    private fun hasFoes() = g.pvp != null || g.rival.faction != null
 
     fun cells() {
         exTeam.retainAll(g.creatures.filter { it.available && !it.isHerald }.map { it.id }.toSet())
         open(Dock.CELLS) { s ->
-            s.header(Icon.MAP, tr("Zellen", "Cells"), tr("Expeditionen laufen in Echtzeit weiter – auch bei geschlossener App.", "Expeditions run in real time – even with the app closed."))
+            s.header(Icon.MAP, tr("Zellen", "Cells"), if (cellTab == 1 && hasFoes()) tr("Wähle, wer mitzieht, dann den Gegner.", "Choose who goes, then the enemy.") else tr("Expeditionen laufen weiter – auch bei geschlossener App.", "Expeditions keep running – even with the app closed."))
+            if (!hasFoes()) cellTab = 0
+            else s.setTabs(listOf(tr("Expedition", "Expedition"), tr("Gegner", "Enemies")), cellTab) { cellTab = it; refresh(); s.scrollToTop() }
+            if (cellTab == 1) { foeTab(s); return@open }
+            s.folding = false
             if (g.expeditions.isNotEmpty()) {
                 s.section(tr("Unterwegs", "Under way"))
                 for (ex in g.expeditions) {
@@ -1550,21 +1732,7 @@ class Screens(private val a: MainActivity) {
             s.add(Ui.segmented(a, Stance.entries.map { it.label }, exStance.ordinal) { exStance = Stance.entries[it]; refresh() })
             s.para(exStance.info, Pal.DIM, 12f)
             s.section(tr("Zelle (1–3 Kreaturen)", "Cell (1–3 creatures)"))
-            val avail = g.creatures.filter { it.available && !it.isHerald }
-            if (avail.isEmpty()) s.para(tr("Keine Kreatur ist frei.", "No creature is free."), Pal.EMBER)
-            for (c in avail) {
-                val on = c.id in exTeam
-                s.add(Ui.card(a, creaturePreview(c), c.name, tr("Stärke ${c.power} · Leben ${c.hp.toInt()}/${c.maxHp.toInt()}", "Strength ${c.power} · health ${c.hp.toInt()}/${c.maxHp.toInt()}"),
-                    state = if (on) stateChip(tr("dabei", "in"), Pal.GOLD, fill = true) else null, highlighted = on) {
-                    if (on) exTeam.remove(c.id) else if (exTeam.size < teamCap) exTeam += c.id else a.toast(tr("Höchstens $teamCap Kreaturen.", "$teamCap creatures at most."))
-                    refresh()
-                })
-            }
-            // Angriffs-Bataillone mit einem Tipp in die Truppe
-            val strike = avail.filter { g.battalionOf(it)?.duty == Duty.ANGRIFF }.sortedByDescending { it.mount != null }.take(teamCap)
-            if (strike.isNotEmpty()) s.add(Ui.button(a, tr("Angriffs-Bataillone wählen (${strike.size})", "Pick attack battalions (${strike.size})"), primary = false) {
-                exTeam.clear(); exTeam += strike.map { it.id }; refresh()
-            }, 4f)
+            teamStrip(s, g.creatures.filter { it.available && !it.isHerald })
             val team = g.creatures.filter { it.id in exTeam }
             val chance = g.expeditionChance(exTarget, exStance, team.sumOf { it.power })
             s.add(Ui.text(a, tr("Erfolgschance ${(chance * 100).toInt()} %", "Success chance ${(chance * 100).toInt()} %"), 15f, if (chance > 0.6f) Pal.GOOD else Pal.EMBER, bold = true).apply { setPadding(dp(4f), dp(10f), 0, dp(4f)) })
@@ -1573,10 +1741,6 @@ class Screens(private val a: MainActivity) {
                 act(g.startExpedition(exTarget, exStance, team, System.currentTimeMillis()), tr("Die Zelle bricht auf.", "The cell sets out."), close = true)
                 exTeam.clear()
             }, 4f)
-            rivalSection(s, team)
-            frontSection(s, team)
-            for (n in g.npcs) { npcSection(s, team, n); diplomacy(s, n) }
-            noMansSection(s, team)
         }
     }
 
@@ -1621,10 +1785,10 @@ class Screens(private val a: MainActivity) {
 
     /** PvP: Feldzüge gegen KI-Dörfer und Mitspieler – wer zuerst ein Dorf einnimmt, gewinnt. */
     private fun frontSection(s: Sheet, team: List<de.taymaerz.abyssal.core.Creature>) {
-        if (!g.versus) return
+        if (!g.versus && g.neighbour?.hostile != true) return
         val others = g.villages.filter { it.hostile } to g.peers.values.filter { !it.left }
         if (others.first.isEmpty() && others.second.isEmpty()) return
-        s.section(tr("Front – Dorf einnehmen", "Front – take a village"))
+        s.section(if (g.solo) tr("Der Gegner hinter dem Neutrum", "The enemy beyond the Neutrum") else tr("Front – Dorf einnehmen", "Front – take a village"), open = true)
         val sortie = g.sortie
         if (sortie != null && sortie.foe !in g.npcs) {
             s.add(liveText({ val r = g.sortie; if (r == null) tr("Der Feldzug ist zurück.", "The campaign is back.") else {
@@ -1648,8 +1812,8 @@ class Screens(private val a: MainActivity) {
         for (v in others.first) {
             val linked = g.npcLinked(v)
             s.add(Ui.card(a, iconPreview(Icon.SKULL, null, Pal.DANGER), v.name,
-                tr("KI · Herzstein ${v.heartHp.toInt()}/${de.taymaerz.abyssal.core.Npc.HEART_HP.toInt()} · ${v.guards.size} Wachen · Stärke ${v.strength.toInt()}" + if (linked) "" else " · kein Stollen",
-                    "AI · Heartstone ${v.heartHp.toInt()}/${de.taymaerz.abyssal.core.Npc.HEART_HP.toInt()} · ${v.guards.size} guards · strength ${v.strength.toInt()}" + if (linked) "" else " · no tunnel"),
+                tr("KI · Herzstein ${v.heartHp.toInt()}/${v.heartMax.toInt()} · ${v.guards.size} Wachen · Stärke ${v.strength.toInt()}" + if (linked) "" else " · kein Stollen",
+                    "AI · Heartstone ${v.heartHp.toInt()}/${v.heartMax.toInt()} · ${v.guards.size} guards · strength ${v.strength.toInt()}" + if (linked) "" else " · no tunnel"),
                 state = stateChip(tr("KI", "AI"), Pal.DANGER)) {})
             s.add(Ui.button(a, tr("Feldzug gegen ${v.chief}", "Campaign against ${v.chief}"), enabled = team.isNotEmpty() && linked) {
                 act(launch(g.marchOnNpc(team, v)), tr("Der Feldzug bricht auf.", "The campaign sets out."), close = true)
@@ -2311,14 +2475,16 @@ class Screens(private val a: MainActivity) {
 
     fun menu() {
         open(null) { s ->
+            s.folding = true
             s.header(Icon.MENU, "Velthar", tr("Alpha ${a.packageManager.getPackageInfo(a.packageName, 0).versionName} · Tag ${g.day} · Basis ${g.baseLives}/${de.taymaerz.abyssal.core.Balance.BASE_LIVES} · Integrität ${g.baseIntegrity.toInt()} %", "Alpha ${a.packageManager.getPackageInfo(a.packageName, 0).versionName} · day ${g.day} · base ${g.baseLives}/${de.taymaerz.abyssal.core.Balance.BASE_LIVES} · integrity ${g.baseIntegrity.toInt()} %"))
             fun item(icon: Icon, title: String, desc: String, state: View? = null, onClick: () -> Unit) =
                 s.add(Ui.card(a, iconPreview(icon), title, desc, state = state, onClick = onClick))
             item(Icon.PLAY, tr("Fortsetzen", "Continue"), tr("Zurück in den Berg.", "Back into the mountain.")) { a.sheet?.close() }
-            item(Icon.BOOK, tr("Handbuch", "Handbook"), tr("Alle Regeln zum Nachlesen.", "All the rules to look up.")) { handbook() }
+            s.section(tr("Dein Bund", "Your Covenant"), open = true)
+            item(Icon.STAR, g.herald.name + (if (g.herald.freePoints > 0) " ★${g.herald.freePoints}" else ""), tr("Stufe ${g.herald.level} von ${Herald.MAX_LEVEL} · Gefolge ${g.warbandSize()}/${g.herald.warbandCap}", "Level ${g.herald.level} of ${Herald.MAX_LEVEL} · retinue ${g.warbandSize()}/${g.herald.warbandCap}")) { herald() }
             item(Icon.BRAIN, tr("Siege", "Victories"), if (g.inAfterlife || g.solo && g.winRule == WinRule.VERNICHTUNG) g.winRule.info else tr("Drei Wege zum Sieg: Wellen, Technologie, Wirtschaft.", "Three paths to victory: waves, technology, economy.")) { goals() }
             item(Icon.SWORD, tr("Fraktion", "Faction"), g.faction.label + " · " + g.faction.system) { factionInfo() }
-            item(
+            if (g.marketOpen) item(
                 Icon.RELIC, tr("Markthalle", "Trade Hall"),
                 if (g.marketOpen)
                     tr("Kleinode ${g.artifacts.size}/${Artifact.entries.size} · ${g.marketOffers.size} Angebote in der Post · ${g.marketOrders.size} Gesuche",
@@ -2326,7 +2492,11 @@ class Screens(private val a: MainActivity) {
                 else tr("Öffnet nach der ersten geschlagenen Welle.", "Opens after the first wave is beaten."),
                 state = if (g.marketOpen && g.marketOffers.isNotEmpty()) stateChip("${g.marketOffers.size}", Pal.GOLD, fill = true) else null,
             ) { market() }
-            item(Icon.STAR, g.herald.name + (if (g.herald.freePoints > 0) " ★${g.herald.freePoints}" else ""), tr("Stufe ${g.herald.level} von ${Herald.MAX_LEVEL} · Gefolge ${g.warbandSize()}/${g.herald.warbandCap}", "Level ${g.herald.level} of ${Herald.MAX_LEVEL} · retinue ${g.warbandSize()}/${g.herald.warbandCap}")) { herald() }
+            item(Icon.BOOK, tr("Chronik", "Chronicle"), tr("Was bisher geschah. ${a.chronicle.size} Einträge.", "What has happened so far. ${a.chronicle.size} entries.")) { chronicle() }
+            s.section(tr("Nachschlagen", "Look things up"))
+            item(Icon.BOOK, tr("Handbuch", "Handbook"), tr("Alle Regeln zum Nachlesen.", "All the rules to look up.")) { handbook() }
+            item(Icon.CANDLE, tr("Tipps wiederholen", "Repeat tips"), tr("Grubba erklärt alles noch einmal.", "Grubba explains everything again.")) { a.resetTips(); a.sheet?.close(); a.toast(tr("Grubba erzählt wieder.", "Grubba is talking again.")) }
+            s.section(tr("Mit anderen", "With others"))
             item(Icon.FOLLOWERS, tr("Koop-Kampagne", "Co-op campaign"),
                 when (Coop.role) {
                     Coop.Role.HOST -> tr("Offen · Code ${Coop.code} · ${Coop.guests.size} Mitwächter", "Open · code ${Coop.code} · ${Coop.guests.size} watchers")
@@ -2345,13 +2515,23 @@ class Screens(private val a: MainActivity) {
                 state = if (Pvp.active) stateChip(tr("aktiv", "active"), Pal.GOOD, fill = true) else null,
             ) { pvp() }
             item(Icon.STAR, tr("Spielerprofil", "Player profile"), tr("${Profiles.active.name} · Level ${Profiles.active.level}. Skills, Statistik, Meilensteine.", "${Profiles.active.name} · level ${Profiles.active.level}. Skills, statistics, milestones.")) { profile() }
+            s.section(tr("Spiel", "Game"))
             item(Icon.GEAR, tr("Einstellungen", "Settings"), tr("Musik, Geräusche, Vibration, Effekte, Grubba.", "Music, sounds, vibration, effects, Grubba, language.")) { settings() }
             item(Icon.TABLET, tr("Nach Update suchen", "Check for updates"), tr("Fragt GitHub nach einem neueren Build.", "Asks GitHub for a newer build.")) { a.sheet?.close(); a.checkForUpdates(false) }
-            item(Icon.CANDLE, tr("Tipps wiederholen", "Repeat tips"), tr("Grubba erklärt alles noch einmal.", "Grubba explains everything again.")) { a.resetTips(); a.sheet?.close(); a.toast(tr("Grubba erzählt wieder.", "Grubba is talking again.")) }
             item(Icon.MOON, tr("Titelbildschirm", "Title screen"), tr("Das Spiel wird gespeichert.", "The game is saved.")) { a.sheet?.close(); a.showTitle() }
             item(Icon.SKULL, tr("Neues Spiel", "New game"), tr("Beginnt einen neuen Bund. Der jetzige geht verloren.", "Starts a new Covenant. The current one is lost.")) {
                 confirm(tr("Neues Spiel beginnen?", "Start a new game?"), tr("Dein bisheriger Bund geht dabei verloren.", "Your current Covenant will be lost."), tr("Neu beginnen", "Start over")) { newGameSetup(a::startNewGame) }
             }
+        }
+    }
+
+    /** Alles, was gemeldet wurde, zum Nachlesen – die neuesten zuerst. */
+    fun chronicle() {
+        open(null) { s ->
+            s.header(Icon.BOOK, tr("Chronik", "Chronicle"), tr("Was bisher geschah", "What has happened so far"))
+            if (a.chronicle.isEmpty()) s.para(tr("Noch ist nichts geschehen.", "Nothing has happened yet."), Pal.DIM)
+            for ((day, c) in a.chronicle.asReversed()) s.add(Ui.card(a, iconPreview(a.overlay.iconFor(c), null, when (c.kind) { CardKind.GOOD -> Pal.GOOD; CardKind.BAD -> Pal.DANGER; else -> Pal.GOLD }), c.title,
+                tr("Tag $day", "Day $day") + "\n" + c.text.replace("**", ""), sound = false, onClick = null))
         }
     }
 
@@ -2630,6 +2810,7 @@ class Screens(private val a: MainActivity) {
     /** Im Spiel: die Entwürfe ausbrüten und die gebastelten Kreaturen ausrüsten. */
     private fun labSection(s: Sheet) {
         val crafted = g.creatures.filter { it.craft != null }
+        if (crafted.isEmpty() && g.settlementLevel < 2) return
         if (crafted.isEmpty()) {
             s.add(Ui.card(a, iconPreview(Icon.FUSION, null, Pal.VIOLET), tr("Fusion: eigene Kreaturen basteln", "Fusion: craft your own creatures"),
                 tr("Zwei Urwesen verschmelzen, Einheiten vereinen, Dämonen-Aspekte – alles im Reiter Fusion.", "Fuse two primal beasts, combine units, demonic aspects – all in the Fusion tab."),
@@ -3051,6 +3232,7 @@ class Screens(private val a: MainActivity) {
                     refresh()
                 })
 
+            s.folding = true
             s.section("Sprache · Language")
             s.add(Ui.segmented(a, listOf("Deutsch", "English"), if (Settings.english) 1 else 0) { Settings.setEnglish(it == 1); a.languageChanged(); refresh() }, 0f)
             s.add(View(a), 8f)
@@ -3065,6 +3247,7 @@ class Screens(private val a: MainActivity) {
             toggle(Icon.CREATURE, tr("Höhlenambiente", "Cave ambience"), tr("Tropfen, Wind, Knarren und Fledermäuse – die Höhle ist nie ganz still.", "Drips, wind, creaking and bats – the cave is never fully silent."), Settings.ambience) { Settings.setAmbience(it) }
 
             s.section(tr("Gefühl", "Feel"))
+            toggle(Icon.MOON, tr("Ruhige Meldungen", "Calm messages"), tr("Nur Wichtiges als schmale Zeile, nichts springt ungefragt auf. Alles Weitere steht in der Chronik.", "Only what matters, as a slim line; nothing pops up unasked. Everything else is in the chronicle."), Settings.calm) { Settings.setCalm(it) }
             toggle(Icon.HAMMER, tr("Vibration", "Vibration"), tr("Kurzes Rütteln bei Tippen, Graben und Greifen.", "A short buzz when tapping, digging and grabbing."), Settings.haptics) { Settings.setHaptics(it) }
             toggle(Icon.FIRE, tr("Bildschirmwackeln", "Screen shake"), tr("Einschläge und Herztreffer lassen die Höhle beben.", "Impacts and heart hits make the cave shake."), Settings.shake) { Settings.setShake(it) }
             toggle(Icon.MUSHROOM, tr("Höhlenpartikel", "Cave particles"), tr("Staub, Sporen, Funken und Nebel.", "Dust, spores, sparks and mist."), Settings.particles) { Settings.setParticles(it) }
@@ -3093,9 +3276,10 @@ class Screens(private val a: MainActivity) {
 
     fun handbook() {
         open(null) { s ->
+            s.folding = true
             s.header(Icon.BOOK, tr("Handbuch", "Handbook"), tr("Was Grubba weiß", "What Grubba knows"))
             for ((title, text) in Tutorial.handbook) {
-                s.add(Ui.text(a, title, 17f, Pal.GOLD, serif = true).apply { setPadding(dp(4f), dp(14f), 0, dp(4f)) })
+                s.section(title)
                 s.para(text, Pal.TEXT, 14f)
             }
         }
@@ -3461,8 +3645,10 @@ class Screens(private val a: MainActivity) {
     /** Drei Verbesserungen je Einheit, für alle Kreaturen dieser Art. */
     private fun upgrades(s: Sheet) {
         s.para(tr("Jede Einheit hat drei Verbesserungen. Sie gelten für alle Kreaturen dieser Art – auch für später geschlüpfte.", "Every unit has three upgrades. They apply to all creatures of that kind – including later hatchlings."), Pal.DIM, 12.5f)
+        var hidden = 0
         for (b in g.roster()) {
             val unlocked = g.unitUnlocked(b)
+            if (!unlocked && !showSecrets) { hidden++; continue }
             s.section(b.label + " · " + g.tierName(b.tier))
             if (!unlocked) s.para(tr("Gesperrt. Forschung: ${b.requires?.label ?: "—"} · Gebäude: ${b.needsBuilding?.label ?: "—"}", "Locked. Research: ${b.requires?.label ?: "—"} · building: ${b.needsBuilding?.label ?: "—"}"), Pal.MUTED, 12f)
             for (u in UnitUpgrades.of(b)) {
@@ -3481,6 +3667,7 @@ class Screens(private val a: MainActivity) {
                 ))
             }
         }
+        secrets(s, hidden)
     }
 
     /** Gesandtschaft: Zahlen fremder Fraktionen kaufen. */
@@ -3533,20 +3720,21 @@ class Screens(private val a: MainActivity) {
         var rule = WinRule.entries.firstOrNull { it.name == a.prefs.getString("newRule", null) } ?: WinRule.KLASSISCH
         var together = a.prefs.getBoolean("newAlliedVictory", true)
         var deep = a.prefs.getInt("newFloors", de.taymaerz.abyssal.core.Floors.MAX).coerceIn(1, de.taymaerz.abyssal.core.Floors.MAX)
-        var npcs = a.prefs.getInt("newNpcs", 2).coerceIn(0, de.taymaerz.abyssal.core.PvpLayout.MAX_SOLO)
+        var npcs = a.prefs.getInt("newNpcs", 1).coerceIn(0, de.taymaerz.abyssal.core.PvpLayout.MAX_SOLO)
         open(null) { s ->
+            s.folding = true
             s.header(Icon.SWORD, tr("Neues Spiel", "New Game"), tr("Wie lange und wie hart?", "How long and how hard?"))
-            s.section(tr("Spiellänge", "Game length"))
+            s.section(tr("Spiellänge", "Game length") + " · ${len.label}", open = true)
             for (l in lengths) s.add(Ui.button(a, "${l.label} · ${tr("${l.waves} Wellen", "${l.waves} waves")}" + (if (l == len) " ✓" else ""), primary = l == len) { len = l; refresh() }, 4f)
             s.para(tr("Klassisch ist die erzählte Kampagne. Längere Partien würfeln ihre Wellen aus und lassen Bruder Aldric alle 25 Wellen zurückkehren.",
                 "Classic is the narrated campaign. Longer games roll their waves at random and bring Brother Aldric back every 25 waves."), Pal.DIM, 12f)
-            s.section(tr("Schwierigkeit", "Difficulty"))
+            s.section(tr("Schwierigkeit", "Difficulty") + " · ${diff.label}")
             for (d in diffs) s.add(Ui.button(a, d.label + (if (d == diff) " ✓" else ""), primary = d == diff) { diff = d; refresh() }, 4f)
             s.para(tr("Bestimmt Zahl, Zähigkeit und Wachstum der Helden je Welle.", "Sets the number, toughness and growth of heroes per wave."), Pal.DIM, 12f)
-            s.section(tr("Etagen", "Floors"))
+            s.section(tr("Etagen", "Floors") + " · $deep")
             s.add(Ui.segmented(a, (1..de.taymaerz.abyssal.core.Floors.MAX).map { "$it" }, deep - 1) { deep = it + 1; refresh() }, 4f)
             s.para(tr("Tiefere Etagen bleiben verschlossen, bis du eine Treppe gräbst. Unten warten Truhen, reichere Adern und ein zweiter Eingang für Helden.", "Deeper floors stay sealed until you dig stairs. Below wait chests, richer veins and a second entrance for heroes."), Pal.DIM, 12f)
-            s.section(tr("Siegbedingung", "Victory condition"))
+            s.section(tr("Siegbedingung", "Victory condition") + " · ${rule.label}")
             for (w in WinRule.entries) s.add(Ui.button(a, w.label + (if (w == rule) " ✓" else ""), primary = w == rule) { rule = w; if (w == WinRule.VERNICHTUNG && npcs == 0) npcs = 1; refresh() }, 4f)
             s.para(rule.info, Pal.DIM, 12f)
             if (rule == WinRule.VERNICHTUNG) {
@@ -3555,17 +3743,18 @@ class Screens(private val a: MainActivity) {
                     else tr("Auch Verbündete müssen am Ende fallen.", "Allies must fall in the end, too."), Pal.DIM, 12f)
             }
             if (rule == WinRule.NACHLEBEN) s.para(tr("Keine NPCs: Hier gibt es nur euch zwei.", "No NPCs: it is just the two of you."), Pal.DIM, 12f)
-            else { s.section(tr("NPCs", "NPCs"))
-            for (k in (if (rule == WinRule.VERNICHTUNG) 1 else 0)..de.taymaerz.abyssal.core.PvpLayout.MAX_SOLO) s.add(Ui.button(a, (if (k == 0) tr("Keine", "None") else if (k == 1) tr("1 NPC", "1 NPC") else "$k NPCs") + (if (k == npcs) " ✓" else ""), primary = k == npcs) { npcs = k; refresh() }, 4f)
-            s.para(tr("Jeder NPC herrscht in einem eigenen Neutrum direkt an deinem Gebiet, mit eigenem Herzstein, zufälliger Fraktion und einer Treppe, aus der zusätzliche Helden steigen. Er greift dich an, und du kannst ihn besiegen.",
-                "Each NPC rules a Neutrum right next to your territory, with its own Heartstone, a random faction and stairs that send extra heroes. It attacks you, and you can defeat it."), Pal.DIM, 12f) }
+            else { s.section(tr("Gegner im Berg", "Enemies in the mountain") + " · " + (if (npcs == 0) tr("keine", "none") else (if (npcs == 1) tr("1 Neutrum", "1 Neutrum") else tr("$npcs Neutren", "$npcs Neutrums")) + tr(" + Nachbar", " + neighbour")))
+            val first = if (rule == WinRule.VERNICHTUNG) 1 else 0
+            s.add(Ui.segmented(a, (first..de.taymaerz.abyssal.core.PvpLayout.MAX_SOLO).map { "$it" }, npcs - first) { npcs = it + first; refresh() }, 4f)
+            s.para(tr("Vor deinem Tor liegen so viele Neutren, jedes mit einem eigenen Kult. Dahinter wartet ein Gegner, dessen Reich so groß ist wie deines. Alles, was dich angreift, kommt durch dein Tor. Fällt sein Herzstein, gewinnst du.",
+                "That many Neutrums lie before your gate, each with its own cult. Beyond them waits an enemy whose realm is as large as yours. Everything that attacks you comes through your gate. If its Heartstone falls, you win."), Pal.DIM, 12f) }
             s.add(buttons(
                 Ui.button(a, tr("Abbrechen", "Cancel"), primary = false) { a.sheet?.close() },
                 Ui.button(a, tr("Beginnen", "Begin")) {
                     a.prefs.edit().putString("newLength", len.name).putString("newDifficulty", diff.name).putInt("newNpcs", npcs).putInt("newFloors", deep).putString("newRule", rule.name).putBoolean("newAlliedVictory", together).apply()
                     a.sheet?.close(); onStart(len, diff, if (rule == WinRule.NACHLEBEN) 0 else npcs, rule, together, deep)
                 },
-            ), 12f)
+            ).apply { tag = FREE }, 12f)
         }
     }
 
@@ -3599,6 +3788,9 @@ class Screens(private val a: MainActivity) {
         }
     }
 }
+
+/** Merkmal von Ansichten, die nie mit einem Abschnitt zuklappen. */
+private const val FREE = "immer sichtbar"
 
 private val RUNES = listOf(listOf("..#..", ".###.", "#.#.#", "..#..", "..#.."), listOf("#...#", "##.##", "#.#.#", "#...#", "#...#"), listOf(".###.", "#...#", "#.#.#", "#...#", ".###."), listOf("####.", "...#.", "..#..", ".#...", ".####"))
 private val RUNE_COLORS = intArrayOf(0xFFFFB347.toInt(), 0xFF5FC8F0.toInt(), 0xFF9AD05A.toInt(), 0xFFFF7AA8.toInt())

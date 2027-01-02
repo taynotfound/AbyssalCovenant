@@ -27,7 +27,7 @@ private fun Game.atEntrance(x: Float, y: Float) = dist(x, y, heartX + 0.5f, hear
 
 /** Der Heimweg von [c], leer wenn er schon da ist oder nirgends hin muss. */
 internal fun Game.homePath(c: Creature): List<Int> {
-    if (waveActive) return emptyList()
+    if (waveActive || c.sentry >= 0) return emptyList()
     if (c.camp < 0 && c.repath <= 0f && atEntrance(c.x, c.y)) c.camp = idx(heartX, heartY - 2)
     if (rally >= 0 && !c.isHerald && battalionOf(c)?.duty != Duty.VERTEIDIGUNG && dist(rally % W + 0.5f, rally / W + 0.5f, c.x, c.y) > RALLY_ROOM) { if (c.repath <= 0f) c.camp = rally else return emptyList() }
     val to = c.camp; if (to < 0) return emptyList()
@@ -102,6 +102,7 @@ internal class Patience {
         // Es zählt nur ein neuer Tiefstand: Heilt ihre Priesterin weg, was ein Turm anrichtet, geht nichts voran.
         if (far > best + 0.01f || now < low - 1f || g.blows != hits) quiet = 0f else quiet += dt
         best = maxOf(best, far); low = minOf(low, now); hits = g.blows
+        if (g.heroes.all { g.beyondGate(it) }) quiet = 0f
         if (quiet > LIMIT) gone = true
     }
     companion object { const val LIMIT = 15f }

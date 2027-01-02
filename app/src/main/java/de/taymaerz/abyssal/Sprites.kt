@@ -592,11 +592,11 @@ kTUTTTTTTTTTTUTk
         val src = if (flip) Array(g.size) { y -> CharArray(w) { x -> g[y].getOrElse(w - 1 - x) { '.' } } } else g
         return FineArt.render(src).also { fineCache[b] = it }
     }
-    fun has(name: String) = name.substringBefore('#').let { it in SpriteArt.SRC || it in SRC || it in Bestiary.SRC || it in FactionArt.SRC }
+    fun has(name: String) = name.substringBefore('#').let { it in SpriteArt.SRC || it in ClutchArt.SRC || it in SRC || it in Bestiary.SRC || it in FactionArt.SRC }
 
     private fun grid(name: String): Array<CharArray> {
         val parts = name.split('#')
-        val src = SpriteArt.SRC[parts[0]] ?: SRC[parts[0]] ?: Bestiary.SRC[parts[0]] ?: FactionArt.SRC[parts[0]] ?: error("Sprite ${parts[0]} fehlt")
+        val src = SpriteArt.SRC[parts[0]] ?: ClutchArt.SRC[parts[0]] ?: SRC[parts[0]] ?: Bestiary.SRC[parts[0]] ?: FactionArt.SRC[parts[0]] ?: error("Sprite ${parts[0]} fehlt")
         var g = src.trim('\n').lines().map { it.toCharArray() }.toTypedArray()
         for (t in parts.drop(1)) g = transform(g, t)
         return g

@@ -58,7 +58,9 @@ class Creature(val id: Int, val body: Body) : Bearer {
     var herald = false
     /** Leihgabe eines Marionettenstaats für die Dauer einer Welle. */
     var allied = false
-    /** Der Phönix hat seine eine Wiederauferstehung schon verbraucht. */
+    /** Zuletzt angegriffener Held: Der Hinterhalt zählt nur beim ersten Schlag. */
+    @Transient internal var prey: Hero? = null
+    /** Hat sein eines Wiederaufstehen schon verbraucht (Phönix, Skelette, Mumien). */
     var revived = false
     /** Pause bis zum nächsten Bekehrungsversuch dieses Bekehrers. */
     var convertTimer = 0f
@@ -96,6 +98,8 @@ class Creature(val id: Int, val body: Body) : Bearer {
     @Transient var onWall = false
     /** Zugewiesenes Mauerfeld (-1: keins) und ob sie schon oben steht. */
     @Transient var post = -1
+    /** Eingang, den sie als Teil der Grundgarnison bewacht, sonst -1 (siehe Garrison.kt). */
+    @Transient var sentry = -1
     @Transient var posted = false
     /** Wurfspeere, die noch übrig sind (siehe [Spears]); nach der Welle gibt es neue. */
     @Transient var spears = Spears.of(body)
@@ -149,9 +153,9 @@ class Creature(val id: Int, val body: Body) : Bearer {
         }
         return a * levelMult * upDamage * hybridDamage * (1f + (arms?.atk ?: 0f) + (mail?.atk ?: 0f))
     }
-    val dodge: Float get() = (if (Aspect.ASCHENSCHWINGEN in aspects) 0.2f else 0f) + gift(GiftKind.AUSWEICHEN)
-    val reflect: Float get() = (if (Aspect.GLUTPANZER in aspects) 0.3f else 0f) + gift(GiftKind.DORNEN)
-    val upkeepFood: Float get() = (if (body == Body.SCHLACKENHAND) 0.015f else 0.03f) * (if (trait == Trait.HUNGRIG) 2f else 1f)
+    val dodge: Float get() = (if (Aspect.ASCHENSCHWINGEN in aspects) 0.2f else 0f) + (if (has(Power.AUSWEICHEN)) 0.2f else 0f) + gift(GiftKind.AUSWEICHEN)
+    val reflect: Float get() = (if (Aspect.GLUTPANZER in aspects) 0.3f else 0f) + (if (has(Power.DORNEN)) 0.2f else 0f) + gift(GiftKind.DORNEN)
+    val upkeepFood: Float get() = (if (has(Power.GENUEGSAM)) 0.015f else 0.03f) * (if (trait == Trait.HUNGRIG) 2f else 1f)
     val power: Int get() = 1 + aspects.size + level / 2
     val instability: Int get() = aspects.sumOf { it.instability }
     val available: Boolean get() = state == CreatureState.AKTIV && !held
@@ -185,6 +189,10 @@ class Hero(val type: HeroType, override var x: Float, override var y: Float) : B
     /** Gift: wirkt so lange nach, Schaden im Sekundentakt. */
     var poison = 0f
     var poisonTick = 0f
+    /** Giftzahn: Schaden je Sekunde, wenn er stärker ist als gewöhnliches Gift. */
+    var venom = 0f
+    /** Verflucht: schlägt so lange ein Viertel schwächer zu. */
+    var cursed = 0f
     /** Vereist und nass: ohne eigene Wirkung, aber Zutaten für [Reaction]. [react] ist die Pause bis zur nächsten. */
     var chill = 0f
     var wet = 0f

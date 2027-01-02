@@ -56,6 +56,7 @@ class LanguageTest {
     fun everyTextFitsAndSpeaksOneLanguage() {
         val old = ProxySelector.getDefault(); ProxySelector.setDefault(NoNet); val secs = System.getenv("LANG_SECONDS")?.toLong(); val end = System.nanoTime() + (secs ?: 600) * 1_000_000_000L
         try {
+            Ui.brief = false // alles aufklappen: Auch verborgene Texte müssen passen.
             org.robolectric.RuntimeEnvironment.setFontScale(System.getenv("LANG_FONT")?.toFloat() ?: 1.15f)
             val a = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup().get()
             for (n in 0 until if (secs == null) 2 else 1000) {
@@ -63,7 +64,7 @@ class LanguageTest {
                 val r = Random(n); val f = Faction.entries[n * 5 % Faction.entries.size]; Lang.english = n % 2 == 0
                 val g = Game(n.toLong(), soloNpcs = 2, floors = 2).also { it.chooseFaction(f) }; g.techs += Tech.entries.shuffled(r).take(20); g.mapVersion++
                 a.game = g; a.startTemplate = Game(1); a.titleView.visibility = View.GONE; a.gameView.paused = true
-                val s = a.screens
+                val s = a.screens; s.showSecrets = true
                 val screens = listOf<Pair<String, () -> Unit>>("build" to { s.build(r.nextInt(5)) }, "creatures" to { s.creatures() }, "mounts" to { s.openMounts() }, "wardrobe" to { s.openWardrobe() }, "trinkets" to { s.openTrinkets() },
                     "fusion" to { s.openFusion() }, "research" to { s.research() }, "cult" to { s.cult() }, "cells" to { s.cells() }, "spells" to { s.spells() }, "market" to { s.market() }, "menu" to { s.menu() }, "settings" to { s.settings() },
                     "lab" to { s.creatureLab() }, "forge" to { s.heroForge() }, "profile" to { s.profile(r.nextInt(3)) }, "goals" to { s.goals() }, "handbook" to { s.handbook() }, "faction" to { s.factionInfo() }, "story" to { s.factionChoice() },
@@ -85,7 +86,7 @@ class LanguageTest {
                 }
             }
         } finally {
-            ProxySelector.setDefault(old); Lang.english = false; org.robolectric.RuntimeEnvironment.setFontScale(1f)
+            Ui.brief = true; ProxySelector.setDefault(old); Lang.english = false; org.robolectric.RuntimeEnvironment.setFontScale(1f)
         }
         val all = found.entries.joinToString("\n") { "${it.key} :: ${it.value.take(120)}" }
         println(all); assertTrue(all, found.isEmpty())

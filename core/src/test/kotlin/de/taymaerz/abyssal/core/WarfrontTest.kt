@@ -74,6 +74,7 @@ class WarfrontTest {
     fun aCampaignMarchesAndStrikesTheHeart() {
         val g = Game(5, 2, 0)
         val n = g.npc!!
+        g.sentriesPerGate = 0
         n.digHallNow(g)
         n.garrison = 0
         n.attackTimer = 1e9f
@@ -92,6 +93,7 @@ class WarfrontTest {
     fun recalledCampaignComesHome() {
         val g = Game(5, 2, 0)
         val n = g.npc!!
+        g.sentriesPerGate = 0
         n.digHallNow(g)
         val team = List(2) { g.spawnCreature(Body.ROTZAHN) }
         assertNull(g.marchOnNpc(team))
@@ -161,6 +163,7 @@ class WarfrontTest {
     fun takingAnAiVillageWinsTheMatch() {
         val g = Game(8, pvpPlayers = 2, pvpSeat = 0, pvpAi = 1)
         val v = g.villages.single()
+        g.sentriesPerGate = 0
         v.digHallNow(g)
         v.garrison = 0; v.attackTimer = 1e9f
         g.npc!!.attackTimer = 1e9f
@@ -176,7 +179,7 @@ class WarfrontTest {
 
     @Test
     fun anArmyInvadesAnotherPlayersVillage() {
-        val a = Game(21, 2, 0); val b = Game(21, 2, 1)
+        val a = Game(21, 2, 0).also { it.sentriesPerGate = 0 }; val b = Game(21, 2, 1)
         a.npc!!.attackTimer = 1e9f; b.npc!!.attackTimer = 1e9f
         fun sync() {
             b.readPeer(0, "Anna", false, a.pvpInfo())

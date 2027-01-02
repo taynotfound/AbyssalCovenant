@@ -109,7 +109,7 @@ class LiveTest {
     /** Feldzug, Raubzug und Wachen überstehen das Laden, und zwar gegen dasselbe Ziel. */
     @Test
     fun campaignsKeepMarching() {
-        val g = Game(8, pvpPlayers = 2, pvpSeat = 0, pvpAi = 1); val v = g.villages.single(); v.digHallNow(g); g.chooseFaction(Faction.ORKS); v.attackTimer = 1e9f
+        val g = Game(8, pvpPlayers = 2, pvpSeat = 0, pvpAi = 1); val v = g.villages.single(); v.digHallNow(g); g.chooseFaction(Faction.ORKS); v.attackTimer = 1e9f; g.sentriesPerGate = 0
         val team = List(4) { g.spawnCreature(Body.ROTZAHN) }; assertNull(g.marchOnNpc(team, v)); g.sortie!!.tower = 40f
         repeat(150) { g.heartHp = g.heartMax; g.update(0.1f, it * 100L) }; team[0].hp = 7f
         g.guild.raid = Raid(v.name).also { it.siege = true; it.foe = v; it.phase = RaidPhase.SIEGE; it.members += Creature(-1, Body.ROTZAHN).also { c -> c.x = v.heartX + 1.5f; c.y = v.heartY + 0.5f } }

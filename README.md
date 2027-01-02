@@ -187,8 +187,11 @@ Feld, allen Spielern feindlich. Er baut nur sein eigenes Gebiet ab und aus, **1,
 eine Halle um seinen Herzstein (mit Treppe daneben), dann Ring um Ring sein ganzes Neutrum. Ist die Halle fertig, kommen
 regelmäßig Trupps zu dir; sie werden mit jedem Tag stärker.
 
-**Einzelspiel:** Beim neuen Spiel wählst du **0 bis 4 NPCs**. Jeder bekommt sein eigenes Neutrum direkt an deinem Gebiet,
-von Anfang an sichtbar. Mit 0 NPCs ist es die klassische Karte. Vor der ersten Welle greifen sie nicht an.
+**Einzelspiel:** Beim neuen Spiel wählst du **0 bis 4 Neutren**. Sie liegen vor deinem Tor, dem ursprünglichen
+Welleneingang, jedes mit einem eigenen Kult. **Dahinter wartet ein Gegner, dessen Reich so groß ist wie deines**, mit
+eigenem Tor und Herzstein (600 Leben). Alles, was dich angreift, kommt durch dein Tor. Seine Trupps marschieren ab der
+zweiten Welle. Fällt sein Herzstein, hast du gewonnen; bei „Alle Gegner vernichten“ wird sein Land deins. Mit 0 ist es
+die klassische Karte. Ältere Spielstände behalten ihre Karte.
 
 **Eine Farbe je Feld:** Jedes Feld trägt die Farbe seines Besitzers: Spieler 1 blau, 2 rot, 3 grün, 4 gelb, Neutrum
 violett. Fremde Felder kann niemand verändern. Pfeile am Bildschirmrand zeigen Richtung und Entfernung zu jedem
@@ -511,6 +514,24 @@ weiter die Körperformen ihres Volks.
 
 Wer nichts zu tun hat, jongliert mit Bällen oder Fackeln, spuckt Feuer, spielt Karten, trinkt Whisky, springt Seil,
 spielt Jo-Jo oder Flöte, macht Seifenblasen oder zaubert ein Kaninchen aus dem Hut (`Tricks.kt`).
+
+### Kräfte aus der Mythologie
+
+Jede der 196 Volkskreaturen hat eigene Werte und **ein oder zwei Kräfte, die zu ihrer Sage passen** (44 Kräfte
+insgesamt, `core/.../Mythos.kt`). Name und Regel stehen im Spiel unter Kreaturen → Ausbilden und im Handbuch. Die Kräfte
+zählen in die Balancepunkte und damit in den Preis.
+
+### Ausbilden und Gelege
+
+Unter Kreaturen → **Ausbilden** zahlst du Nahrung und Gold nach Balancepunkten. Dann liegt in der Brutkammer ein
+**Gelege**, je nach Volk ein Ei, Baby, Grab, Kokon, Laich, Setzling, Rohling, Gerät, Glutnest, eine Urne oder ein
+Rekrutenzelt. Ist der Balken voll, kommt die Kreatur heraus. **Helden zertreten Gelege**; der Preis ist dann verloren.
+Ein Nest je 9 Felder, bis zu fünf Vormerkungen, auf Wunsch automatischer Nachschub.
+
+### Grundgarnison
+
+An jedem Eingang (Tor und Löcher) stehen von selbst Wachen, am Anfang zwei, einstellbar von 0 bis 5. Sie bleiben, auch
+wenn du angreifst, und stecken an ihrem Posten 15 % weniger ein. Ein Feldzug bricht erst auf, wenn genug daheim bleiben.
 
 ## Bewohner und Tiere
 
@@ -1191,26 +1212,8 @@ Bataillon mit 9 Einheiten sind es 9-mal so viel.
 | Brutzeit | 0,75 s je BP | 15 s | 20 s | 41 s |
 
 Der Rotzahn kostet so viel wie vorher (10 Nahrung, 15 s). Das Brutmenü zeigt bei jeder Einheit BP, Nahrung, Gold
-und Brutzeit. `BALANCE=1 ./gradlew :core:test --tests '*BalancePointsTest*'` schreibt die Tabelle aller 204
+und Brutzeit. `BALANCE=1 ./gradlew :core:test --tests '*BalancePointsTest*'` schreibt die Tabelle aller
 Einheiten nach `core/build/balance-points.md`.
-
-**Was die Rechnung aufgedeckt hat:**
-
-| Stufe und Rolle | BP im Schnitt | Spanne |
-|---|---|---|
-| Stufe 1 vorne (ohne Vorbote) | 24 | 20 (Rotzahn) – 28,8 |
-| Stufe 1 fern | 21 | 19,5 – 24,4 |
-| Stufe 1 Unterstützer | 36 | 26,4 (Schlackenhand) – 37,1 |
-| Stufe 2 vorne | 39 | **18,4 (Grubenhund)** – 50,4 |
-| Stufe 2 fern | 28 | 23,4 – 30,7 |
-| Stufe 3 vorne | 55 | **36,4 (Kettenbrecher)** – 62,6 |
-| Stufe 3 Belagerer | 45 | 37,1 (Steinschleuder) – 50 |
-
-- Die Bund-Einheiten der Stufen 2 und 3 sind viel schwächer als die der anderen Fraktionen. Der Grubenhund ist sogar
-  schwächer als der Rotzahn. Er kostet jetzt entsprechend wenig (9 Nahrung, 14 s).
-- Auch Grabspinne (unter dem Gruftwächter) und Brandstifter (unter dem Rauchwind) sind schwächer als die Einheit
-  eine Stufe darunter.
-- Unterstützer sind dank Heilen die teuerste Rolle der Stufe 1.
 
 ## Gelände: Nischen, Gräben, Wasser und Heilkräuter
 
@@ -1472,6 +1475,13 @@ Bauten einfach als leeres Feld.
   - Hanne, die Pilgerin aus Hellbach
   - das Beben des Schläfers
   - Vessa, die anbietet, ein Siegel zu brechen
+
+## Kurze Menüs, ruhige Meldungen
+
+- Lange Blätter zeigen ihre Abschnitte **zugeklappt**, lange Kartentexte erst zwei Zeilen („mehr …“).
+- Was noch gesperrt ist, zählt das Menü nur als **Geheimnis**; ein Tipp verrät, was es freilegt.
+- **Ruhige Meldungen** (Einstellungen → Gefühl, an): Nur Wichtiges erscheint als schmale Zeile. Besuche, Träume, Beute
+  und Bewertungen warten als Zeichen am rechten Rand. Alles steht in der **Chronik** (Menü).
 
 ## Neu in Alpha 0.3
 

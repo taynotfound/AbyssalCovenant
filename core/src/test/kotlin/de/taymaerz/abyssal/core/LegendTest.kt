@@ -92,20 +92,20 @@ class LegendTest {
         hurt.x = unicorn.x + 1f; hurt.y = unicorn.y
         hurt.hp = hurt.maxHp * 0.3f
         val before = hurt.hp
-        g.legendaryPassives(1f)
+        g.passivePowers(1f)
         assertTrue(hurt.hp > before, "das Einhorn schließt die Wunden in seiner Nähe")
 
         val far = g.spawnCreature(Body.ROTZAHN)
         far.x = unicorn.x + 12f; far.y = unicorn.y
         far.hp = far.maxHp * 0.3f
         val farHp = far.hp
-        g.legendaryPassives(1f)
+        g.passivePowers(1f)
         assertEquals(farHp, far.hp, 0.01f, "zu weit weg bleibt ungeheilt")
 
         g.spawnCreature(Body.LEG_DSCHINN)
         g.essence = 100f // unter dem Lagerdeckel, sonst kann nichts dazukommen
         val essence = g.essence
-        g.legendaryPassives(1f)
+        g.passivePowers(1f)
         assertTrue(g.essence > essence, "der Dschinn schenkt Essenz")
     }
 }

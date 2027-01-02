@@ -21,7 +21,7 @@ import org.json.JSONObject
  * Welche Fraktion er hat, hängt nur vom gemeinsamen Startwert ab: Alle Spieler haben dieselben NPCs in derselben
  * Reihenfolge ([index]). Jedes Gerät rechnet sie für sich.
  */
-class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1, val index: Int = 0) {
+class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1, val index: Int = 0, val mirrored: Boolean = false) {
     /** Kennung seiner Krieger ([Hero.band]): der Sitz eines Dorfs, sonst −1 − Nummer des Kults. */
     val band: Int get() = if (seat >= 0) seat else -1 - index
     /** Ein KI-Dorf auf einem freien Sitz (statt des Kults im Neutrum): baut sein Gebiet aus, greift an, kann erobert werden. */
@@ -98,12 +98,18 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1, val index: I
     }
 
     val heartX = if (seat >= 0) home.x0 + Game.HEART_X else home.x0 + PvpLayout.NEUTRUM / 2
-    val heartY = if (seat >= 0) home.y0 + Game.HEART_Y else home.y1 - 6
+    val heartY = if (mirrored) home.y1 - 1 - Game.HEART_Y else if (seat >= 0) home.y0 + Game.HEART_Y else home.y1 - 6
+    /** Richtung vom Herzstein zur Halle: sonst nach oben (−1), gespiegelt nach unten. */
+    val ahead = if (mirrored) 1 else -1
+    /** Felder der Halle [d] Schritte vor dem Herzstein. */
+    private fun row(d: Int) = heartY + ahead * d
     val stairX = heartX + 2
     val stairY = heartY
 
     var state = State.HOSTILE
-    var heartHp = HEART_HP
+    /** Der Gegner hinter dem Neutrum hält mehr aus als ein Kult: Er ist dir ebenbürtig. */
+    val heartMax: Float = if (mirrored) 2f * HEART_HP else HEART_HP
+    var heartHp = heartMax
     /** Stärke: wächst täglich und mit jedem gegrabenen Feld, bestimmt Trupps und Abwehr. */
     var strength = 1f
     /** Seine Einheiten daheim. */
@@ -158,7 +164,7 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1, val index: I
     fun setUp(g: Game) {
         if (village) {
             // Ein Dorf ist schneller wach als der Kult: Es gräbt doppelt so schnell und hat eine Wache mehr.
-            garrison = 4
+            garrison = if (mirrored) 6 else 4
         }
         for (y in heartY - 1..heartY + 1) for (x in heartX - 1..heartX + 1) g.tiles[g.idx(x, y)] = Tile.HEART
         g.tiles[g.idx(stairX, stairY)] = Tile.TREPPE
@@ -170,7 +176,7 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1, val index: I
             (if (village) g.tiles[i].diggable else g.tiles[i] == Tile.NEUTRUM) && listOf(x + 1 to y, x - 1 to y, x to y + 1, x to y - 1).all { (a, b) -> l.owns(home, a, b) }
         }
         fun d(i: Int) = abs(i % g.W - heartX) + abs(i / g.W - heartY)
-        fun inHall(i: Int) = abs(i % g.W - heartX) <= HALL_SIDE && (i / g.W) in heartY - HALL_UP..heartY + 2
+        fun inHall(i: Int) = abs(i % g.W - heartX) <= HALL_SIDE && (i / g.W - heartY) * ahead in -2..HALL_UP
         plan.addAll(inner.filter(::inHall).sortedBy(::d))
         plan.addAll(inner.filterNot(::inHall).sortedBy(::d))
         hallSize = inner.count(::inHall)
@@ -189,7 +195,7 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1, val index: I
                 if (!hallDone) return
                 attackTimer -= dt
                 // Im Einzelspiel lässt er dich die erste Welle in Ruhe überstehen.
-                if (g.solo && g.waveIndex == 0) attackTimer = maxOf(attackTimer, 20f)
+                if (g.solo && g.waveIndex < (if (mirrored) 2 else 1)) attackTimer = maxOf(attackTimer, if (mirrored) 45f else 20f)
                 if (attackTimer <= 0f && !g.gameOver && !g.victory) { attackTimer = raidPause(g); raid(g) }
             }
             // Der Marionettenkönig baut sein Land weiter aus und hält die Treppe.
@@ -224,7 +230,7 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1, val index: I
 
     fun newDay(g: Game) {
         when (state) {
-            State.HOSTILE -> { strength += if (village) 1.4f else 1f; garrison = min(MAX_GARRISON, garrison + 1); heartHp = min(HEART_HP, heartHp + 40f) }
+            State.HOSTILE -> { strength += if (village) 1.4f else 1f; garrison = min(MAX_GARRISON, garrison + 1); heartHp = min(heartMax, heartHp + 40f) }
             State.PUPPET -> {
                 // Was er abgibt, hängt an seiner Treue.
                 val share = loyalty.coerceIn(0, 100) / 100f
@@ -338,7 +344,8 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1, val index: I
     /** Räume in der fertigen Halle – nur zum Ansehen, wie bei den Mitspielern. */
     private fun furnish(g: Game) {
         val kinds = listOf(RoomType.BRUT, RoomType.WERKSTATT, RoomType.TEMPEL)
-        for (y in heartY - HALL_UP + 1..heartY - 2) for (x in heartX - HALL_SIDE + 1..heartX + HALL_SIDE - 1) {
+        for (d in HALL_UP - 1 downTo 2) for (x in heartX - HALL_SIDE + 1..heartX + HALL_SIDE - 1) {
+            val y = row(d)
             if (!g.pvp!!.owns(home, x, y)) continue
             val i = g.idx(x, y)
             if (g.tiles[i] != Tile.FLOOR) continue
@@ -355,7 +362,7 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1, val index: I
 
     /** Posten der [k]-ten Wache: verteilt in der Halle vor dem Herzstein. */
     fun guardPost(g: Game, k: Int): Int {
-        val spots = (heartY - HALL_UP + 1..heartY - 1).flatMap { y -> (heartX - HALL_SIDE + 1..heartX + HALL_SIDE - 1).map { x -> x to y } }
+        val spots = (HALL_UP - 1 downTo 1).map(::row).flatMap { y -> (heartX - HALL_SIDE + 1..heartX + HALL_SIDE - 1).map { x -> x to y } }
             .filter { (x, y) -> g.walkable(x, y) && g.rivalRoom[g.idx(x, y)] < 0 }
         if (spots.isEmpty()) return g.idx(stairX, stairY)
         val (x, y) = spots[(k * 7 + 3) % spots.size]
@@ -385,13 +392,23 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1, val index: I
             }
             h.npc = true
             h.band = band
+            if (mirrored) {
+                // Er marschiert sichtbar aus seinem Tor – mit den Kreaturen seines Volks.
+                h.x = g.foeGateX + 0.5f + (k % 3 - 1) * 0.3f; h.y = g.foeGateY + 0.5f - (k / 3) * 0.3f
+                h.look = troop(k)
+            }
             g.heroes += h
             g.equipSiege(h, train, faction, 1f)
         }
-        if (tunnel) g.cards.addLast(Card(tr("Ein Trupp im Stollen", "A squad in the tunnel"),
+        if (mirrored) g.cards.addLast(Card(tr("$chief greift an", "$chief attacks"),
+            tr("$n Krieger ziehen aus dem Tor hinter dem Neutrum auf dein Tor zu.", "$n warriors march from the gate beyond the Neutrum towards your gate."), CardKind.BAD, "⚔"))
+        else if (tunnel) g.cards.addLast(Card(tr("Ein Trupp im Stollen", "A squad in the tunnel"),
             tr("$n Krieger von $name marschieren durch den Stollen auf deinen Herzstein zu.", "$n warriors of $name march through the tunnel towards your Heartstone."), CardKind.BAD, "⚔"))
         else g.log(tr("Ein Trupp von $name ($n) steigt aus der Treppe.", "A squad of $name ($n) climbs out of the stairs."))
     }
+
+    /** Welche Einheit seines Volks den [k]-ten Krieger stellt: mit wachsender Stärke auch höhere Stufen. */
+    private fun troop(k: Int): Body = rosterOf(faction).filter { it.tier <= 1 + (strength / 6f).toInt() }.let { it[(k + raids) % it.size] }
 
     // ------------------------------------------------------------------ nach dem Sieg
 
@@ -531,7 +548,7 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1, val index: I
     /** Liest [toJson]; die Karte muss schon geladen sein. */
     internal fun readJson(g: Game, o: JSONObject) {
         state = runCatching { State.valueOf(o.getString("state")) }.getOrDefault(State.HOSTILE)
-        heartHp = o.optDouble("heart", HEART_HP.toDouble()).toFloat().coerceIn(0f, HEART_HP)
+        heartHp = o.optDouble("heart", heartMax.toDouble()).toFloat().coerceIn(0f, heartMax)
         strength = o.optDouble("strength", 1.0).toFloat(); garrison = o.optInt("garrison", 3).coerceIn(0, MAX_GARRISON + 10)
         dug = o.optInt("dug"); attackTimer = o.optDouble("attack", ATTACK_EVERY.toDouble()).toFloat(); raids = o.optInt("raids")
         assaultDay = o.optInt("assaultDay", -1); giftDay = o.optInt("giftDay", -1); loyalty = o.optInt("loyalty", 100).coerceIn(-100, 100)
@@ -550,8 +567,8 @@ class Npc(val home: PvpLayout.Rect, seed: Long, val seat: Int = -1, val index: I
         } }
         towers.clear()
         o.optJSONArray("towers")?.let { a -> for (k in 0 until min(a.length(), MAX_TOWERS)) a.optInt(k, -1).let { if (it in mine) towers += it } }
-        hallSize = dug + plan.take(hallSize).count { g.tiles[it] == Tile.NEUTRUM }
-        plan.removeAll { g.tiles[it] != Tile.NEUTRUM }
+        hallSize = dug + plan.take(hallSize).count { if (village) g.tiles[it].diggable else g.tiles[it] == Tile.NEUTRUM }
+        plan.removeAll { if (village) !g.tiles[it].diggable else g.tiles[it] != Tile.NEUTRUM }
         if (yours && home !in g.annexed) g.annexed += home
     }
 

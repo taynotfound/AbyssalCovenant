@@ -75,7 +75,7 @@ object Warfront {
         if (x <= 0 || y <= 0 || x >= g.W - 1 || y >= g.H - 1) return false
         val z = l.zoneId(x, y)
         if (z >= PvpLayout.NEUTRUM_ID && z != n.home.id) return false
-        if (z in 0 until l.players && z != t.id) return false
+        if (z in l.territories.indices && z != t.id) return false
         return when (g.tiles[i]) { Tile.HARD, Tile.HEART -> false; else -> true }
     }
 
@@ -83,7 +83,7 @@ object Warfront {
         // Ziel: nur Felder, die mit dem Herzstein des Gebiets verbunden sind (keine abgeschlossene Höhle).
         val linked = BooleanArray(g.W * g.H)
         val front = ArrayDeque<Int>()
-        val seed = g.idx(t.x0 + Game.HEART_X, t.y0 + Game.HEART_Y - 2)
+        val seed = l.heartOf(t).let { (hx, hy) -> g.idx(hx, if (l.behind && t.id != l.seat) hy + 2 else hy - 2) }
         if (g.walkable(seed)) { linked[seed] = true; front += seed }
         while (front.isNotEmpty()) {
             val i = front.removeFirst()
@@ -135,7 +135,7 @@ object Warfront {
     /** Ein freies Feld vor dem Herzstein des Kults – dorthin marschieren Angreifer. */
     fun approach(g: Game, n: Npc): Int {
         for (dy in 2..4) for (dx in listOf(0, -1, 1, -2, 2)) {
-            val x = n.heartX + dx; val y = n.heartY - dy
+            val x = n.heartX + dx; val y = n.heartY + n.ahead * dy
             if (g.inside(x, y) && g.walkable(x, y)) return g.idx(x, y)
         }
         return g.idx(n.stairX, n.stairY)
@@ -267,11 +267,12 @@ fun Game.marchOnPeer(team: List<Creature>, seat: Int): String? {
     if (sortie != null) return tr("Ein Feldzug ist schon unterwegs.", "A campaign is already under way.")
     if (team.isEmpty() || team.size > Warfront.SORTIE_MAX) return tr("Ein Feldzug braucht 1 bis ${Warfront.SORTIE_MAX} Kreaturen.", "A campaign needs 1 to ${Warfront.SORTIE_MAX} creatures.")
     if (team.any { !it.available }) return tr("Nicht alle Kreaturen sind verfügbar.", "Not all creatures are available.")
+    garrisonProblem(team)?.let { return it }
     val goal = Warfront.approachPeer(this, seat)
     if (goal < 0 || bfsPath(idx(heartX, heartY - 2), goal).isEmpty()) return tr("Kein Stollen führt zu ${p.name}.", "No tunnel leads to ${p.name}.")
     val r = Raid(p.name)
     r.own = true; r.seat = seat; r.goal = goal
-    for (c in team) { c.state = CreatureState.EXPEDITION; c.path = emptyList(); r.members += c }
+    for (c in team) { c.state = CreatureState.EXPEDITION; c.sentry = -1; c.path = emptyList(); r.members += c }
     sortie = r
     log(tr("Feldzug: ${team.size} Kreaturen ziehen gegen das Dorf von ${p.name}.", "Campaign: ${team.size} creatures march on the village of ${p.name}."))
     return null
@@ -319,7 +320,7 @@ private fun Game.updateGuards(n: Npc, dt: Float) {
                     gd.cooldown = st.cooldown; gd.attackAnim = 0.25f
                     // Ein mitgeführter Belagerungsturm fängt die Hälfte ab, solange er steht.
                     val shield = sortie?.takeIf { it.tower > 0f && foe in it.members }
-                    val dealt = st.attack * DamageTable.factor(st.damageType, foe.armor)
+                    val dealt = st.attack * DamageTable.factor(st.damageType, foe.armor) * foe.abroadGuard()
                     foe.hp -= if (shield != null) dealt * 0.5f else dealt
                     if (shield != null) { shield.tower = max(0f, shield.tower - dealt * 0.5f); if (shield.tower <= 0f) log(tr("${faction.siegeTowerName} ist zerschlagen.", "${faction.siegeTowerName} is smashed.")) }
                     effects += Effect(EffectKind.HIT, gd.x, gd.y, foe.x, foe.y, 0xFFFFE080.toInt(), 0.2f, type = st.damageType)
@@ -376,6 +377,12 @@ internal fun Game.defeatNpc(n: Npc? = npc) {
     if (n.village) {
         for (y in n.heartY - 1..n.heartY + 1) for (x in n.heartX - 1..n.heartX + 1) tiles[idx(x, y)] = Tile.FLOOR
         mapVersion++
+        if (solo) {
+            // Sein Land gehört jetzt dir. Bei „Vernichtung“ geht es weiter, bis auch die Kulte gefallen sind.
+            n.state = Npc.State.RUINS
+            annexed += n.home
+            if (winRule == WinRule.VERNICHTUNG) { checkVictory(); return }
+        }
         conquered = n.seat
         matchWinner = pvp?.seat ?: -1
         win(WinKind.CONQUEST)
@@ -400,6 +407,7 @@ fun Game.sortieProblem(team: List<Creature>, n: Npc? = npc): String? {
     if (!npcLinked(n)) return tr("Kein Stollen führt dorthin.", "No tunnel leads there.")
     if (team.isEmpty() || team.size > Warfront.SORTIE_MAX) return tr("Ein Feldzug braucht 1 bis ${Warfront.SORTIE_MAX} Kreaturen.", "A campaign needs 1 to ${Warfront.SORTIE_MAX} creatures.")
     if (team.any { !it.available }) return tr("Nicht alle Kreaturen sind verfügbar.", "Not all creatures are available.")
+    garrisonProblem(team)?.let { return it }
     return null
 }
 
@@ -410,7 +418,7 @@ fun Game.marchOnNpc(team: List<Creature>, target: Npc? = npc): String? {
     val r = Raid(n.name)
     r.own = true; r.siege = true; r.foe = n
     r.goal = Warfront.approach(this, n)
-    for (c in team) { c.state = CreatureState.EXPEDITION; c.path = emptyList(); r.members += c }
+    for (c in team) { c.state = CreatureState.EXPEDITION; c.sentry = -1; c.path = emptyList(); r.members += c }
     sortie = r
     log(tr("Feldzug: ${team.size} Kreaturen ziehen durch den Stollen gegen ${n.name}.", "Campaign: ${team.size} creatures march through the tunnel against ${n.name}."))
     return null

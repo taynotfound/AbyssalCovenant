@@ -44,7 +44,7 @@ class RivalScreenTest {
         g.gold = 600f
         a.game = g
         a.enterGame()
-        a.screens.cells()
+        a.screens.foes()
         ShadowLooper.idleMainLooper()
 
         val sheet = a.sheet ?: error("Zellen-Blatt nicht offen")

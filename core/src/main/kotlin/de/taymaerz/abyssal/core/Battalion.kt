@@ -6,36 +6,34 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Bataillonsfähigkeiten. Welche ein Bataillon hat, hängt von der Rolle seiner Einheiten ([role]; null = jede)
- * und seiner Stärke ([minSize]) ab. [duration] 0 heißt: wirkt sofort.
+ * Übungen eines Bataillons. Welche eines beherrscht, folgt aus der Sage seiner Kreaturen (siehe [Power.drill] und
+ * [Body.drills]): die erste ab 3 Einheiten, die zweite ab 6, „Unerschütterlich“ nur voll besetzt.
+ * [duration] 0 heißt: wirkt sofort.
  */
 enum class BattalionAbility(
     private val labelRaw: String,
     private val infoRaw: String,
-    val role: Role?,
-    val minSize: Int,
     val duration: Float,
     val cooldown: Float,
     val color: Int,
 ) {
-    SCHILDWALL("Schilde hoch|Shields Up", "10 s lang −40 % Schaden, aber 40 % langsamer.|For 10 s −40 % damage taken, but 40 % slower.",
-        Role.FRONT, 3, 10f, 40f, 0xFF80B0FF.toInt()),
-    STURMANGRIFF("Sturmangriff|Charge", "6 s lang +60 % Tempo und +30 % Schaden.|For 6 s +60 % speed and +30 % damage.",
-        Role.FRONT, 6, 6f, 45f, 0xFFFF7040.toInt()),
-    SALVE("Salve|Volley", "Jede Einheit feuert sofort einen Schuss mit anderthalbfacher Wucht.|Every unit fires one shot at once with one and a half times the force.",
-        Role.FERN, 3, 0f, 30f, 0xFFFFE080.toInt()),
-    SCHNELLFEUER("Schnellfeuer|Rapid Fire", "10 s lang schießen alle ein Drittel schneller.|For 10 s everyone shoots a third faster.",
-        Role.FERN, 6, 10f, 50f, 0xFFFFB040.toInt()),
-    SAMMELN("Sammeln|Rally", "Alle Einheiten des Bataillons und ihre Nachbarn heilen 25 % ihres Lebens.|All units of the battalion and their neighbours heal 25 % of their health.",
-        Role.STUETZE, 3, 0f, 45f, 0xFF60E080.toInt()),
-    KRIEGSTROMMEL("Kriegstrommel|War Drum", "10 s lang schlagen alle Kreaturen nahe dem Bataillon 15 % härter.|For 10 s all creatures near the battalion strike 15 % harder.",
-        Role.STUETZE, 6, 10f, 50f, 0xFFE06060.toInt()),
-    BOMBARDEMENT("Bombardement|Bombardment", "Jede Einheit beschießt den nächsten Helden und alles um ihn herum.|Every unit shells the nearest hero and everything around him.",
-        Role.BELAGERER, 3, 0f, 40f, 0xFFFFA040.toInt()),
-    STELLUNG("Stellung beziehen|Dig In", "12 s lang stehen sie still und schlagen 40 % härter.|For 12 s they stand still and strike 40 % harder.",
-        Role.BELAGERER, 6, 12f, 50f, 0xFFC0A080.toInt()),
-    UNERSCHUETTERLICH("Unerschütterlich|Unbreakable", "Nur volle Bataillone: 8 s lang fällt keine Einheit.|Full battalions only: for 8 s no unit falls.",
-        null, Battalion.MAX, 8f, 75f, 0xFFFFFFFF.toInt());
+    SCHILDWALL("Schilde hoch|Shields Up", "10 s lang −40 % Schaden, aber 40 % langsamer.|For 10 s −40 % damage taken, but 40 % slower.", 10f, 40f, 0xFF80B0FF.toInt()),
+    STURMANGRIFF("Sturmangriff|Charge", "6 s lang +60 % Tempo und +30 % Schaden.|For 6 s +60 % speed and +30 % damage.", 6f, 45f, 0xFFFF7040.toInt()),
+    SALVE("Salve|Volley", "Jede Einheit feuert sofort einen Schuss mit anderthalbfacher Wucht.|Every unit fires one shot at once with one and a half times the force.", 0f, 30f, 0xFFFFE080.toInt()),
+    SCHNELLFEUER("Schnellfeuer|Rapid Fire", "10 s lang schießen alle ein Drittel schneller.|For 10 s everyone shoots a third faster.", 10f, 50f, 0xFFFFB040.toInt()),
+    SAMMELN("Sammeln|Rally", "Alle Einheiten des Bataillons und ihre Nachbarn heilen 25 % ihres Lebens.|All units of the battalion and their neighbours heal 25 % of their health.", 0f, 45f, 0xFF60E080.toInt()),
+    KRIEGSTROMMEL("Kriegstrommel|War Drum", "10 s lang schlagen alle Kreaturen nahe dem Bataillon 15 % härter.|For 10 s all creatures near the battalion strike 15 % harder.", 10f, 50f, 0xFFE06060.toInt()),
+    BOMBARDEMENT("Bombardement|Bombardment", "Jede Einheit beschießt den nächsten Helden und alles um ihn herum.|Every unit shells the nearest hero and everything around him.", 0f, 40f, 0xFFFFA040.toInt()),
+    STELLUNG("Stellung beziehen|Dig In", "12 s lang stehen sie still und schlagen 40 % härter.|For 12 s they stand still and strike 40 % harder.", 12f, 50f, 0xFFC0A080.toInt()),
+    GIFTWOLKE("Giftwolke|Poison Cloud", "Vergiftet alle Helden in der Nähe; ihre Wunden schließen sich 6 s lang nicht.|Poisons all heroes nearby; their wounds do not close for 6 s.", 0f, 40f, 0xFF80D040.toInt()),
+    FLAMMENWAND("Flammenwand|Wall of Flame", "Setzt alle Helden in der Nähe 2 s lang in Brand.|Sets all heroes nearby on fire for 2 s.", 0f, 45f, 0xFFFF6020.toInt()),
+    EISSTURM("Eissturm|Ice Storm", "Friert alle Helden in der Nähe kurz ein und bremst sie 5 s lang.|Briefly freezes all heroes nearby and slows them for 5 s.", 0f, 45f, 0xFFA0E0FF.toInt()),
+    SCHRECKENSRUF("Schreckensruf|Dread Call", "Alle Helden in der Nähe irren 2 s lang umher und schlagen danach schwächer zu.|All heroes nearby wander about for 2 s and strike weaker afterwards.", 0f, 50f, 0xFFB080E0.toInt()),
+    BLUTMAHL("Blutmahl|Blood Feast", "Jede Einheit beißt zu und heilt ein Fünftel ihres Lebens.|Every unit bites and heals a fifth of its health.", 0f, 45f, 0xFFD03050.toInt()),
+    VERSTEINERN("Zu Stein|Turn to Stone", "6 s lang stehen sie wie Fels und nehmen nur ein Drittel des Schadens.|For 6 s they stand like rock and take only a third of the damage.", 6f, 45f, 0xFFB0B0A0.toInt()),
+    SCHATTENSCHRITT("Schattenschritt|Shadow Step", "6 s lang geht jeder zweite Angriff ins Leere.|For 6 s every second attack misses.", 6f, 45f, 0xFF8070C0.toInt()),
+    KLINGENSTURM("Klingensturm|Blade Storm", "Jede Einheit trifft alle Helden in Reichweite auf einmal.|Every unit hits all heroes in range at once.", 0f, 40f, 0xFFE0E8FF.toInt()),
+    UNERSCHUETTERLICH("Unerschütterlich|Unbreakable", "Nur volle Bataillone: 8 s lang fällt keine Einheit.|Full battalions only: for 8 s no unit falls.", 8f, 75f, 0xFFFFFFFF.toInt());
 
     val label: String get() = bi(labelRaw)
     val info: String get() = bi(infoRaw)
@@ -112,7 +110,10 @@ class Battalion(val number: Int, val body: Body) {
     val might: Float get() = 1f + 0.015f * size + (if (kills >= 20) 0.05f else 0f)
 
     val abilities: List<BattalionAbility>
-        get() = BattalionAbility.entries.filter { (it.role == null || it.role == role) && size >= it.minSize }
+        get() = body.drills.filter { size >= sizeFor(it) }
+
+    /** Ab so vielen Einheiten beherrscht das Bataillon diese Übung. */
+    fun sizeFor(a: BattalionAbility): Int = when (body.drills.indexOf(a)) { 0 -> MIN; 1 -> 6; else -> MAX }
 
     fun ready(a: BattalionAbility) = a in abilities && (cooldowns[a] ?: 0f) <= 0f
     fun isActive(a: BattalionAbility) = (active[a] ?: 0f) > 0f
@@ -191,6 +192,8 @@ internal fun Game.battalionGuard(c: Creature, source: Hero? = null): Float {
     val b = battalionOf(c) ?: return 1f
     var f = (if (inFormation(c, b)) b.guard else 1f) * formationGuard(c, source)
     if (b.isActive(BattalionAbility.SCHILDWALL)) f *= 0.6f
+    if (b.isActive(BattalionAbility.VERSTEINERN)) f *= 0.33f
+    if (b.isActive(BattalionAbility.SCHATTENSCHRITT) && source != null && rng.nextBoolean()) f = 0f
     return f
 }
 
@@ -213,7 +216,7 @@ internal fun Game.battalionMight(c: Creature): Float {
 internal fun Game.battalionSpeed(c: Creature): Float {
     val b = battalionOf(c) ?: return 1f
     return formationOf(c).pace * when {
-        b.isActive(BattalionAbility.STELLUNG) -> 0f
+        b.isActive(BattalionAbility.STELLUNG) || b.isActive(BattalionAbility.VERSTEINERN) -> 0f
         b.isActive(BattalionAbility.STURMANGRIFF) -> 1.6f
         b.isActive(BattalionAbility.SCHILDWALL) -> 0.6f
         else -> 1f
@@ -247,7 +250,9 @@ internal fun Game.dutyGuard(c: Creature): Float =
 /** Ein Verteidigungs-Bataillon wartet am Herzstein, bis der Feind nahe genug ist. true: Zug erledigt. */
 internal fun Game.holdPost(c: Creature, dt: Float): Boolean {
     val guard = battalionOf(c)?.duty == Duty.VERTEIDIGUNG
-    if (heroes.isEmpty() || !guard && !holdLine || patience.gone || c.isHerald && !herald.auto) return false
+    // Der Feind ist noch draußen vor dem Tor: Die Truppe wartet an ihrem Platz, statt ihm entgegenzulaufen.
+    val outside = heroes.isNotEmpty() && heroes.all(::beyondGate)
+    if (heroes.isEmpty() || !guard && !holdLine && !outside || patience.gone || c.isHerald && !herald.auto) return false
     val place = linePlace(c); val hx = place % W + 0.5f; val hy = place / W + 0.5f
     // Am Herzstein hilft jeder, egal wo er wartet.
     if (heroes.any { dist(it.x, it.y, heartX + 0.5f, heartY + 0.5f) <= Duty.HOLD || !guard && dist(it.x, it.y, hx, hy) <= RALLY_ALERT || dist(it.x, it.y, c.x, c.y) <= maxOf(Duty.ALERT, c.range) }) {
@@ -285,7 +290,18 @@ fun Game.useBattalionAbility(b: Battalion, a: BattalionAbility): String? {
     val ms = membersOf(b).filter { it.fighting }
     if (ms.isEmpty()) return tr("Niemand aus dem Bataillon ist kampfbereit.", "No one in the battalion is ready to fight.")
     b.cooldowns[a] = a.cooldown
+    fun close(r: Float) = heroes.toList().filter { h -> ms.any { dist(it.x, it.y, h.x, h.y) <= r } }
+    fun bite(m: Creature, force: Float, all: Boolean) {
+        val reach = heroes.filter { dist(it.x, it.y, m.x, m.y) <= m.range + 0.8f }.sortedBy { it.hp }
+        for (h in if (all) reach else reach.take(1)) strikeHero(h, m.attack * force, m.damageType, m)
+    }
     when (a) {
+        BattalionAbility.GIFTWOLKE -> for (h in close(3f)) { h.poison = max(h.poison, 6f); h.venom = max(h.venom, ms.maxOf { it.attack } * 0.4f); h.healBlock = max(h.healBlock, 6f) }
+        BattalionAbility.FLAMMENWAND -> for (h in close(3f)) { h.burn = max(h.burn, 2f); h.burnTick = 0f }
+        BattalionAbility.EISSTURM -> for (h in close(3.5f)) { h.slow = max(h.slow, 5f); h.chill = Reaction.CHILL; if (!h.boss && h.gear == null) h.stun = max(h.stun, 0.8f) }
+        BattalionAbility.SCHRECKENSRUF -> for (h in close(3f)) { h.cursed = 6f; if (!h.boss && h.gear == null) { h.confused = max(h.confused, 2f); h.wanderTarget = -1 } }
+        BattalionAbility.BLUTMAHL -> for (m in ms) { bite(m, 1f, false); m.hp = min(m.maxHp, m.hp + m.maxHp * 0.2f) }
+        BattalionAbility.KLINGENSTURM -> for (m in ms) bite(m, 0.8f, true)
         BattalionAbility.SALVE -> for (m in ms) {
             heroes.filter { dist(it.x, it.y, m.x, m.y) <= m.range + 2f }.minByOrNull { dist(it.x, it.y, m.x, m.y) }?.let { h ->
                 strikeHero(h, m.attack * 1.5f, m.damageType, m)
@@ -328,8 +344,8 @@ internal fun Game.updateBattalions(dt: Float) {
         for (a in b.abilities) {
             if (!b.ready(a)) continue
             val want = when (a) {
-                BattalionAbility.SCHILDWALL -> health < 0.7f
-                BattalionAbility.SAMMELN -> health < 0.55f
+                BattalionAbility.SCHILDWALL, BattalionAbility.BLUTMAHL, BattalionAbility.SCHATTENSCHRITT -> health < 0.7f
+                BattalionAbility.SAMMELN, BattalionAbility.VERSTEINERN -> health < 0.55f
                 BattalionAbility.UNERSCHUETTERLICH -> health < 0.35f
                 BattalionAbility.STURMANGRIFF, BattalionAbility.STELLUNG -> near >= 2
                 else -> true

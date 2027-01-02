@@ -58,7 +58,8 @@ fun Game.rivalDefense(): Float =
 /** Wird zu Beginn jedes Tages aufgerufen. */
 internal fun Game.rivalDay() {
     val r = rival
-    if (r.crushed || !factionChosen || day < Rival.START_DAY) return
+    // Wohnt schon ein echter Gegner hinter dem Neutrum, braucht es den unsichtbaren nicht.
+    if (neighbour != null || r.crushed || !factionChosen || day < Rival.START_DAY) return
     val rnd = r.rng(day)
     if (r.faction == null) {
         val others = Faction.entries.filter { it != faction }

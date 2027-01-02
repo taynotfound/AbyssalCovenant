@@ -11,7 +11,7 @@ import kotlin.random.Random
  * Die komplette Simulation. Kennt keine Grafik: Die Darstellung schickt Befehle
  * (dig, paintRoom, castSpell, ...) und liest den Zustand.
  */
-class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0, pvpAi: Int = 0, soloNpcs: Int = 0, floors: Int = 1) {
+class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0, pvpAi: Int = 0, soloNpcs: Int = 0, floors: Int = 1, foeBehind: Boolean = false) {
     companion object {
         /** Breite des eigenen Gebiets (im normalen Spiel die ganze Karte). */
         const val TW = 26
@@ -35,7 +35,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     /** Aufteilung der Karte in Zonen: im „Multiplayer PvP“ und im Einzelspiel mit NPCs; sonst null. */
     val pvp: PvpLayout? = when {
         pvpPlayers >= 1 -> PvpLayout(pvpPlayers, pvpSeat, seed)
-        soloNpcs >= 1 -> PvpLayout(1, 0, seed, soloNpcs.coerceAtMost(PvpLayout.MAX_SOLO))
+        soloNpcs >= 1 -> PvpLayout(1, 0, seed, soloNpcs.coerceAtMost(PvpLayout.MAX_SOLO), behind = foeBehind)
         else -> null
     }
     /** Einzelspiel mit angebauten Neutren. */
@@ -63,6 +63,11 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     val stairY = oy + STAIR_Y
     /** Obere Reihe des eigenen Gebiets: dort liegt das Tor. */
     val gateY: Int get() = oy
+    /** Tor des Gegners hinter dem Neutrum (-1: es gibt keinen). Seine Reihe ist die unterste seines Gebiets. */
+    var foeGateX = -1; private set
+    val foeGateY: Int get() = pvp?.foe?.let { it.y1 - 1 } ?: -1
+    /** Der Gegner hinter dem Neutrum. */
+    val neighbour: Npc? get() = if (solo) villages.firstOrNull() else null
 
     var rng = Random(seed)
     /** Eigener Zufall für Artefakte und Flecken, damit sie den Lauf der übrigen Partie nicht verschieben. */
@@ -309,7 +314,16 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     var factionMeter = 0f
     val unitUpgrades = mutableSetOf<String>()
     val pacts = mutableSetOf<String>()
-    var hatchTimer = 0f
+    /** Gelege in der Brutkammer, Vorgemerktes und ob Nachschub von selbst kommt (siehe Clutch.kt). */
+    val clutches = mutableListOf<Clutch>()
+    val trainQueue = ArrayDeque<Body>()
+    var autoTrain = true
+    var clutchesLost = 0
+    internal var nextClutchId = 1
+    /** Grundgarnison: so viele Wachen je Eingang (siehe Garrison.kt). */
+    var sentriesPerGate = Garrison.DEFAULT
+    internal var entranceVersion = -1
+    internal var entranceCache: List<Entrance> = emptyList()
     var encourageTimer = 0f
     var encourageCooldown = 0f
 
@@ -540,7 +554,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (own(x, y) || !inside(x, y)) return null
         return when (pvp?.zone(x, y)) {
             PvpLayout.Zone.NEUTRUM -> tr("Neutrum: Hier herrscht ein NPC, abbauen und bauen kannst du nicht.", "Neutrum: an NPC rules here, you cannot dig or build.")
-            PvpLayout.Zone.RIVAL -> tr("Das Gebiet eines Mitspielers.", "Another player's territory.")
+            PvpLayout.Zone.RIVAL -> neighbour?.let { tr("Hier herrscht der Feind: ${it.name}.", "Here the enemy rules: ${it.name}.") } ?: tr("Das Gebiet eines Mitspielers.", "Another player's territory.")
             PvpLayout.Zone.NIEMANDSLAND -> tr("Niemandsland: graben ja (zehnmal so langsam), bauen nein.", "No man's land: you can dig (ten times slower) but not build.")
             else -> tr("Außerhalb deines Gebiets.", "Outside your territory.")
         }
@@ -555,11 +569,18 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             territory(t.x0, t.y0, border = true)
             for (z in l.neutra) {
                 for (i in PvpLayout.cells(l, z)) tiles[i] = Tile.NEUTRUM
+                if (l.behind) continue
                 // Wo das Neutrum anliegt, ist der Rand deines Gebiets nur Fels: Beide Länder hängen direkt zusammen.
                 val x = if (z.x1 == t.x0) t.x0 else t.x1 - 1
                 for (y in max(z.y0, t.y0 + 1) until min(z.y1, t.y1 - 1)) if (tiles[idx(x, y)] == Tile.HARD) tiles[idx(x, y)] = Tile.ROCK
             }
+            if (l.behind) {
+                // Vor deinem Tor und hinter den Neutren liegt ein Vorhof aus Fels; nur die Tore führen hinein.
+                for (y in 1 until baseH - 1) for (x in 1 until W - 1) if (l.forecourt(x, y)) tiles[idx(x, y)] = Tile.ROCK
+                l.foe!!.let { territory(it.x0, it.y0, border = true, flip = true) }
+            }
             foundCults(l)
+            l.foe?.let { villages += Npc(it, startSeed, it.id, mirrored = true).also { n -> n.setUp(this) } }
         } else {
             // Alles im Quadrat ist erst Niemandsland-Fels, nur der äußerste Rand ist hart.
             for (y in 1 until H - 1) for (x in 1 until W - 1) tiles[idx(x, y)] = Tile.ROCK
@@ -600,7 +621,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     }
 
     /** Ein Gebiet wie im normalen Spiel ab der Ecke (x0, y0): Fels, Tor oben, gewundener Riss, Herzstein unten. */
-    private fun territory(x0: Int, y0: Int, border: Boolean) {
+    private fun territory(x0: Int, y0: Int, border: Boolean, flip: Boolean = false) {
         for (y in 0 until TH) for (x in 0 until TW) {
             tiles[idx(x0 + x, y0 + y)] = if (border && (x == 0 || y == 0 || x == TW - 1 || y == TH - 1)) Tile.HARD else Tile.ROCK
         }
@@ -634,6 +655,12 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         carve(10, 31, 16, TH - 2)
         roughen(x0, y0, r)
         for (y in HEART_Y - 1..HEART_Y + 1) for (x in HEART_X - 1..HEART_X + 1) tiles[idx(x0 + x, y0 + y)] = Tile.HEART
+        // Gespiegelt: Herzstein oben, Tor unten – so schaut das Gebiet hinter dem Neutrum zu dir herüber.
+        if (flip) for (y in 0 until TH / 2) for (x in 0 until TW) {
+            val a = idx(x0 + x, y0 + y); val b = idx(x0 + x, y0 + TH - 1 - y)
+            tiles[a] = tiles[b].also { tiles[b] = tiles[a] }
+        }
+        if (flip) foeGateX = x0 + gx
     }
 
     /**
@@ -672,7 +699,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     private fun layBiomes() {
         val homes = mutableListOf(heartX to heartY)
         pvp?.let { l ->
-            for (t in l.territories) homes += t.x0 + HEART_X to t.y0 + HEART_Y
+            for (t in l.territories) homes += l.heartOf(t)
             for (n in npcs) homes += n.heartX to n.heartY
         }
         Biome.generate(W, baseH, layoutSeed, homes).copyInto(biome)
@@ -722,7 +749,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         }
         if (l == null) lakes((0 until W * baseH).toList(), heartX, heartY)
         else {
-            for (t in l.territories) lakes(PvpLayout.cells(l, t), t.x0 + HEART_X, t.y0 + HEART_Y)
+            for (t in l.territories) l.heartOf(t).let { (hx, hy) -> lakes(PvpLayout.cells(l, t), hx, hy) }
             if (!l.solo) lakes(tiles.indices.filter { noMansLand(it) }, -99, -99)
         }
         for (f in 1 until floors) lakes((floorTop(f) until floorTop(f) + TH).flatMap { y -> (ox until ox + TW).map { idx(it, y) } }, -99, -99)
@@ -1498,23 +1525,6 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         return null
     }
 
-    /** Sagenhafte Wesen wirken, solange sie auf den Beinen sind. */
-    internal fun legendaryPassives(dt: Float) {
-        if (dt <= 0f) return
-        for (c in creatures) {
-            if (c.state != CreatureState.AKTIV) continue
-            when (c.body) {
-                Body.LEG_EINHORN -> for (o in creatures) {
-                    if (o === c || o.state != CreatureState.AKTIV || o.hp >= o.maxHp) continue
-                    if (dist(o.x, o.y, c.x, c.y) > 3.5f) continue
-                    o.hp = min(o.maxHp, o.hp + 9f * dt)
-                }
-                Body.LEG_DSCHINN -> essence = min(essenceCap, essence + 0.35f * dt)
-                else -> {}
-            }
-        }
-    }
-
     fun startExpedition(target: ExpeditionTarget, stance: Stance, team: List<Creature>, nowMs: Long): String? {
         if (team.isEmpty() || team.size > 3) return tr("Eine Zelle besteht aus 1 bis 3 Kreaturen.", "A cell consists of 1 to 3 creatures.")
         if (team.any { !it.available }) return tr("Nicht alle Kreaturen sind verfügbar.", "Not all creatures are available.")
@@ -1919,7 +1929,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         updateCombo(dt)
         updateArmory(dt)
         updateReply(dt)
-        legendaryPassives(dt)
+        passivePowers(dt)
         updateConverters(dt)
         updateHerald(dt)
         updateHeroSkills(dt)
@@ -1933,6 +1943,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         updateGuards(dt)
         dealing(Dealer.BAUTEN) { updateDefenses(dt) }
         updateHeroes(dt)
+        trampleClutches(dt)
         patience.tick(this, dt)
         updateTowers(dt)
         dealing(Dealer.BAUTEN) { updateEngines(dt) }
@@ -1976,6 +1987,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (i !in structureHp.indices) return
         if (building[i] < 0 && room[i] < 0) return
         if (structureHp[i] <= 0f) structureHp[i] = structureMax(i)
+        // Wer auf ein Nest einschlägt, trifft zuerst, was darin liegt.
+        clutches.firstOrNull { it.tile == i }?.let { hurtClutch(it, amount) }
         structureHp[i] -= amount / biomeAt(i).structure
         blows++
         effects += Effect(EffectKind.HIT, i % W + 0.5f, i / W + 0.5f, i % W + 0.5f, i / W + 0.5f, 0xFFFFC040.toInt(), 0.25f, type = DamageType.WUCHT)
@@ -2265,22 +2278,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         popularitySecond()
         if (!waveActive && mods.heartRegen > 0f) heartHp = min(heartMax, heartHp + mods.heartRegen)
 
-        // Brutkammer
-        val brut = roomTiles(RoomType.BRUT)
-        val creatureCap = 2 + brut / 3
-        if (brut >= MIN_ROOM_TILES && creatures.count { !it.isHerald } < creatureCap) {
-            hatchTimer += 1f
-            if (hatchTimer >= BalancePoints.hatchSeconds(broodBody) && food >= BalancePoints.hatchFood(broodBody) && gold >= BalancePoints.hatchGold(broodBody)) {
-                hatchTimer = 0f
-                food -= BalancePoints.hatchFood(broodBody)
-                gold -= BalancePoints.hatchGold(broodBody)
-                val c = spawnCreature(broodBody)
-                val br = room.indexOfFirst { it == RoomType.BRUT.ordinal }
-                if (br >= 0) { c.x = br % W + 0.5f; c.y = br / W + 0.5f }
-                log(tr("Ein ${broodBody.label} ist geschlüpft.", "A ${broodBody.label} has hatched."))
-            }
-        }
-
+        clutchSecond()
+        postSentries()
         mountSecond()
 
         // Verletzungen aus Expeditionen und Expeditionsende
@@ -2308,7 +2307,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (ev == null) { eventTimer = 30f; return }
         pendingEvent = ev.key
         eventsSeen += if (ev.key == "haendler") "haendler_$day" else ev.key
-        eventTimer = 0f
+        // Danach ist erst einmal Ruhe: Ereignisse sollen Entdeckungen sein, kein Dauerfeuer.
+        eventTimer = -70f
     }
 
     /** Die offene Wahl: zuerst ein Traum des Schläfers, sonst ein Ereignis. */
@@ -2447,6 +2447,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (champion != null) herald.waves++
         // Verbündete eines Marionettenstaats ziehen nach der Welle wieder ab.
         creatures.removeAll { it.allied }
+        powersRest()
         waveDoneToday = true
         tally.finish(creatures)
         judgeWave()
@@ -2861,6 +2862,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (heroes.isEmpty()) { if (fillErrand(c, dt) || gearErrand(c, dt)) return } else c.errand = null
         if (c.post >= 0 && manWall(c, dt)) return
         if (heroes.isNotEmpty()) trample(c, dt)
+        if (standGuard(c, dt)) return
         if (holdPost(c, dt)) return
         if (heroes.isEmpty()) {
             c.spears = Spears.of(c.body); c.amok = 0f
@@ -2884,8 +2886,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             }
             return
         }
-        // Unterstützer heilen
-        if (c.stats.role == Role.STUETZE) {
+        // Wer heilen kann, kümmert sich um den Schwächsten
+        if (c.has(Power.HEILEN)) {
             creatures.filter { it.fighting && it !== c && dist(it.x, it.y, c.x, c.y) < 2.5f }
                 .minByOrNull { it.hp / it.maxHp }?.let {
                     val healed = min(it.maxHp, it.hp + 4f * dt) - it.hp
@@ -2898,12 +2900,12 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         val own = (if (c.isHerald) herald.orderTarget else null) ?: near.firstOrNull { it.type == HeroType.PRIESTERIN }
             ?: near.filter { it.type.stats.role == Role.FERN }.minByOrNull { dist(it.x, it.y, c.x, c.y) }
             ?: near.minByOrNull { it.hp }
-            ?: heroes.minByOrNull { dist(it.x, it.y, c.x, c.y) } ?: return
+            ?: heroes.filterNot(::beyondGate).ifEmpty { heroes }.minByOrNull { dist(it.x, it.y, c.x, c.y) } ?: return
         // Bataillone nehmen das Ziel ihres Bannerträgers.
         val target = battalionTarget(c, own)
         val d = dist(target.x, target.y, c.x, c.y)
-        // Fernkämpfer halten Abstand zu Nahkämpfern
-        if (c.range >= 3f) {
+        // Flinke Füße weichen Nahkämpfern aus
+        if (c.has(Power.ABSTAND) || c.range >= 3f && (c.isHerald || c.craft != null)) {
             val threat = heroes.filter { it.type.stats.range < 2f }.minByOrNull { dist(it.x, it.y, c.x, c.y) }
             if (threat != null && dist(threat.x, threat.y, c.x, c.y) < 1.2f) {
                 val r = retreatTile(tileOf(c.x, c.y), threat.x, threat.y)
@@ -2926,7 +2928,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                 if (Spears.isThrower(c.body) && !c.onWall && c.spears > 0 && --c.spears == 0 && !resupply(c))
                     effects += Effect(EffectKind.TEXT, c.x, c.y - 1f, 0f, 0f, 0xFFE8DCC2.toInt(), 1.2f, 0f, tr("Klingen raus!", "Blades out!"))
                 val load = loadAmmo(c)
-                val mult = hitMight(c) * load.might() * rollLuck(c)
+                val mult = hitMight(c) * load.might() * rollLuck(c) * powerMight(c, target)
                 val hits = if (c.trait == Trait.DOPPELSCHLAG) 2 else 1
                 repeat(hits) { damageHero(target, c.attack * mult, c.damageType, c) }
                 load.afterHit(target)
@@ -2936,12 +2938,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
                     heroes.filter { it !== target && dist(it.x, it.y, target.x, target.y) < 1.6f }.take(2)
                         .forEach { damageHero(it, c.attack * mult * 0.5f, c.damageType, c) }
                 }
-                // Belagerer: der Treffer trifft auch alles um das Ziel herum
-                if (c.stats.role == Role.BELAGERER) {
-                    effects += Effect(EffectKind.SPELL, target.x, target.y, 0f, 0f, 0xFFFFA040.toInt(), 0.35f, 1.2f)
-                    heroes.toList().filter { it !== target && dist(it.x, it.y, target.x, target.y) <= 1.2f }
-                        .forEach { damageHero(it, c.attack * mult * 0.5f, c.damageType, c) }
-                }
+                powerStrike(c, target, c.attack * mult * hits)
             }
         } else {
             if (keepRank(c, dt, target)) return
@@ -2961,7 +2958,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     internal fun hitMight(c: Creature): Float {
         val ember = if (faction.systemKind == FactionSystem.EMBER) 1f + factionMeter * 0.0025f else 1f
         return (if (fanatic) 1.2f else 1f) * (1f + mods.creatureDamage + (if (hasBoon(Boon.BLUTDURST)) 0.15f else 0f)) *
-            (if (c.frenzy > 0) 1.3f else 1f) * ember * packBonus(c) * cryBonus(c, 1.3f) * battalionMight(c) * dutyMight(c) * aquaticMight(c) * moodMight(c) * wonderMight()
+            (if (c.frenzy > 0) 1.3f else 1f) * ember * packBonus(c) * cryBonus(c, 1.3f) * battalionMight(c) * dutyMight(c) * aquaticMight(c) * moodMight(c) * wonderMight() * chantMight(c)
     }
 
     /** Kriegsruf des Helden: Faktor [f] für alle Kreaturen in seiner Nähe. */
@@ -3101,8 +3098,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (type != DamageType.HEILIG) 1f else if (c.body.faction == Faction.UNTOTE || c.body.faction == Faction.DAEMONEN || c.body.faction == Faction.GRAB) 1.25f else 1f
 
     internal fun damageCreature(c: Creature, amount: Float, type: DamageType, source: Hero?) {
-        if (rng.nextFloat() < c.dodge) return
-        val dmg = amount * (if (source != null) weekNow?.foe ?: 1f else 1f) * (1f - (c.craft?.guard ?: 0f)) * (1f - (c.arms?.guard ?: 0f) - (c.mail?.guard ?: 0f)) * (if (c.ward > 0f) 0.6f else 1f) * DamageTable.factor(type, c.armor) * holyFactor(c, type) * defenseShield(c.x, c.y) * biomeAt(c.x, c.y).damage(type) * strategistShield(c) * battalionGuard(c, source) * dutyGuard(c) * (if (c.isHerald && herald.stone > 0f) 0.4f else 1f) * (if (onRoad(c.x, c.y)) 0.95f else 1f) / (1f + mods.creatureArmor) * (if (c.onWall) Defenses.WALL_COVER else 1f) * (if (c.posted && wallPart(c.post) == WallPart.HURDE) Walls.HURDE_COVER else 1f)
+        if (rng.nextFloat() < c.dodge || slipsThrough(c, type)) return
+        val dmg = amount * (if (source != null) weekNow?.foe ?: 1f else 1f) * (1f - (c.craft?.guard ?: 0f)) * (1f - (c.arms?.guard ?: 0f) - (c.mail?.guard ?: 0f)) * (if (c.ward > 0f) 0.6f else 1f) * DamageTable.factor(type, c.armor) * holyFactor(c, type) * defenseShield(c.x, c.y) * biomeAt(c.x, c.y).damage(type) * strategistShield(c) * battalionGuard(c, source) * dutyGuard(c) * sentryGuard(c) * powerGuard(c) * (if (c.isHerald && herald.stone > 0f) 0.4f else 1f) * (if (onRoad(c.x, c.y)) 0.95f else 1f) / (1f + mods.creatureArmor) * (if (c.onWall) Defenses.WALL_COVER else 1f) * (if (c.posted && wallPart(c.post) == WallPart.HURDE) Walls.HURDE_COVER else 1f)
         val force = trinketStrike(source, c)
         if (force <= 0f) return
         c.hp -= dmg * force
@@ -3110,6 +3107,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         if (source != null) trinketHit(source, c)
         if (c.hp <= 0f && battalionUnbreakable(c)) c.hp = 1f
         if (c.hp <= 0f) trinketSaves(c)
+        if (c.hp <= 0f) returns(c)
         if (c.hp <= 0f && c.isHerald) {
             val back = when {
                 herald.has(HeraldAbility.EISERN) && herald.ironWave != waveIndex -> { herald.ironWave = waveIndex; 0.25f }
@@ -3130,7 +3128,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             if (c.reflect > 0f && dist(source.x, source.y, c.x, c.y) < 1.6f) dealing(if (c.isHerald) Dealer.HAUPTHELD else Dealer.TRUPPE) { damageHero(source, dmg * c.reflect, DamageType.FEUER, null) }
         }
         effects += Effect(EffectKind.TEXT, c.x + rng.nextFloat() * 0.4f - 0.2f, c.y - 0.4f, 0f, 0f, 0xFFFF6060.toInt(), 0.7f, 0f, dmg.toInt().coerceAtLeast(1).toString())
-        if (c.hp <= 0f && c.body == Body.LEG_PHOENIX && !c.revived) {
+        if (c.hp <= 0f && c.has(Power.AUFERSTEHUNG) && !c.revived) {
             // Der Phönix steht einmal aus der eigenen Asche wieder auf.
             c.revived = true
             c.hp = c.maxHp * 0.6f
@@ -3155,6 +3153,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             source?.felled = c.name
             mournFallen(c)
             fallenCreature(c, type, source)
+            lastBang(c)
             trinketFall(c, source)
             if (c.isHerald) {
                 herald.falls++
@@ -3201,6 +3200,15 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
     private fun stepHero(h: Hero, target: Int, speed: Float, dt: Float) =
         moveAlong(target, speed, dt, h.x, h.y) { x, y -> if (x != h.x) h.facing = if (x > h.x) 1f else -1f; h.x = x; h.y = y }
 
+    /** Rückstoß: [h] landet ein Feld weiter von [c] weg, wenn dort Platz ist. */
+    internal fun knockBack(h: Hero, c: Creature) {
+        val r = retreatTile(tileOf(h.x, h.y), c.x, c.y)
+        h.stun = max(h.stun, 0.4f)
+        if (r < 0) return
+        h.x = r % W + 0.5f; h.y = r / W + 0.5f; h.wanderTarget = -1
+        effects += Effect(EffectKind.SPELL, h.x, h.y, 0f, 0f, 0xFFE0D0B0.toInt(), 0.25f, 0.6f)
+    }
+
     /** Nachbarfeld, das am weitesten von [fx],[fy] wegführt (zum Zurückweichen). */
     private fun retreatTile(tile: Int, fx: Float, fy: Float): Int {
         var best = -1; var bestD = dist(tile % W + 0.5f, tile / W + 0.5f, fx, fy)
@@ -3226,6 +3234,7 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
         // „Katze“: Kreaturen unter Dach (auf Raumfeldern) sind für Helden nicht erreichbar.
         val fighters = creatures.filter { it.fighting && !sheltered(it) }
         val banners = heroes.filter { it.type == HeroType.BANNER }
+        val dreadful = fighters.filter { it.has(Power.FURCHTAURA) }
         for (h in heroes.toList()) {
             if (h !in heroes) continue
             h.cooldown -= dt * h.mind.haste
@@ -3244,17 +3253,19 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             if (h.poison > 0f) {
                 h.poison -= dt
                 h.poisonTick -= dt
-                if (h.poisonTick <= 0f) { h.poisonTick = 1f; dealing(h.lastDealer) { damageHero(h, 3f * craftGrowth, DamageType.GIFT, null) } }
+                if (h.poisonTick <= 0f) { h.poisonTick = 1f; dealing(h.lastDealer) { damageHero(h, max(3f * craftGrowth, h.venom), DamageType.GIFT, null) } }
+                if (h.poison <= 0f) h.venom = 0f
                 if (h !in heroes) continue
             }
             if (h.confused > 0) h.confused -= dt
+            if (h.cursed > 0) h.cursed -= dt
             if (h.attackAnim > 0) h.attackAnim -= dt
             if (h.stun > 0) { h.stun -= dt; continue }
             if (h.blind > 0) { h.blind -= dt; continue }
             val stats = h.type.stats
             if (h.boss) { updateAldric(h, dt); if (h !in heroes) continue }
             val inspired = underBanner(h, banners)
-            val atk = stats.attack * h.atk * wonderFoeMight() * (if (inspired) Specialists.BANNER_MIGHT else 1f) * (if (h.enraged) 1.5f else 1f) * (if (h.hexed > 0f) 0.1f else 1f)
+            val atk = stats.attack * h.atk * wonderFoeMight() * (if (inspired) Specialists.BANNER_MIGHT else 1f) * (if (h.enraged) 1.5f else 1f) * (if (h.hexed > 0f) 0.1f else 1f) * heroDread(h, dreadful, ::dist)
             val cd = stats.cooldown * (if (h.enraged) 0.7f else 1f)
             if (h.type.healPerSec > 0f && h.healBlock <= 0f) {
                 heroes.filter { dist(it.x, it.y, h.x, h.y) < 3f }.minByOrNull { it.hp / it.maxHp }
@@ -3289,7 +3300,8 @@ class Game(seed: Long = System.nanoTime(), pvpPlayers: Int = 0, pvpSeat: Int = 0
             }
             // Angreifen: Fokus auf das schwächste Ziel in Reichweite.
             val inRange = if (engine) emptyList() else fighters.filter { dist(it.x, it.y, h.x, h.y) <= stats.range }
-            val target = inRange.minByOrNull { it.hp / it.maxHp }
+            // Wer spottet, zieht die Hiebe auf sich.
+            val target = (inRange.filter { it.has(Power.SPOTT) }.ifEmpty { inRange }).minByOrNull { it.hp / it.maxHp }
             if (target != null && stats.role != Role.STUETZE) {
                 h.facing = if (target.x >= h.x) 1f else -1f
                 if (h.cooldown <= 0f) {

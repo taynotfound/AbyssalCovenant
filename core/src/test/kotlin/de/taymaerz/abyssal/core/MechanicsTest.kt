@@ -119,7 +119,8 @@ class MechanicsTest {
         assertEquals(Body.UEBERLAEUFER, g.creatures.last().body)
         assertNull(g.pendingEvent)
         // Der Krämer kommt an geraden Tagen und verlangt Bezahlung 
-        run(g, 52f)
+        // … aber erst nach einer Atempause.
+        run(g, 52f); assertNull(g.pendingEvent); run(g, 70f)
         assertEquals("haendler", g.pendingEvent)
         g.gold = 10f
         assertNotNull(g.choose(0))

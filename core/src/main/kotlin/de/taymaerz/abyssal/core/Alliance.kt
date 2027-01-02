@@ -65,7 +65,7 @@ fun Game.grudgeOf(n: Npc): Npc? = if (!solo || npcs.size < 2) null else npcs[(n.
 val Npc.standing: Boolean get() = state == Npc.State.HOSTILE || state == Npc.State.TRUCE || state == Npc.State.ALLY
 
 /** Kulte, die für den Vernichtungssieg noch fallen müssen; Verbündete zählen beim verbündeten Sieg nicht. */
-fun Game.foesLeft(): List<Npc> = npcs.filter { it.standing && !(alliedVictory && it.state == Npc.State.ALLY) }
+fun Game.foesLeft(): List<Npc> = (npcs + listOfNotNull(neighbour)).filter { it.standing && !(alliedVictory && it.state == Npc.State.ALLY) }
 
 private fun Game.fightingWith(n: Npc) = sortie?.foe === n || guild.raid?.let { it.foe === n && !it.done } == true
 

@@ -25,7 +25,7 @@ object SaveGame {
         o.put("surfaceParties", JSONArray(g.surfaceParties.map { p -> JSONObject().put("ids", JSONArray(p.ids)).put("remaining", p.remaining.toDouble()).put("power", p.power) }))
         g.pvp?.let { l ->
             if (l.solo) {
-                o.put("soloNpcs", l.soloNpcs); o.put("npcs", JSONArray(g.npcs.map { it.toJson() }))
+                o.put("soloNpcs", l.soloNpcs); o.put("behind", l.behind); o.put("neighbour", g.neighbour?.toJson()); o.put("npcs", JSONArray(g.npcs.map { it.toJson() }))
                 o.put("npcDug", g.npcDug.joinToString("") { if (it) "1" else "0" })
                 o.put("rivalRoom", JSONArray(g.rivalRoom.toList())); o.put("rivalBuilding", JSONArray(g.rivalBuilding.toList()))
             } else { o.put("pvpPlayers", l.players); o.put("pvpSeat", l.seat); o.put("match", matchJson(g)) }
@@ -76,6 +76,7 @@ object SaveGame {
         o.put("charm", g.charmJson()); o.put("tally", g.tally.json()); o.put("grudges", g.grudgeJson())
         o.put("armory", g.armory.toJson())
         g.afterlifeJson()?.let { o.put("afterlife", it) }
+        o.put("clutches", g.clutchJson()); o.put("sentries", g.sentriesPerGate)
         g.rallyJson()?.let { o.put("rally", it) }
         o.put("winRule", g.winRule.name); o.put("alliedVictory", g.alliedVictory)
         if (g.versus) { o.put("allySeats", JSONArray(g.allySeats.toList())); o.put("alliedBy", JSONArray(g.alliedBy.toList())); o.put("allyBroken", JSONObject().also { m -> for ((s, d) in g.allyBroken) m.put(s.toString(), d) }) }
@@ -173,7 +174,7 @@ object SaveGame {
         val soloNpcs = o.optInt("soloNpcs", 0).coerceIn(0, PvpLayout.MAX_SOLO)
         // Lage und Volk der Neutren hängen am Startwert: Die Karte entsteht noch einmal genauso, dann kommt der Stand darüber.
         val floors = o.optJSONObject("floors")?.optInt("n", 1)?.coerceIn(1, Floors.MAX) ?: 1
-        val g = if (soloNpcs > 0) Game(o.optLong("layoutSeed", 0L), soloNpcs = soloNpcs, floors = floors).also { it.rng = kotlin.random.Random(System.nanoTime()) }
+        val g = if (soloNpcs > 0) Game(o.optLong("layoutSeed", 0L), soloNpcs = soloNpcs, floors = floors, foeBehind = o.optBoolean("behind")).also { it.rng = kotlin.random.Random(System.nanoTime()) }
         else o.optInt("pvpPlayers", 0).coerceIn(0, PvpLayout.MAX_PLAYERS).let { n -> val m = o.optJSONObject("match")
             // Die gemeinsame Karte samt Kulten und KI-Dörfern hängt am Startwert.
             if (n > 0 && m != null) Game(o.optLong("layoutSeed", 0L), n, o.optInt("pvpSeat", 0).coerceIn(0, n - 1), m.optInt("ai").coerceIn(0, n - 1), floors = floors).also { it.rng = kotlin.random.Random(System.nanoTime()) }
@@ -227,6 +228,7 @@ object SaveGame {
             o.optString("npcDug", "").let { s -> if (s.length == g.npcDug.size) for (i in s.indices) g.npcDug[i] = s[i] == '1' }
             fun kinds(key: String, into: IntArray, count: Int) { o.optJSONArray(key)?.let { a -> if (a.length() == into.size) for (i in into.indices) into[i] = a.optInt(i, -1).coerceIn(-1, count - 1) } }
             kinds("rivalRoom", g.rivalRoom, RoomType.entries.size); kinds("rivalBuilding", g.rivalBuilding, BuildingType.entries.size)
+            o.optJSONObject("neighbour")?.let { g.neighbour?.readJson(g, it) }
             o.optJSONArray("npcs")?.let { a -> for (k in 0 until minOf(a.length(), g.npcs.size)) a.optJSONObject(k)?.let { g.npcs[k].readJson(g, it) } }
         }
         if (g.versus && !legacy) o.optJSONObject("match")?.let { readMatch(g, it) }
@@ -265,6 +267,7 @@ object SaveGame {
         g.imps.clear()
         repeat(o.getInt("imps").coerceIn(0, MAX_IMPS)) { g.imps += Imp(g.heartX + 0.5f + (it % 4 - 1.5f), g.heartY - 1.5f) }
         g.broodBody = Body.valueOf(o.getString("broodBody"))
+        g.readClutches(o.optJSONObject("clutches")); g.sentriesPerGate = o.optInt("sentries", Garrison.DEFAULT).coerceIn(0, Garrison.MAX)
         g.faction = runCatching { Faction.valueOf(o.optString("faction", Faction.BUND.name)) }.getOrDefault(Faction.BUND)
         g.factionChosen = o.optBoolean("factionChosen", false)
         g.factionMeter = o.optDouble("factionMeter", 0.0).toFloat()

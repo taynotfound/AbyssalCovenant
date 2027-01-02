@@ -12,7 +12,7 @@ class FactionBalanceTest {
     private val first = (System.getenv("BALANCE_UNITS") ?: "2").toInt()
 
     private fun play(f: Faction, seed: Long): Run {
-        val g = Game(seed); g.difficulty = Difficulty.valueOf(System.getenv("BALANCE_LEVEL") ?: "SCHWER"); g.length = GameLength.valueOf(System.getenv("BALANCE_LENGTH") ?: "MITTEL"); g.chooseFaction(f); g.creatures.removeAll { !it.isHerald }
+        val g = (if (System.getenv("BALANCE_BEHIND") != null) Game(seed, soloNpcs = 1, foeBehind = true) else Game(seed)); g.difficulty = Difficulty.valueOf(System.getenv("BALANCE_LEVEL") ?: "SCHWER"); g.length = GameLength.valueOf(System.getenv("BALANCE_LENGTH") ?: "MITTEL"); g.chooseFaction(f); g.creatures.removeAll { !it.isHerald }
         g.holdLine = System.getenv("BALANCE_HOLD") != null
         val line = rosterOf(f).filter { it.stats.role != Role.BELAGERER }
         var next = seed.toInt(); var fought = 0f; val seen = HashSet<Grudge>(); var lost = 0; var ranks = 0
@@ -42,12 +42,12 @@ class FactionBalanceTest {
             l.count { it.won } * 100 / l.size, l.count { it.heraldFell } * 100 / l.size, l.map { it.heart }.average(), l.map { it.lost }.average(), l.map { it.time }.average(), l.map { it.escaped }.average(), l.map { it.settled }.average()))
     }
 
-    /** Kein Volk darf im Schnitt seiner Kämpfer weit hinter der gemeinsamen Schablone liegen (so war der Bund früher). */
+    /** Kein Volk darf im Schnitt seiner Kämpfer weit hinter den anderen liegen (so war der Bund früher). */
     @Test
     fun noFactionFallsFarBehind() {
-        fun power(s: UnitStats) = kotlin.math.sqrt(s.hp * s.attack / s.cooldown)
-        val share = Faction.entries.associateWith { f -> rosterOf(f).filter { it.stats.role == Role.FRONT || it.stats.role == Role.FERN }.map { power(it.stats) / power(factionStats(it.stats.role, it.tier, it.stats.damageType)) }.average() }
-        println("STÄRKE " + share.entries.sortedBy { it.value }.joinToString { "${it.key} ${"%.2f".format(it.value)}" })
-        for ((f, v) in share) assertTrue(v > 0.88, "$f hat nur ${"%.2f".format(v)} der üblichen Kampfkraft")
+        val share = Faction.entries.associateWith { f -> rosterOf(f).map { BalancePoints.of(it) }.average() }
+        val mean = share.values.average()
+        println("STÄRKE " + share.entries.sortedBy { it.value }.joinToString { "${it.key} ${"%.2f".format(it.value / mean)}" })
+        for ((f, v) in share) assertTrue(v / mean in 0.85..1.15, "$f hat ${"%.2f".format(v / mean)} der üblichen Kampfkraft")
     }
 }

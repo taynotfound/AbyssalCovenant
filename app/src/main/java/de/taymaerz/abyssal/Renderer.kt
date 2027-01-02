@@ -1447,7 +1447,7 @@ class Renderer {
                 RoomType.FARM -> if (hash(i, 60) % 3 != 0) {
                     val m = baseProp(g.faction, RoomType.FARM); blit(c, Sprites.get(if (((time + ph) % 3f) < 0.35f) "$m#hot" else m), ox, t)
                 }
-                RoomType.BRUT -> if (hash(i, 75) % 2 == 0) {
+                RoomType.BRUT -> if (hash(i, 75) % 4 == 0 && g.clutches.none { it.tile == i } && baseProp(g.faction, RoomType.BRUT) != "egg") {
                     val cyc = (time + ph) % 5f
                     val wob = if (cyc < 0.6f) (if (sin(cyc * 30f) > 0f) P else -P) else 0f
                     val e = baseProp(g.faction, RoomType.BRUT); blit(c, Sprites.get(if (cyc in 0.2f..0.45f) (if (e == "egg") "egg_crack" else "$e#hot") else e), ox + wob, t)
@@ -1475,9 +1475,22 @@ class Renderer {
         }
     }
 
+    /** Was in der Brutkammer heranwächst: wackelt, je näher der Schlupf rückt, und zeigt Fortschritt und Schaden. */
+    private fun drawClutches(c: Canvas, g: Game, time: Float) {
+        for (k in g.clutches) {
+            val x = k.tile % g.W; val y = k.tile / g.W; val p = k.progress
+            val wob = if (sin(time * (2f + 9f * p) + k.id) > 0.75f - 0.5f * p) (if (sin(time * 30f) > 0f) P else -P) else 0f
+            shadow(c, x + 0.5f, y + 0.92f, 0.38f, 110)
+            blit(c, Sprites.get("cl_" + k.kind.name.lowercase() + if (k.hp < k.maxHp * 0.5f && sin(time * 12f) > 0f) "#hot" else ""), x + wob, y.toFloat())
+            bar(c, x + 0.5f, y + 0.02f, 0.8f, p, Pal.GOLD)
+            if (k.hp < k.maxHp) bar(c, x + 0.5f, y - 0.14f, 0.8f, k.hp / k.maxHp, Pal.DANGER)
+        }
+    }
+
     private fun drawGate(c: Canvas, g: Game) {
         blit(c, Sprites.get((if (g.waveActive) "gate_open" else "gate") + factionRecolor('w', g.faction)), g.gateX.toFloat(), g.gateY.toFloat())
-        g.pvp?.let { l -> for (s in l.rivals) l.territories[s].let { t -> blit(c, Sprites.get("gate"), (t.x0 + g.gateX - g.ox).toFloat(), t.y0.toFloat()) } }
+        g.pvp?.let { l -> if (l.behind) { if (g.foeGateX >= 0) blit(c, Sprites.get("gate"), g.foeGateX.toFloat(), g.foeGateY.toFloat()) }
+            else for (s in l.rivals) l.territories[s].let { t -> blit(c, Sprites.get("gate"), (t.x0 + g.gateX - g.ox).toFloat(), t.y0.toFloat()) } }
     }
 
     /** Leuchtendes nach dem Licht: Fackeln am Tor, Kerzenflammen, Kristallfunkeln. */
@@ -1567,6 +1580,7 @@ class Renderer {
 
         // Beleuchtete Ebene: Raumschmuck, Fallen, Tor, Gebäude
         drawProps(c, g, time, tx0, ty0, tx1, ty1)
+        drawClutches(c, g, time)
         drawDigCracks(c, g)
         if (Settings.blood) drawGore(c, g, tx0, ty0, tx1, ty1)
         drawGate(c, g)
@@ -3309,7 +3323,8 @@ class Renderer {
         g.pvp?.let { l -> for (s in l.rivals) {
             val v = g.villages.firstOrNull { it.seat == s }
             if (v != null && g.tiles[g.idx(v.heartX, v.heartY)] != de.taymaerz.abyssal.core.Tile.HEART) continue
-            drawHeartAt(c, time, l.territories[s].x0 + Game.HEART_X, l.territories[s].y0 + Game.HEART_Y, v?.let { (it.heartHp / de.taymaerz.abyssal.core.Npc.HEART_HP).coerceIn(0f, 1f) } ?: 1f, "")
+            val (hx, hy) = l.heartOf(l.territories[s])
+            drawHeartAt(c, time, hx, hy, v?.let { (it.heartHp / it.heartMax).coerceIn(0f, 1f) } ?: 1f, "")
         } }
         drawNoMansLand(c, g, time)
         for (it in g.npcs) if (g.tiles[g.idx(it.heartX, it.heartY)] == de.taymaerz.abyssal.core.Tile.HEART) {

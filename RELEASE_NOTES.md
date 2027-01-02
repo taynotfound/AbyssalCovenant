@@ -1,28 +1,24 @@
-**Schönere Figuren, zwei neue Gegner und ein Blick auf die nächste Welle.**
+**Entdecken statt suchen: kurze Menüs, Kreaturen mit Kräften aus ihrer Sage, Eier zum Ausbrüten und ein Gegner hinter dem Neutrum.**
 
-**Neue Modelle**
-- Alle Figuren, Gebäude, Fallen und Gegenstände haben jetzt die doppelte Auflösung: runde Formen, farbige Konturen, Licht und Schatten, Falten im Stoff, Glanz auf Metall und lebendige Augen
-- Schildritter und Bogenschützen der Lichtwacht sind neu gezeichnet, mit Schwert, Wappenschild, Helmbusch und Köcher
-- Gnome und Zwerge lassen sich an Hut- und Bartfarbe unterscheiden
-- Kleine Schildchen in den Menüs sind besser lesbar
+**Übersicht**
+- Die Menüs sind viel kürzer: Abschnitte lassen sich auf- und zuklappen, lange Texte zeigen erst zwei Zeilen
+- Was noch gesperrt ist, steht nur als „Geheimnis“ da und kommt dazu, wenn du es freilegst
+- Ereignisse springen nicht mehr auf. Besuche, Träume und Beute warten als kleines Zeichen am Rand, und sie kommen seltener
+- Neu im Menü: die Chronik mit allem, was bisher geschah
+- Wer die großen Fenster mag, schaltet „Ruhige Meldungen“ in den Einstellungen aus
 
-**Neue Gegner**
-- Der Sprengmeister entschärft deine Fallen und bricht Mauern doppelt so schnell. Stirbt er durch Feuer oder Blitz, fliegt sein Fass samt Nachbarn in die Luft
-- Die Bannerträgerin macht alle um sich stärker. Fällt sie, ist ihr Trupp kurz wie gelähmt
+**Kreaturen**
+- Alle alten Fähigkeiten sind weg. Jede Kreatur hat jetzt eigene Werte und ein oder zwei Kräfte, die zu ihrer Mythologie passen
+- Ausbilden kostet Nahrung und Gold, je nach Balancepunkten
+- Danach liegt ein Ei in der Brutkammer, bei anderen Völkern ein Baby, Grab, Kokon, Glutnest oder Rekrutenzelt. Gib acht: Helden zertreten es!
 
-**Wer kommt da?**
-- Tippe oben auf die Wellenuhr: Du siehst, wer als Nächstes kommt, welcher Schaden hilft und wer von deinen Leuten passt
-- Genaue Zahlen verkauft die Taverne
+**Grundgarnison**
+- An jedem Eingang stehen von selbst Wachen und bleiben dort, auch wenn du angreifst
+- Erst wenn alle Posten besetzt sind, darf der Rest auf einen Feldzug. Die Zahl je Eingang stellst du unter Kreaturen ein
 
-**Schlacht und Taktik**
-- Sammelpunkt und „Stellung halten“: Deine Truppe wartet hinter Mauern und Fallen, statt dem Feind entgegenzulaufen
-- Der Schlachtbericht zeigt nach jeder Welle, wer wie viel Schaden gemacht hat
-- Fallen, Türme, Geschütze und jetzt auch Zauber werden mit jeder überstandenen Welle stärker
-- Erfahrene Türme tragen einen Winkel in Bronze, Silber, Gold oder Violett
-
-**Behoben**
-- Zerstörte Mauern schaden deiner Basis nicht mehr, und Wiederaufbau bringt zurück, was verloren ging
-- Der Vorbote springt nicht mehr allein in große Gegnergruppen
-- Verwirrte Helden bleiben nicht mehr im Fels stecken, und Priesterinnen halten keine Welle mehr auf
+**Neue Karte**
+- Hinter dem Neutrum wartet ein Gegner, dessen Reich so groß ist wie deines. Fällt sein Herzstein, hast du gewonnen
+- Neutren und Gegner schließen am ursprünglichen Wellentor an: Alles, was dich angreift, kommt dort herein
+- Die neue Karte gibt es mit einem neuen Spiel, laufende Spielstände behalten ihre
 
 Alpha-Version. APK herunterladen und installieren (unbekannte Quellen erlauben). Enthält derben Humor und Pixelblut.

@@ -1,5 +1,8 @@
 package de.taymaerz.abyssal
 
+import de.taymaerz.abyssal.core.nests
+import de.taymaerz.abyssal.core.troopCap
+import de.taymaerz.abyssal.core.troopCount
 import de.taymaerz.abyssal.core.applySkills
 import de.taymaerz.abyssal.core.setHeroAuto
 import de.taymaerz.abyssal.core.useHeroSkill
@@ -211,6 +214,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
      * falls ein Update ihn wieder lesen kann.
      */
     private fun loadGame(): Game? {
+        readChronicle()
         val json = prefs.getString("save", null)
         if (json == null) {
             val broken = prefs.getString("saveBroken", null) ?: return null
@@ -233,7 +237,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         if (foreignGame) { keepMatch(); return }
         if (!inGame || game.gameOver || game.victory) return
         val json = SaveGame.save(game, System.currentTimeMillis())
-        val e = prefs.edit().putString("save", json)
+        val e = prefs.edit().putString("save", json).putString("chronicle", chronicleJson())
         // Einmal je Spieltag eine Sicherung, falls der laufende Stand einmal nicht mehr lesbar ist.
         if (prefs.getInt("saveDayNo", -1) != game.day || !prefs.contains("saveDay")) e.putString("saveDay", json).putInt("saveDayNo", game.day)
         e.apply()
@@ -493,13 +497,14 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     }
 
     /** Die unberührte Karte eines Spiels, zum Vergleich für Grubbas Hinweise. */
-    private fun templateOf(g: Game) = Game(g.layoutSeed, soloNpcs = g.pvp?.takeIf { g.solo }?.soloNpcs ?: 0, floors = g.floors)
+    private fun templateOf(g: Game) = Game(g.layoutSeed, soloNpcs = g.pvp?.takeIf { g.solo }?.soloNpcs ?: 0, floors = g.floors, foeBehind = g.pvp?.behind == true)
 
     fun startNewGame(length: GameLength = GameLength.KURZ, difficulty: Difficulty = Difficulty.NORMAL, npcs: Int = 0, rule: WinRule = WinRule.KLASSISCH, alliedVictory: Boolean = true, floors: Int = 1) {
         if (Coop.active) leaveCoop()
         if (Pvp.active) leavePvp()
         foreignGame = false
-        game = Game(soloNpcs = npcs, floors = floors).also { it.length = length; it.difficulty = difficulty; it.winRule = rule; it.alliedVictory = alliedVictory }
+        chronicle.clear(); calmSeen = null
+        game = Game(soloNpcs = npcs, floors = floors, foeBehind = npcs > 0).also { it.length = length; it.difficulty = difficulty; it.winRule = rule; it.alliedVictory = alliedVictory }
         screens.chosenHero()?.let { game.adoptHero(it) }
         game.applySkills(Profiles.active)
         syncDesigns()
@@ -515,7 +520,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         gameView.mode = Mode.Hand
         gameView.showDanger = false
         overlay.spellBarOpen = false
-        prefs.edit().remove("save").remove("saveDay").apply()
+        prefs.edit().remove("save").remove("saveDay").remove("chronicle").apply()
         inGame = false
         storyOpen = true
         titleView.visibility = View.VISIBLE
@@ -566,9 +571,12 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         // Karten der Simulation verteilen
         while (g.cards.isNotEmpty() && !storyOpen && inGame && !gameView.finishing) {
             val card = g.cards.removeFirst()
-            when (card.kind) {
-                CardKind.STORY -> showStory(card)
-                CardKind.MAJOR -> showEnd(card)
+            if (card.kind != CardKind.MAJOR) note(g.day, card)
+            when {
+                card.kind == CardKind.MAJOR -> showEnd(card)
+                card.kind == CardKind.STORY && !Settings.calm -> showStory(card)
+                // Ruhig: Was nicht drängt, steht nur in der Chronik.
+                Settings.calm && !urgent(card) -> Unit
                 else -> {
                     overlay.pushBanner(card)
                     val m = Music.enabled
@@ -604,7 +612,11 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         if (g.forgeEvents != lastForgeEv) { lastForgeEv = g.forgeEvents; Sfx.play(Sfx.S.BUILT, 200) }
         if (g.equipEvents != lastEquipEv) { lastEquipEv = g.equipEvents; Sfx.play(Sfx.S.LEVEL, 400) }
         if (g.fuseEvents != lastFuseEv) { lastFuseEv = g.fuseEvents; Sfx.play(Sfx.S.FUSE, 250) }
-        if (inGame && !storyOpen) g.mishapNews.removeFirstOrNull()?.let { overlay.showMishap(it) }
+        if (inGame && !storyOpen) g.mishapNews.removeFirstOrNull()?.let {
+            val card = Card(it.label, it.info, CardKind.INFO, "")
+            note(g.day, card); overlay.showMishap(it)
+            if (Settings.calm && Settings.mishapInfo && it.name !in Settings.mishapMuted) overlay.pushBanner(card)
+        }
         if (g.frogOnScreen != lastFrog) { lastFrog = g.frogOnScreen; if (inGame) overlay.showFrog() }
         if (g.heraldEvents != lastHeraldEv) { lastHeraldEv = g.heraldEvents; Sfx.play(Sfx.S.HERALD, 300) }
         if (g.battalionEvents != lastBattalionEv) { lastBattalionEv = g.battalionEvents; Sfx.play(Sfx.S.HORN, 300) }
@@ -621,13 +633,16 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         Ambience.tick(dt, g.waveActive, sheet != null)
         // Träume und Ereignisse mit Wahl
         val due = g.show?.takeIf { it.picked < 0 && it !== showSeen && Coop.role != Coop.Role.GUEST }
-        if (due != null && sheet == null && !storyOpen) {
+        if (due != null && Settings.calm) { showSeen = due; calmSeen = due; Sfx.play(Sfx.S.STREAK) }
+        else if (due != null && sheet == null && !storyOpen) {
             showSeen = due
             Sfx.play(if (due.rank >= de.taymaerz.abyssal.core.ShowRank.S) Sfx.S.FANFARE else Sfx.S.STREAK)
             screens.show(due)
         }
         val ch = g.currentChoice()
-        if (ch != null && sheet == null && !storyOpen && System.currentTimeMillis() >= choiceSnoozeUntil) {
+        if (ch == null) choiceKey = null
+        else if (Settings.calm) { if (ch.key != choiceKey) { choiceKey = ch.key; Sfx.play(if (ch.key == "traum") Sfx.S.DREAM else Sfx.S.PORTAL) } }
+        else if (sheet == null && !storyOpen && System.currentTimeMillis() >= choiceSnoozeUntil) {
             choiceSnoozeUntil = System.currentTimeMillis() + 25_000L
             Sfx.play(if (ch.key == "traum") Sfx.S.DREAM else Sfx.S.PORTAL)
             screens.choice(ch)
@@ -636,14 +651,15 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         if (g.objectiveIndex != lastObjective) {
             lastObjective = g.objectiveIndex
             advisorQueue.removeAll { it.id.startsWith("obj") }
-            objectiveMessage()?.let { advisorQueue.addFirst(it) }
+            // Ruhig: Nur das erste Ziel erklärt Grubba von selbst, danach genügt die Zeile – ein Tipp darauf erklärt mehr.
+            if (!Settings.calm || g.objectiveIndex == 0) objectiveMessage()?.let { advisorQueue.addFirst(it) }
         }
-        tipTimer -= dt
+        tipTimer -= dt; tipRest -= dt
         if (tipTimer <= 0f) {
             tipTimer = 1f
-            if (Settings.tips && advisorQueue.none { !it.id.startsWith("obj") }) {
+            if (Settings.tips && (tipRest <= 0f || !Settings.calm) && advisorQueue.none { !it.id.startsWith("obj") }) {
                 Tutorial.tips.firstOrNull { it.id !in tipsSeen && it.check(g) }?.let { tip ->
-                    tipsSeen += tip.id
+                    tipsSeen += tip.id; tipRest = 120f
                     prefs.edit().putStringSet("tips", tipsSeen.toSet()).apply()
                     advisorQueue.addFirst(AdvisorMsg("tip_${tip.id}", tip.text, tip.hint, if (tip.hint != Hint.NONE) tr("Zeig's mir", "Show me") else null))
                 }
@@ -665,6 +681,35 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
     }
 
     private var spellBarAutoOpened = false
+    private var tipRest = 0f
+    private var choiceKey: String? = null
+
+    /** Alles, was geschah, zum Nachlesen: Tag und Meldung. */
+    val chronicle = ArrayList<Pair<Int, Card>>()
+    private fun note(day: Int, c: Card) { chronicle += day to c; while (chronicle.size > 60) chronicle.removeAt(0) }
+    private fun chronicleJson() = org.json.JSONArray().also { a -> for ((d, c) in chronicle) a.put(org.json.JSONArray().put(d).put(c.title).put(c.text).put(c.kind.name).put(c.icon)) }.toString()
+    private fun readChronicle() {
+        chronicle.clear()
+        runCatching {
+            val a = org.json.JSONArray(prefs.getString("chronicle", null) ?: return)
+            for (i in 0 until a.length()) a.getJSONArray(i).let { chronicle += it.getInt(0) to Card(it.getString(1), it.getString(2), CardKind.valueOf(it.getString(3)), it.getString(4)) }
+        }
+    }
+
+    /** Was sofort wichtig ist: Wellen, Ziele, Gefahr, Geschichte. */
+    private fun urgent(c: Card) = c.kind == CardKind.BAD || c.kind == CardKind.STORY || c.icon in setOf("⚔", "🛡", "✔", "👑", "🏛", "🏰")
+
+    private var calmSeen: de.taymaerz.abyssal.core.Show? = null
+    /** Was auf dich wartet, als kleine Zeichen am Rand: Nichts springt auf, du öffnest es, wann du willst. */
+    override fun pending(): List<UiOverlay.Pending> {
+        if (!Settings.calm || Coop.role == Coop.Role.GUEST) return emptyList()
+        val g = game
+        return buildList {
+            g.currentChoice()?.let { ch -> add(UiOverlay.Pending(if (ch.key == "traum") Icon.EYE else if (ch.key == "beute") Icon.GOLD else Icon.BOOK,
+                if (ch.key == "traum") tr("Traum", "Dream") else if (ch.key == "beute") tr("Beute", "Loot") else tr("Besuch", "Visitor")) { g.currentChoice()?.let { screens.choice(it) } }) }
+            g.show?.takeIf { it.picked < 0 && it === calmSeen }?.let { w -> add(UiOverlay.Pending(Icon.STAR, tr("Rang ", "Rank ") + w.rank.label) { screens.show(w) }) }
+        }
+    }
     /** Eine offene Wahl (Traum, Ereignis) öffnet sich erst wieder nach dieser Zeit, wenn man sie weggeklickt hat. */
     var choiceSnoozeUntil = 0L
     /** Zählerstände eines frisch geladenen Spiels sind keine neuen Ereignisse. */
@@ -1096,7 +1141,7 @@ class MainActivity : Activity(), GameView.Host, UiOverlay.Host, TitleView.Listen
         return when (d) {
             Dock.RESEARCH -> Tech.entries.any { g.canResearch(it) && g.research >= g.researchCost(it) }
             Dock.CULT -> g.commandments.size < g.commandmentSlots && g.essence >= 10f && (g.commandments.isEmpty() || g.commandmentDay != g.day)
-            Dock.CREATURES -> g.roomWorks(RoomType.ALTAR) && g.essence >= g.fusionEssence(1) && !g.waveActive &&
+            Dock.CREATURES -> !g.autoTrain && g.nests() > g.clutches.size && g.troopCount() < g.troopCap() || g.roomWorks(RoomType.ALTAR) && g.essence >= g.fusionEssence(1) && !g.waveActive &&
                 g.creatures.any { it.available && it.aspects.size < g.maxAspects } &&
                 Aspect.entries.any { g.has(it.requires) }
             Dock.CELLS -> g.objectiveIndex >= 10 && g.expeditions.isEmpty() && g.creatures.any { it.available }

@@ -62,7 +62,7 @@ class HomewardTest {
 
     @Test
     fun troopsGatherAtTheFlagAndHoldTheLine() {
-        val g = game(); g.creatures.removeAll { !it.isHerald }; repeat(6) { g.spawnCreature(rosterOf(Faction.ORKS)[it % 3]) }
+        val g = game(); g.sentriesPerGate = 0; g.creatures.removeAll { !it.isHerald }; repeat(6) { g.spawnCreature(rosterOf(Faction.ORKS)[it % 3]) }
         val troop = g.creatures.filter { !it.isHerald }; val i = g.spot(); assertEquals(null, g.setRally(i % g.W, i / g.W)); fun off(c: Creature) = hypot(c.x - i % g.W - 0.5f, c.y - i / g.W - 0.5f)
         repeat(400) { g.food = 200f; g.update(0.1f, 0L) }; assertTrue(troop.all { off(it) < RALLY_ROOM + 3f }, "${troop.map { off(it) }}")
         // Feind am Tor: Wer hält, bleibt stehen, sonst laufen sie los.
@@ -86,7 +86,7 @@ class HomewardTest {
     /** Bleiben von einer Welle nur Priesterinnen, rücken sie trotzdem vor, sonst endet die Welle nie. */
     @Test
     fun lonelyPriestessesKeepComing() {
-        val g = game(); g.creatures.removeAll { !it.isHerald }; repeat(6) { g.spawnCreature(rosterOf(Faction.ORKS)[it % 3]) }; g.holdLine = true
+        val g = game(); g.sentriesPerGate = 0; g.creatures.removeAll { !it.isHerald }; repeat(6) { g.spawnCreature(rosterOf(Faction.ORKS)[it % 3]) }; g.holdLine = true
         g.waveActive = true; repeat(3) { g.heroes += Hero(HeroType.PRIESTERIN, g.gateX + 0.5f, g.gateY + 0.5f) }
         var t = 0; while (g.heroes.isNotEmpty() && t++ < 2000) { g.food = 200f; g.heartHp = g.heartMax; g.update(0.1f, 0L) }
         assertTrue(g.heroes.isEmpty(), "${g.heroes.map { it.x to it.y }}")
@@ -94,7 +94,7 @@ class HomewardTest {
 
     @Test
     fun patienceRunsOut() {
-        val g = game(); g.creatures.removeAll { !it.isHerald }; repeat(6) { g.spawnCreature(rosterOf(Faction.ORKS)[it % 3]) }; g.holdLine = true; g.waveActive = true
+        val g = game(); g.sentriesPerGate = 0; g.creatures.removeAll { !it.isHerald }; repeat(6) { g.spawnCreature(rosterOf(Faction.ORKS)[it % 3]) }; g.holdLine = true; g.waveActive = true
         val h = Hero(HeroType.KNAPPE, g.gateX + 0.5f, g.gateY + 0.5f).also { it.stun = 999f }; g.heroes += h; val c = g.creatures.first { !it.isHerald }
         repeat(100) { g.food = 200f; g.update(0.1f, 0L) }; assertTrue(!g.patience.gone && g.holdPost(c, 0.1f)); repeat(80) { g.food = 200f; g.update(0.1f, 0L) }
         assertTrue(g.patience.gone && !g.holdPost(c, 0.1f)); g.heroes.clear(); g.update(0.1f, 0L); assertTrue(!g.patience.gone)

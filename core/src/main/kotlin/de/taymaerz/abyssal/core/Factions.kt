@@ -213,34 +213,6 @@ fun rivalFactions(f: Faction): List<Faction> = Faction.entries.filter { it != f 
 /** Alle Einheiten, die zu einer Fraktion gehören (ohne Sonderfiguren wie den Überläufer). */
 fun rosterOf(f: Faction): List<Body> = Body.entries.filter { it.roster && it.faction == f }
 
-/** Werte-Schablone für die vielen Fraktions-Einheiten: Rolle und Stufe bestimmen die Zahlen. */
-fun factionStats(role: Role, tier: Int, damage: DamageType, power: Float = 1f): UnitStats = when (role) {
-    Role.FRONT -> UnitStats(
-        hp = (55f + 28f * tier) * power, speed = 1.05f - 0.08f * tier, attack = (7f + 2.4f * tier) * power,
-        damageType = damage, range = 1.1f, armor = if (tier >= 2) ArmorClass.SCHWER else ArmorClass.LEICHT, role = Role.FRONT,
-    )
-    Role.FERN -> UnitStats(
-        hp = (34f + 8f * tier) * power, speed = 1.15f, attack = (6f + 2f * tier) * power, damageType = damage,
-        range = 3.2f + 0.4f * tier, armor = ArmorClass.LEICHT, role = Role.FERN, cooldown = 1.4f,
-    )
-    Role.STUETZE -> UnitStats(
-        hp = (46f + 8f * tier) * power, speed = 0.95f, attack = 4f + tier, damageType = damage,
-        range = 2.5f, armor = ArmorClass.GEIST, role = Role.STUETZE, cooldown = 1.5f,
-    )
-    Role.BELAGERER -> UnitStats(
-        hp = 68f * power, speed = 0.55f, attack = (14f + 2f * tier) * power, damageType = damage,
-        range = 4.8f, armor = ArmorClass.SCHWER, role = Role.BELAGERER, cooldown = 2.5f,
-    )
-}
-
-/** Kurztext einer Einheit nach ihrer Rolle (für die vielen Fraktions-Einheiten). */
-fun unitInfo(role: Role): String = when (role) {
-    Role.FRONT -> "Frontkämpfer|Frontliner"
-    Role.FERN -> "Fernkämpfer|Ranged"
-    Role.STUETZE -> "Unterstützer, heilt|Support, heals"
-    Role.BELAGERER -> "Belagerer, Flächenschaden|Besieger, area damage"
-}
-
 // =====================================================================
 // Verbesserungen: drei Stufen je Einheit
 // =====================================================================
